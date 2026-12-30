@@ -41,10 +41,14 @@ sealed unsafe class CameraProof : IDisposable
     {
         if (copy == null || !waiting || ++age < 4) return; D3D11_MAPPED_SUBRESOURCE map; var hr = c->Map((ID3D11Resource*)copy, 0, D3D11_MAP.D3D11_MAP_READ, (uint)D3D11_MAP_FLAG.D3D11_MAP_FLAG_DO_NOT_WAIT, &map);
         if (hr.FAILED) { if (hr != DXGI.DXGI_ERROR_WAS_STILL_DRAWING || age > 600) Dispose(); return; }
-        bool hit = false; if (map.pData != null) for (int i = 0; i < lengths.Length && !hit; i++) if (lengths[i] >= 16 && Choice.Search(new ReadOnlySpan<float>((byte*)map.pData + i * Piece, lengths[i]), then, out var real, out var law))
+        bool hit = false; try
         {
-            hit = true; Found++; RealJitter = real.Jitter; if (law.Sane) Law = law;
+            if (map.pData != null) for (int i = 0; i < lengths.Length && !hit; i++) if (lengths[i] >= 16 && Choice.Search(new ReadOnlySpan<float>((byte*)map.pData + i * Piece, lengths[i]), then, out var real, out var law))
+            {
+                hit = true; Found++; RealJitter = real.Jitter; if (law.Sane) Law = law;
+            }
         }
-        c->Unmap((ID3D11Resource*)copy, 0); waiting = false; if (!hit) turn++; // This pass had no camera in it. Look at another one next time.
+        finally { c->Unmap((ID3D11Resource*)copy, 0); waiting = false; }
+        if (!hit) turn++; // This pass had no camera in it. Look at another one next time.
     }
 }
