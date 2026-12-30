@@ -12,7 +12,7 @@ public sealed class BattleEngine
     public const int FrozenTurns = 2;
     sealed class Fighter
     {
-        public required Kith K; public required int Index, Side; public required int[] Stats; public int Strained = -1; public bool LostTurn, Stirred; public int Max, Hp, MaxSta, Sta, Streak, Entered = -1; public readonly int[] Steps = new int[7]; public readonly List<Condition> Conds = new(); public readonly Dictionary<string, int> Hold = new(); public bool MustRest, Hit, Gone;
+        public required Kith K; public required int Index, Side; public required int[] Stats; public int Strained = -1, Rested = -1; public bool Used; public int Max, Hp, MaxSta, Sta, Streak, Entered = -1; public readonly int[] Steps = new int[7]; public readonly List<Condition> Conds = new(); public readonly Dictionary<string, int> Hold = new(); public bool MustRest, Hit, Gone;
         public bool Alive => Hp > 0 && !Gone; public required Species Sp; public required Move[] Moves; public string Trait => Sp.Trait; public bool Is(Element e) => Sp.Primary == e || Sp.Secondary == e; public bool Has(Status s) { foreach (var c in Conds) if (c.Status == s) return true; return false; }
     }
     readonly Fighter[][] teams = new Fighter[2][]; readonly int[][] field = [[-1, -1], [-1, -1]]; readonly bool wild; Rng rng; List<BattleEvent> ev = new(); int arrow, tries; bool acting;
@@ -82,7 +82,7 @@ public sealed class BattleEngine
     /// <summary>From here on everyone tires, and hits land a tenth harder each turn, so that no battle goes on for ever.</summary>
     public const int LongBattle = 30; public static float Weariness(int turn) => 1 + .1f * Math.Max(0, turn - LongBattle);
     /// <summary>Wild kith hold back a little, most of all near the start.</summary>
-    public static float WildPower(int level) => MathF.Min(1, .6f + level * .01f);
+    public static float WildPower(int level) => MathF.Min(1, .57f + level * .01f);
 
     // --- Choosing ---
     Fighter? Spot(int side, int target) => target switch { 0 or 1 => At(side, target), 2 or 3 => At(1 - side, target - 2), _ => null };
@@ -126,7 +126,7 @@ public sealed class BattleEngine
     void Arrive(Fighter f)
     {
         if (!f.Alive) return; int s = Side(f); if (f.Trait == "chillair") { bool any = false; for (int i = 0; i < 2; i++) if (At(1 - s, i) is { } d && d.Steps[(int)Stat.Swift] > -BattleRules.MaxStep) { if (!any) Trait(f, $"{Name(s, f)} fills the air with cold."); any = true; Shift(d, Stat.Swift, -2); } }
-        if (f.Trait == "shimmer") { Trait(f, $"{Name(s, f)} is hard to look at."); Afflict(f, Status.Veiled, 2, f); }
+        if (f.Trait == "shimmer" && !f.Used) { f.Used = true; Trait(f, $"{Name(s, f)} is hard to look at."); Afflict(f, Status.Veiled, 2, f); }
     }
     /// <summary>Each side gives one action for each of its two spots. An empty spot needs none.</summary>
     public List<BattleEvent> Resolve(BattleAction?[]? a, BattleAction?[]? b)
@@ -159,21 +159,21 @@ public sealed class BattleEngine
         switch (a.Type)
         {
             case ActionType.Rest or ActionType.Flee: Rest(f); return;
-            case ActionType.Swap: { var to = teams[s][a.Index]; if (!to.Alive || field[s].Contains(a.Index) || f.Has(Status.Rooted)) { Rest(f); return; } f.Conds.RemoveAll(c => c.Status == Status.Fading); f.MustRest = false; Enter(to, slot, s == 0 ? $"Come back, {KithFactory.DisplayName(f.K)}. Your turn, {KithFactory.DisplayName(to.K)}!" : $"{KithFactory.DisplayName(f.K)} steps back, and {KithFactory.DisplayName(to.K)} steps in."); Arrive(to); return; }
+            case ActionType.Swap: { var to = teams[s][a.Index]; if (!to.Alive || field[s].Contains(a.Index) || f.Has(Status.Rooted)) { Rest(f); return; } f.MustRest = false; Enter(to, slot, s == 0 ? $"Come back, {KithFactory.DisplayName(f.K)}. Your turn, {KithFactory.DisplayName(to.K)}!" : $"{KithFactory.DisplayName(f.K)} steps back, and {KithFactory.DisplayName(to.K)} steps in."); Arrive(to); return; }
             case ActionType.Item:
-                { var to = At(s, a.Target is 0 or 1 ? a.Target : slot) ?? f; if (a.Item == "salve") Heal(to, to.Max / 2, $"The salve soothes {Name(s, to)}.", a.Item); else if (a.Item == "tonic") { to.Conds.RemoveAll(c => Harmful(c.Status)); int g = Math.Min(to.MaxSta - to.Sta, to.MaxSta / 2); to.Sta += g; Emit(EventKind.StaminaChange, to, $"{Name(s, to)} feels bright and clear.", g, a.Item); }
+                { var to = At(s, a.Target is 0 or 1 ? a.Target : slot) ?? f; if (a.Item == "salve") Heal(to, to.Max / 2, $"The salve soothes {Name(s, to)}.", a.Item); else if (a.Item == "tonic") { Drop(to, Harmful); int g = Math.Min(to.MaxSta - to.Sta, to.MaxSta / 2); to.Sta += g; Emit(EventKind.StaminaChange, to, $"{Name(s, to)} feels bright and clear.", g, a.Item); }
                     else { var t = a.Index >= 0 && a.Index < teams[s].Length && !teams[s][a.Index].Alive ? teams[s][a.Index] : teams[s].FirstOrDefault(x => !x.Alive && !x.Gone); if (t is null) return; t.Hp = Math.Max(1, t.Max / 2); t.Sta = t.MaxSta / 2; t.Conds.Clear(); Array.Clear(t.Steps); t.MustRest = false; if (Slot(t) is >= 0 and var was) field[s][was] = -1; /* It steps in again properly once the turn is over. */ Emit(EventKind.Text, s, slot, $"The starbell rings, and {KithFactory.DisplayName(t.K)} wakes up.", move: a.Item); } return; }
             case ActionType.Lantern: Throw(s, a); return;
         }
-        if (f.Has(Status.Dazed) || f.Has(Status.Frozen)) { f.Streak = 0; Emit(EventKind.Blocked, f, $"{Name(s, f)} is {(f.Has(Status.Frozen) ? "frozen solid" : "in a daze")}."); Doze(f); return; } Use(f, m!, a.Target);
+        if (f.Has(Status.Dazed) || f.Has(Status.Frozen)) { f.Streak = 0; Emit(EventKind.Blocked, f, $"{Name(s, f)} is {(f.Has(Status.Frozen) ? "frozen solid" : "in a daze")}."); return; } Use(f, m!, a.Target);
     }
-    /// <summary>A dazed kith always loses at least one turn. A hit that came before that wakes it now.</summary>
-    static void Doze(Fighter f) { if (!f.Has(Status.Dazed)) return; f.LostTurn = true; if (f.Stirred) Wake(f); }
-    static void Wake(Fighter f) { f.Conds.RemoveAll(c => c.Status == Status.Dazed); f.Stirred = f.LostTurn = false; }
+    /// <summary>Takes conditions away. However a daze ends, it can't come back before the end of the next turn.</summary>
+    int Drop(Fighter f, Func<Status, bool> which) { if (f.Has(Status.Dazed) && which(Status.Dazed)) f.Rested = Turn + 1; return f.Conds.RemoveAll(c => which(c.Status)); }
+    /// <summary>Losing any Vigor at all wakes the Dazed.</summary>
+    void Wake(Fighter f) { if (f.Alive && f.Has(Status.Dazed)) { Drop(f, c => c == Status.Dazed); Emit(EventKind.StatusEnd, f, $"{Name(Side(f), f)} wakes up!", st: Status.Dazed); } }
     void Rest(Fighter f)
     {
         int g = Math.Min(f.MaxSta - f.Sta, (int)MathF.Ceiling(f.MaxSta * .15f)); f.Sta += g; f.Streak = 0; bool tired = f.MustRest; f.MustRest = false; Emit(EventKind.Rest, f, tired ? $"{Name(Side(f), f)} has to catch its breath." : $"{Name(Side(f), f)} takes a rest.", g); if (f.Trait == "snailpace" && f.Hp < f.Max) { Trait(f, $"{Name(Side(f), f)} is in no hurry."); Heal(f, f.Max / 12, ""); }
-        Doze(f);
     }
     void Use(Fighter f, Move m, int target)
     {
@@ -193,15 +193,15 @@ public sealed class BattleEngine
     /// <summary>What a physical blow costs the one who landed it.</summary>
     void Sting(Fighter f, Fighter d)
     {
-        string who = Name(Side(d), d); if (d.Trait == "hotshell" && CanAfflict(f, Status.Scorched)) { Trait(d, $"{who}'s Hot Shell burns back!"); Afflict(f, Status.Scorched, 2, d); } else if (d.Trait == "sporecoat" && CanAfflict(f, Status.Blighted)) { Trait(d, $"{who}'s Spore Coat bursts!"); Afflict(f, Status.Blighted, 2, d); } else if (d.Trait == "prickly") { int n = Math.Max(1, f.Max / 12); f.Hp = Math.Max(0, f.Hp - n); Trait(d, $"{Name(Side(f), f)} is pricked!"); Emit(EventKind.Damage, f, "", n); Faint(f); }
+        string who = Name(Side(d), d); if (d.Trait == "hotshell" && !d.Used && CanAfflict(f, Status.Scorched)) { Trait(d, $"{who}'s Hot Shell burns back!"); d.Used = true; Afflict(f, Status.Scorched, 2, d); } else if (d.Trait == "sporecoat" && !d.Used && CanAfflict(f, Status.Blighted)) { Trait(d, $"{who}'s Spore Coat bursts!"); d.Used = true; Afflict(f, Status.Blighted, 2, d); } else if (d.Trait == "prickly") { int n = Math.Max(1, f.Max / 12); f.Hp = Math.Max(0, f.Hp - n); Trait(d, $"{Name(Side(f), f)} is pricked!"); Emit(EventKind.Damage, f, "", n); Wake(f); Faint(f); }
     }
     /// <summary>The damage done, or -1 if it never reached them.</summary>
     int Strike(Fighter f, Fighter d, Move m)
     {
         string who = Name(Side(d), d); if (d.Has(Status.Veiled)) { d.Conds.RemoveAll(c => c.Status == Status.Veiled); Emit(EventKind.Blocked, d, $"{who} wasn't where it seemed.", st: Status.Veiled); return -1; }
         if (d.Trait == "emberheart" && m.Element == Element.Fire) { Trait(d, $"{who}'s Fire Heart drinks in the flames."); Shift(d, Stat.Might, 2); Shift(d, Stat.Spirit, 2); return -1; }
-        float suit = Suit(f, d, m); int n = Hit(f, d, m), was = d.Hp; bool held = d.Trait == "immovable" && was == d.Max && n == was - 1, eased = d.Trait == "foresight" && !d.Hit; d.Hit = true; d.Hp = Math.Max(0, was - n); if (d.Has(Status.Dazed)) { if (d.LostTurn) Wake(d); else d.Stirred = true; }
-        Emit(EventKind.Damage, d, suit > 3 ? "It strikes right at the weak spot!" : suit > 1.1f ? "It strikes a weak spot!" : suit < .3f ? "It hardly does a thing." : suit < .9f ? "It barely gets through." : "", n, m.Key, suit); if (held && d.Hp == 1) Trait(d, $"{who} is Immovable. It holds on!"); if (eased) Trait(d, $"{who} saw that coming."); Faint(d);
+        float suit = Suit(f, d, m); int n = Hit(f, d, m), was = d.Hp; bool held = d.Trait == "immovable" && was == d.Max && n == was - 1, eased = d.Trait == "foresight" && !d.Hit; d.Hit = true; d.Hp = Math.Max(0, was - n);
+        Emit(EventKind.Damage, d, suit > 3 ? "It strikes right at the weak spot!" : suit > 1.1f ? "It strikes a weak spot!" : suit < .3f ? "It hardly does a thing." : suit < .9f ? "It barely gets through." : "", n, m.Key, suit); Wake(d); if (held && d.Hp == 1) Trait(d, $"{who} is Immovable. It holds on!"); if (eased) Trait(d, $"{who} saw that coming."); Faint(d);
         if (!d.Alive && f.Alive && f.Trait == "showoff" && Side(d) != Side(f) && !Over && teams[Side(d)].Any(x => x.Alive)) { Trait(f, $"{Name(Side(f), f)} is Showing off."); Shift(f, Stat.Might, 2); Shift(f, Stat.Spirit, 2); } return was - d.Hp;
     }
     void Apply(Fighter f, Fighter d, Effect e, int dealt)
@@ -213,18 +213,18 @@ public sealed class BattleEngine
             case EffectKind.Heal: if (d.Hp >= d.Max) Emit(EventKind.Text, d, $"{who} is already at full Vigor."); else Heal(d, d.Max * e.Value / (d.K.Elder ? 200 : 100), $"{who} recovers."); break;
             case EffectKind.Drain: if (d.Hp < d.Max && dealt > 0) Heal(d, Math.Max(1, dealt * e.Value / 100), $"{who} drinks in some Vigor."); break; case EffectKind.Recoil: if (dealt > 0) { int n = Math.Max(1, dealt * e.Value / 100); d.Hp = Math.Max(0, d.Hp - n); Emit(EventKind.Damage, d, $"{who} is hurt by the effort.", n); Faint(d); } break;
             case EffectKind.Stamina: { int n = d.MaxSta * e.Value / 100, was = d.Sta; d.Sta = Math.Clamp(d.Sta + n, 0, d.MaxSta); if (d.Sta != was) Emit(EventKind.StaminaChange, d, $"{who} {(n > 0 ? "gets some stamina back" : "loses some stamina")}.", d.Sta - was); break; }
-            case EffectKind.Cleanse: if (d.Conds.RemoveAll(c => Harmful(c.Status)) > 0) Emit(EventKind.StatusEnd, d, $"{who} feels clear again."); break; case EffectKind.Ready: { bool any = false; foreach (var k in d.Hold.Keys.ToList()) if (d.Hold[k] > 0) { d.Hold[k] = Math.Max(0, d.Hold[k] - e.Value); any = true; } if (any) Emit(EventKind.Text, d, $"{who}'s moves are ready sooner."); break; }
+            case EffectKind.Cleanse: if (Drop(d, Harmful) > 0) Emit(EventKind.StatusEnd, d, $"{who} feels clear again."); break; case EffectKind.Ready: { bool any = false; foreach (var k in d.Hold.Keys.ToList()) if (d.Hold[k] > 0) { d.Hold[k] = Math.Max(0, d.Hold[k] - e.Value); any = true; } if (any) Emit(EventKind.Text, d, $"{who}'s moves are ready sooner."); break; }
         }
     }
     public static bool Harmful(Status s) => s is not (Status.None or Status.Mending or Status.Veiled or Status.Sheltered or Status.Eager);
-    bool CanAfflict(Fighter d, Status st) { if (!d.Alive || d.Has(st) && st != Status.Chilled || st == Status.Chilled && d.Has(Status.Frozen) || st is Status.None or Status.Slowed) return false; bool harm = Harmful(st); if (harm && (d.Trait == "steadylight" || d.Has(Status.Sheltered))) return false; bool Of(Element e) => d.Is(e); return !(d.K.Elder && st == Status.Fading || st == Status.Scorched && Of(Element.Fire) || st is Status.Chilled or Status.Frozen && Of(Element.Ice) || st == Status.Blighted && Of(Element.Venom) || st == Status.Dazed && Of(Element.Mind)); }
+    bool CanAfflict(Fighter d, Status st) { if (!d.Alive || d.Has(st) && st != Status.Chilled || st == Status.Chilled && d.Has(Status.Frozen) || st is Status.None or Status.Slowed) return false; if (d.Has(Status.Sheltered) || Harmful(st) && d.Trait == "steadylight" || st == Status.Dazed && (acting ? Turn : Turn + 1) <= d.Rested) return false; bool Of(Element e) => d.Is(e); return !(d.K.Elder && st == Status.Fading || st == Status.Scorched && Of(Element.Fire) || st is Status.Chilled or Status.Frozen && Of(Element.Ice) || st == Status.Blighted && Of(Element.Venom) || st == Status.Dazed && Of(Element.Mind)); }
     void Afflict(Fighter d, Status st, int turns, Fighter by)
     {
         string who = Name(Side(d), d); if (!CanAfflict(d, st)) { if (Harmful(st) && d.Trait == "steadylight") Trait(d, $"{who}'s Steady Light won't dim."); return; }
         if (st == Status.Chilled && d.Has(Status.Chilled)) { d.Conds.RemoveAll(c => c.Status == Status.Chilled); st = Status.Frozen; }
-        if (st == Status.Frozen) turns = FrozenTurns; if (st == Status.Dazed) d.LostTurn = d.Stirred = false;
+        if (st == Status.Frozen) turns = FrozenTurns;
         if (st is Status.Scorched) d.Conds.RemoveAll(c => c.Status is Status.Chilled or Status.Frozen); if (st is Status.Chilled or Status.Frozen) d.Conds.RemoveAll(c => c.Status == Status.Scorched); if (st == Status.Weary && d.Conds.RemoveAll(c => c.Status == Status.Eager) > 0 || st == Status.Eager && d.Conds.RemoveAll(c => c.Status == Status.Weary) > 0) { Emit(EventKind.StatusEnd, d, $"{who} feels like itself again.", st: st == Status.Weary ? Status.Eager : Status.Weary); return; }
-        while (d.Conds.Count >= BattleRules.MaxConditions) d.Conds.RemoveAt(0); d.Conds.Add(new Condition { Status = st, Turns = turns }); Emit(EventKind.Status, d, st switch { Status.Mending => $"{who} begins to mend.", Status.Veiled => $"{who} slips behind a veil.", Status.Sheltered => $"{who} is sheltered from harm.", Status.Eager => $"{who} is eager to go!", Status.Fading => $"{who} is fading. {turns} turns left!", Status.Frozen => $"{who} is frozen solid!", _ => $"{who} is {st.ToString().ToLowerInvariant()}!" }, turns, st: st);
+        while (d.Conds.Count >= BattleRules.MaxConditions) { var old = d.Conds[0].Status; Drop(d, c => c == old); } d.Conds.Add(new Condition { Status = st, Turns = turns }); Emit(EventKind.Status, d, st switch { Status.Mending => $"{who} begins to mend.", Status.Veiled => $"{who} slips behind a veil.", Status.Sheltered => $"{who} is sheltered from harm.", Status.Eager => $"{who} is eager to go!", Status.Fading => $"{who} is fading. {turns} turns left!", Status.Frozen => $"{who} is frozen solid!", _ => $"{who} is {st.ToString().ToLowerInvariant()}!" }, turns, st: st);
     }
     void Shift(Fighter d, Stat stat, int by)
     {
@@ -256,9 +256,9 @@ public sealed class BattleEngine
             if (Over) return; if (!f.Alive) continue; string who = Name(Side(f), f);
             foreach (var c in f.Conds.ToList())
             {
-                if (!f.Alive) break; int n = c.Status switch { Status.Scorched => Math.Max(1, f.Max / 16), Status.Blighted => Math.Max(1, f.Max / 8), _ => 0 }; if (n > 0) { f.Hp = Math.Max(0, f.Hp - n); Emit(EventKind.Damage, f, $"{who} is hurt by the {(c.Status == Status.Scorched ? "scorch" : "blight")}.", n, st: c.Status); Faint(f); }
+                if (!f.Alive) break; if (!f.Conds.Contains(c)) continue; int n = c.Status switch { Status.Scorched => Math.Max(1, f.Max / 16), Status.Blighted => Math.Max(1, f.Max / 8), _ => 0 }; if (n > 0) { f.Hp = Math.Max(0, f.Hp - n); Emit(EventKind.Damage, f, $"{who} is hurt by the {(c.Status == Status.Scorched ? "scorch" : "blight")}.", n, st: c.Status); Wake(f); Faint(f); }
                 if (c.Status == Status.Mending && f.Alive && f.Hp < f.Max) Heal(f, f.Max / (f.K.Elder ? 20 : 10), $"{who} mends a little."); if (!f.Alive) break;
-                if (--c.Turns <= 0) { f.Conds.Remove(c); if (c.Status == Status.Fading) { n = f.Hp; f.Hp = 0; Emit(EventKind.Damage, f, $"{who} fades away.", n, st: Status.Fading); Faint(f); } else Emit(EventKind.StatusEnd, f, c.Status is Status.Chilled or Status.Veiled ? "" : $"{who} is no longer {c.Status.ToString().ToLowerInvariant()}.", st: c.Status); }
+                if (--c.Turns <= 0) { Drop(f, q => q == c.Status); if (c.Status == Status.Fading) { n = f.Hp; f.Hp = 0; Emit(EventKind.Damage, f, $"{who} fades away.", n, st: Status.Fading); Faint(f); } else Emit(EventKind.StatusEnd, f, c.Status is Status.Chilled or Status.Veiled ? "" : $"{who} is no longer {c.Status.ToString().ToLowerInvariant()}.", st: c.Status); }
             }
             if (!f.Alive) continue; if (f.Trait == "lampeater" && f.Hp < f.Max && Out().Any(d => Side(d) != Side(f) && d.Conds.Any(c => Harmful(c.Status)))) { Trait(f, $"{who} feeds on the glow."); Heal(f, f.Max / 14, ""); }
         }
@@ -287,10 +287,10 @@ public sealed class BattleEngine
     /// <summary>What an opponent cares about, in points where a kith in full health is worth 110. The numbers were found by letting opponents play each other.</summary>
     internal sealed record Nature
     {
-        public float Slip = 5, Cost = 9, Overexert = 14, Rest = 42, RestBase = -4, Swap = 20, SwapBase = -17, Lift = 7, Guard = 3.2f, Quicken = 9, Drain = .5f, Mend = .9f, Threat = .5f, Daze = 30, Freeze = 34, Chill = 10, Standing = 45, Curve = .8f, Doomed = .45f, Blight = 9;
+        public float Slip = 5, Cost = 9, Overexert = 14, Rest = 30, RestBase = -4, Swap = 20, SwapBase = -17, Lift = 7, Guard = 3.2f, Quicken = 9, Drain = .5f, Mend = .9f, Threat = .5f, Daze = 30, Freeze = 34, Chill = 10, Standing = 32, Curve = .8f, Doomed = .45f, Blight = 9;
     }
     internal static readonly Nature Expertly = new(), Rivalry = new() { Slip = 90 }; internal Nature?[] Natures = new Nature?[2]; Nature mind = Expertly;
-    sealed class Choice { public required BattleAction A; public Move? M; public Fighter F = null!; public float Score, When; public readonly int[] Hurt = new int[4]; }
+    sealed class Choice { public required BattleAction A; public Move? M; public Fighter F = null!; public float Score, When; public int Dazes = -1; public readonly int[] Hurt = new int[4]; }
 
     /// <summary>What this side would do: one action for each spot, null where none is needed.</summary>
     /// <summary>How often, in percent, one of two wild kith holds back when you have only one left to stand against them.</summary>
@@ -318,7 +318,7 @@ public sealed class BattleEngine
             float sc = (x?.Score ?? 0) + (y?.Score ?? 0) + rng.Float() * mind.Slip; bool all = last;
             for (int i = 0; i < 4; i++)
             {
-                if (At(i >> 1, i & 1) is not { } d) continue; int n0 = x?.Hurt[i] ?? 0, n1 = y?.Hurt[i] ?? 0, n = n0 + n1; bool ours = i >> 1 == s; if (!ours && n < d.Hp) all = false; if (n == 0) continue;
+                if (At(i >> 1, i & 1) is not { } d) continue; int n0 = x?.Hurt[i] ?? 0, n1 = y?.Hurt[i] ?? 0, n = n0 + n1; if (n > 0 && n < d.Hp && (x?.Dazes == i || y?.Dazes == i)) sc -= mind.Daze; bool ours = i >> 1 == s; if (!ours && n < d.Hp) all = false; if (n == 0) continue;
                 if (ours) { sc -= 1.3f * Loss(d, n); continue; } sc += Loss(d, n);
                 // Stopping a foe before it moves is worth what it would have done.
                 float w0 = x?.When ?? 0, w1 = y?.When ?? 0, when = n0 >= d.Hp && n1 >= d.Hp ? MathF.Max(w0, w1) : n0 >= d.Hp ? w0 : n1 >= d.Hp ? w1 : MathF.Min(w0, w1); if (n >= d.Hp && when > Speed(d)) sc += mind.Threat * threat[i & 1];
@@ -354,10 +354,10 @@ public sealed class BattleEngine
     {
         var f = o.F; float left = f.Sta / (float)f.MaxSta;
         if (o.A.Type == ActionType.Rest) { o.Score = f.MustRest ? 0 : mind.Rest * (1 - left) * (1 - left) + mind.RestBase + (f.Trait == "snailpace" ? .8f * (Life(MathF.Min(f.Max, f.Hp + f.Max / 12f), f.Max) - Life(f.Hp, f.Max)) * Patience : 0); if (doomed) o.Score *= .3f; return; }
-        if (o.A.Type == ActionType.Swap) { o.Score = mind.Swap * MathF.Log(Match(s, teams[s][o.A.Index]) / MathF.Max(.01f, Match(s, f))) + mind.SwapBase + (doomed ? 6 : 0) + (f.Has(Status.Fading) ? 40 : 0); return; }
+        if (o.A.Type == ActionType.Swap) { o.Score = mind.Swap * MathF.Log(Match(s, teams[s][o.A.Index]) / MathF.Max(.01f, Match(s, f))) + mind.SwapBase + (doomed ? 6 : 0) + (f.Conds.Any(c => c.Status == Status.Fading && c.Turns < 2) ? 60 : 0); return; }
         var m = o.M!; o.When = m.Pace == Pace.First ? 1e9f : m.Pace == Pace.Last ? 0 : Speed(f) * Quick(m.Pace); int cost = Cost(f, m); float sc = -mind.Cost * MathF.Min(cost, f.Sta) / f.MaxSta * (1.7f - left);
         if (cost > f.Sta) { float strain = (cost - f.Sta) * StrainPerPoint(f.K.Level); sc -= mind.Overexert + 1.3f * Loss(f, strain); } var join = Joined(f, m); float help = doomed && o.When < 1e8f ? mind.Doomed : 1; var effects = join is null || join.Extra.Length == 0 ? m.Effects : [.. m.Effects, .. join.Extra];
-        void At1(Fighter d) { int n = d.Has(Status.Veiled) ? 0 : Hit(f, d, m); if (n > 0) o.Hurt[Side(d) * 2 + Slot(d)] = n; foreach (var e in effects) if (e.On == EffectOn.Target && (m.Power == 0 || n > 0)) sc += help * Value(d, e, Side(d) == s, n); if (n > 0 && m.Kind == MoveKind.Physical && d.Trait is "prickly" or "hotshell" or "sporecoat") sc -= 5; if (n == 0 && m.Power > 0) sc += d.Has(Status.Veiled) ? 9 : -12; if (n > 0 && d.Has(Status.Dazed) && d.LostTurn && n < d.Hp) sc -= 14; }
+        void At1(Fighter d) { int n = d.Has(Status.Veiled) ? 0 : Hit(f, d, m); if (n > 0) o.Hurt[Side(d) * 2 + Slot(d)] = n; foreach (var e in effects) if (e.On == EffectOn.Target && (m.Power == 0 || n > 0)) sc += help * Value(d, e, Side(d) == s, n); if (n > 0 && m.Kind == MoveKind.Physical && d.Trait is "prickly" or "hotshell" or "sporecoat") sc -= 5; if (n == 0 && m.Power > 0) sc += d.Has(Status.Veiled) ? 9 : -12; if (n > 0 && d.Has(Status.Dazed) && n < d.Hp && Side(d) != s) sc -= .7f * mind.Daze; foreach (var e in effects) if (e.Kind == EffectKind.Afflict && e.Status == Status.Dazed && e.On == EffectOn.Target) o.Dazes = Side(d) * 2 + Slot(d); }
         if (Picks(m)) At1(Foe(s, o.A.Target)!); else foreach (int t in Targets(s, Slot(f), m)) At1(Spot(s, t)!);
         foreach (var e in effects) { if (e.Kind == EffectKind.Drain && e.On == EffectOn.User) { sc += mind.Drain * (Life(MathF.Min(f.Max, f.Hp + o.Hurt.Sum() * e.Value / 100f), f.Max) - Life(f.Hp, f.Max)); continue; } if (e.On is EffectOn.User or EffectOn.OwnSide) sc += help * Value(f, e, true, 0); if (e.On is EffectOn.Ally or EffectOn.OwnSide && Partner(f) is { } p) sc += help * Value(p, e, true, 0); } o.Score = sc;
     }
@@ -370,7 +370,7 @@ public sealed class BattleEngine
             EffectKind.Heal => friend ? mind.Mend * Patience * (Life(MathF.Min(d.Max, d.Hp + d.Max * e.Value / 100f), d.Max) - Life(d.Hp, d.Max)) : 0,
             EffectKind.Cleanse => friend && d.Conds.Any(c => Harmful(c.Status)) ? 15 : 0, EffectKind.Stamina => friend ? MathF.Min(1 - d.Sta / (float)d.MaxSta, e.Value / 100f) * 60 : -e.Value * .4f * (2 - d.Sta / (float)d.MaxSta), EffectKind.Drain => 0, EffectKind.Recoil => -12, EffectKind.Ready => d.Hold.Values.Any(h => h > 0) ? 7 : 0,
             EffectKind.Shift => (friend ? 1 : -1) * Patience * Useful(d, e.Stat, e.Value, friend) * e.Value * (Math.Abs(d.Steps[(int)e.Stat] + e.Value) > 4 ? .3f : 1) * left,
-            EffectKind.Afflict => !CanAfflict(d, e.Status) ? 0 : (Harmful(e.Status) != friend ? 1 : -1) * (.35f + .65f * left) * e.Status switch { Status.Blighted => mind.Blight * e.Value, Status.Scorched => 8f * e.Value, Status.Dazed => mind.Daze, Status.Chilled => d.Has(Status.Chilled) ? mind.Freeze : mind.Chill, Status.Frozen => mind.Freeze, Status.Weary => 11, Status.Fading => Bench(Side(d)) > 0 ? 14 : 34, Status.Mending => (1 - left) * 34 * Patience + 2, Status.Eager => 6 + 10 * (1 - d.Sta / (float)d.MaxSta), Status.Veiled => 20, Status.Rooted => Bench(Side(d)) > 0 ? 7 : 0, Status.Alone => Partner(d) is null ? 0 : 6, Status.Unmoored => 4, _ => 6 }, _ => 0,
+            EffectKind.Afflict => !CanAfflict(d, e.Status) ? 0 : (Harmful(e.Status) != friend ? 1 : -1) * (.35f + .65f * left) * e.Status switch { Status.Blighted => mind.Blight * e.Value, Status.Scorched => 8f * e.Value, Status.Dazed => d.Has(Status.Blighted) || d.Has(Status.Scorched) ? 0 : mind.Daze, Status.Chilled => d.Has(Status.Chilled) ? mind.Freeze : mind.Chill, Status.Frozen => mind.Freeze, Status.Weary => 11, Status.Fading => Bench(Side(d)) > 0 ? 14 : 34, Status.Mending => (1 - left) * 34 * Patience + 2, Status.Eager => 6 + 10 * (1 - d.Sta / (float)d.MaxSta), Status.Veiled => 20, Status.Rooted => Bench(Side(d)) > 0 ? 7 : 0, Status.Alone => Partner(d) is null ? 0 : 6, Status.Unmoored => 4, _ => 6 }, _ => 0,
         };
     }
     /// <summary>A lift to a stat nobody uses is worth little.</summary>
