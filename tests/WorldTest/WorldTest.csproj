@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><LangVersion>latest</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks><PlatformTarget>x64</PlatformTarget><NoWarn>$(NoWarn);CA1416;MSB3270;CS0436</NoWarn><DalamudLibPath>$(DALAMUD_HOME)/</DalamudLibPath><Cimgui>../../../libcimgui.so</Cimgui><Cimgui Condition="!Exists('$(Cimgui)')">../../../../libcimgui.so</Cimgui></PropertyGroup>
+  <ItemGroup>
+    <!-- The renderer is the one in Kithlight.dll. Gpu.cs and Shaders.cs come along only for the rig, which needs their helpers. -->
+    <ProjectReference Include="../../src/Kithlight/Kithlight.csproj" /><Compile Include="../common/Raster.cs;../common/SoftLayer.cs;../PlayTest/FakeHost.cs;../RenderTest/Rig.cs;../../src/Kithlight/Render/Gpu.cs;../../src/Kithlight/Render/Shaders.cs" />
+    <Reference Include="Dalamud.Bindings.ImGui;HexaGen.Runtime;TerraFX.Interop.Windows"><HintPath>$(DalamudLibPath)%(Identity).dll</HintPath></Reference>
+    <None Condition="'$(OS)' == 'Windows_NT'" Include="$(DalamudLibPath)cimgui.dll" Link="cimgui.dll" CopyToOutputDirectory="PreserveNewest" /><None Condition="'$(OS)' != 'Windows_NT'" Include="$(Cimgui)" Link="cimgui.so" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

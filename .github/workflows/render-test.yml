@@ -37,6 +37,10 @@ jobs:
       - name: Draw and check
         shell: bash
         run: dotnet run --project tests/RenderTest -c Release -- "$RUNNER_TEMP/render"
+      - name: Play the game and draw it
+        if: always()
+        shell: bash
+        run: dotnet run --project tests/WorldTest -c Release -- "$RUNNER_TEMP/render"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
