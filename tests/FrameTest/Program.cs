@@ -55,6 +55,28 @@ int bad = 0, good = 0; void Check(bool ok, string what) { if (ok) good++; else {
     var d = new Game(); d.Play(4, d.Normal); d.Moments.Clear(); for (int i = 0; i < 12; i++) { int had = d.Moments.Count; d.DollOnSceneDepth(); d.Shown(); Check(d.Moments.Count - had <= 1, "never twice in a frame"); }
 }
 
+// --- What is bound at the moment ---
+{
+    void Bound(string what, Action<Game> play, string view, bool bound) { var g = new Game(); g.Play(8, () => play(g)); Check(g.Bounds.Count == 6 && g.Bounds.All(b => b == (view, bound)), $"{what}: {string.Join(" ", g.Bounds)}"); }
+    Bound("normal: the picture is still bound", g => g.Normal(), "P", true); Bound("no name plates: still bound", g => g.NoPlates(), "P", true); Bound("somebody's pass in between: it has to be bound again", g => g.EarlyEffects(), "P", false);
+    Bound("nothing bound in between: again", g => { g.Scene(); g.Post(); g.Bind(0, 0, 0, "nothing"); g.Copy(); g.Interface(); }, "P", false); Bound("a small picture in between: again", g => { g.Scene(); g.Post(); g.Bind(1, g.Named("small", 256, 256), 0, "small"); g.Copy(); g.Interface(); }, "P", false);
+    Bound("two views of one picture: the newer one, and it is bound", g => { g.Scene(); g.Post(); g.Bind(1, g.Second("P"), 0, "through another view"); g.Copy(); g.Interface(); }, "P'", true);
+    var s = new Game(); Check(!s.Watch.SeesScreen && !s.Watch.Finished, "the screen isn't seen at first"); s.Scene(); s.Post(); s.Copy(); Check(!s.Watch.Finished, "before the interface the frame isn't on the screen"); s.Interface(); Check(s.Watch.Finished && s.Watch.SeesScreen, "after it, it is"); s.Shown(); s.Scene(); Check(!s.Watch.Finished && s.Watch.SeesScreen, "the next frame starts over, but the screen is known"); s.Watch.Forget(); Check(!s.Watch.SeesScreen && s.Watch.View == 0 && !s.Watch.Bound, "after a resize nothing is kept");
+    s = new Game { HideBack = true }; s.Play(5, s.Normal); Check(!s.Watch.SeesScreen, "a hidden backbuffer isn't seen");
+}
+
+// --- Leaving a way nobody sees ---
+{
+    long now = 1000; bool Tell(StepDown d, Seen what, long time, out long took) { long from = now; for (; now - from < time;) { now += 16; if (d.Tell(what, now)) { took = now - from; return true; } } took = time; return false; } bool Says(StepDown d, Seen what, long time) => Tell(d, what, time, out _);
+    var d = new StepDown(); d.Start(); Check(Tell(d, Seen.Lost, 10000, out long t) && t is > 500 and < 1000, $"kith that never reach the screen: left after {t} ms"); d.Start(); Check(!Says(d, Seen.Unsure, 60000), "nobody in sight for a minute says nothing"); Check(Tell(d, Seen.Nothing, 10000, out t) && t < 1000, $"nothing drawn: left after {t} ms");
+    d.Start(); Check(!Says(d, Seen.Arrives, 60000) && d.Proven, "kith that arrive stay"); Check(!Says(d, Seen.Lost, 1000) && !Says(d, Seen.Arrives, 50) && !Says(d, Seen.Lost, 1200), "short bad news changes nothing once it worked"); Check(Tell(d, Seen.Lost, 10000, out t) && t < 5000, "but news that stays bad does: another tool was switched on"); d.Start(); Check(!d.Proven && d.Last == Seen.Unsure && d.Looks == 0, "a new way starts over");
+    Says(d, Seen.Arrives, 100); Check(!Says(d, Seen.Blind, 60000), "a way that worked isn't left because it can't be checked any more"); d.Start(); Check(Tell(d, Seen.Blind, 10000, out t) && t is > 3000 and < 6000, $"one that never could be checked is: {t} ms"); d.Start(); d.Tell(Seen.Lost, now); now += 3600000; Check(!d.Tell(Seen.Lost, now), "an hour without drawing isn't an hour of bad news");
+    d.Start(); bool left = false; for (int i = 0; i < 600 && !left; i++) left = d.Tell(i % 10 == 0 ? Seen.Lost : Seen.Unsure, now += 16); Check(!left, "one odd look in ten changes nothing");
+    string disk = ""; FirstSteps Start(string v = "1.0") => new(v, disk, m => disk = m); var s = Start(); s.Begin(1, 0); s.Leave(1, (int)Seen.Lost); Check(!s.Trying && s.Banned == 1, "left while on trial: no crash mark stays"); s = Start(); Check(s.Banned == 1 && s.Why == (int)Seen.Lost, "remembered at the next start, with the reason"); s.Begin(2, 0); s = Start(); Check(s.Banned == 2 && s.Why == 0, "a crash after that has its own reason");
+    s.Forgive(); s = Start(); s.Leave(1, (int)Seen.Lost); s.Begin(2, 0); s.Leave(2, (int)Seen.Nothing); s.Leave(1, (int)Seen.Lost); s = Start(); Check(s.Banned == 2 && s.Why == (int)Seen.Nothing, "both ways left: simple, for the last reason"); Check(Start("1.1").Banned == 0, "a new version tries again"); s.Forgive(); s = Start(); Check(s.Banned == 0 && s.Why == 0 && disk == "", "unticking and ticking too"); disk = "1.0|1|0"; s = Start(); Check(s.Banned == 1 && s.Why == 0, "a mark of 0.5.0 is still read");
+    foreach (int way in new[] { 1, 2 }) foreach (var why in Enum.GetValues<Seen>()) { string line = StepDown.Line(way, (int)why); Check(line.StartsWith(way == 1 ? "On top, because " : "Simple drawing, because ") && line.Length < 130, $"{line.Length}: {line}"); }
+}
+
 // --- After a crash ---
 {
     string disk = ""; int writes = 0; FirstSteps Start(string v = "1.0") => new(v, disk, m => { disk = m; writes++; });
@@ -102,7 +124,7 @@ static Matrix4x4 Cam(Vector3 eye, float yaw, float pitch, Vector2 nudge, DepthLa
 // --- The part of the depth in use ---
 {
     void Size(string what, (Vector2 Size, string From) got, float w, float h) => Check(got.Size == new Vector2(w, h), $"{what}: {got}");
-    Size("native", SceneSize.Pick(2560, 1440, new(2560, 1440), new(2560, 1440), new(2560, 1440), 1440, 2560, 1440), 2560, 1440); Size("upscaler, by viewport", SceneSize.Pick(2560, 1440, new(1707, 960), new(2560, 1440), new(2560, 1440), 960, 2560, 1440), 1707, 960); Size("no viewport: the used size", SceneSize.Pick(2560, 1440, default, new(1280, 720), default, 0, 2560, 1440), 1280, 720); Size("nonsense everywhere: the height", SceneSize.Pick(3440, 1440, new(512, 512), new(9999, 3), new(0, 0), 720, 3440, 1440), 1720, 720); Size("nothing at all: the whole", SceneSize.Pick(3440, 1440, default, default, default, 0, 3440, 1440), 3440, 1440); Size("ultrawide odd scale", SceneSize.Pick(3440, 1440, new(1995, 835), default, default, 0, 3440, 1440), 1995, 835); Size("a viewport larger than the texture is refused", SceneSize.Pick(1280, 720, new(2560, 1440), new(1280, 720), default, 0, 2560, 1440), 1280, 720);
+    Size("native", SceneSize.Pick(2560, 1440, new(2560, 1440), new(2560, 1440), 1440, 2560, 1440), 2560, 1440); Size("the director's screen", SceneSize.Pick(3440, 1440, new(3406, 1426), new(3406, 1426), 1426, 3440, 1440), 3406, 1426); Size("upscaler: the used size", SceneSize.Pick(2560, 1440, new(1280, 720), default, 0, 2560, 1440), 1280, 720); Size("nonsense there: the resolution", SceneSize.Pick(2560, 1440, new(9999, 3), new(1707, 960), 0, 2560, 1440), 1707, 960); Size("nonsense everywhere: the height", SceneSize.Pick(3440, 1440, new(9999, 3), new(0, 0), 720, 3440, 1440), 1720, 720); Size("nothing at all: the whole", SceneSize.Pick(3440, 1440, default, default, 0, 3440, 1440), 3440, 1440); Size("ultrawide odd scale", SceneSize.Pick(3440, 1440, new(1995, 835), default, 0, 3440, 1440), 1995, 835); Size("larger than the texture is refused", SceneSize.Pick(1280, 720, new(2560, 1440), new(1280, 720), 0, 2560, 1440), 1280, 720);
 }
 
 // --- Light ---
@@ -116,11 +138,13 @@ Console.WriteLine(bad == 0 ? $"FrameTest: all {good} checks passed" : $"FrameTes
 /// <summary>A pretend FFXIV. Views are textures plus a little, so several views can look at one texture.</summary>
 sealed class Game : ILooker
 {
-    public readonly FrameWatch Watch; public readonly List<(string On, string Before)> Moments = new(); public readonly List<string> Asked = new(); readonly Dictionary<nint, Look> looks = new(); readonly Dictionary<string, nint> named = new(); int next = 0x1000, frame, w = 2560, h = 1440; public int SceneW = 1280, SceneH = 720, ScenesSeen, QuietCalls; public bool HideBack;
+    public readonly FrameWatch Watch; public readonly List<(string On, string Before)> Moments = new(); public readonly List<(string View, bool Bound)> Bounds = new(); public readonly List<string> Asked = new(); readonly Dictionary<nint, Look> looks = new(); readonly Dictionary<string, nint> named = new(); int next = 0x1000, frame, w = 2560, h = 1440; public int SceneW = 1280, SceneH = 720, ScenesSeen, QuietCalls; public bool HideBack;
     public Game() => Watch = new(this); public Look At(nint view) => looks.TryGetValue(view, out var l) ? l : default;
     nint T(string name, int tw, int th) { if (named.TryGetValue(name, out var v)) return v; v = next += 16; named[name] = v; looks[v] = new(v + 1000000, tw, th); return v; }
     string NameOf(nint texture) => named.First(n => looks[n.Value].Texture == texture).Key; public nint Any(Random r) => named.Count == 0 || r.Next(4) == 0 ? 0 : named.ElementAt(r.Next(named.Count)).Value;
-    public void Bind(int n, nint c, nint d, string what) { Watch.SceneDepth = looks[T("depth", SceneW, SceneH)].Texture; Watch.BackBuffer = HideBack ? 1 : looks[T("back", w, h)].Texture; Watch.ScreenW = w; Watch.ScreenH = h; if (Watch.Bind(n, c, d) && !Silent) Moments.Add((NameOf(Watch.Picture), what)); }
+    public void Bind(int n, nint c, nint d, string what) { Watch.SceneDepth = looks[T("depth", SceneW, SceneH)].Texture; Watch.BackBuffer = HideBack ? 1 : looks[T("back", w, h)].Texture; Watch.ScreenW = w; Watch.ScreenH = h; if (Watch.Bind(n, c, d) && !Silent) { Moments.Add((NameOf(Watch.Picture), what)); Bounds.Add((named.FirstOrDefault(x => x.Value == Watch.View).Key ?? "?", Watch.Bound)); } }
+    /// <summary>Another view of the same texture.</summary>
+    public nint Second(string name) { string n = name + "'"; if (named.TryGetValue(n, out var v)) return v; v = next += 16; named[n] = v; looks[v] = looks[named[name]]; return v; } public nint Named(string name, int tw, int th) => T(name, tw, th);
     public void Play(int frames, Action one) { for (int i = 0; i < frames; i++) { one(); if (Watch.SceneSeen) ScenesSeen++; Shown(); } }
     public void Shown() { Watch.Presented(); frame++; }
     public void Resize(int nw, int nh) { Watch.Forget(); named.Clear(); w = nw; h = nh; }

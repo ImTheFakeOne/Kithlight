@@ -82,11 +82,11 @@ public sealed class CameraChoice
 /// <summary>Finds the part of the depth texture the scene fills, in texels. Dynamic resolution and upscalers leave the rest unused.</summary>
 public static class SceneSize
 {
-    public static (Vector2 Size, string From) Pick(int texW, int texH, Vector2 drawn, Vector2 actual, Vector2 resolution, int renderHeight, int screenW, int screenH)
+    public static (Vector2 Size, string From) Pick(int texW, int texH, Vector2 actual, Vector2 resolution, int renderHeight, int screenW, int screenH)
     {
         if (texW <= 0 || texH <= 0 || screenW <= 0 || screenH <= 0) return (new(Math.Max(1, texW), Math.Max(1, texH)), "nothing to go by"); float shape = (float)screenW / screenH;
         // A rounded width or height is up to a pixel off, which matters for the shape of a small picture.
         bool Fits(Vector2 s) => float.IsFinite(s.X + s.Y) && s.X >= 64 && s.Y >= 64 && s.X <= texW + .5f && s.Y <= texH + .5f && MathF.Abs(s.X - s.Y * shape) <= 2 + s.X * .01f;
-        if (Fits(drawn)) return (drawn, "the scene's viewport"); if (Fits(actual)) return (actual, "the texture's used size"); if (Fits(resolution)) return (resolution, "the game's resolution"); var byHeight = new Vector2(MathF.Round(renderHeight * shape), renderHeight); if (Fits(byHeight)) return (byHeight, "the render height"); return (new(texW, texH), "the whole texture");
+        if (Fits(actual)) return (actual, "the texture's used size"); if (Fits(resolution)) return (resolution, "the game's resolution"); var byHeight = new Vector2(MathF.Round(renderHeight * shape), renderHeight); if (Fits(byHeight)) return (byHeight, "the render height"); return (new(texW, texH), "the whole texture");
     }
 }
