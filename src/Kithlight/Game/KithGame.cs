@@ -206,7 +206,7 @@ public sealed class KithGame : IDisposable
     }
 
     // --- Battles ---
-    bool CanFight() { if (Save.Team.Any(k => k.Hp > 0)) return true; Toast("Your team is worn out. Rest at an aetheryte.", Ui.Red); return false; }
+    bool CanFight() { if (Astray) return false; if (Save.Team.Any(k => k.Hp > 0)) return true; Toast("Your team is worn out. Rest at an aetheryte.", Ui.Red); return false; }
     void Begin(Battle b, IList<Kith> foes, Actor? foe, bool wild, Vector3 ahead)
     {
         Satchel.Open = false; b.Foes = foes.ToList(); b.Engine = new BattleEngine(Save.Team, foes, wild, rng.Next()) { Night = Host.EorzeaHour is < 6 or >= 18, Known = Save.Befriended }; if (foe is not null) b.Spots[1][0].A = foe;
