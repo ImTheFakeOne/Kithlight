@@ -30,7 +30,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     readonly Func<bool> wanted; readonly object gate = new(); readonly FrameSwap swap = new(); readonly FrameWatch watch; readonly Dictionary<nint, Look> looks = new(256); readonly SceneCamera[] choices = new SceneCamera[CameraChoice.Choices];
     WorldRenderer? renderer; CameraProof? proof; Hook<SetTargets>? hook; Task? making; nint hookedAt; int rehooks, inside, drawingThread, hookThread, uiThread; volatile bool ready, closing, momentOff, gaveUp, wasOn;
     // Set by the hook, read and cleared by the main thread.
-    int drew, seen; Matrix4x4 last, before; bool haveLast, haveBefore; SceneCamera camera; bool haveCamera; Vector2 drawnSize, nudge; long lookNumber = -1, lastHeard, lastInFrame, lastSeen; int pass; bool sampled;
+    int drew, seen; Matrix4x4 last, before; bool haveLast, haveBefore; SceneCamera camera; bool haveCamera; Vector2 drawnSize; long lookNumber = -1, lastHeard, lastInFrame, lastSeen; int pass; bool sampled;
     int inFrameFails, onTopFails, noDepth, streak, notes; Step step; string trouble = "", sizeFrom = "", pictureText = "none yet", depthText = "none yet", lawFrom = ""; Vector2 size; DepthLaw law; nint depthNow; uint screenW, screenH; StringBuilder? tape; volatile bool wantTape; volatile string? taped;
 
     public WorldLayer(Func<bool> wanted) { this.wanted = wanted; watch = new(this); Svc.Pi.UiBuilder.Draw += OnUiDraw; Svc.Pi.UiBuilder.ResizeBuffers += OnResize; }
@@ -127,8 +127,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     {
         Volatile.Write(ref seen, 1); uint n = 16; var v = stackalloc D3D11_VIEWPORT[16]; c->RSGetViewports(&n, v); if (n > 0 && v[0].TopLeftX == 0 && v[0].TopLeftY == 0 && v[0].Width * v[0].Height > drawnSize.X * drawnSize.Y) drawnSize = new(v[0].Width, v[0].Height);
         if (!ReadCamera(out var m) || !SceneCamera.From(m, out choices[0])) return; if (!haveLast || !SceneCamera.From(last, out choices[1])) choices[1] = choices[0]; if (!haveBefore || !SceneCamera.From(before, out choices[2])) choices[2] = choices[1];
-        nudge = choices[0].Jitter; if (nudge == default && MainCamera() is var r && r != null && r->ProjectionMatrix.M34 != 0) { var j = new Vector2(r->ProjectionMatrix.M31, r->ProjectionMatrix.M32) / r->ProjectionMatrix.M34; if (MathF.Abs(j.X) < .02f && MathF.Abs(j.Y) < .02f) nudge = j; }
-        camera = choices[proof?.Choice.Use ?? 0]; haveCamera = true; if (!sampled && proof is { Done: false } p) sampled = p.Sample(c, pass, choices, nudge); pass++;
+        camera = choices[proof?.Choice.Use ?? 0]; haveCamera = true; if (!sampled && proof is { Done: false } p) sampled = p.Sample(c, pass, choices); pass++;
     }
     Look ILooker.At(nint view)
     {
@@ -161,7 +160,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         var r = MainCamera(); bool standard = r != null && r->StandardZ; bool Agrees(DepthLaw l) => l.Sane && l.Reversed != standard;
         // The measured one first, then the matrix's own, then what the camera says about itself.
         if (proof?.Law is { } real) { law = real; lawFrom = "measured"; } else if (DepthLaw.Of(cam.ViewProj) is var own && Agrees(own)) { law = own; lawFrom = "the camera matrix"; } else if (r != null && r->ProjectionMatrix.M34 != 0 && DepthLaw.OfProjection(r->ProjectionMatrix) is var lens && Agrees(lens)) { law = lens; lawFrom = "the projection"; } else if (r != null && DepthLaw.OfPlanes(r->NearPlane, r->FarPlane, standard, r->FiniteFarPlane) is var planes && planes.Sane) { law = planes; lawFrom = "the camera's planes"; } else { law = DepthLaw.OfPlanes(.1f, 0, standard, false); lawFrom = "a guess"; }
-        cam = cam with { ViewProj = law.PutInto(cam.ViewProj) }; renderer!.Jitter = proof is { NudgeKnown: true } ? new Vector2(nudge.X * .5f * size.X, -nudge.Y * .5f * size.Y) : default; return true;
+        cam = cam with { ViewProj = law.PutInto(cam.ViewProj) }; return true;
     }
     static Camera* MainCamera()
     {
@@ -194,7 +193,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             var o = new List<string> { Status + (trouble == "" ? "" : ". " + trouble) }; var dev = Device.Instance(); var rt = RenderTargetManager.Instance(); if (dev == null || rt == null) return o;
             o.Add($"Screen {dev->Width}x{dev->Height}. Picture {pictureText}. Depth {depthText}, {size.X:0}x{size.Y:0} in use (from {sizeFrom})."); if (rt->DepthStencil != null) o.Add($"Game says: used {rt->DepthStencil->ActualWidth}x{rt->DepthStencil->ActualHeight}, made {rt->DepthStencil->AllocatedWidth}x{rt->DepthStencil->AllocatedHeight}, resolution {rt->Resolution_Width}x{rt->Resolution_Height}, height {rt->RenderHeight} of {rt->MaxRenderHeight}, scale {rt->GraphicsRezoScale:0.###}, upscaler {rt->UpscalerRenderScale:0.###}. Viewport {drawnSize.X:0}x{drawnSize.Y:0}.");
             o.Add($"Moment: known {Ask(watch.Certain)}, {(watch.Where.Copy ? "depth copy" : "interface start")} {watch.Where.Order + 1} of scene {watch.Where.Round + 1}, {watch.Frames} frames watched, {watch.Unknown} without one. Hook on: {Ask(hook is { IsEnabled: true })}. Same thread: {Ask(hookThread == uiThread)}.");
-            if (proof is { } p) o.Add($"Camera: {CameraChoice.Names[p.Choice.Use]}{(p.Choice.Forced >= 0 ? " (set by hand)" : "")}, {p.Choice.Agree} of {p.Choice.Votes} votes, {p.Found} of {p.Taken} looks found it. Nudge {p.RealJitter.X:0.#####}, {p.RealJitter.Y:0.#####}, followed: {Ask(p.NudgeKnown)}.");
+            if (proof is { } p) o.Add($"Camera: {CameraChoice.Names[p.Choice.Use]}{(p.Choice.Forced >= 0 ? " (set by hand)" : "")}, {p.Choice.Agree} of {p.Choice.Votes} votes, {p.Found} of {p.Taken} looks found it. Nudge {p.RealJitter.X:0.#####}, {p.RealJitter.Y:0.#####}.");
             o.Add($"Depth: near {law.Near:0.###}, far {(law.Far <= 0 || !float.IsFinite(law.Far) ? "endless" : law.Far.ToString("0"))}, reversed {Ask(law.Reversed)} (from {lawFrom}). Failures: {inFrameFails} inside, {onTopFails} on top. {renderer?.Problem}"); return o;
         }
     }

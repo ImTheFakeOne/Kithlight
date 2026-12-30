@@ -8,9 +8,8 @@ namespace Kithlight.Render;
 /// </summary>
 sealed unsafe class CameraProof : IDisposable
 {
-    const int Slots = 14, Piece = 1024, Most = 400; ID3D11Buffer* copy; readonly int[] lengths = new int[Slots * 2]; readonly SceneCamera[] then = new SceneCamera[CameraChoice.Choices]; Vector2 nudgeThen; bool waiting; int age, turn, nudgeRight, nudgeWrong;
-    public readonly CameraChoice Choice = new(); public int Taken { get; private set; } public int Found { get; private set; } public DepthLaw? Law { get; private set; } public Vector2 RealJitter { get; private set; } /// <summary>The nudge we read each frame was seen to be the one the picture was drawn with.</summary>
-    public bool NudgeKnown => nudgeRight >= 3 && nudgeWrong * 5 < nudgeRight;
+    const int Slots = 14, Piece = 1024, Most = 400; ID3D11Buffer* copy; readonly int[] lengths = new int[Slots * 2]; readonly SceneCamera[] then = new SceneCamera[CameraChoice.Choices]; bool waiting; int age, turn;
+    public readonly CameraChoice Choice = new(); public int Taken { get; private set; } public int Found { get; private set; } public DepthLaw? Law { get; private set; } public Vector2 RealJitter { get; private set; }
     public bool Done => copy == null || Taken >= Most || Choice.Settled && Law is not null;
 
     public CameraProof(ID3D11Device* device)
@@ -20,7 +19,7 @@ sealed unsafe class CameraProof : IDisposable
     public void Dispose() { var b = copy; copy = null; if (b != null) b->Release(); }
 
     /// <summary>Call once a frame, then again each time the scene changes targets, until it says it took one. Different frames look at different passes.</summary>
-    public bool Sample(ID3D11DeviceContext* c, int pass, ReadOnlySpan<SceneCamera> choices, Vector2 nudge)
+    public bool Sample(ID3D11DeviceContext* c, int pass, ReadOnlySpan<SceneCamera> choices)
     {
         if (Done || waiting || pass != turn % 8) return false; ID3D11Buffer** held = stackalloc ID3D11Buffer*[Slots]; uint* first = stackalloc uint[Slots], num = stackalloc uint[Slots]; ID3D11DeviceContext1* c1 = null; if (c->QueryInterface(TerraFX.Interop.Windows.Windows.__uuidof<ID3D11DeviceContext1>(), (void**)&c1).FAILED) c1 = null;
         for (int stage = 0; stage < 2; stage++)
@@ -34,7 +33,7 @@ sealed unsafe class CameraProof : IDisposable
                 b->Release();
             }
         }
-        if (c1 != null) c1->Release(); choices.CopyTo(then); nudgeThen = nudge; waiting = true; age = 0; Taken++; return true;
+        if (c1 != null) c1->Release(); choices.CopyTo(then); waiting = true; age = 0; Taken++; return true;
     }
 
     /// <summary>Call once a frame. Reads the copy when the graphics card is done with it.</summary>
@@ -44,7 +43,7 @@ sealed unsafe class CameraProof : IDisposable
         if (hr.FAILED) { if (hr != DXGI.DXGI_ERROR_WAS_STILL_DRAWING || age > 600) Dispose(); return; }
         bool hit = false; if (map.pData != null) for (int i = 0; i < lengths.Length && !hit; i++) if (lengths[i] >= 16 && Choice.Search(new ReadOnlySpan<float>((byte*)map.pData + i * Piece, lengths[i]), then, out var real, out var law))
         {
-            hit = true; Found++; RealJitter = real.Jitter; if (law.Sane) Law = law; if (nudgeThen.LengthSquared() > 1e-10f || real.Jitter.LengthSquared() > 1e-10f) if (Vector2.Distance(nudgeThen, real.Jitter) < .05f * real.Jitter.Length()) nudgeRight++; else nudgeWrong++;
+            hit = true; Found++; RealJitter = real.Jitter; if (law.Sane) Law = law;
         }
         c->Unmap((ID3D11Resource*)copy, 0); waiting = false; if (!hit) turn++; // This pass had no camera in it. Look at another one next time.
     }
