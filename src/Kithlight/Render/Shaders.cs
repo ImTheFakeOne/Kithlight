@@ -151,4 +151,10 @@ static class Shaders
     Texture2D<float4> Ours : register(t1);
     float4 PS(float4 p : SV_Position) : SV_Target { float4 c = Ours.Load(int3(p.xy, 0)); float a = max(c.a, max(c.r, max(c.g, c.b))); return a > 0 ? float4(c.rgb / a, a) : 0; }
     """;
+
+    /// <summary>What the scene's depth says at a few places, one pixel of answer each: as stored, as a distance, and how much of a kith that far away would be seen.</summary>
+    public const string Spot = Whole + """
+    StructuredBuffer<float4> Spots : register(t1);
+    float4 PS(float4 p : SV_Position) : SV_Target { float4 s = Spots[(uint)p.x]; int2 t = clamp(int2(s.xy * Scene.xy), 0, int2(Scene.xy) - 1); return float4(SceneDepth.Load(int3(t, 0)), 1 / Inv(t), Seen(s.xy * Size.xy, s.z), s.z); }
+    """;
 }

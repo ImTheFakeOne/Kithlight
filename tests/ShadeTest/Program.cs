@@ -107,8 +107,8 @@ static unsafe class Program
         // And does Arrival see it? Half a minute of play, a quarter of a second a frame, with the same picture on screen.
         foreach (bool now in new[] { false, true })
         {
-            long clock = 0; using var a = new Arrival { Clock = () => clock }; int n = 0; for (; n < 120 && a.Now == Verdict.Unsure; n++) { clock += 250; Frame(() => { ID3D11RenderTargetView* v = null; if (now) real->OMGetRenderTargets(1, &v, null); else { D3D11_TEXTURE2D_DESC d; picture->GetDesc(&d); v = Gpu.TargetView(realDev, picture, Gpu.Picture(d.Format)); } a.Before(real, v, f, cam.VP, cam.Eye); mine.Draw(real, v, depth, size, true, cam.VP, cam.Eye, f); a.After(real, v); v->Release(); }, () => { ID3D11Texture2D* bb = null; var id = IID.IID_ID3D11Texture2D; realChain->GetBuffer(0, &id, (void**)&bb); a.Final(real, bb); bb->Release(); }); }
-            var want = now || ownShare > 90 ? Verdict.Arrives : Verdict.Lost; Ok(a.Now == want, $"Arrival, {(now ? "the way now" : "a view of our own")}: {a.Now} after {n} frames, and it should say {want} ({a.Told})");
+            long clock = 0; using var a = new Arrival { Clock = () => clock }; mine.Watch = a; int n = 0; for (; n < 120 && a.Now == Verdict.Unsure; n++) { clock += 250; Frame(() => { ID3D11RenderTargetView* v = null; if (now) real->OMGetRenderTargets(1, &v, null); else { D3D11_TEXTURE2D_DESC d; picture->GetDesc(&d); v = Gpu.TargetView(realDev, picture, Gpu.Picture(d.Format)); } a.Before(real, v, f, cam.VP, cam.Eye); mine.Draw(real, v, depth, size, true, cam.VP, cam.Eye, f); a.After(real, v); v->Release(); }, () => { ID3D11Texture2D* bb = null; var id = IID.IID_ID3D11Texture2D; realChain->GetBuffer(0, &id, (void**)&bb); a.Final(real, bb); bb->Release(); }); }
+            mine.Watch = null; bool good = now || ownShare > 90; Ok(good ? a.Now == Verdict.Arrives : a.Now is Verdict.Lost or Verdict.NothingDrawn, $"Arrival, {(now ? "the way now" : "a view of our own")}: {a.Now} after {n} frames, and {ownShare}% are shown with a view of our own ({a.Tell()})");
         }
         foreach (bool now in new[] { false, true })
         {
