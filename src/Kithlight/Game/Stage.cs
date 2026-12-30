@@ -161,44 +161,74 @@ public sealed partial class Stage(IGameHost host)
         return Clear(a.Pos + up, spot + up + new Vector3(d.X, 0, d.Y) * r) && Clear(spot + up - side, spot + up + side * 1.3f);
     }
 
+    // What the last battle asked for, until Fit is told who is coming
+    (Vector3 You, Vector3 Ahead, float[][] Size, Vector3? FoeAt, IReadOnlyList<(Vector3 P, float R)> Avoid, float Ui) asked;
+    /// <summary>Finds the places for the bodies that will really stand there, wings and tails and all, and puts them into that field. Null where nobody has been named yet: then it could be the widest kith of that size. Returns the width of each side's widest.</summary>
+    public (float Own, float Foe) Fit(Field f, Body[]? own, Body[]? foe)
+    {
+        Body[] Guess(float[] r) => Array.ConvertAll(r, q => { var w = new Body(q); for (int i = 1; i <= GameData.AllSpecies.Count; i++) if (MathF.Abs(KithModels.Get(i).Height * .45f - q) < .001f && Body.Of(i) is var b && b.Side > w.Side) w = b; return w; });
+        Body[][] who = [own is { Length: > 0 } ? own : Guess(asked.Size[0]), foe is { Length: > 0 } ? foe : Guess(asked.Size[1])]; var n = Find(asked.You, asked.Ahead, asked.Size, asked.FoeAt, asked.Avoid, asked.Ui, who); for (int i = 0; i < 4; i++) f.Place[i / 2][i % 2] = n.Place[i / 2][i % 2]; n.Mid.CopyTo(f.Mid, 0); f.Axis = n.Axis; f.Trouble = n.Trouble; return (who[0].Max(b => b.Side), who[1].Max(b => b.Side));
+    }
+    /// <summary>Asks for the ground of a new battle. Nothing is looked at yet: the field is empty until Fit says whose bodies it is for, so that the rays are spent once.</summary>
+    public Field Arrange(Vector3 you, Vector3 ahead, float[][] size, Vector3? foeAt, IReadOnlyList<(Vector3 P, float R)> avoid, float ui = 1) { asked = (you, ahead, size, foeAt, avoid, ui); return new Field(); }
     /// <summary>Finds places for up to four fighters around you on the real ground: two rows facing each other ahead of you, closer together where it is tight, or in single file where there is only a path.
     /// `size` holds the radii of each side's fighters, one or two of them. `foeAt` pins the middle of the far row, for somebody who won't move. `avoid` are others to keep out of, `ui` the size of the interface, whose panel covers the bottom of the screen.</summary>
-    public Field Arrange(Vector3 you, Vector3 ahead, float[][] size, Vector3? foeAt, IReadOnlyList<(Vector3 P, float R)> avoid, float ui = 1)
+    Field Find(Vector3 you, Vector3 ahead, float[][] size, Vector3? foeAt, IReadOnlyList<(Vector3 P, float R)> avoid, float ui, Body[][] who)
     {
-        ahead.Y = 0; ahead = ahead.LengthSquared() < .01f ? new(0, 0, 1) : Vector3.Normalize(ahead); float a = size[0].Max(), b = size[1].Max(); bool twoOwn = size[0].Length > 1, twoFoe = size[1].Length > 1; Field? best = null; Vector3 up = new(0, .8f, 0), eye = you + new Vector3(0, 1.4f, 0); float own0 = size[0][0], own1 = size[0][^1], foe0 = size[1][0], foe1 = size[1][^1];
+        Body Who(int i) => who[i / 2][i % 2 == 0 ? 0 : ^1]; ahead.Y = 0; ahead = ahead.LengthSquared() < .01f ? new(0, 0, 1) : Vector3.Normalize(ahead); float a = size[0].Max(), b = size[1].Max(); bool twoOwn = size[0].Length > 1, twoFoe = size[1].Length > 1; Field? best = null; Vector3 up = new(0, .8f, 0), eye = you + new Vector3(0, 1.4f, 0); Body own0 = Who(0), own1 = Who(1), foe0 = Who(2), foe1 = Who(3);
         // The ways to try: towards them, straight away from the camera so that you hide nobody, then further and further round. On a steep slope, also along it.
         var cam = host.View.CameraPos; var look = you - cam; look.Y = 0; float behind = look.Length(); static float Angle(Vector3 v) => MathF.Atan2(v.X, v.Z); float lens = behind > .8f ? Actor.Wrap(Angle(look) - Angle(ahead)) : 0; var ways = new List<float> { 0, lens }; foreach (float t in new[] { .2f, -.2f, .4f, -.4f }) ways.Add(lens + t); foreach (float t in new[] { .35f, .8f, 1.3f, 1.9f, 2.5f }) { ways.Add(t); ways.Add(-t); } ways.Add(MathF.PI);
         float Slope(float x, float z) => Floor(you.X + x, you.Z + z, you.Y + 1.2f, out var y, 5) ? y - you.Y : 0; var tilt = new Vector3(Slope(1, 0) - Slope(-1, 0), 0, Slope(0, 1) - Slope(0, -1)) / 2; if (tilt.Length() > .6f) { float along = Angle(new(tilt.Z, 0, -tilt.X)) - Angle(ahead); ways.Insert(0, along); ways.Insert(0, along + MathF.PI); }
         // How much of somebody standing there you would cover, as the camera sees it: 0 for nothing, 1 for all.
-        float Covered(Vector3 q, float r) { if (behind <= .8f) return 0; var dir = look / behind; var d = q - cam; float deep = d.X * dir.X + d.Z * dir.Z; if (deep <= behind) return 0; float k = behind / deep, off = (d.X * dir.Z - d.Z * dir.X) * k, half = r * k; if (cam.Y + (q.Y + r - cam.Y) * k > you.Y + 1.8f) return 0; return Math.Clamp((MathF.Min(off + half, .36f) - MathF.Max(off - half, -.36f)) / (2 * half), 0, 1); }
+        float Covered(Vector3 q, Body w) { float r = w.Side; if (behind <= .8f) return 0; var dir = look / behind; var d = q - cam; float deep = d.X * dir.X + d.Z * dir.Z; if (deep <= behind) return 0; float k = behind / deep, off = (d.X * dir.Z - d.Z * dir.X) * k, half = r * k; if (cam.Y + (q.Y + w.Mid - cam.Y) * k > you.Y + 1.8f) return 0; return Math.Clamp((MathF.Min(off + half, .36f) - MathF.Max(off - half, -.36f)) / (2 * half), 0, 1); }
         // How much is lost under the battle panel or past the edges of the screen, from 0 to 1.
         var shot = host.View; float scale = MathF.Min(shot.Size.Y / 1080 * ui, MathF.Min(shot.Size.X / 1180, shot.Size.Y / 700)), panel = shot.Origin.Y + shot.Size.Y - 366 * scale;
-        float Under(Vector3 q, float r) { if (behind <= .8f) return 0; if (!Project(shot, q, out var feet) || !Project(shot, q + new Vector3(0, r / .45f, 0), out var top)) return 1; float x = feet.X - shot.Origin.X; if (x < 0 || x > shot.Size.X) return 1; float floor = MathF.Abs(x - shot.Size.X / 2) < 740 * scale ? panel : shot.Origin.Y + shot.Size.Y; return Math.Clamp((feet.Y - floor) / MathF.Max(1, feet.Y - top.Y), 0, 1); }
-        float Unseen(Vector3 q, float r) { float c = Covered(q, r), u = Under(q, r); return (c > .2f ? 1.5f + c : c * .5f) + (u > .12f ? 1.2f + u : u * .5f); }
+        float Under(Vector3 q, Body w) { if (behind <= .8f) return 0; if (!Project(shot, q, out var feet) || !Project(shot, q + new Vector3(0, w.High, 0), out var top)) return 1; float x = feet.X - shot.Origin.X; if (x < 0 || x > shot.Size.X) return 1; float half = MathF.Abs(feet.Y - top.Y) / w.High * w.Side; float floor = MathF.Abs(x - shot.Size.X / 2) - half * .7f < 740 * scale ? panel : shot.Origin.Y + shot.Size.Y; return Math.Clamp((feet.Y - floor) / MathF.Max(1, feet.Y - top.Y), 0, 1); }
+        float Unseen(Vector3 q, Body w) { float c = Covered(q, w), u = Under(q, w); return (c > .2f ? 1.5f + c : c * .5f) + (u > .12f ? 2.4f + u * 2 : u * .5f); }
+        // How much of each fighter the others hide, judging them by the oval each fills on screen, thickest in the middle, and whoever is in front by a slightly squarer one. More than a little is worse than turning the whole field, but never as bad as having no floor.
+        Span<(Vector2 C, Vector2 R, float Deep)> seen = stackalloc (Vector2, Vector2, float)[4]; Span<bool> here = [true, twoOwn, true, twoFoe];
+        static float Shared(in (Vector2 C, Vector2 R, float Deep) o, in (Vector2 C, Vector2 R, float Deep) by) { float hid = 0, all = 0; for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) { var p = new Vector2(i, j) / 3; if (p.LengthSquared() > 1.05f) continue; float thick = 1.25f - p.LengthSquared(); all += thick; var d = (o.C + p * o.R - by.C) / (by.R * 1.16f); d *= d; if (d.LengthSquared() < 1) hid += thick; } return hid / all; }
+        float Hidden(Span<Vector3> at, Vector3 f, Span<(Vector2 C, Vector2 R, float Deep)> seen, Span<bool> here)
+        {
+            if (behind <= .8f) return 0; for (int i = 0; i < 4; i++) if (here[i])
+            {
+                // Everyone faces across. Seen from an angle, length counts as width, and from above it counts as height too.
+                var w = Who(i); var to = i < 2 ? f : -f; var c = at[i] + to * ((w.Front - w.Back) / 2) + new Vector3(0, w.Mid, 0); var see = c - cam; float deep = see.Length(); see /= deep; float along = (w.Front + w.Back) / 2, turn = see.X * to.Z - see.Z * to.X, flat = MathF.Sqrt(see.X * see.X + see.Z * see.Z), px = 0; if (!Project(shot, c, out var m) || !Project(shot, c + new Vector3(0, 1, 0), out var one)) return 9; px = (m.Y - one.Y) / MathF.Max(.3f, flat);
+                float across = MathF.Sqrt(w.Side * w.Side * MathF.Max(0, 1 - turn * turn) + along * along * turn * turn), up = (w.High - w.Low) / 2 * flat; float lying = MathF.Sqrt(MathF.Max(0, 1 - turn * turn) * along * along + w.Side * w.Side * turn * turn) * MathF.Abs(see.Y); seen[i] = (m, new Vector2(across, MathF.Sqrt(up * up + lying * lying)) * px, deep);
+            }
+            float bad = 0; for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) if (i != j && here[i] && here[j] && seen[j].Deep < seen[i].Deep) { float c = Shared(seen[i], seen[j]); bad += c > .14f ? 1.3f + c * 2 : c * .4f; } return MathF.Min(bad, 4) + bad * .05f;
+        }
+        bool Edge(Vector3 q) => Floor(q.X, q.Z, q.Y + .6f, out var y, 3) && MathF.Abs(y - q.Y) < 1.6f;
         // Open, open but further from you, close together, and in file.
         for (int shape = 0; shape < 4; shape++)
         {
             // Sideways and forward from you, for each of the four. Alone, yours stands a step to the side so that you don't hide it.
-            float room = shape < 2 ? 2.3f : 1.7f, side = shape < 2 ? .75f : .5f, shift = twoOwn || shape == 3 ? 0 : a + side, z0 = shape switch { 0 => 1.2f, 1 => 2.8f, _ => .8f } + a, z1 = z0 + a + b + room; Vector2[] at;
-            if (shape < 3) at = [new(twoOwn ? -a - side : shift, z0), new(a + side, z0), new(shift - (twoFoe ? b + side : 0), z1), new(shift + b + side, z1)];
-            else { float back = .5f + own1, front = twoOwn ? back + own1 + own0 + .2f : .5f + own0, f = front + own0 + foe0 + room; at = [new(0, front), new(0, back), new(0, f), new(0, f + foe0 + foe1 + .2f)]; }
-            var mid = new[] { twoOwn ? (at[0] + at[1]) / 2 : at[0], twoFoe ? (at[2] + at[3]) / 2 : at[2] };
-            foreach (float turn in ways)
+            float room = shape < 2 ? 2.3f : 1.7f, side = shape < 2 ? .75f : .5f, z0 = shape switch { 0 => 1.2f, 1 => 2.8f, _ => .8f } + a, z1 = z0 + MathF.Max(own0.Front, own1.Front) + MathF.Max(foe0.Front, foe1.Front) + room;
+            // Where wide or tall ones would hide those across from them, the rows slide apart sideways: yours to one side and theirs to the other, or a pair of yours round a pair of theirs.
+            Vector2[] Rows(float slide)
             {
-                var f = Vector3.Transform(ahead, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)); var right = new Vector3(-f.Z, 0, f.X); var o = foeAt is { } pin ? pin - f * mid[1].Y - right * mid[1].X : you; Vector3 On(Vector2 q) => o + right * q.X + f * q.Y; var field = new Field { Axis = f }; float bad = shape * .1f, lo = 99999, hi = -99999; int lost = 0;
-                float guess = 0; for (int i = 0; i < 4; i++) if (!(i == 1 && !twoOwn || i == 3 && !twoFoe)) guess += Unseen(On(at[i]) with { Y = you.Y }, size[i / 2][i % 2 == 0 ? 0 : ^1]); bad += guess; if (best is not null && bad >= best.Trouble) continue;
+                if (shape == 3) { float Long(int i, bool front) => MathF.Max(front ? Who(i).Front : Who(i).Back, size[i / 2][i % 2 == 0 ? 0 : ^1]); float back = .5f + Long(1, false), first = twoOwn ? back + Long(1, true) + Long(0, false) + .2f : .5f + Long(0, false), f = first + Long(0, true) + Long(2, true) + room; return [new(0, first), new(0, back), new(0, f), new(0, f + Long(2, false) + Long(3, true) + .2f)]; }
+                float gap = twoOwn ? side + (.3f - side) * slide : side, theirs = twoFoe ? foe0.Side + foe1.Side + gap : foe0.Side, open = twoOwn ? side + slide * theirs * .75f : side, c = twoOwn ? 0 : own0.Side + side; c += (twoOwn ? 0 : -theirs - .5f - c) * slide; return [new(twoOwn ? -own0.Side - open : own0.Side + side, z0), new(own1.Side + open, z0), new(c - (twoFoe ? foe0.Side + gap : 0), z1), new(c + foe1.Side + gap, z1)];
+            }
+            foreach (float turn in ways) for (int slid = 0; slid < (shape == 3 ? 1 : 4); slid++)
+            {
+                var at = Rows(slid / 3f); var mid = (Own: twoOwn ? (at[0] + at[1]) / 2 : at[0], Foe: twoFoe ? (at[2] + at[3]) / 2 : at[2]);
+                var f = Vector3.Transform(ahead, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)); var right = new Vector3(-f.Z, 0, f.X); var o = foeAt is { } pin ? pin - f * mid.Foe.Y - right * mid.Foe.X : you; Vector3 On(Vector2 q) => o + right * q.X + f * q.Y; var field = new Field { Axis = f }; float bad = shape * .1f + slid * .12f, lo = 99999, hi = -99999; int lost = 0;
+                float guess = 0; for (int i = 0; i < 4; i++) if (!(i == 1 && !twoOwn || i == 3 && !twoFoe)) guess += Unseen(On(at[i]) with { Y = you.Y }, Who(i)); Span<Vector3> stand = [On(at[0]) with { Y = you.Y }, On(at[1]) with { Y = you.Y }, On(at[2]) with { Y = you.Y }, On(at[3]) with { Y = you.Y }]; guess += Hidden(stand, f, seen, here); bad += guess; if (best is not null && bad >= best.Trouble) continue;
                 for (int i = 0; i < 4; i++)
                 {
-                    if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = On(at[i]); float near = foeAt is { } fp && i > 1 ? fp.Y : you.Y, r = size[i / 2][i % 2 == 0 ? 0 : ^1]; bool floor = Floor(q.X, q.Z, near + .9f, out var y, 3.8f) && MathF.Abs(y - near) < 2.4f; if (!floor) { bad += 10; lost++; y = near; if (lost > 1 && best is not null) break; } q.Y = y; field.Place[i / 2][i % 2] = q; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
+                    if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = On(at[i]); float near = foeAt is { } fp && i > 1 ? fp.Y : you.Y, r = size[i / 2][i % 2 == 0 ? 0 : ^1]; bool floor = Floor(q.X, q.Z, near + .9f, out var y, 3.8f) && MathF.Abs(y - near) < 2.4f; if (!floor) { bad += 30; lost++; y = near; if (lost > 1 && best is not null) break; } q.Y = y; field.Place[i / 2][i % 2] = q; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
                     if (Vector2.Distance(Flat(q), Flat(you)) < r + .4f) bad += 5; foreach (var (p, w) in avoid) if (MathF.Abs(p.Y - y) < 2.5f && Vector2.Distance(Flat(q), Flat(p)) < r + w + .1f) bad += 4;
                 }
                 // Now that the real floor is known, look again.
-                if (lost == 0) { for (int i = 0; i < 4; i++) if (!(i == 1 && !twoOwn || i == 3 && !twoFoe)) bad += Unseen(field.Place[i / 2][i % 2], size[i / 2][i % 2 == 0 ? 0 : ^1]); bad -= guess; }
-                if (best is not null && bad >= best.Trouble) continue; if (!twoOwn) field.Place[0][1] = On(at[1]) with { Y = field.Place[0][0].Y }; if (!twoFoe) field.Place[1][1] = On(at[3]) with { Y = field.Place[1][0].Y }; if (hi - lo > 1.7f) bad += 3; for (int s = 0; s < 2; s++) field.Mid[s] = On(mid[s]) with { Y = (field.Place[s][0].Y + field.Place[s][(s == 0 ? twoOwn : twoFoe) ? 1 : 0].Y) / 2 };
+                if (lost == 0) { for (int i = 0; i < 4; i++) if (!(i == 1 && !twoOwn || i == 3 && !twoFoe)) { stand[i] = field.Place[i / 2][i % 2]; bad += Unseen(stand[i], Who(i)); } bad += Hidden(stand, f, seen, here) - guess; }
+                if (best is not null && bad >= best.Trouble) continue; if (!twoOwn) field.Place[0][1] = On(at[1]) with { Y = field.Place[0][0].Y }; if (!twoFoe) field.Place[1][1] = On(at[3]) with { Y = field.Place[1][0].Y }; if (hi - lo > 1.7f) bad += 3; for (int s = 0; s < 2; s++) field.Mid[s] = On(s == 0 ? mid.Own : mid.Foe) with { Y = (field.Place[s][0].Y + field.Place[s][(s == 0 ? twoOwn : twoFoe) ? 1 : 0].Y) / 2 };
                 // From the middle, everyone's place has to be in the open with room behind them, and you have to be able to see it.
                 var c = (field.Mid[0] + field.Mid[1]) / 2; if (!Floor(c.X, c.Z, c.Y + .5f, out var cy, 3) || MathF.Abs(cy - c.Y) > .8f) bad += 3; c.Y = MathF.Max(c.Y, cy);
-                for (int i = 0; i < 4 && lost == 0 && (best is null || bad < best.Trouble); i++) { if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = field.Place[i / 2][i % 2]; var d = q - c; if (!Clear(c + up, q + Vector3.Normalize(d) * (size[i / 2][i % 2 == 0 ? 0 : ^1] + .7f) + up)) bad += 5; if (!Clear(eye, q + up)) bad += 2; } if (lost == 0 && !Clear(eye, c + up)) bad += 2;
-                field.Trouble = bad; if (best is null || bad < best.Trouble) best = field; if (bad < 1) return best;
+                for (int i = 0; i < 4 && lost == 0 && (best is null || bad < best.Trouble); i++) { if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = field.Place[i / 2][i % 2]; var d = q - c; if (!Clear(c + up, q + Vector3.Normalize(d) * (size[i / 2][i % 2 == 0 ? 0 : ^1] + .7f) + up)) bad += 5; if (!Clear(eye, q + up)) bad += 2; if (best is not null && bad >= best.Trouble) break;
+                    // Nobody is put with their toes over an edge: there has to be floor a step further out, and to either side.
+                    var on = Vector3.Normalize(d with { Y = 0 } + f * .001f) * (MathF.Min(1, size[i / 2][i % 2 == 0 ? 0 : ^1]) + .3f); if (!Edge(q + on) || !Edge(q + new Vector3(on.Z, 0, -on.X)) || !Edge(q - new Vector3(on.Z, 0, -on.X))) bad += 4; } if (lost == 0 && !Clear(eye, c + up)) bad += 2;
+                if (slid > 0 && !twoOwn) { var line = field.Mid[1] - field.Mid[0]; line.Y = 0; if (line.LengthSquared() > .01f) field.Axis = Vector3.Normalize(line); } field.Trouble = bad; if (best is null || bad < best.Trouble) best = field; if (bad < 1) return best;
             }
         }
         // Nowhere is good. Whoever has no floor takes the nearest there is around you, steep or not, clear of everyone placed before.

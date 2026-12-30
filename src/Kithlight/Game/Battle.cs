@@ -93,16 +93,20 @@ public sealed class Battle
     {
         var a = s.A; if (a.Fainting || a.Hidden) { g.Stage.Settle(a, dt); return; } var goal = s.Place; var you = g.Host.PlayerPos; static Vector3 Level(Vector3 v) => v with { Y = 0 };
         // Left alone, it comes to the middle. Yours stops short of standing right in front of you.
-        if (alone[side]) { var to = Level(Field.Mid[side] - s.Place); float l = to.Length(), go = side == 1 ? l : l - a.Radius - .55f; if (go > .1f) goal += to / l * go; } var off = Level(goal - you); float need = a.Radius + .45f; if (off.Length() < need) goal = you + (off.LengthSquared() < .01f ? side == 0 ? Field.Axis : -Field.Axis : Vector3.Normalize(off)) * need;
+        if (alone[side]) { var to = Level(Field.Mid[side] - s.Place); float l = to.Length(), go = side == 1 ? l : l - Body.Of(a.Model, a.Scale).Side - .55f; if (go > .1f) goal += to / l * go; } var off = Level(goal - you); float need = a.Radius + .45f; if (off.Length() < need) goal = you + (off.LengthSquared() < .01f ? side == 0 ? Field.Axis : -Field.Axis : Vector3.Normalize(off)) * need;
         // If you are in the way it goes round you, wide enough not to brush past.
         var path = Level(goal - a.Pos); bool there = path.Length() < .3f; if (!there) { var to = Level(you - a.Pos); float t = Math.Clamp(Vector3.Dot(to, path) / path.LengthSquared(), 0, 1); var miss = path * t - to; if (miss.Length() < a.Radius + .5f && (t > 0 || to.Length() < need)) { var aside = Vector3.Normalize(new Vector3(path.Z, 0, -path.X)); goal = you + aside * (Vector3.Dot(miss, aside) < 0 ? -1 : 1) * (a.Radius + .9f); } }
         g.Stage.Move(a, there && a.Speed < .5f ? a.Pos : goal, 5.5f, dt); if (!there) return; bool busy = s.Toward is { } && s.ActAge < 1; a.Face(busy ? s.Toward!.Pos : a.Pos + Field.Axis * (side == 0 ? 5 : -5), dt, busy ? 12 : 6);
     }
-    /// <summary>Remembers what the places were measured for, so that a bigger kith stepping in can be given more room.</summary>
-    public void Measured(float own, float foe) { sized[0] = own; sized[1] = foe; }
-    void MakeRoom(int side, Spot s, float r)
+    /// <summary>Now that it is known who fights, finds everybody a place that suits their real bodies, and remembers the widest, so that a wider kith stepping in can be given more room.</summary>
+    public void Measured(float own, float foe)
     {
-        float more = r - sized[side]; if (more < .12f) return; var o = s.Place - Field.Mid[side]; o.Y = 0; var q = s.Place + (o.LengthSquared() < .01f ? default : Vector3.Normalize(o) * more) + Field.Axis * (side == 0 ? -more : more); var up = new Vector3(0, .8f, 0);
+        // A duel begins before the other Keeper's kith have been named.
+        static Body[] Bodies(IEnumerable<Kith> l) => l.Take(2).Select(k => Body.Of(k.Species, k.Elder ? 2.1f : 1)).ToArray(); bool duel = Kind == BattleKind.Duel; (sized[0], sized[1]) = g.Stage.Fit(Field, duel ? null : Bodies(Mine.Where(k => k.Hp > 0)), duel ? null : Bodies(Foes));
+    }
+    void MakeRoom(int side, Spot s, float wide)
+    {
+        float more = MathF.Min(2, wide - sized[side]); if (more < .12f) return; var o = s.Place - Field.Mid[side]; o.Y = 0; var q = s.Place + (o.LengthSquared() < .01f ? default : Vector3.Normalize(o) * more) + Field.Axis * (side == 0 ? -more : more); var up = new Vector3(0, .8f, 0);
         if (g.Stage.Floor(q.X, q.Z, s.Place.Y + .6f, out var y, 2) && MathF.Abs(y - s.Place.Y) < 1.2f && g.Stage.Clear(s.Place + up, new Vector3(q.X, y, q.Z) + up)) s.Place = new(q.X, y, q.Z);
     }
 
@@ -178,7 +182,7 @@ public sealed class Battle
     void StepIn(BattleEvent e, Spot s)
     {
         var v = e.View!; var a = s.A; bool here = s.V.Species == 0 && !a.Hidden && a.Fade > .3f && a.Model == v.Species && a.Prismatic == v.Prismatic;
-        if (!here) { if (s.V.Species > 0) g.Depart(a); s.A = a = new Actor { Model = v.Species, Prismatic = v.Prismatic, Seed = (v.TeamIndex * 3.7f + v.Species) % 10, Fade = 0 }; } Dress(a, v); a.Hidden = false; MakeRoom(e.Side, s, a.Radius);
+        if (!here) { if (s.V.Species > 0) g.Depart(a); s.A = a = new Actor { Model = v.Species, Prismatic = v.Prismatic, Seed = (v.TeamIndex * 3.7f + v.Species) % 10, Fade = 0 }; } Dress(a, v); a.Hidden = false; MakeRoom(e.Side, s, Body.Of(a.Model, a.Scale).Side);
         if (!here) { var from = s.Place + Field.Axis * (e.Side == 0 ? -.9f : .9f); if (!g.Stage.Floor(from.X, from.Z, s.Place.Y + .5f, out var y, 2) || MathF.Abs(y - s.Place.Y) > .8f || !g.Stage.Clear(s.Place + new Vector3(0, .7f, 0), new Vector3(from.X, y + .7f, from.Z)) || Vector2.Distance(new(from.X, from.Z), new(g.Host.PlayerPos.X, g.Host.PlayerPos.Z)) < a.Radius + .4f) from = s.Place; else from.Y = y; g.Stage.Warp(a, from); a.Yaw = MathF.Atan2(Field.Axis.X, Field.Axis.Z) + (e.Side == 0 ? 0 : MathF.PI); g.Stage.Burst(a.Mid, 0xFFD98A, 22, 2.2f, .07f, .8f, 1, 0); g.Host.Play(Sfx.Kindle); }
         See(e); s.On = true; s.Toward = null; s.Dash = -1; s.Lying = 0; s.ActAge = s.HitAge = 9; alone[e.Side] = false; s.Ghost = s.Hp = s.HpNow; s.Stamina = s.StaminaNow; if (e.Side == 1) g.Seen(v.Species, v.Prismatic);
     }

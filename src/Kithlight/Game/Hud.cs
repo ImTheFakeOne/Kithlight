@@ -44,13 +44,24 @@ public sealed partial class Hud(KithGame g)
     }
 
     // --- Names over heads ---
+    readonly List<WildOne> named = new(); readonly List<Vector2> taken = new(); static Vector3 here; static readonly Comparison<WildOne> nearer = (a, b) => Vector3.DistanceSquared(a.A.Pos, here).CompareTo(Vector3.DistanceSquared(b.A.Pos, here));
+    /// <summary>Wild kith close enough to have a name over them, nearest first. Where two names would lie on each other, the nearer one stays and the other fades until there is room again.</summary>
+    void MakeRoom()
+    {
+        named.Clear(); taken.Clear(); here = g.Host.PlayerPos; foreach (var w in g.Wild) if (Vector3.DistanceSquared(w.A.Pos, here) <= 19 * 19) named.Add(w); else w.Named = 1; named.Sort(nearer);
+        foreach (var w in named)
+        {
+            bool room = true; if (!w.A.Hidden && g.Stage.Words(w.A) > .05f && g.Stage.Project(w.A.Top + new Vector3(0, .22f, 0), out var p)) { float more = w.Named < .5f ? 1.12f : .94f, wide = 118 * more * ui.S, tall = 44 * more * ui.S; foreach (var q in taken) if (MathF.Abs(q.X - p.X) < wide && MathF.Abs(q.Y - p.Y) < tall) { room = false; break; } if (room) taken.Add(p); }
+            w.Named += ((room ? 1 : 0) - w.Named) * MathF.Min(1, g.Dt * 8);
+        }
+    }
     void Plates(float vis)
     {
-        if (vis < .05f || g.Talk is not null) return; void Plate(Actor a, string name, string sub, uint col, Element e1, Element e2, float reach)
+        if (vis < .05f || g.Talk is not null) return; void Plate(Actor a, string name, string sub, uint col, Element e1, Element e2, float reach, float clear = 1)
         {
-            float d = Vector3.Distance(a.Pos, g.Host.PlayerPos), al = Math.Clamp((reach - d) / 5, 0, 1) * a.Fade * vis; if (al < .05f || (al *= g.Stage.Words(a)) < .05f || !g.Stage.Project(a.Top + new Vector3(0, .22f, 0), out var p)) return; Tag(p, name, sub, col, e1, e2, al);
+            float d = Vector3.Distance(a.Pos, g.Host.PlayerPos), al = Math.Clamp((reach - d) / 5, 0, 1) * a.Fade * vis * clear; if (al < .05f || (al *= g.Stage.Words(a)) < .05f || !g.Stage.Project(a.Top + new Vector3(0, .22f, 0), out var p)) return; Tag(p, name, sub, col, e1, e2, al);
         }
-        int lead = Roads.TeamLevel(g.Save); foreach (var w in g.Wild) { if (Vector3.DistanceSquared(w.A.Pos, g.Host.PlayerPos) > 19 * 19) continue; var k = w.Spawn.Kith; var sp = GameData.GetSpecies(k.Species); bool known = g.Save.Seen.Contains(k.Species); Plate(w.A, (k.Prismatic ? "Prismatic " : "") + (known ? sp.Name : "???"), $"Lv. {k.Level}", k.Prismatic ? 0xFFE9A8 : k.Level > lead + 5 ? Ui.Red : k.Level > lead + 2 ? 0xF0B942 : Ui.Cream, known ? sp.Primary : Element.None, known ? sp.Secondary : Element.None, 19); }
+        int lead = Roads.TeamLevel(g.Save); MakeRoom(); foreach (var w in named) { var k = w.Spawn.Kith; var sp = GameData.GetSpecies(k.Species); bool known = g.Save.Seen.Contains(k.Species); Plate(w.A, (k.Prismatic ? "Prismatic " : "") + (known ? sp.Name : "???"), $"Lv. {k.Level}", k.Prismatic ? 0xFFE9A8 : k.Level > lead + 5 ? Ui.Red : k.Level > lead + 2 ? 0xF0B942 : Ui.Cream, known ? sp.Primary : Element.None, known ? sp.Secondary : Element.None, 19, w.Named); }
         foreach (var s in g.Sights) if (s.S.Kind == SightKind.Rival && !s.A.Hidden) { Plate(s.A, s.S.Name, $"Rival, {s.S.Team.Count} kith, Lv. {s.S.Team.Max(k => k.Level)}", Ui.Mix(KithModels.ElementColor(s.S.Element), 0xFFFFFF, .35f), Element.None, Element.None, 24); if (s.Hailed && g.Stage.Project(s.A.Top + new Vector3(0, .75f, 0), out var p)) ui.Text("!", p - new Vector2(0, 56 * ui.S), 44, Ui.Gold, vis * g.Stage.Words(s.A), .5f); } if (g.Elder is { } e && !e.A.Hidden) { var es = GameData.GetSpecies(e.E.Species); Plate(e.A, e.E.Name, $"Elder, Lv. {e.E.Level}", Ui.Gold, es.Primary, es.Secondary, 60); }
         foreach (var f in g.Fellows.Values) if (f.P is { } p && g.Stage.Project(f.Body.Pos + new Vector3(0, 2.25f, 0), out var q)) Tag(q, p.Name, p.Busy ? "Keeper, busy" : "Keeper", 0xBFE2F6, Element.None, Element.None, Math.Clamp((30 - Vector3.Distance(f.Body.Pos, g.Host.PlayerPos)) / 6, 0, 1) * vis * (f.A.Hidden ? 1 : g.Stage.Words(f.A)));
         foreach (var s in g.Starters) { var sp = GameData.GetSpecies(s.K.Species); Plate(s.A, sp.Name, sp.Primary.ToString(), Ui.Cream, sp.Primary, Element.None, 30); }

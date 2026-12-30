@@ -1,6 +1,19 @@
 using System.Numerics; using Kithlight.Core.Models; using Kithlight.Render;
 namespace Kithlight.Game;
 
+/// <summary>How far a standing kith reaches from the spot it stands on: to each side, ahead and behind, and from its underside to its top. Height alone says little: a ray is four times as wide as it is tall.</summary>
+public readonly record struct Body(float Side, float Front, float Back, float Low, float High)
+{
+    /// <summary>Somebody about whom only a radius is known.</summary>
+    public Body(float r) : this(r, r, r, 0, r / .45f) { }
+    public float Mid => (Low + High) / 2; static readonly Dictionary<KithMesh, Body> known = new(); static readonly Matrix4x4[] rest = new Matrix4x4[256];
+    /// <summary>Measured once from the model at rest, and kept.</summary>
+    public static Body Of(KithMesh m)
+    {
+        if (known.TryGetValue(m, out var b)) return b; KithRenderer.Pose(m, default, Matrix4x4.Identity, rest); Vector3 lo = new(9999), hi = new(-9999); foreach (ref readonly var v in m.V.AsSpan()) { var p = Vector3.Transform(v.P, rest[v.Part]); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); } return known[m] = new(MathF.Max(-lo.X, hi.X), hi.Z, -lo.Z, lo.Y, hi.Y);
+    }
+    public static Body Of(int model, float scale = 1) { var b = Of(KithModels.Get(model)); return new(b.Side * scale, b.Front * scale, b.Back * scale, b.Low * scale, b.High * scale); }
+}
 /// <summary>The half of Stage that puts everything of ours into the world: how kith stand on the ground, and the frame handed to the real renderer.</summary>
 public sealed partial class Stage
 {
