@@ -27,7 +27,7 @@ unsafe
     void TalkThrough() => Until(() => g.Talk is null, 40, () => h.Down.Add(GameKey.Interact));
 
     // === MOVEMENT (obstacle course; run alone with ONLY=move) ===
-    fail += Movement.Run(); if (Environment.GetEnvironmentVariable("ONLY") == "move") { Console.WriteLine(fail == 0 ? "ALL PASS" : $"{fail} FAILED"); return fail; }
+    if (Environment.GetEnvironmentVariable("ONLY") != "play") fail += Movement.Run(); /* ONLY=play skips it */ if (Environment.GetEnvironmentVariable("ONLY") == "move") { Console.WriteLine(fail == 0 ? "ALL PASS" : $"{fail} FAILED"); return fail; }
     // === END MOVEMENT ===
 
     Frame(); g.Enter(); Run(1.8f); Frame("play_01_title.png"); Check("FFXIV interface hidden", !h.Native); Check("guide appears and speaks", Until(() => g.Talk is not null, 8)); Run(3); Frame("play_02_guide.png"); TalkThrough(); Check("three companions offered", g.Starters.Count == 3); Run(1.5f); Frame("play_03_starters.png");
@@ -37,7 +37,7 @@ unsafe
     Run(2); cfg.BoldKith = false; Check("wild kith around", Until(() => g.Wild.Count > 0, 40, () => { h.PlayerPos += new Vector3(0, 0, 5f / 30); h.PlayerRot = h.CamYaw = 0; }), $"{g.Wild.Count}"); Run(1); var w = g.Wild.OrderBy(x => Vector3.Distance(x.A.Pos, h.PlayerPos)).First(); WalkTo(w.A.Pos, 6.5f); h.CamYaw += .35f; Run(1); Frame("play_04_field.png"); h.CamYaw -= .35f;
     int wins = 0, bonds = 0, fights = 0, losses = 0, pairs = 0; void Settle() { while (g.Learning.Count > 0) { g.Learn(0); Frame(); } }
     // Plays by pressing keys, the way a person would. `aim` and `to` remember what the last key was leading up to.
-    int aim = 2, to = 0; var turns = new List<float>(); float turn = -1; bool lit = false; var shots = new Dictionary<string, string>(); float close = 9, onMe = 9; string who = "";
+    int aim = 2, to = 0; var turns = new List<float>(); float turn = -1; bool lit = false; var shots = new Dictionary<string, string>(); float close = 9, onMe = 9; string who = "", whoMe = "";
     void Snap(string when, int after) { if (!shots.Remove(when, out var f)) return; for (int i = 0; i < after; i++) Frame(); Frame(f); }
     void Press(Battle b, bool light)
     {
@@ -46,15 +46,18 @@ unsafe
         else if (b.Menu == BattleMenu.Lanterns) { key = g.Carried.FindIndex(l => l.Key == "paper"); if (key < 0) key = 0; Snap("lanterns", 6); } else if (b.Menu == BattleMenu.Team) key = to; else if (b.Menu == BattleMenu.Items) key = 8;
         else
         {
-            var soft = light && b.Kind == BattleKind.Wild && !lit && g.Carried.Count > 0 ? new[] { 2, 3 }.Where(t => b.Target(t).On && b.Target(t).HpNow < .6f).ToList() : []; if (soft.Count > 0) { aim = soft[0]; lit = true; key = 5; }
+            var soft = light && b.Kind == BattleKind.Wild && !lit && g.Carried.Count > 0 ? new[] { 2, 3 }.Where(t => b.Target(t).On && b.Target(t).V.Level <= g.Save.LevelCap + 4).ToList() : []; if (soft.Count > 0) { aim = soft[0]; lit = true; key = 5; }
             else if (b.Engine is { } e) { var a = e.ChooseAi(0)[b.Slot]; if (a is { Type: ActionType.Move }) { key = a.Index; aim = a.Target; } else if (a is { Type: ActionType.Swap } && b.Bench().Contains(a.Index) && b.Plan[0]?.Index != a.Index) { key = 6; to = a.Index; } }
             else { var v = b.At(0, b.Slot).V; aim = 2 + frames % 2; if (!v.Spent) key = Math.Max(0, Enumerable.Range(0, v.Holds!.Count).FirstOrDefault(i => v.Holds[i] == 0 && b.Aims(b.Slot, GameData.GetMove(b.KithAt(b.Slot)!.Moves[i])).Count > 0, 4)); }
         }
         h.Down.Add(GameKey.D1 + key);
     }
+    // From one second in, once whoever you had walked right up to has stepped clear, nobody may touch you, standing or walking.
+    Battle? seen = null; int begun = 0;
     void Look(Battle b)
     {
-        var l = b.All.Where(x => x.On && !x.A.Hidden).Select(x => x.A).ToList(); foreach (var x in l) { if (x.Speed < .2f) onMe = MathF.Min(onMe, Vector2.Distance(new(x.Pos.X, x.Pos.Z), new(h.PlayerPos.X, h.PlayerPos.Z)) - x.Radius); foreach (var y in l) if (x != y && x.Speed + y.Speed < .2f) { float d = Vector2.Distance(new(x.Pos.X, x.Pos.Z), new(y.Pos.X, y.Pos.Z)) - x.Radius - y.Radius; if (d < close) { close = d; who = $"{b.Kind} {GameData.GetSpecies(x.Model).Name}/{GameData.GetSpecies(y.Model).Name}"; } } }
+        if (b != seen) { seen = b; begun = 0; } begun++;
+        var l = b.All.Where(x => x.On && !x.A.Hidden).Select(x => x.A).ToList(); foreach (var x in l) { if (begun > 30) { float me = Vector2.Distance(new(x.Pos.X, x.Pos.Z), new(h.PlayerPos.X, h.PlayerPos.Z)) - x.Radius; if (me < onMe) { onMe = me; whoMe = $"{b.Kind} {GameData.GetSpecies(x.Model).Name}, turn {b.Engine?.Turn}, {(b.Spots[0].Any(q => q.A == x) ? "yours" : "theirs")}, trouble {b.Field.Trouble:0.0}, {b.Line}"; } } foreach (var y in l) if (x != y && x.Speed + y.Speed < .2f) { float d = Vector2.Distance(new(x.Pos.X, x.Pos.Z), new(y.Pos.X, y.Pos.Z)) - x.Radius - y.Radius; if (d < close) { close = d; who = $"{b.Kind} {GameData.GetSpecies(x.Model).Name}/{GameData.GetSpecies(y.Model).Name}"; } } }
         if (b.Kind != BattleKind.Duel && b.Line.Contains("flicker")) Snap("flicker", 8); if (b.All.Any(x => x.Dash is > .12f and < .3f)) Snap("lunge", 0);
     }
     bool Fight(bool light, bool fast = false)
@@ -73,7 +76,7 @@ unsafe
     { shots["choose"] = "play_05_battle.png"; var w1 = g.Wild.OrderBy(x => Vector3.Distance(x.A.Pos, h.PlayerPos)).First(); w1.Spawn.Partner ??= KithFactory.Create(10, 3, 5); WalkTo(w1.A.Pos, 2.5f); if (g.Battle is null) { Until(() => g.Prompt.StartsWith("Approach"), 4); Tap(GameKey.Interact); } Check("one kith of yours meets one of theirs", g.Battle?.Foes.Count == 1); if (g.Battle is not null) Fight(true); KithFactory.Heal(g.Save.Team[0]); }
     if (g.Save.Team.Count < 2) g.Save.Add(KithFactory.Create(4, 5, 12)); if (g.Save.Team.Count < 3) g.Save.Add(KithFactory.Create(10, 5, 13)); g.Save.Items["paper"] = 60; Run(1); shots["choose"] = "play_05c_pair.png"; shots["aim"] = "play_05d_aim.png"; shots["lunge"] = "play_05b_hit.png"; shots["lanterns"] = "play_06a_lanterns.png"; shots["flicker"] = "play_06_lantern.png"; h.CamPitch = .42f; h.CamDist = 9;
     foreach (var k in g.Save.Team) { k.Level = Math.Max(k.Level, 7); KithFactory.Heal(k); } Next(true, true); Run(.8f); Frame("play_07_joined.png"); for (int i = 0; i < 14; i++) Next(i % 2 == 0, i % 4 == 1); Check("explored and battled", wins + bonds > 6, $"{fights} fights, {pairs} against pairs: {wins} won, {bonds} befriended, {losses} lost, lead now Lv. {g.Save.Team[0].Level}, {g.Save.Glimmer} glimmer"); Check("befriended with lanterns", g.Save.Team.Concat(g.Save.Den).Any(k => k.Lantern != ""));
-    if (turns.Count > 0) { turns.Sort(); Check("a turn takes a few seconds", turns[turns.Count / 2] is > 2 and < 8.5f, $"half of {turns.Count} turns under {turns[turns.Count / 2]:0.0} s, nine in ten under {turns[turns.Count * 9 / 10]:0.0} s"); } Check("everyone has room", close > .05f && onMe > .05f, $"closest pair {close:0.00} apart ({who}), closest to you {onMe:0.00}");
+    if (turns.Count > 0) { turns.Sort(); Check("a turn takes a few seconds", turns[turns.Count / 2] is > 2 and < 8.5f, $"half of {turns.Count} turns under {turns[turns.Count / 2]:0.0} s, nine in ten under {turns[turns.Count * 9 / 10]:0.0} s"); } Check("everyone has room", close > .05f && onMe > .05f, $"closest pair {close:0.00} apart ({who}), closest to you {onMe:0.00} ({whoMe})");
     // Elder with a strong team, by an aetheryte
     g.Save.Team[0] = KithFactory.Create(1, 16, 5); g.Save.Team.Add(KithFactory.Create(16, 16, 6)); for (int i = 1; i < g.Save.Team.Count; i++) if (g.Save.Team[i].Level < 13) g.Save.Team[i] = KithFactory.Create(g.Save.Team[i].Species, 13, i); while (g.Save.Team.Count < 5) g.Save.Team.Add(KithFactory.Create(10, 16, g.Save.Team.Count)); while (g.Save.Team.Count > 6) g.Save.Team.RemoveAt(6); g.RefreshCompanion(); h.Aetheryte = h.PlayerPos + new Vector3(0, 0, 9); Check("Elder waits by the aetheryte", Until(() => g.Elder is not null, 5)); Check("rest prompt", Until(() => g.Prompt.StartsWith("Rest"), 3), $"prompt [{g.Prompt}] resting {g.Resting} battle {g.Battle is not null} talk {g.Talk is not null} satchel {g.Satchel.Open} active {g.Active}"); Tap(GameKey.Interact); Run(1); Check("shop opens", g.Satchel.Open && g.Satchel.Page == Page.Shop); Frame("play_08_shop.png"); g.Satchel.Close(); Run(.5f); int tries = 0; while (!g.Save.HasSigil(0) && tries++ < 12) { if (g.Elder is null) { Until(() => g.Elder is not null, 5); } var e = g.Elder!.Value; WalkTo(e.A.Pos, 5.5f); Until(() => g.Prompt.StartsWith("Challenge"), 4); Console.WriteLine($"  try {tries}: prompt [{g.Prompt}] elder {(g.Elder is null ? "none" : Vector3.Distance(g.Elder.Value.A.Pos, h.PlayerPos).ToString("0.0"))} hidden {g.Elder?.A.Hidden} active {g.Active} satchel {g.Satchel.Open} battle {g.Battle?.Kind} team {string.Join(",", g.Save.Team.Select(k => k.Level + ":" + k.Hp))}"); if (tries == 1) { h.CamYaw += .3f; Frame("play_09_elder.png"); } Tap(GameKey.Interact); TalkThrough(); var em = $"battle {g.Battle?.Kind} foe {g.Battle?.FoeName}"; if (tries == 1) shots["choose"] = "play_10_elderfight.png"; Fight(false); Console.WriteLine($"    {em} -> sigils {g.Save.SigilCount}, team hp {string.Join(",", g.Save.Team.Select(k => k.Hp))}, losses {losses}"); if (!g.Save.HasSigil(0)) foreach (var k in g.Save.Team) { KithFactory.Heal(k); } else { Run(.6f); } TalkThrough(); } Check("first sigil", g.Save.SigilCount == 1 && g.Save.LevelCap == 23, $"after {tries} tries");
     // rival
