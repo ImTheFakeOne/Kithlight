@@ -8,6 +8,9 @@ public readonly record struct Box(float X, float Y, float W, float H)
 /// <summary>What was drawn in a frame, for the interface tests. Nothing is noted unless a test asks for it.</summary>
 public sealed class UiTrace { public readonly List<(string Kind, string Name, Box B, int Layer, float Size, float Alpha)> Items = new(); }
 
+/// <summary>What is true of a move this turn. Wait: turns until it is ready. Cost: stamina it takes now, below 0 for the usual. Strain: Vigor it would cost to overexert. Lit: its partner joins in. Foes: how hard it strikes each of them.</summary>
+public sealed class MoveNow { public int Wait, Cost = -1, Strain; public bool Fatal, Lit; public readonly List<(int Species, bool Prismatic, int Id, float Mult)> Foes = new(2); }
+
 /// <summary>Kithlight's own look: ink panels, cream lettering and lantern gold, painted straight onto the game view.</summary>
 public sealed class Ui(IGameHost host)
 {
@@ -76,7 +79,8 @@ public sealed class Ui(IGameHost host)
     /// <summary>Notes a solid area for the tests, so that two of them never cover each other by accident.</summary>
     public void Mark(Box b, string name, float a = 1) => Trace?.Items.Add(("panel", name, b, Layer, 0, a));
     public void Panel(Box b, float a = 1, uint edge = Gold, float round = 14, string name = "panel") { if (a <= .01f) return; Mark(b, name, a); Rect(new Box(b.X + 3 * S, b.Y + 5 * S, b.W, b.H), 0, a * .28f, round); Rect(b, Ink, a * .92f, round); Frame(b.In(MathF.Min(4, round / 2) * S), edge, a * .38f, MathF.Max(2, round - 4), 1.2f); }
-    public void Bar(Box b, float v, uint col, float a = 1, float ghost = 0) { v = Math.Clamp(v, 0, 1); float r = b.H / 2 / S; Rect(b, 0x05060C, a * .8f, r); if (ghost > v) Rect(new Box(b.X, b.Y, MathF.Max(b.H, b.W * ghost), b.H), Cream, a * .7f, r); if (v > 0) { var f = new Box(b.X, b.Y, MathF.Max(b.H, b.W * v), b.H); Rect(f, col, a, r); D.AddRectFilled(f.Min + new Vector2(b.H * .3f, b.H * .14f), new Vector2(f.Max.X - b.H * .3f, f.Y + b.H * .38f), C(0xFFFFFF, a * .28f), b.H * .2f); } }
+    /// <summary>A bar from 0 to 1. Ghost trails behind a loss; bite is the part about to be lost, which blinks.</summary>
+    public void Bar(Box b, float v, uint col, float a = 1, float ghost = 0, float bite = 0) { v = Math.Clamp(v, 0, 1); float r = b.H / 2 / S; Rect(b, 0x05060C, a * .8f, r); if (ghost > v) Rect(new Box(b.X, b.Y, MathF.Max(b.H, b.W * ghost), b.H), Cream, a * .7f, r); if (v > 0) { var f = new Box(b.X, b.Y, MathF.Max(b.H, b.W * v), b.H); Rect(f, col, a, r); D.AddRectFilled(f.Min + new Vector2(b.H * .3f, b.H * .14f), new Vector2(f.Max.X - b.H * .3f, f.Y + b.H * .38f), C(0xFFFFFF, a * .28f), b.H * .2f); } if (bite > 0 && v > 0) { float from = MathF.Max(0, v - bite); Rect(new Box(b.X + b.W * from, b.Y, MathF.Max(3 * S, b.W * (v - from)), b.H), Mix(Red, Cream, .5f + .5f * MathF.Sin((float)ImGui.GetTime() * 7)), a, from <= 0 ? r : 0); } }
     public static uint HpColor(float v) => v > .5f ? Green : v > .22f ? 0xF0B942 : Red;
     public float KeyWide(string k) => MathF.Max(24 * S, Measure(k, 15).X + 14 * S);
     /// <summary>A keyboard key. Returns its width in pixels.</summary>
@@ -89,22 +93,34 @@ public sealed class Ui(IGameHost host)
         if (sub != "") lw = MathF.Min(lw, room * S); if (kw > 0) Key(key, new(x, y - 12 * S), ma); TextFit(label, new(x + kw, y - size * S * .54f), size, room, on ? Cream : Dim, ma); if (sub != "") Para(sub, new(b.Mid.X, b.Y + b.H * .34f + 15 * S), 14, b.W - 16 * S, Dim, ma, 2, .5f, 1.12f);
         if (on && Press(b)) { host.Play(Sfx.Click); return true; } return false;
     }
-    /// <summary>The words that say how well a move suits the foe.</summary>
-    public static (string Text, uint Col, int Arrow) Verdict(float mult) => mult <= .01f ? ("No effect", Red, -1) : mult > 1.1f ? ("Strong", Green, 1) : mult < .9f ? ("Weak", Red, -1) : ("Normal", Dim, 0);
-    /// <summary>Everything needed to choose a move, on one card. uses below 0 shows only how many it has in all; mult below 0 leaves out how well it suits the foe.</summary>
-    public void MoveCard(Box c, Move m, string key = "", int uses = -1, float mult = -1, float a = 1, bool on = true, bool hover = false, bool wide = false)
+    /// <summary>How hard an element strikes somebody: 2x, 0.5x and so on.</summary>
+    public static (string Text, uint Col, int Arrow) Verdict(float mult) => (mult <= .01f ? "0x" : mult < .3f ? "0.25x" : mult < .9f ? "0.5x" : mult < 1.1f ? "1x" : mult < 3 ? "2x" : "4x", mult < .9f ? Red : mult > 1.1f ? Green : Dim, mult < .9f ? -1 : mult > 1.1f ? 1 : 0);
+    /// <summary>When in the turn a move comes, or nothing for the usual.</summary>
+    public static string PaceWord(Pace p) => p switch { Pace.First => "always first", Pace.VeryHigh => "very quick", Pace.High => "quick", Pace.Low => "slow", Pace.Last => "always last", _ => "" };
+    public static string AimWord(Aim a) => a switch { Aim.Foe => "One foe", Aim.Any => "Anyone", Aim.Self => "Itself", Aim.Ally => "Its partner", Aim.BothFoes => "Both foes", Aim.AllOthers => "Everyone else", Aim.OwnSide => "Your side", _ => "Everyone" };
+    static string HitsWord(Move m) => PaceWord(m.Pace) is { Length: > 0 } p ? $"{AimWord(m.Aim)}, {p}" : AimWord(m.Aim); static string KindWord(Move m) => $"{(m.Element == Core.Element.None ? "Plain" : m.Element)}, {(m.Kind == MoveKind.Support ? "support" : m.Kind == MoveKind.Physical ? "physical" : "mystic")}";
+    /// <summary>Everything needed to choose a move, on one card. The shape of the box picks the layout: a small one, a wide one with every word about it, or the tall one used in battle, which `now` fills in with what is true this turn.</summary>
+    public void MoveCard(Box c, Move m, string key = "", float a = 1, bool on = true, bool hover = false, bool wide = false, MoveNow? now = null)
     {
-        uint col = KithModels.ElementColor(m.Element), tint = Mix(col, 0xFFFFFF, .45f); float s = S, x = c.X + 14 * s, r = c.Max.X - 13 * s, ma = on ? a : a * .5f; bool aid = m.Kind == MoveKind.Support;
+        uint col = KithModels.ElementColor(m.Element), tint = Mix(col, 0xFFFFFF, .45f); float s = S, x = c.X + 14 * s, r = c.Max.X - 13 * s, room = (r - x) / s, ma = on ? a : a * .55f; bool aid = m.Kind == MoveKind.Support;
         Rect(c, Mix(Ink2, col, hover ? .40f : .17f), a, 10); Rect(new Box(c.X, c.Y + 12 * s, 4 * s, c.H - 24 * s), col, ma); Frame(c, col, a * (hover ? 1 : on ? .5f : .2f), 10, hover ? 2.2f : 1.5f);
-        float la = uses > 0 ? a : ma; string kind = $"{(m.Element == Core.Element.None ? "Plain" : m.Element)}, {(aid ? "support" : m.Kind == MoveKind.Physical ? "physical" : "mystic")}", left = uses > 0 ? uses == 1 ? "Ready next turn" : $"Ready in {uses} turns" : $"{m.Stamina} stamina", sure = m.Hold > 0 ? $"hold {m.Hold}" : ""; uint few = uses > 0 ? 0xF0B942u : Dim; float kw = key == "" ? 0 : Key(key, new(x, c.Y + 11 * s), ma) + 9 * s;
-        if (wide)
+        string cost = $"{(now is { Cost: >= 0 } n0 ? n0.Cost : m.Stamina)} stamina", hold = m.Hold > 0 ? $"hold {m.Hold}" : "", power = aid ? "Support" : $"Power {m.Power}"; uint pc = aid ? Violet : Gold; float kw = key == "" ? 0 : Key(key, new(x, c.Y + 10 * s), ma) + 9 * s;
+        void Pair(string l, uint lc, string t, uint tc, float y, float size = 15, float al = 1) { float tw = t == "" ? 0 : Measure(t, size).X / s + 10; if (t != "") Text(t, new(r, c.Y + y * s), size, tc, ma, 1); TextFit(l, new(x, c.Y + y * s), size, room - tw, lc, ma * al); }
+        void Friend(TeamUp t, float px, float py, float w, bool lit) { string words = lit ? $"{t.With} joins in, +{t.Power}" : $"+{t.Power} beside {t.With}"; if (lit) Rect(new Box(px - 5 * s, py - 3 * s, w * s + 6 * s, 23 * s), Gold, a * .22f, 7); Element(t.With, new(px + 9 * s, py + 8.5f * s), 9, lit ? a : ma * .75f); TextFit(words, new(px + 24 * s, py), 15, w - 26, lit ? Gold : Dim, lit ? a : ma); }
+        if (wide && c.H >= 110 * s)
         {
-            Element(m.Element, new(x + kw + 11 * s, c.Y + 22 * s), 12, ma); TextFit(m.Name, new(x + kw + 30 * s, c.Y + 11 * s), 19, (c.W - kw) / s - 160, Cream, ma); Text(aid ? "Support" : $"Power {m.Power}", new(r, c.Y + 12 * s), 17, aid ? Violet : Gold, ma, 1); Text(kind, new(x, c.Y + 38 * s), 15, tint, ma); Text(sure == "" ? left : $"{left}, {sure}", new(r, c.Y + 38 * s), 15, few, la, 1);
-            if (c.H > 70 * s) Para(m.Description, new(x, c.Y + 59 * s), 15, r - x, Cream, ma * .9f, 2, 0, 1.12f); return;
+            Element(m.Element, new(x + kw + 11 * s, c.Y + 21 * s), 11, ma); Text(power, new(r, c.Y + 12 * s), 17, pc, ma, 1); TextFit(m.Name, new(x + kw + 29 * s, c.Y + 10 * s), 19, room - kw / s - 39 - Measure(power, 17).X / s, Cream, ma); Pair(KindWord(m), tint, hold == "" ? cost : $"{cost}, {hold}", 0x9BD3F0, 35);
+            string who = HitsWord(m); TextFit(who, new(x, c.Y + 56 * s), 15, room, Dim, ma); if (m.TeamUp is { } t) Friend(t, x + MathF.Max(Measure(who, 15).X + 18 * s, room * s * .5f), c.Y + 56 * s, 0 + room - MathF.Max(Measure(who, 15).X / s + 18, room * .5f), now?.Lit ?? false);
+            float y = Para(m.Description, new(x, c.Y + 78 * s), 15, r - x, Cream, ma, 2, 0, 1.13f); if (m.TeamUp is { Text.Length: > 0 } u && y + 16 * s < c.Max.Y) Para($"With {u.With}: {u.Text}", new(x, y), 15, r - x, Mix(Gold, Cream, .4f), ma, (int)((c.Max.Y - y - 4 * s) / (17 * s)), 0, 1.13f); return;
         }
-        TextFit(m.Name, new(x + kw, c.Y + 12 * s), 18, (r - x - kw) / s, Cream, ma); Element(m.Element, new(x + 9 * s, c.Y + 53 * s), 10, ma); TextFit(kind, new(x + 25 * s, c.Y + 45 * s), 15, (r - x) / s - 25, tint, ma);
-        if (aid) Text("No damage", new(x, c.Y + 69 * s), 16, Violet, ma); else { Text($"Power {m.Power}", new(x, c.Y + 69 * s), 16, Cream, ma); if (mult >= 0) { var (vt, vc, dir) = Verdict(mult); Text(vt, new(r, c.Y + 69 * s), 16, vc, ma, 1); if (dir != 0) Arrow(new(r - Measure(vt, 16).X - 11 * s, c.Y + 78 * s), 6, dir > 0, vc, ma); } }
-        Para(m.Description, new(x, c.Y + 94 * s), 14, r - x, Cream, ma * .9f, 3, 0, 1.18f); Text(left, new(x, c.Max.Y - 25 * s), 14, few, la); if (sure != "") Text(sure, new(r, c.Max.Y - 25 * s), 14, 0xF0B942, ma, 1);
+        if (c.H < 130 * s) { Element(m.Element, new(x + kw + 8 * s, c.Y + 19 * s), 9, ma); TextFit(m.Name, new(x + kw + 23 * s, c.Y + 9 * s), 17, room - kw / s - 23, Cream, ma); Pair(power, pc, cost, 0x9BD3F0, 32); if (c.H > 66 * s) Pair(HitsWord(m), Dim, hold, 0xF0B942, 52); return; }
+        // The tall card. Whatever stops it, or costs extra, is said where the description would be.
+        TextFit(m.Name, new(x + kw, c.Y + 12 * s), 18, room - kw / s, Cream, ma); Element(m.Element, new(x + 9 * s, c.Y + 46 * s), 10, ma); TextFit(KindWord(m), new(x + 25 * s, c.Y + 38 * s), 15, room - 25, tint, ma); bool tired = now is { Strain: > 0 }; Pair(power, pc, cost, tired ? Mix(Red, 0xFFFFFF, .25f) : 0x9BD3F0, 60); Pair(HitsWord(m), Cream, hold, 0xF0B942, 81, 15, .85f); if (m.TeamUp is { } tu) Friend(tu, x, c.Y + 103 * s, room, now?.Lit ?? false);
+        float ty = c.Y + (m.TeamUp is null ? 104 : 126) * s, end = c.Max.Y - (now?.Foes.Count > 0 && !aid ? 32 : 8) * s; int lines = Math.Max(1, (int)((end - ty) / (16.5f * s)));
+        if (now is { Wait: > 0 } w0) { var band = new Box(c.X + 8 * s, ty + 2 * s, c.W - 16 * s, 32 * s); Rect(band, Mix(Ink, 0xF0B942, .25f), a, 7); TextFit(w0.Wait == 1 ? "Ready next turn" : $"Locked for {w0.Wait} turns", new(band.Mid.X, band.Y + 7 * s), 17, room, 0xF0B942, a, .5f); }
+        else if (tired) Para(now!.Fatal ? $"Overexerts: -{now.Strain} Vigor. It would wear itself out!" : $"Overexerts: -{now.Strain} Vigor, and must rest next turn.", new(x, ty), 14, r - x, Mix(Red, 0xFFFFFF, .35f), a, lines, 0, 1.18f); else Para(m.Description, new(x, ty), 14, r - x, Cream, ma * .92f, lines, 0, 1.18f);
+        if (aid || now is null) return; float fx = x, each = (r - x) / Math.Max(1, now.Foes.Count);
+        foreach (var f in now.Foes) { var pic = new Box(fx, c.Max.Y - 32 * s, 28 * s, 28 * s); Portrait(pic, f.Species, f.Prismatic, f.Id, ma); var (vt, vc, dir) = Verdict(f.Mult); float tx = pic.Max.X + 5 * s; if (dir != 0) { Arrow(new(tx + 5 * s, c.Max.Y - 17 * s), 6, dir > 0, vc, ma); tx += 15 * s; } Text(vt, new(tx, c.Max.Y - 27 * s), 17, vc, ma); fx += each; }
     }
     void Arrow(Vector2 c, float r, bool up, uint col, float a) { r *= S; float d = up ? -1 : 1; Vector2 tip = c + new Vector2(0, r * d), l = c + new Vector2(-r, -r * .7f * d), q = c + new Vector2(r, -r * .7f * d); if (up) D.AddTriangleFilled(tip, q, l, C(col, a)); else D.AddTriangleFilled(tip, l, q, C(col, a)); }
     public float ChipWide(string t) => Measure(t, 14).X + 14 * S;
