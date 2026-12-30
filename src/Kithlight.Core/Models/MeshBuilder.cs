@@ -101,6 +101,17 @@ public sealed class MeshBuilder
         Bias = was + r * .6f; Ball(c, V(r, r * tall, r * .45f), 0x17131F, null, q, 0, 9, 6); Bias = was + r * 1.4f; Ball(c + look * r * .22f - up * r * tall * .3f, V(r * .66f, r * tall * .55f, r * .32f), iris, null, q, glow, 8, 4);
         Bias = was + r * 2.2f; Ball(c + look * r * .42f + up * r * tall * .4f + Vector3.Transform(Vector3.UnitX, q) * r * .28f, r * .26f, 0xFFFFFF, null, 1, 6, 4); Bias = was; return this;
     }
+    /// <summary>A folded shell turned around an upright axis, flat on every face. Give the outline from the bottom up; `pleat` pulls every other corner in.</summary>
+    public MeshBuilder Lathe(ReadOnlySpan<(float Y, float R, uint C, float Glow)> p, int sides, float pleat = 0, float turn = 0, Vector3 at = default)
+    {
+        for (int i = 0; i < p.Length - 1; i++) for (int j = 0; j < sides; j++)
+        {
+            var (l, h) = (p[i], p[i + 1]); Vector3 P(float y, float r, int k) { float t = MathF.Tau * (k % sides) / sides + turn; r *= k % sides % 2 == 1 ? 1 - pleat : 1; return at + V(MathF.Sin(t) * r, y, MathF.Cos(t) * r); }
+            Vector3 a = P(l.Y, l.R, j), b = P(l.Y, l.R, j + 1), c = P(h.Y, h.R, j + 1), d = P(h.Y, h.R, j); float m = MathF.Tau * (j + .5f) / sides + turn; var n = Vector3.Cross(c - a, d - b); if (Vector3.Dot(n, V(MathF.Sin(m) * (h.Y - l.Y), l.R - h.R, MathF.Cos(m) * (h.Y - l.Y))) < 0) n = -n;
+            int q = Add(a, n, Rgb(l.C), l.Glow), w = Add(b, n, Rgb(l.C), l.Glow), e = Add(c, n, Rgb(h.C), h.Glow), f = Add(d, n, Rgb(h.C), h.Glow); Tri(q, w, e); Tri(q, e, f);
+        }
+        return this;
+    }
     public static void Sides(Action<float> f) { f(-1); f(1); }
     public KithMesh Build(float height)
     {
