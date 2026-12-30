@@ -34,10 +34,12 @@ Everything is our own: words, looks, names, people. We follow how the genre work
 - Nobody loses anything. Kith above the cap keep their level. Sigils already earned count as chapters done.
 
 ## The seams
-- `Core/Rules/Journey.cs`: chapters, quests, steps, caps, what is open. Data only and pure rules. Owner: story engineer. Words: `Core/Rules/Story.cs`, owner: writer.
+- `Core/Rules/Journey.cs`: chapters, quests, steps, caps, what is open. Rules. Owner: story engineer. Content: `Core/Rules/Story.cs`, owner: narrative designer.
 - `Core/Rules/Thickets.cs`: where thickets stand, what kind, chance of a meeting. Owner: area designer.
 - `Game/Wilds.cs`: thickets in the live game: ground, swaying, meetings, areas, hubs and checkpoints. Owner: area designer.
 - `Game/Tale.cs`: the story in the live game: people, talk, steps, journal data. Owner: story engineer.
 - `Render/Thicket*.cs`, shaders: Owner: graphics engineer.
 - `DalamudHost.cs`, `Travel.cs`: travel rules, named places, area names. Owner: render integrator (game side).
 - Journal, tracker, area banner, notices: `Game/Journal.cs`. Owner: interface designer, second wave.
+- `Journey.cs` holds the rules and the types; `Story.cs` holds every quest, chapter, person and line. The two talk only through the types already there.
+- Kithlight runs in every language FFXIV has: quests name places by English key (`MapPlace.Key`), players read `Name`.

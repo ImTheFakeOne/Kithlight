@@ -5,8 +5,8 @@ namespace Kithlight.Game;
 public enum GameKey { Interact, Satchel, Back, D1, D2, D3, D4, D5, D6, D7, D8, D9 }
 public enum Sfx { Click, Open, Hit, WeakSpot, Soft, Cast, Guard, Kindle, Bond, Faint, LevelUp, Evolve, Pickup, Rest, Alert, Win, Lose, Step, LanternThrow, LanternBright, LanternOpen, Flicker1, Flicker2, Flicker3, BreakFree, Stay }
 public enum Track { None, Road, Battle, Elder }
-/// <summary>A named place on FFXIV's map of this zone, in world coordinates.</summary>
-public readonly record struct MapPlace(string Name, float X, float Z, bool Aetheryte);
+/// <summary>A named place on FFXIV's map of this zone, in world coordinates. Key is its English name, whatever language FFXIV runs in: the story's Spots use that. Name is what the player reads.</summary>
+public readonly record struct MapPlace(string Key, string Name, float X, float Z, bool Aetheryte);
 public readonly record struct Passerby(string Name, string World, Vector3 Pos, float Rot);
 
 /// <summary>Everything Kithlight needs to know about FFXIV. The plugin implements it for the real game, the tests with a pretend one.</summary>
@@ -24,8 +24,8 @@ public interface IGameHost
     Travel Refused() => Travel.None;
     /// <summary>The named places of this zone, for areas and quests. Empty while unknown.</summary>
     IReadOnlyList<MapPlace> Places => [];
-    /// <summary>The name FFXIV gives the part of the zone you stand in, or "".</summary>
-    string AreaName => "";
+    /// <summary>The part of the zone you stand in, as FFXIV itself tells it: English key and shown name, or "".</summary>
+    (string Key, string Name) Area => ("", "");
     /// <summary>A city: Kithlight's hubs.</summary>
     bool City => false;
     bool Ready { get; } string Name { get; } string HomeWorld { get; } string CurrentWorld { get; }
