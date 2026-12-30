@@ -6,7 +6,8 @@ public enum Nature { Calm, Curious, Shy, Bold }
 public enum Doing { Idle, Stroll, Look, Approach, Retreat, Chase, Graze, Chat, Sleep, Flinch, Ready, Fly }
 public sealed class WildOne
 {
-    public required WildSpawn Spawn; public required Actor A; /* The other of a pair, never far away */ public Actor? Pal; public Nature Nature; public Doing Doing; public bool Bold => Nature == Nature.Bold; public bool Chasing => Doing == Doing.Chase; public float Think, Since, Cool, Yaw, Lost; public int Shied; public double NextEye; public Vector3 Goal; public string Key => Spawn.Id;
+    public required WildSpawn Spawn; public required Actor A; /* The other of a pair, never far away */ public Actor? Pal; public Nature Nature; public Doing Doing; public bool Bold => Nature == Nature.Bold; public bool Chasing => Doing == Doing.Chase; public float Think, Since, Cool, Yaw, Lost; public int Shied; public double NextEye; public Vector3 Goal; public string Key => Spawn.Id; /// <summary>How clearly its name shows: it gives way to the name of somebody nearer.</summary>
+    internal float Named = 1;
     /// <summary>Too high up to walk up to.</summary>
     public bool Aloft => A.Lean.Y > .6f;
     // Standing still near it for this long, when a scare reaches it, time not yet spent, which way it is trying, who it is talking to
