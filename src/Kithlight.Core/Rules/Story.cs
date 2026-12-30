@@ -10,4 +10,8 @@ public static class Story
     public static readonly IReadOnlyList<Quest> Quests = [new("c1-first", 1, "Softly, Now", "Tallow has something to show you.", [new(StepKind.Talk, new(148), "tallow", 1, "Talk to Tallow")])];
     /// <summary>What is said at a step, page by page. Empty when nothing is. Step -1 is the offer, and step Steps.Length the thanks.</summary>
     public static string[] Lines(string quest, int step) => [];
+    /// <summary>Who somebody in the story brings to a battle, by quest id.</summary>
+    public static (int Species, int Level)[] Team(string quest) => [];
+    /// <summary>Where the story begins for a Keeper who first stands here.</summary>
+    public static string HomeOf(uint territory) => territory switch { 130 or 131 or 140 or 141 or 145 or 146 => "thanalan", 128 or 129 or 134 or 135 or 137 or 138 or 139 => "noscea", _ => "shroud" };
 }
