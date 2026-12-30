@@ -9,7 +9,7 @@ public static class Shop
     public static readonly IReadOnlyList<ShopItem> Items =
     [
         new("oil", "Lantern oil", 60, 5, "Fuel for five Kindles."), new("salve", "Salve", 80, 1, "Restores half of a kith's Vigor."),
-        new("tonic", "Bright tonic", 70, 1, "Cures a status and gives 2 focus."), new("starbell", "Starbell", 240, 1, "Wakes a worn-out kith with half Vigor."),
+        new("tonic", "Bright tonic", 70, 1, "Cures a status and restores 5 uses of each move."), new("starbell", "Starbell", 240, 1, "Wakes a worn-out kith with half Vigor."),
     ];
     public static bool Give(SaveData d, string key, int n)
     {
@@ -30,7 +30,7 @@ public sealed class SaveData
     public int BattlesWon { get; set; } public int RivalsBeaten { get; set; } public int DuelsWon { get; set; } public bool Started { get; set; }
     /// <summary>Rivals beaten and pickups taken recently, with the time they can be forgotten.</summary>
     public Dictionary<string, long> Done { get; set; } = new();
-    [JsonIgnore] public int SigilCount => System.Numerics.BitOperations.PopCount((uint)Sigils); [JsonIgnore] public int LevelCap => Math.Min(BattleRules.MaxLevel, 16 + 6 * SigilCount);
+    [JsonIgnore] public int SigilCount => System.Numerics.BitOperations.PopCount((uint)Sigils); [JsonIgnore] public int LevelCap => Caps[Math.Min(SigilCount, 8)]; static readonly int[] Caps = [16, 23, 32, 37, 40, 45, 49, 53, BattleRules.MaxLevel];
     public bool HasSigil(int i) => (Sigils & (1 << i)) != 0;
     public bool Add(Kith k) { Befriended.Add(k.Species); Seen.Add(k.Species); if (k.Prismatic) PrismaticSeen.Add(k.Species); if (Team.Count < BattleRules.MaxTeam) { Team.Add(k); return true; } KithFactory.Heal(k); Den.Add(k); return false; }
 }

@@ -16,7 +16,8 @@ void Sheet(string name, int cols, List<(int id, float yaw, KithPose pose, bool p
 }
 var rest = new KithPose { Time = 1.1f };
 Sheet("models_all.png", 6, Enumerable.Range(1, 24).Select(i => (i, .55f, rest, false, false)).ToList());
-Sheet("models_back.png", 8, Enumerable.Range(1, 24).Select(i => (i, 2.6f, rest, false, false)).ToList());
+Sheet("models_new.png", 6, Enumerable.Range(25, 12).Select(i => (i, .55f, rest, false, false)).ToList());
+Sheet("models_back.png", 6, Enumerable.Range(25, 12).Select(i => (i, 2.6f, rest, false, false)).ToList());
 Sheet("models_cast.png", 6, new[] { 100, 111, 112, 117, 113, 118, 130, 131, 132, 133, 134, 116 }.Select(i => (i, .45f, rest, false, false)).ToList());
 Sheet("models_variants.png", 6, new[] { 1, 5, 9, 11, 15, 17 }.Select(i => (i, .55f, rest, true, false)).Concat(Zones.Elders.Take(6).Select(e => (e.Species, .55f, rest, false, true))).ToList());
 Sheet("models_anim.png", 6, new[] { 2, 8 }.SelectMany(i => new[] { new KithPose { Time = .2f, WalkSpeed = 4 }, new() { Time = .5f, WalkSpeed = 4 }, new() { Time = 1, Attack = .5f }, new() { Time = 1, Hurt = 1 }, new() { Time = 1, Faint = .5f }, new() { Time = 1, Faint = 1 } }.Select(p => (i, .8f, p, false, false))).ToList());

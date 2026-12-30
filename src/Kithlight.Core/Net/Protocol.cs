@@ -19,7 +19,7 @@ public sealed class Msg
 }
 static class Wire
 {
-    public const int Version = 1, MaxLine = 65536;
+    public const int Version = 2, MaxLine = 65536;
     public static readonly JsonSerializerOptions Opt = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault, MaxDepth = 16 };
     public static byte[] Pack(Msg m) { var b = JsonSerializer.SerializeToUtf8Bytes(m, Opt); var r = new byte[b.Length + 1]; b.CopyTo(r, 0); r[^1] = (byte)'\n'; return r; }
     /// <summary>Reads lines, refusing any that grow past the limit. Returns null when the other side is gone.</summary>

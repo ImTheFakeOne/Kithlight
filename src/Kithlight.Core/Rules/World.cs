@@ -13,38 +13,39 @@ public static class Zones
     static readonly Dictionary<uint, ZoneInfo> map = Build(); public static IReadOnlyList<ZoneInfo> All { get; } = map.Values.ToList();
     static Dictionary<uint, ZoneInfo> Build()
     {
-        var d = new Dictionary<uint, ZoneInfo>(); const Element E = Element.Ember, T = Element.Tide, M = Element.Moss, G = Element.Gale, F = Element.Flint, I = Element.Frost, D = Element.Gloam, L = Element.Lumen;
-        void Z(uint id, string n, int lo, int hi, params Element[] e) => d[id] = new ZoneInfo(id, n, e.Select((x, i) => new ElementWeight(x, i switch { 0 => 6, 1 => 4, _ => 2 })).ToArray(), lo, hi);
-        Z(134, "Middle La Noscea", 2, 8, G, T, M); Z(148, "Central Shroud", 2, 8, M, D, G); Z(140, "Western Thanalan", 2, 8, F, E, G);
-        Z(141, "Central Thanalan", 5, 12, E, F, L); Z(135, "Lower La Noscea", 5, 12, T, G, F); Z(154, "North Shroud", 6, 13, M, T, D);
-        Z(152, "East Shroud", 10, 18, M, L, D); Z(145, "Eastern Thanalan", 12, 20, F, G, E); Z(138, "Western La Noscea", 14, 22, T, G, D);
-        Z(153, "South Shroud", 18, 26, D, M, T); Z(137, "Eastern La Noscea", 20, 28, T, L, M); Z(139, "Upper La Noscea", 24, 32, G, F, L);
-        Z(146, "Southern Thanalan", 26, 36, F, E, L); Z(155, "Coerthas Central Highlands", 28, 38, I, G, F); Z(147, "Northern Thanalan", 32, 42, E, D, F);
-        Z(180, "Outer La Noscea", 34, 44, F, G, E); Z(156, "Mor Dhona", 40, 50, D, L, I);
-        Z(397, "Coerthas Western Highlands", 38, 46, I, F, D); Z(398, "The Dravanian Forelands", 36, 44, M, G, E); Z(399, "The Dravanian Hinterlands", 44, 52, T, M, L);
-        Z(400, "The Churning Mists", 42, 50, G, L, D); Z(401, "The Sea of Clouds", 36, 44, G, M, I); Z(402, "Azys Lla", 46, 54, D, L, F);
-        Z(612, "The Fringes", 36, 44, M, G, F); Z(613, "The Ruby Sea", 38, 46, T, E, G); Z(614, "Yanxia", 40, 48, M, T, L); Z(620, "The Peaks", 42, 50, F, G, E); Z(621, "The Lochs", 46, 54, F, T, L); Z(622, "The Azim Steppe", 42, 50, G, F, L);
-        Z(813, "Lakeland", 42, 50, M, L, T); Z(814, "Kholusia", 43, 51, F, T, G); Z(815, "Amh Araeng", 44, 52, F, L, E); Z(816, "Il Mheg", 45, 53, M, T, L); Z(817, "The Rak'tika Greatwood", 46, 54, M, D, G); Z(818, "The Tempest", 47, 55, T, D, L);
-        Z(956, "Labyrinthos", 46, 54, M, L, F); Z(957, "Thavnair", 47, 55, E, M, T); Z(958, "Garlemald", 48, 56, I, D, F); Z(959, "Mare Lamentorum", 49, 57, D, L, F); Z(961, "Elpis", 50, 58, L, G, M); Z(960, "Ultima Thule", 50, 58, D, L, I);
-        Z(1187, "Urqopacha", 50, 58, F, G, I); Z(1188, "Kozama'uka", 50, 58, T, M, G); Z(1189, "Yak T'el", 51, 59, M, D, T); Z(1190, "Shaaloani", 52, 60, F, E, G); Z(1191, "Heritage Found", 53, 60, D, G, E); Z(1192, "Living Memory", 54, 60, L, T, D);
+        var d = new Dictionary<uint, ZoneInfo>(); const Element E = Element.Fire, T = Element.Water, M = Element.Plant, G = Element.Wind, F = Element.Earth, I = Element.Ice, D = Element.Shadow, L = Element.Light, Z = Element.Storm, K = Element.Metal, V = Element.Venom, Y = Element.Mind;
+        void Zn(uint id, string n, int lo, int hi, params Element[] e) => d[id] = new ZoneInfo(id, n, e.Select((x, i) => new ElementWeight(x, i switch { 0 => 6, 1 => 5, 2 => 4, _ => 2 })).ToArray(), lo, hi);
+        // Levels follow FFXIV's own zones: A Realm Reborn to 50, then ten levels for each expansion.
+        // First steps
+        Zn(134, "Middle La Noscea", 2, 6, G, T, E); Zn(148, "Central Shroud", 2, 6, V, G, D, M); Zn(140, "Western Thanalan", 2, 6, F, E, Z);
+        Zn(141, "Central Thanalan", 5, 10, E, F, K); Zn(135, "Lower La Noscea", 6, 12, T, G, Z); Zn(154, "North Shroud", 6, 13, V, I, T, Y);
+        Zn(152, "East Shroud", 10, 16, D, L, V); Zn(145, "Eastern Thanalan", 15, 21, F, Z, K); Zn(138, "Western La Noscea", 11, 17, T, D, G);
+        // The middle road: grown and two-element kith begin to appear
+        Zn(153, "South Shroud", 20, 27, D, V, M, T); Zn(137, "Eastern La Noscea", 29, 35, T, L, M, Z); Zn(139, "Upper La Noscea", 31, 37, G, F, L, Y); Zn(146, "Southern Thanalan", 25, 31, F, E, K); Zn(155, "Coerthas Central Highlands", 35, 42, I, G, K); Zn(147, "Northern Thanalan", 44, 49, E, D, V);
+        Zn(180, "Outer La Noscea", 40, 46, F, Z, G); Zn(156, "Mor Dhona", 45, 50, D, Y, I, L);
+        Zn(397, "Coerthas Western Highlands", 50, 53, I, F, D); Zn(398, "The Dravanian Forelands", 52, 55, M, G, E); Zn(399, "The Dravanian Hinterlands", 57, 59, Y, T, M); Zn(400, "The Churning Mists", 54, 57, G, L, Z); Zn(401, "The Sea of Clouds", 50, 53, G, Z, I); Zn(402, "Azys Lla", 58, 60, K, Z, D);
+        Zn(612, "The Fringes", 60, 62, M, G, F); Zn(613, "The Ruby Sea", 61, 63, T, E, Z); Zn(614, "Yanxia", 63, 66, M, T, V); Zn(620, "The Peaks", 61, 64, F, G, K); Zn(621, "The Lochs", 67, 70, F, T, L); Zn(622, "The Azim Steppe", 65, 67, G, Z, F);
+        Zn(813, "Lakeland", 70, 72, Y, M, L); Zn(814, "Kholusia", 70, 73, K, F, T); Zn(815, "Amh Araeng", 71, 75, F, L, E); Zn(816, "Il Mheg", 72, 75, M, Y, L); Zn(817, "The Rak'tika Greatwood", 74, 77, V, M, D); Zn(818, "The Tempest", 77, 80, T, D, Y);
+        Zn(956, "Labyrinthos", 80, 83, K, Y, M); Zn(957, "Thavnair", 80, 83, E, V, T); Zn(958, "Garlemald", 82, 84, I, K, D); Zn(959, "Mare Lamentorum", 83, 85, D, L, F); Zn(961, "Elpis", 85, 88, L, G, Y); Zn(960, "Ultima Thule", 88, 90, D, Y, I);
+        Zn(1187, "Urqopacha", 90, 92, F, G, I); Zn(1188, "Kozama'uka", 90, 92, T, V, G); Zn(1189, "Yak T'el", 93, 95, V, D, M); Zn(1190, "Shaaloani", 95, 97, F, E, Z); Zn(1191, "Heritage Found", 97, 99, Z, K, D); Zn(1192, "Living Memory", 98, 100, L, Y, T);
         return d;
     }
     public static ZoneInfo? Get(uint t, bool isField)
     {
         if (map.TryGetValue(t, out var z)) return z; if (!isField) return null;
-        var r = new Rng(t * 7919L); var e = Enumerable.Range(1, 8).Select(i => (Element)i).OrderBy(_ => r.Int(1000)).Take(3).ToArray();
-        return map[t] = new ZoneInfo(t, "", e.Select((x, i) => new ElementWeight(x, 6 - 2 * i)).ToArray(), 50, 60);
+        var r = new Rng(t * 7919L); var e = Enumerable.Range(1, 12).Select(i => (Element)i).OrderBy(_ => r.Int(1000)).Take(3).ToArray();
+        return map[t] = new ZoneInfo(t, "", e.Select((x, i) => new ElementWeight(x, 6 - 2 * i)).ToArray(), 95, 100);
     }
     public static readonly IReadOnlyList<ElderInfo> Elders =
     [
         new(0, "Oldmother Bramble", "Leaf Sigil", 148, "Central Shroud", 9, 14, "Small light, small Keeper. Show me you know how to walk softly."),
         new(1, "Hearthkeep", "Kiln Sigil", 141, "Central Thanalan", 3, 20, "The desert forgets its fires. I do not. Warm your hands, then raise them."),
-        new(2, "Long Tide", "Wave Sigil", 137, "Eastern La Noscea", 6, 26, "I have carried ships on my back. Let us see what you carry."),
-        new(3, "Whitewhisker", "Rime Sigil", 155, "Coerthas Central Highlands", 15, 32, "The snow took this land quietly. I taught it how."),
-        new(4, "The Standing Judge", "Stone Sigil", 146, "Southern Thanalan", 13, 38, "I have been standing here a very long time, waiting for a good argument."),
-        new(5, "Stormwarden Keth", "Feather Sigil", 180, "Outer La Noscea", 11, 44, "You are late! Or early. The wind will not say."),
-        new(6, "Moonhusk", "Dusk Sigil", 156, "Mor Dhona", 17, 50, "Your lantern is very bright. May I have some?"),
-        new(7, "First Morning", "Dawn Sigil", 139, "Upper La Noscea", 19, 56, "Every road you walked was lit from here. Now, shine back."),
+        new(2, "The Standing Judge", "Stone Sigil", 146, "Southern Thanalan", 13, 29, "I have been standing here a very long time, waiting for a good argument."),
+        new(3, "Long Tide", "Wave Sigil", 137, "Eastern La Noscea", 6, 34, "I have carried ships on my back. Let us see what you carry."),
+        new(4, "First Morning", "Dawn Sigil", 139, "Upper La Noscea", 19, 37, "Every road you walked was lit from here. Now, shine back."),
+        new(5, "Whitewhisker", "Rime Sigil", 155, "Coerthas Central Highlands", 15, 42, "The snow took this land quietly. I taught it how."),
+        new(6, "Stormwarden Keth", "Feather Sigil", 180, "Outer La Noscea", 11, 46, "You are late! Or early. The wind will not say."),
+        new(7, "Moonhusk", "Dusk Sigil", 156, "Mor Dhona", 17, 50, "Your lantern is very bright. May I have some?"),
     ];
     public static ElderInfo? ElderIn(uint territory) => Elders.FirstOrDefault(e => e.Territory == territory);
 }
@@ -65,13 +66,13 @@ public static class Spawner
             {
                 if (pass == 0)
                 {
-                    bool baseForm = !GameData.AllSpecies.Any(p => p.EvolvesTo == s.No); if (!baseForm || s.Rarity == Rarity.Mythic) continue;
-                    int e = 0; foreach (var x in z.Elements) { int v = x.Weight * (x.Element == Element.Gloam ? night ? 3 : 1 : x.Element == Element.Lumen ? night ? 1 : 2 : 2); if (s.Primary == x.Element) e += v * 2; else if (s.Secondary == x.Element) e += v; }
+                    bool baseForm = !GameData.AllSpecies.Any(p => p.EvolvesTo == s.No); if (!baseForm || s.Rarity == Rarity.Mythic || s.WildFrom > level) continue;
+                    int e = 0; foreach (var x in z.Elements) { int v = x.Weight * (x.Element == Element.Shadow ? night ? 3 : 1 : x.Element == Element.Light ? night ? 1 : 2 : 2); if (s.Primary == x.Element) e += v * 2; else if (s.Secondary == x.Element) e += v; }
                     w[s.No - 1] = e * s.Rarity switch { Rarity.Common => 10, Rarity.Uncommon => 5, _ => 2 }; total += w[s.No - 1];
                 }
                 else { roll -= w[s.No - 1]; if (w[s.No - 1] > 0 && roll < 0) return Grow(s.No, level); }
             }
-            if (total == 0) return Grow(10, level);
+            if (total == 0) return Grow(25, level);
         }
         return Grow(10, level);
     }
@@ -90,7 +91,7 @@ public static class Spawner
     }
 
     static readonly string[] First = ["Maren", "Odd", "Fenwick", "Ysolde", "Tamsin", "Corviner", "Bertrand", "Hesper", "Joss", "Linnet", "Orrin", "Petra", "Quill", "Rowan", "Sabine", "Tobin", "Una", "Wystan", "Isaura", "Dov"];
-    static readonly string[] Title = ["Kiln-tender", "Tidewalker", "Moss-reader", "Kite-flyer", "Cairn-stacker", "Snow-sweeper", "Dusk-lister", "Lamplighter"];
+    static readonly string[] Title = ["Kiln-tender", "Tidewalker", "Moss-reader", "Kite-flyer", "Cairn-stacker", "Snow-sweeper", "Dusk-lister", "Lamplighter", "Storm-counter", "Hinge-oiler", "Mushroom-taster", "Daydreamer"];
     static readonly string[] Lines = ["Your lantern's crooked. Mine isn't. Shall we?", "I've been practising on this rock all week. The rock is winning.", "Two Keepers on one road? You know what that means.", "My kith like you. That won't stop them.", "Hold up! My team needs the exercise.", "I was about to go home, but one more won't hurt.", "Quiet out here. Let's fix that.", "Show me what you walk with."];
     static readonly string[] Losses = ["Well walked. Take this, you've earned it.", "Ha! The rock was easier.", "I'll be thinking about that one all the way home.", "Your lantern can be as crooked as it likes.", "Good. Now I know what to practise."];
     /// <summary>Rival Keepers (one battle each per day) and pickups (new ones every hour).</summary>
@@ -104,8 +105,8 @@ public static class Spawner
             {
                 float px = (cx + .2f + r.Float() * .6f) * Cell, pz = (cz + .2f + r.Float() * .6f) * Cell; var el = zone.Elements[r.Int(zone.Elements.Length)].Element;
                 var s = new Sight { Id = $"r{territory}.{cx}.{cz}.{day}", Kind = SightKind.Rival, X = px, Z = pz, Facing = r.Float() * MathF.Tau, Element = el, Name = $"{First[r.Int(First.Length)]} the {Title[(int)el - 1]}", Line = Lines[r.Int(Lines.Length)], Defeat = Losses[r.Int(Losses.Length)] };
-                int n = zone.MaxLevel < 10 ? r.Range(1, 2) : zone.MaxLevel < 26 ? r.Range(2, 3) : r.Range(3, 4); var pool = GameData.AllSpecies.Where(q => q.Primary == el || q.Secondary == el).Where(q => q.Rarity != Rarity.Mythic && !GameData.AllSpecies.Any(p => p.EvolvesTo == q.No)).ToList();
-                for (int i = 0; i < n; i++) { int lv = Math.Min(60, r.Range(zone.MinLevel, zone.MaxLevel) + (i == n - 1 ? 1 : 0)); s.Team.Add(KithFactory.Create(Grow(i == 0 || r.Percent(50) ? pool[r.Int(pool.Count)].No : PickSpecies(ref r, zone, lv, false), lv), lv, (int)Rng.Hash(cx, cz, day, i))); }
+                int n = zone.MaxLevel < 12 ? r.Range(1, 2) : zone.MaxLevel < 22 ? 2 : r.Range(2, 3); var pool = GameData.AllSpecies.Where(q => q.Primary == el || q.Secondary == el).Where(q => q.Rarity != Rarity.Mythic && q.WildFrom <= Math.Max(5, zone.MinLevel) && !GameData.AllSpecies.Any(p => p.EvolvesTo == q.No)).ToList();
+                for (int i = 0; i < n; i++) { int lv = Math.Clamp(r.Range(zone.MinLevel, zone.MaxLevel) + (zone.MaxLevel < 10 ? -1 : zone.MaxLevel < 22 ? 1 : -2) + (i == n - 1 ? 1 : 0), 2, BattleRules.MaxLevel); s.Team.Add(KithFactory.Create(Grow(i == 0 || r.Percent(50) ? pool[r.Int(pool.Count)].No : PickSpecies(ref r, zone, lv, false), lv), lv, (int)Rng.Hash(cx, cz, day, i))); }
                 if (near(px, pz)) into.Add(s);
             }
             var q2 = new Rng(Rng.Hash(territory, cx, cz, hour, 78));

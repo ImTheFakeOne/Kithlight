@@ -16,7 +16,7 @@ public sealed class WorldServer : IDisposable
     sealed class Trade { public required Client[] C; public Kith?[] Offer = new Kith?[2]; public bool[] Ready = new bool[2]; public int[] Rev = new int[2]; }
 
     readonly object gate = new(); readonly int port, max; readonly byte[] pass; readonly Dictionary<int, Client> clients = new(); readonly Dictionary<int, Invite> invites = new(); readonly List<Duel> duels = new();
-    TcpListener? listener; CancellationTokenSource? cts; Timer? timer; int next = 1, nextInvite = 1; public int TurnSeconds { get; init; } = 60; public int IdleSeconds { get; init; } = 45; public int PerIp { get; init; } = 8; public double MessagesPerSecond { get; init; } = 20;
+    TcpListener? listener; CancellationTokenSource? cts; Timer? timer; int next = 1, nextInvite = 1; public int TurnSeconds { get; init; } = 45; public int IdleSeconds { get; init; } = 45; public int PerIp { get; init; } = 8; public double MessagesPerSecond { get; init; } = 20;
     public bool Running { get; private set; } public int Port { get; private set; } public event Action<string>? Log; public int PlayerCount { get { lock (gate) return clients.Values.Count(c => c.In); } }
     public WorldServer(int port, string password, int maxPlayers) { this.port = port; max = Math.Clamp(maxPlayers, 2, 1000); pass = SHA256.HashData(Encoding.UTF8.GetBytes(password ?? "")); }
 
@@ -86,7 +86,7 @@ public sealed class WorldServer : IDisposable
             case "ping": c.Send(new Msg { T = "pong" }); return;
             case "at":
                 {
-                    string loc = KithFactory.CleanName(m.Key, 64); var w = m.Who; if (w is not null) { c.P.CompanionSpecies = GameData.SpeciesExists(w.CompanionSpecies) ? w.CompanionSpecies : 0; c.P.CompanionLevel = Math.Clamp(w.CompanionLevel, 1, 60); c.P.CompanionName = KithFactory.CleanName(w.CompanionName); c.P.CompanionPrismatic = w.CompanionPrismatic; c.P.Busy = w.Busy; }
+                    string loc = KithFactory.CleanName(m.Key, 64); var w = m.Who; if (w is not null) { c.P.CompanionSpecies = GameData.SpeciesExists(w.CompanionSpecies) ? w.CompanionSpecies : 0; c.P.CompanionLevel = Math.Clamp(w.CompanionLevel, 1, BattleRules.MaxLevel); c.P.CompanionName = KithFactory.CleanName(w.CompanionName); c.P.CompanionPrismatic = w.CompanionPrismatic; c.P.Busy = w.Busy; }
                     if (loc != c.Loc) { Around(c.Loc, new Msg { T = "gone", Id = c.Id }, c); c.Loc = loc; c.Send(new Msg { T = "zone", All = clients.Values.Where(o => o != c && o.In && loc != "" && o.Loc == loc).Take(200).Select(o => o.P).ToList() }); }
                     Around(loc, new Msg { T = "see", Who = c.P }, c); return;
                 }
@@ -109,12 +109,12 @@ public sealed class WorldServer : IDisposable
                 {
                     if (c.Duel is not { E: null } d) return; int s = Side(d, c); var team = (m.Team ?? new()).Take(BattleRules.MaxTeam).Where(k => KithFactory.Sanitize(k)).ToList(); if (team.Count == 0) { EndDuel(d, 1 - s, "No kith to battle with."); return; } d.Team[s] = team;
                     if (d.Team[0] is null || d.Team[1] is null) return; d.E = new BattleEngine(d.Team[0]!, d.Team[1]!, false, RandomNumberGenerator.GetInt32(int.MaxValue), true) { FlatItemsOff = true }; var open = d.E.Start();
-                    for (int k = 0; k < 2; k++) d.C[k].Send(new Msg { T = "duel", Who = d.C[1 - k].P, Ev = For(open, k), A = d.E.View(k), B = d.E.View(1 - k) }); Await(d); return;
+                    for (int k = 0; k < 2; k++) d.C[k].Send(new Msg { T = "duel", Who = d.C[1 - k].P, Ev = For(open, k), A = d.E.View(k), B = Hide(d.E.View(1 - k)) }); Await(d); return;
                 }
             case "act":
                 {
                     if (c.Duel is not { E: not null } d || m.Act is null) return; int s = Side(d, c); if ((d.E.NeedsSwap(0) || d.E.NeedsSwap(1)) && !d.E.NeedsSwap(s)) return; if (d.Act[s] is not null) return;
-                    if (!d.E.IsLegal(s, m.Act, out var why)) { c.Send(new Msg { T = "note", S = why }); c.Send(new Msg { T = "go", Ok = d.E.NeedsSwap(s) }); return; } d.Act[s] = m.Act; d.Missed[s] = 0; TryTurn(d); return;
+                    if (!d.E.IsLegal(s, m.Act, out var why)) { c.Send(new Msg { T = "note", S = why }); c.Send(new Msg { T = "go", Ok = d.E.NeedsSwap(s) }); return; } d.Act[s] = m.Act; TryTurn(d); return;
                 }
             case "forfeit": if (c.Duel is { } fd) EndDuel(fd, 1 - Side(fd, c), $"{c.P.Name} gave up the duel."); return;
             case "offer":
@@ -132,7 +132,8 @@ public sealed class WorldServer : IDisposable
     void ShowTrade(Trade t) { for (int k = 0; k < 2; k++) t.C[k].Send(new Msg { T = "offers", K = t.Offer[k], K2 = t.Offer[1 - k], R1 = t.Ready[k], R2 = t.Ready[1 - k], N = t.Rev[1 - k], V = t.Rev[k] }); }
     void EndTrade(Trade t, string why) { foreach (var c in t.C) { c.Trade = null; c.Send(new Msg { T = "untrade", S = why }); } }
     void CloseInvite(Invite i, string why) { invites.Remove(i.Id); foreach (var c in new[] { i.From, i.To }) c.Send(new Msg { T = "uninvite", Id = i.Id, S = c == i.From ? why : "" }); }
-    static List<BattleEvent> For(List<BattleEvent> ev, int side) => side == 0 ? ev : ev.Select(e => new BattleEvent { Kind = e.Kind, Side = 1 - e.Side, Text = e.Text, MoveKey = e.MoveKey, Value = e.Value, Multiplier = e.Multiplier, View = e.View, Result = e.Result is 0 or 1 && e.Kind == EventKind.End ? 1 - e.Result : e.Result }).ToList();
+    static FighterView? Hide(FighterView? v) => v is null ? null : new FighterView { Species = v.Species, Name = v.Name, Level = v.Level, Prismatic = v.Prismatic, Hp = v.Hp, MaxHp = v.MaxHp, Status = v.Status, Offence = v.Offence, Ward = v.Ward, Swift = v.Swift, TeamIndex = v.TeamIndex, TeamAlive = v.TeamAlive, TeamSize = v.TeamSize };
+    static List<BattleEvent> For(List<BattleEvent> ev, int side) => ev.Select(e => new BattleEvent { Kind = e.Kind, Side = side == 0 ? e.Side : 1 - e.Side, Text = e.Text, MoveKey = e.MoveKey, Value = e.Value, Multiplier = e.Multiplier, Critical = e.Critical, View = e.Side == side ? e.View : Hide(e.View), Result = side == 1 && (e.Result is 0 or 1) && e.Kind == EventKind.End ? 1 - e.Result : e.Result }).ToList();
     void Await(Duel d) { d.Act[0] = d.Act[1] = null; d.Until = Environment.TickCount64 + TurnSeconds * 1000L; bool swap = d.E!.NeedsSwap(0) || d.E.NeedsSwap(1); for (int k = 0; k < 2; k++) if (!swap || d.E.NeedsSwap(k)) d.C[k].Send(new Msg { T = "go", Ok = swap }); }
     void TryTurn(Duel d)
     {
@@ -148,7 +149,7 @@ public sealed class WorldServer : IDisposable
             foreach (var d in duels.Where(d => d.Until < now).ToList())
             {
                 if (d.E is null) { EndDuel(d, d.Team[0] is null && d.Team[1] is null ? 2 : d.Team[0] is null ? 1 : 0, "The duel never got started."); continue; } bool swap = d.E.NeedsSwap(0) || d.E.NeedsSwap(1); int quit = -1;
-                for (int k = 0; k < 2; k++) if (d.Act[k] is null && (!swap || d.E.NeedsSwap(k))) { if (++d.Missed[k] >= 2) quit = quit == -1 ? k : 2; d.Act[k] = d.E.NeedsSwap(k) ? d.E.ChooseAi(k) : new BattleAction { Type = ActionType.Guard }; }
+                for (int k = 0; k < 2; k++) if (d.Act[k] is null && (!swap || d.E.NeedsSwap(k))) { if (++d.Missed[k] >= 3) quit = quit == -1 ? k : 2; d.Act[k] = d.E.NeedsSwap(k) ? d.E.ChooseAi(k) : new BattleAction { Type = ActionType.Guard }; }
                 if (quit >= 0) EndDuel(d, quit == 2 ? 2 : 1 - quit, "Ran out of time."); else TryTurn(d);
             }
             foreach (var c in clients.Values.Where(c => now - c.Last > (c.In ? IdleSeconds : 8) * 1000L).ToList()) Drop(c);
