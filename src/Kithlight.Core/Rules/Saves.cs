@@ -21,14 +21,25 @@ public static class Shop
     /// <summary>Whether shops will sell you this lantern yet.</summary>
     public static bool Sells(SaveData d, Lantern l) => l.Price > 0 && d.SigilCount >= l.Sigils;
     public static bool Buy(SaveData d, Lantern l, int n) { n = Math.Min(n, MaxStack - d.Items.GetValueOrDefault(l.Key)); if (n <= 0 || !Sells(d, l) || d.Glimmer < l.Price * n || !Give(d, l.Key, n)) return false; d.Glimmer -= l.Price * n; return true; }
-    public static void Rest(SaveData d) { foreach (var k in d.Team) KithFactory.Heal(k); }
+    /// <summary>Heals the team. A Keeper with no lantern and no glimmer for one is given a few, so nobody is ever stuck. Says how many.</summary>
+    public static int Rest(SaveData d) { foreach (var k in d.Team) KithFactory.Heal(k); if (d.Glimmer >= Lanterns.All[0].Price || Lanterns.All.Any(l => l.Key != "everlight" && d.Items.GetValueOrDefault(l.Key) > 0)) return 0; Give(d, "paper", 3); return 3; }
+
+    // --- What battles pay ---
+    /// <summary>For winning against wild kith, whether they were beaten or came along.</summary>
+    public static int WildPrize(IEnumerable<Kith> foes) => foes.Sum(k => 10 + k.Level / 4);
+    /// <summary>For beating a rival: mostly their strongest kith, and a little for each one.</summary>
+    public static int RivalPrize(IReadOnlyCollection<Kith> team) => team.Count == 0 ? 0 : 40 + 3 * team.Max(k => k.Level) + 5 * team.Count;
+    /// <summary>What you drop on the way when your team is worn out. More as you go, never the last hundred.</summary>
+    public static int LossCost(SaveData d) => d.Team.Count == 0 ? 0 : Math.Clamp(d.Team.Max(k => k.Level) * (2 + d.SigilCount) / 4, 0, Math.Max(0, d.Glimmer - 100));
+    /// <summary>What an Elder gives along with the sigil: glimmer, and five of a lantern shops have just begun to sell. The eighth gives the Everlight. Call it after the sigil is added.</summary>
+    public static (int Glimmer, string Lantern, int Count) SigilPrize(SaveData d, int elderLevel) => (100 + 8 * elderLevel, d.SigilCount switch { 1 => "glass", 2 => "patient", 3 => "silver", 4 => "nest", 5 => "dusk", 6 => "kindred", 7 => "dawn", >= 8 => "everlight", _ => "paper" }, d.SigilCount >= 8 ? 1 : 5);
 }
 
 public sealed class SaveData
 {
     /// <summary>Version is the format this was last written in. Needs is the oldest format that can read it safely: raise it only when an older
     /// Kithlight would do harm by opening the save. New fields and new kith don't need that, since older versions carry along what they don't know.</summary>
-    public const int Current = 2, CurrentNeeds = 2;
+    public const int Current = 3, CurrentNeeds = 3;
     public int Version { get; set; } = 1; public int Needs { get; set; } = 1; public string Keeper { get; set; } = "";
     [JsonConverter(typeof(KithListConverter))] public List<Kith> Team { get; set; } = new(); [JsonConverter(typeof(KithListConverter))] public List<Kith> Den { get; set; } = new();
     /// <summary>From before 0.4. Turned into paper lanterns when a save is opened.</summary>
@@ -134,12 +145,14 @@ public static class SaveStore
     {
         d.Team ??= new(); d.Den ??= new(); d.Items ??= new(); d.Seen ??= new(); d.Befriended ??= new(); d.PrismaticSeen ??= new(); d.Done ??= new(); d.Keeper ??= ""; d.Trades ??= new(); d.Trades.Repair();
         for (int i = d.Strays.Count - 1; i >= 0; i--) try { if (d.Strays[i].Deserialize<Kith>(Opt) is { } k && GameData.SpeciesExists(k.Species)) { d.Den.Add(k); d.Strays.RemoveAt(i); } } catch (Exception e) when (e is JsonException or InvalidOperationException) { }
+        // Before 0.4 everyone shared one xp curve. Keep how far along each was to its next level.
+        bool old = d.Version < 3; if (old) foreach (var k in d.Team.Concat(d.Den)) if (k.Level is >= 1 and < BattleRules.MaxLevel) { static double was(double n) => n <= 1 ? 0 : .3 * n * n * n + 9 * n * n; double part = Math.Clamp((k.Xp - was(k.Level)) / (was(k.Level + 1) - was(k.Level)), 0, .99); int from = KithFactory.XpForLevel(k.Species, k.Level); k.Xp = from + (int)(part * (KithFactory.XpForLevel(k.Species, k.Level + 1) - from)); }
         d.Team.RemoveAll(k => !KithFactory.Sanitize(k)); d.Den.RemoveAll(k => !KithFactory.Sanitize(k)); while (d.Team.Count > BattleRules.MaxTeam) { d.Den.Add(d.Team[^1]); d.Team.RemoveAt(d.Team.Count - 1); }
         // Kith are told apart by id, so no two may share one
         var ids = new HashSet<Guid>(); foreach (var k in d.Team.Concat(d.Den)) while (k.Id == Guid.Empty || !ids.Add(k.Id)) k.Id = Guid.NewGuid();
-        foreach (var key in d.Items.Keys.ToList()) d.Items[key] = Math.Clamp(d.Items[key], 0, Shop.MaxStack); if (d.Oil > 0) { d.Items["paper"] = Math.Min(Shop.MaxStack, d.Items.GetValueOrDefault("paper") + Math.Min(d.Oil, 20)); d.Oil = 0; } d.Glimmer = Math.Max(0, d.Glimmer); d.Sigils &= 0xFF; if (d.Team.Count == 0 && d.Den.Count > 0) { d.Team.Add(d.Den[0]); d.Den.RemoveAt(0); }
-        // Before 0.2 kith had less Vigor and other moves, so let everyone who could still stand start fresh. Sigils keep their places in the list, whatever each is called now.
-        if (d.Version < 2) foreach (var k in d.Team.Concat(d.Den)) if (k.Hp > 0) KithFactory.Heal(k);
+        foreach (var key in d.Items.Keys.ToList()) d.Items[key] = Math.Clamp(d.Items[key], 0, Shop.MaxStack); if (old) d.Items["paper"] = Math.Min(Shop.MaxStack, d.Items.GetValueOrDefault("paper") + Math.Clamp(d.Oil, 10, 20)); d.Oil = 0; /* resting used to fill the lantern to 10 for nothing, so that is the least anyone brings along */ d.Glimmer = Math.Clamp(d.Glimmer, 0, 9_999_999); d.Sigils &= 0xFF; if (d.Team.Count == 0 && d.Den.Count > 0) { d.Team.Add(d.Den[0]); d.Den.RemoveAt(0); }
+        // Vigor was counted differently before 0.4, so let everyone who could still stand start fresh. Sigils keep their places in the list, whatever each is called now.
+        if (old) foreach (var k in d.Team.Concat(d.Den)) if (k.Hp > 0) KithFactory.Heal(k);
         d.Version = Math.Max(d.Version, SaveData.Current); d.Needs = Math.Max(d.Needs, SaveData.CurrentNeeds); return d;
     }
 

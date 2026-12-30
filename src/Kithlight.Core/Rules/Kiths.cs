@@ -23,6 +23,29 @@ public sealed class GrowthResult
     public int EvolvedTo { get; set; }
 }
 
+/// <summary>How each family takes to people, and how fast it grows. Set by hand; anything new gets a sensible guess.</summary>
+public static class Upbringing
+{
+    /// <summary>255 joins almost anyone, 3 almost nobody. Early commons are easy, grown forms are harder than their young, and the three first companions' families are wary out in the wild.</summary>
+    public static int CatchRate(string name, Rarity r) => name switch
+    {
+        "Kilnit" or "Skatelet" or "Burrling" => 45, "Kilnox" or "Skerray" or "Brackenbuck" => 35, "Kilnarch" or "Thalassar" or "Thornwold" => 25,
+        "Puffinch" or "Puddlop" or "Cindrick" => 255, "Cobblet" or "Statling" or "Gillcap" => 225, "Rimekit" or "Dimmoth" or "Latchling" => 190, "Glintlet" or "Musette" => 150,
+        "Squallard" or "Harbourne" or "Emberjack" => 90, "Menhirn" or "Rimelynx" or "Umbrimoth" or "Thunderquill" or "Portcullin" or "Mirecap" => 75, "Halorbit" or "Reverowl" => 60, "Bitterush" => 90, "Crageram" or "Auroreel" => 60, "Ashwyrm" => 45,
+        "Snowpip" or "Tussle" or "Peerling" or "Footnote" or "Wellsprig" => 120, "Edelhare" or "Haybellow" or "Parallizard" or "Arachnotate" or "Lilypaddle" => 75, "Orielight" or "Bathyscamp" or "Verdigrove" => 60, "Moonlumber" or "Hailfellow" => 45,
+        _ => r switch { Rarity.Common => 120, Rarity.Uncommon => 75, Rarity.Rare => 45, _ => 3 },
+    };
+    /// <summary>A whole family has to share one curve, or growing up would change how far along it is.</summary>
+    public static Growth GrowthOf(string name) => name switch
+    {
+        "Puddlop" or "Harbourne" or "Cindrick" or "Emberjack" or "Musette" or "Reverowl" or "Snowpip" or "Edelhare" or "Footnote" or "Arachnotate" => Growth.Fast,
+        "Kilnit" or "Kilnox" or "Kilnarch" or "Skatelet" or "Skerray" or "Thalassar" or "Burrling" or "Brackenbuck" or "Thornwold" or "Puffinch" or "Squallard" or "Cobblet" or "Menhirn" or "Wellsprig" or "Lilypaddle" or "Bathyscamp" => Growth.Late,
+        "Crageram" or "Ashwyrm" or "Auroreel" or "Vesperine" or "Moonlumber" or "Hailfellow" or "Verdigrove" => Growth.Slow, _ => Growth.Steady,
+    };
+    /// <summary>Worth around 60 when young, 120 half grown and 145 to 190 at the end, so that a dozen or so fights a zone keep a team level with the road.</summary>
+    public static int XpYield(int sum, int stage, bool grows) => (int)(sum * (grows ? sum < 330 ? .2f : .31f : stage == 3 ? .42f : .35f));
+}
+
 public static class KithFactory
 {
     public static Kith Create(int species, int level, int seed, bool prismatic = false)
@@ -122,8 +145,9 @@ public static class KithFactory
         var tr = new int[7]; int sum = 0; for (int i = 0; i < 7; i++) sum += tr[i] = Math.Clamp(k.Training is not null && i < k.Training.Length ? k.Training[i] : 0, 0, Math.Min(252, 510 - sum)); k.Training = tr; if (k.Lantern != "" && !Lanterns.Is(k.Lantern ?? "")) k.Lantern = "";
         // Moves from before 0.2 that were split into physical and mystic versions
         var sp = GameData.GetSpecies(k.Species); k.Moves = (k.Moves ?? new()).Select(m => m is { Length: 3 } && m[2] == '2' && !GameData.Moves.ContainsKey(m) ? m + (sp.Might >= sp.Spirit ? 'p' : 'm') : m).ToList();
-        var can = KnowableMoves(k).ToHashSet();
-        k.Moves = k.Moves.Where(m => m is not null && can.Contains(m)).Distinct().Take(4).ToList();
+        // If a kith's leaning changes between versions, its moves change with it, physical for mystic
+        var can = KnowableMoves(k).ToHashSet(); string turned(string m) => m is { Length: 4 } && !can.Contains(m) && m[^1] is 'p' or 'm' ? m[..^1] + (m[^1] == 'p' ? 'm' : 'p') : m;
+        k.Moves = k.Moves.Where(m => m is not null).Select(turned).Where(can.Contains).Distinct().Take(4).ToList();
         if (k.Moves.Count == 0) k.Moves = DefaultMoves(k.Species, k.Level);
         k.Xp = Math.Clamp(k.Xp, XpForLevel(k.Species, k.Level), k.Level >= BattleRules.MaxLevel ? XpForLevel(k.Species, k.Level) : XpForLevel(k.Species, k.Level + 1) - 1);
         k.Hp = Math.Clamp(k.Hp, 0, MaxHp(k)); k.Status = Status.None; k.Spent = new();

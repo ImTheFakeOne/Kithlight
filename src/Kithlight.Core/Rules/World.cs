@@ -5,10 +5,14 @@ public sealed record ElementWeight(Element Element, int Weight);
 public enum Expansion { Realm, Heavensward, Stormblood, Shadowbringers, Endwalker, Dawntrail }
 public sealed record ZoneInfo(uint Territory, string Name, ElementWeight[] Elements, int MinLevel, int MaxLevel, Expansion Expansion = Expansion.Realm);
 public sealed record ElderInfo(int Index, string Name, string SigilName, uint Territory, string ZoneName, int Species, int Level, string Greeting);
-public sealed class WildSpawn { public string Id = ""; public float X, Z, Facing; public required Kith Kith; }
+public sealed class WildSpawn { public string Id = ""; public float X, Z, Facing; public required Kith Kith;
+    /// <summary>The second of a pair, or null when it is alone.</summary>
+    public Kith? Partner; }
+/// <summary>One line of a zone's encounter table: how much of what lives there is this species, and at what levels.</summary>
+public readonly record struct SpawnEntry(int Species, int Percent, int MinLevel, int MaxLevel);
 public enum SightKind { Rival, Pickup }
 /// <summary>A rival Keeper to battle, or something lying on the ground.</summary>
-public sealed class Sight { public string Id = ""; public SightKind Kind; public float X, Z, Facing; public string Name = "", Line = "", Defeat = "", Item = ""; public Element Element; public List<Kith> Team = new(); }
+public sealed class Sight { public string Id = ""; public SightKind Kind; public float X, Z, Facing; public string Name = "", Line = "", Defeat = "", Item = ""; /* how many of the item */ public int Amount = 1; public Element Element; public List<Kith> Team = new(); }
 
 public static class Zones
 {
@@ -44,12 +48,13 @@ public static class Zones
         var r = new Rng(t * 7919L); var e = Enumerable.Range(1, 12).Select(i => (Element)i).OrderBy(_ => r.Int(1000)).Take(3).ToArray();
         return map[t] = new ZoneInfo(t, "", e.Select((x, i) => new ElementWeight(x, 6 - 2 * i)).ToArray(), 95, 100);
     }
-    /// <summary>Zones worth searching for this kith's line, best first within its own land.</summary>
-    public static IEnumerable<ZoneInfo> WhereFound(Species s)
+    static readonly Lazy<Dictionary<int, List<ZoneInfo>>> found = new(() =>
     {
-        var home = GameData.HomeOf(s.No); if (home == Expansion.Realm) return All.Where(z => z.Elements.Any(e => e.Element == s.Primary && e.Weight >= 4)).OrderBy(z => z.MinLevel);
-        int young = GameData.AllSpecies.FirstOrDefault(p => p.EvolvesTo == s.No)?.EvolveLevel + 2 ?? 0, old = s.EvolvesTo != 0 ? s.EvolveLevel + 1 : 100; return All.Where(z => z.Expansion == home && z.MaxLevel >= young && z.MinLevel <= old).OrderByDescending(z => Spawner.Suits(s, z, false)).ThenBy(z => z.MinLevel);
-    }
+        var d = new Dictionary<int, List<(ZoneInfo Z, int P)>>(); foreach (var z in All) foreach (var g in Spawner.Table(z, false).Concat(Spawner.Table(z, true)).GroupBy(e => e.Species)) { if (!d.TryGetValue(g.Key, out var l)) d[g.Key] = l = new(); l.Add((z, g.Max(e => e.Percent))); }
+        return d.ToDictionary(x => x.Key, x => x.Value.OrderByDescending(v => v.P).ThenBy(v => v.Z.MinLevel).Select(v => v.Z).ToList());
+    });
+    /// <summary>Every zone whose encounter table has this kith, by day or night, most likely first. The one mythic isn't in any table; it may walk in any zone that reaches level 40.</summary>
+    public static IEnumerable<ZoneInfo> WhereFound(Species s) => s.Rarity == Rarity.Mythic ? All.Where(z => z.MaxLevel >= Spawner.MythicFrom) : found.Value.TryGetValue(s.No, out var l) ? l : [];
     public static readonly IReadOnlyList<ElderInfo> Elders =
     [
         new(0, "Oldmother Bramble", "Leaf Sigil", 148, "Central Shroud", 9, 14, "Small light, small Keeper. Show me you know how to walk softly."),
@@ -77,31 +82,77 @@ public static class Spawner
     /// <summary>Whether this kith can ever be met in this zone: those of the far lands never leave home.</summary>
     static bool LivesIn(Species s, ZoneInfo z) => GameData.HomeOf(s.No) is var h && (h == Expansion.Realm || h == z.Expansion);
     static readonly HashSet<int> grown = GameData.AllSpecies.Where(s => s.EvolvesTo != 0).Select(s => s.EvolvesTo).ToHashSet(); static readonly Species[] young = GameData.AllSpecies.Where(s => !grown.Contains(s.No) && s.Rarity != Rarity.Mythic).ToArray();
-    static int PickSpecies(ref Rng r, ZoneInfo z, int level, bool night)
+
+    // --- Encounter tables ---
+    /// <summary>The mythic walks at night, where kith are at least this strong, once in so many.</summary>
+    public const int MythicFrom = 40, MythicOdds = 700;
+    /// <summary>One wild kith in so many is prismatic. Far kinder than one in several thousand, because only a few kith stand around you at a time and everyone shares the same ones.</summary>
+    public const int PrismaticOdds = 2048;
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(uint, bool), IReadOnlyList<SpawnEntry>> tables = new();
+    /// <summary>What lives in a zone by day or by night, most common first. The percentages add up to 100, and the last is the zone's rare find.</summary>
+    public static IReadOnlyList<SpawnEntry> Table(ZoneInfo z, bool night) => tables.GetOrAdd((z.Territory, night), _ => Draw(z, night));
+
+    /// <summary>1 likes the night, -1 the day.</summary>
+    static int Lean(Species s) => s.Primary switch { Element.Shadow or Element.Mind or Element.Venom => 1, Element.Light or Element.Wind or Element.Fire or Element.Plant => -1, _ => 0 };
+    /// <summary>The shape a line has in this zone, and the levels it is met at. Null if it is too strong to live here.</summary>
+    static SpawnEntry? Form(Species s, ZoneInfo z) { int mid = (z.MinLevel + z.MaxLevel) / 2; return Fits(GameData.GetSpecies(Grow(s.No, mid)), z); }
+    static SpawnEntry? Fits(Species s, ZoneInfo z) { int lo = Math.Max(z.MinLevel, s.WildFrom), hi = Math.Min(z.MaxLevel, s.EvolvesTo != 0 ? s.EvolveLevel + 1 : BattleRules.MaxLevel); return lo > hi ? null : new SpawnEntry(s.No, 0, lo, hi); }
+    static List<SpawnEntry> Draw(ZoneInfo z, bool night)
     {
-        if (night && level >= 40 && r.Int(700) == 0) return 24;
-        // In the far lands about two in five are kith found nowhere else, a little more where the land suits them.
-        bool local = false; if (z.Expansion != Expansion.Realm) { int best = 0; foreach (var s in young) if (GameData.HomeOf(s.No) == z.Expansion) best = Math.Max(best, Suits(s, z, night)); local = r.Percent(36 + Math.Min(8, best / 3)); }
-        int total = 0; Span<int> w = stackalloc int[young.Length];
-        for (int i = 0; i < young.Length; i++)
+        var list = new List<SpawnEntry>(); void Put(SpawnEntry e, int percent) => list.Add(e with { Percent = percent });
+        // How well a line fits: its elements, the hour, and a leaning of its own for each zone, so that no two zones feel alike.
+        float own(Species s) => new Rng(Rng.Hash(z.Territory, s.No, 5)).Float();
+        float score(Species s, bool night) => (Suits(s, z, night) * (s.Rarity == Rarity.Common ? 1f : .7f) * (s.Secondary == Element.None ? 1 : .65f) + 9 * own(s)) * (Lean(s) == 0 ? 1 : Lean(s) == 1 == night ? 1.35f : .65f);
+        // Passers-by, whose elements aren't the zone's, are only ever ones that would be comfortable there.
+        bool comfy(Species s) => Suits(s, z, night) > 0 || GameData.Multiplier(z.Elements[0].Element, s) <= 1;
+
+        // Kith of the far lands take two places in every five in their own land.
+        var natives = z.Expansion == Expansion.Realm ? [] : GameData.AllSpecies.Where(s => GameData.HomeOf(s.No) == z.Expansion).Select(s => Fits(s, z)).OfType<SpawnEntry>().ToList();
+        if (natives.Count > 0)
         {
-            var s = young[i]; if (s.WildFrom > level || !LivesIn(s, z) || (GameData.HomeOf(s.No) != Expansion.Realm) != local) continue;
-            int e = Suits(s, z, night); if (local) e += 6; w[i] = e * s.Rarity switch { Rarity.Common => 10, Rarity.Uncommon => local ? 8 : 5, _ => 2 }; total += w[i];
+            var line = natives.Where(e => GameData.GetSpecies(e.Species) is var s && (s.EvolvesTo != 0 || grown.Contains(s.No))).ToList(); var lone = natives.Except(line).ToList(); bool more = lone.Count > 0 && (Suits(GameData.GetSpecies(lone[0].Species), z, night) + (night ? 4 : 0)) > Suits(GameData.GetSpecies(line[0].Species), z, night) + 4;
+            if (line.Count > 1) { Put(line[0], more ? 16 : 20); Put(line[1], 10); Put(lone[0], more ? 14 : 10); } else { Put(line[0], more ? 20 : 26); Put(lone[0], more ? 20 : 14); }
         }
-        if (total == 0) return Grow(25, level); int roll = r.Int(total); for (int i = 0; i < young.Length; i++) { roll -= w[i]; if (w[i] > 0 && roll < 0) return Grow(young[i].No, level); }
-        return Grow(10, level);
+
+        var realm = young.Where(s => GameData.HomeOf(s.No) == Expansion.Realm).Select(s => (S: s, E: Form(s, z))).Where(x => x.E is not null).Select(x => (x.S, E: x.E!.Value)).ToList();
+        // The rare find: a wary family that suits the land, or something with two elements, or failing that whoever else hardly comes here.
+        var rare = realm.Where(x => x.S.Rarity != Rarity.Common).OrderByDescending(x => (Suits(x.S, z, night) > 0 ? 20 : 0) * (x.S.Rarity == Rarity.Rare ? 2 : x.S.Secondary != Element.None ? 1 : 0) + Suits(x.S, z, night) * .5f + 12 * new Rng(Rng.Hash(z.Territory, x.S.No, night ? 7 : 6)).Float()).First();
+        var rest = realm.Where(x => x.S != rare.S && x.S.Rarity != Rarity.Rare && comfy(x.S)).ToList();
+        int[] shares = natives.Count > 0 ? [20, 10, 10, 10, 8] : z.MaxLevel < 17 ? [30, 25, 15, 14, 14] : z.MaxLevel < 38 ? [25, 20, 15, 14, 14, 10] : [20, 20, 15, 14, 10, 10, 9];
+        var pick = rest.OrderByDescending(x => score(x.S, night)).Take(shares.Length).ToList();
+        // One place always goes to somebody who is only about at this hour.
+        var others = rest.OrderByDescending(x => score(x.S, !night)).Take(shares.Length).Select(x => x.S).ToList(); if (pick.Take(pick.Count - 1).All(x => others.Contains(x.S))) { var only = rest.Where(x => !others.Contains(x.S) && !pick.Contains(x)).OrderByDescending(x => (Lean(x.S) == (night ? 1 : -1) ? 100 : 0) + score(x.S, night)).ToList(); if (only.Count > 0) pick[^2] = only[0]; }
+        // Common kith take the common places.
+        pick = pick.Where(x => x.S.Rarity == Rarity.Common).Take(2).Concat(pick.Except(pick.Where(x => x.S.Rarity == Rarity.Common).Take(2))).ToList();
+        // Where a family is just growing up, some have gone ahead, or are taking their time.
+        if (z.MaxLevel >= 17 && natives.Count == 0) for (int i = 0; i < pick.Count - 1; i++)
+            {
+                var now = GameData.GetSpecies(pick[i].E.Species); int mid = (z.MinLevel + z.MaxLevel) / 2; var other = now.EvolvesTo != 0 ? GameData.GetSpecies(now.EvolvesTo) : GameData.AllSpecies.FirstOrDefault(p => p.EvolvesTo == now.No); if (other is null || now.EvolvesTo == 0 && mid > other.EvolveLevel + 14) continue;
+                var e = Fits(other, z) ?? (now.EvolvesTo == 0 ? new SpawnEntry(other.No, 0, z.MinLevel, Math.Min(z.MaxLevel, z.MinLevel + 2)) : null); if (e is { } f) { pick[^1] = (other, f); break; }
+            }
+        for (int i = 0; i < pick.Count; i++) Put(pick[i].E, shares[i]); int left = 98 - list.Sum(e => e.Percent); if (left > 0 && list.Count > 0) list[^1] = list[^1] with { Percent = list[^1].Percent + left };
+        list = list.OrderByDescending(e => e.Percent).ToList(); Put(rare.E, 100 - list.Sum(e => e.Percent)); return list;
     }
+    static SpawnEntry Roll(ref Rng r, IReadOnlyList<SpawnEntry> t) { int n = r.Int(100); foreach (var e in t) if ((n -= e.Percent) < 0) return e; return t[0]; }
+    static Kith Meet(ref Rng r, ZoneInfo z, IReadOnlyList<SpawnEntry> t, bool night, int seed)
+    {
+        bool pris = r.Int(PrismaticOdds) == 0; if (night && z.MaxLevel >= MythicFrom && r.Int(MythicOdds) == 0) return KithFactory.Create(24, r.Range(Math.Max(MythicFrom, z.MinLevel), z.MaxLevel), seed, pris); var e = Roll(ref r, t); return KithFactory.Create(e.Species, r.Range(e.MinLevel, e.MaxLevel), seed, pris);
+    }
+    /// <summary>How many in a hundred wild meetings are with two at once: none until a zone starts at level 8, then slowly more, up to a third.</summary>
+    public static int PairPercent(ZoneInfo z) => z.MinLevel < 8 ? 0 : Math.Min(33, 10 + (z.MinLevel - 8) / 2);
     public static int Grow(int no, int level) { for (var s = GameData.GetSpecies(no); s.EvolvesTo != 0 && level >= s.EvolveLevel + 2; s = GameData.GetSpecies(no)) no = s.EvolvesTo; return no; }
 
     public static void SpawnsNear(uint territory, uint instance, float x, float z, long unix, bool night, float radius, List<WildSpawn> into)
     {
-        into.Clear(); var zone = Zones.Get(territory, false); if (zone is null || !float.IsFinite(x + z)) return; long slot = Math.DivRem(unix, SlotSeconds).Quotient;
+        into.Clear(); var zone = Zones.Get(territory, false); if (zone is null || !float.IsFinite(x + z)) return; long slot = Math.DivRem(unix, SlotSeconds).Quotient; var table = Table(zone, night);
         for (long cx = Floor(x - radius); cx <= Floor(x + radius); cx++) for (long cz = Floor(z - radius); cz <= Floor(z + radius); cz++)
         {
             long seed = Rng.Hash(territory, instance, cx, cz, slot, night ? 1 : 0); var r = new Rng(seed); if (!r.Percent(38)) continue;
             float px = (cx + .12f + r.Float() * .76f) * Cell, pz = (cz + .12f + r.Float() * .76f) * Cell; if ((px - x) * (px - x) + (pz - z) * (pz - z) > radius * radius) continue;
-            int lv = r.Range(zone.MinLevel, zone.MaxLevel); bool pris = r.Int(400) == 0; int sp = PickSpecies(ref r, zone, lv, night);
-            into.Add(new WildSpawn { Id = $"{territory}.{instance}.{cx}.{cz}.{slot}.{(night ? 1 : 0)}", X = px, Z = pz, Facing = r.Float() * MathF.Tau, Kith = KithFactory.Create(sp, lv, (int)seed, pris) });
+            var w = new WildSpawn { Id = $"{territory}.{instance}.{cx}.{cz}.{slot}.{(night ? 1 : 0)}", X = px, Z = pz, Facing = r.Float() * MathF.Tau, Kith = Meet(ref r, zone, table, night, (int)seed) };
+            // Half of all pairs are two of a kind.
+            if (r.Percent(PairPercent(zone))) { int second = (int)Rng.Hash(seed, 2), lv = Math.Max(zone.MinLevel, w.Kith.Level - r.Range(0, 2)); w.Partner = w.Kith.Species != 24 && r.Percent(50) ? KithFactory.Create(w.Kith.Species, Math.Max(lv, GameData.GetSpecies(w.Kith.Species).WildFrom), second, r.Int(PrismaticOdds) == 0) : Meet(ref r, zone, table, false, second); }
+            into.Add(w);
         }
     }
 
@@ -109,6 +160,22 @@ public static class Spawner
     static readonly string[] Title = ["Kiln-tender", "Tidewalker", "Moss-reader", "Kite-flyer", "Cairn-stacker", "Snow-sweeper", "Dusk-lister", "Lamplighter", "Storm-counter", "Hinge-oiler", "Mushroom-taster", "Daydreamer"];
     static readonly string[] Lines = ["Your lantern's crooked. Mine isn't. Shall we?", "I've been practising on this rock all week. The rock is winning.", "Two Keepers on one road? You know what that means.", "My kith like you. That won't stop them.", "Hold up! My team needs the exercise.", "I was about to go home, but one more won't hurt.", "Quiet out here. Let's fix that.", "Show me what you walk with."];
     static readonly string[] Losses = ["Well walked. Take this, you've earned it.", "Ha! The rock was easier.", "I'll be thinking about that one all the way home.", "Your lantern can be as crooked as it likes.", "Good. Now I know what to practise."];
+    static int Root(int no) { while (GameData.AllSpecies.FirstOrDefault(p => p.EvolvesTo == no) is { } p) no = p.No; return no; }
+    /// <summary>The fewest and most kith a rival brings.</summary>
+    public static (int Few, int Many) TeamSize(ZoneInfo z) => z.MaxLevel switch { < 10 => (2, 2), < 22 => (2, 3), < 38 => (3, 3), < 55 => (3, 4), < 78 => (4, 5), _ => (4, 6) };
+    // What lies in the fields, out of 100. Better lanterns turn up further along the road, a little before most Keepers can buy them.
+    static readonly (string Key, int Weight)[][] lying =
+    [
+        [("paper", 42), ("glimmer", 25), ("salve", 20), ("tonic", 6), ("nest", 3), ("glass", 2), ("starbell", 2)],
+        [("paper", 28), ("glimmer", 25), ("salve", 17), ("glass", 13), ("tonic", 7), ("starbell", 4), ("dusk", 2), ("dawn", 2), ("nest", 2)],
+        [("glimmer", 24), ("glass", 22), ("paper", 14), ("salve", 14), ("tonic", 8), ("silver", 7), ("starbell", 5), ("dusk", 2), ("dawn", 2), ("patient", 2)],
+        [("glimmer", 23), ("silver", 18), ("glass", 17), ("salve", 13), ("tonic", 9), ("starbell", 7), ("paper", 5), ("dusk", 2), ("dawn", 2), ("patient", 2), ("kindred", 2)],
+    ];
+    static (string, int) Lying(ref Rng r, ZoneInfo z)
+    {
+        int n = r.Int(100); string key = "glimmer"; foreach (var (k, w) in lying[z.MaxLevel switch { < 17 => 0, < 38 => 1, <= 60 => 2, _ => 3 }]) if ((n -= w) < 0) { key = k; break; }
+        return (key, key switch { "glimmer" => 20 + z.MinLevel + r.Int(20 + z.MinLevel), "paper" => r.Range(1, 3), "glass" => r.Range(1, 2), _ => 1 });
+    }
     /// <summary>Rival Keepers (one battle each per day) and pickups (new ones every hour).</summary>
     public static void SightsNear(uint territory, uint instance, float x, float z, long unix, float radius, List<Sight> into)
     {
@@ -120,12 +187,18 @@ public static class Spawner
             {
                 float px = (cx + .2f + r.Float() * .6f) * Cell, pz = (cz + .2f + r.Float() * .6f) * Cell; var el = zone.Elements[r.Int(zone.Elements.Length)].Element;
                 var s = new Sight { Id = $"r{territory}.{cx}.{cz}.{day}", Kind = SightKind.Rival, X = px, Z = pz, Facing = r.Float() * MathF.Tau, Element = el, Name = $"{First[r.Int(First.Length)]} the {Title[(int)el - 1]}", Line = Lines[r.Int(Lines.Length)], Defeat = Losses[r.Int(Losses.Length)] };
-                int n = zone.MaxLevel < 12 ? r.Range(1, 2) : zone.MaxLevel < 22 ? 2 : r.Range(2, 3); var pool = young.Where(q => (q.Primary == el || q.Secondary == el) && q.WildFrom <= Math.Max(5, zone.MinLevel) && LivesIn(q, zone)).ToList();
-                for (int i = 0; i < n; i++) { int lv = Math.Clamp(r.Range(zone.MinLevel, zone.MaxLevel) + (zone.MaxLevel < 10 ? -1 : zone.MaxLevel < 22 ? 1 : -2) + (i == n - 1 ? 1 : 0), 2, BattleRules.MaxLevel); s.Team.Add(KithFactory.Create(Grow(i == 0 || r.Percent(50) ? pool[r.Int(pool.Count)].No : PickSpecies(ref r, zone, lv, false), lv), lv, (int)Rng.Hash(cx, cz, day, i))); }
+                // Every kith on a team is a different family. The one saved for last is the strongest, and always of the rival's own element.
+                var (few, many) = TeamSize(zone); int n = r.Range(few, many); var table = Table(zone, false); var used = new HashSet<int>(); var pool = young.Where(q => (q.Primary == el || q.Secondary == el) && LivesIn(q, zone) && Form(q, zone) is not null).ToList();
+                for (int i = 0; i < n; i++)
+                {
+                    int lv = Math.Clamp(r.Range(zone.MinLevel, zone.MaxLevel) + (zone.MaxLevel < 38 ? -1 : -2), Math.Max(2, zone.MinLevel - 2), BattleRules.MaxLevel), no = 0; if (i == n - 1) lv = Math.Min(BattleRules.MaxLevel, Math.Max(lv, s.Team.Max(k => k.Level)) + (zone.MaxLevel < 10 ? 0 : 1)); // a shade under the zone, so that a team that belongs there usually wins
+                    for (int t = 0; t < 40; t++) { no = pool.Count > 0 && (i == n - 1 || i == 0 && n > 2 || r.Percent(35)) && t < 6 ? pool[r.Int(pool.Count)].No : Roll(ref r, table).Species; if (used.Add(Root(no))) break; } int from = GameData.GetSpecies(Root(no)).WildFrom; if (from >= 20) lv = Math.Max(lv, from);
+                    s.Team.Add(KithFactory.Create(Grow(Root(no), lv), lv, (int)Rng.Hash(cx, cz, day, i)));
+                }
                 if (near(px, pz)) into.Add(s);
             }
             var q2 = new Rng(Rng.Hash(territory, cx, cz, hour, 78));
-            if (q2.Percent(9)) { float px = (cx + q2.Float()) * Cell, pz = (cz + q2.Float()) * Cell; int k = q2.Int(100); if (near(px, pz)) into.Add(new Sight { Id = $"p{territory}.{cx}.{cz}.{hour}", Kind = SightKind.Pickup, X = px, Z = pz, Item = k < 50 ? "paper" : k < 75 ? "glimmer" : k < 90 ? "salve" : k < 98 ? "tonic" : "starbell" }); }
+            if (q2.Percent(9)) { float px = (cx + q2.Float()) * Cell, pz = (cz + q2.Float()) * Cell; var (item, amount) = Lying(ref q2, zone); if (near(px, pz)) into.Add(new Sight { Id = $"p{territory}.{cx}.{cz}.{hour}", Kind = SightKind.Pickup, X = px, Z = pz, Item = item, Amount = amount }); }
         }
     }
 }

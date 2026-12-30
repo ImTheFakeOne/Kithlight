@@ -11,6 +11,7 @@ Kithlight is made by a director and a team of AI specialists.
 | World engineer | `world-engineer` | Movement, following, roaming, encounters, staging and everything that touches the real FFXIV world |
 | Interface designer | `interface-designer` | HUD, satchel, prompts, readability and controls at every screen size |
 | Network and save engineer | `network-engineer` | Shared worlds, duels, trades, the server, saves and security |
+| Combat researchers | `combat-researcher` | Learn exactly how the battle systems the director points to work, and check ours against them |
 | Battle director | `battle-director` | How fights play out in the world: placement of four fighters, pacing and input |
 | Effects artist | `effects-artist` | Lanterns and props, move effects, capture moments and their sounds |
 | Sound composer | `sound-composer` | Original music and sound effects, all synthesised in code |
@@ -21,7 +22,7 @@ Kithlight is made by a director and a team of AI specialists.
 
 ## Hiring
 
-When work needs a skill nobody here has, the producer writes a new role in `.claude/agents/`, adds it to the table above, and tells the director. Bring in only the people a job needs.
+When work needs a skill nobody here has, the producer writes a new role in `.claude/agents/`, adds it to the table above, and tells the director. Several people can share a role when that makes the work more accurate or faster: split it so each has their own files, and have one check another's work where it matters.
 
 ## How a piece of work runs
 
