@@ -7,7 +7,8 @@ public sealed class Actor
     public int Model; public Vector3 Pos, Home; public float Yaw, Speed, Scale = 1, Alpha = 1, Seed, Fade = 1; public bool Prismatic, Elder; public float Attack = -1, Hurt, Faint, Flash; public Vector3 FlashColor = Vector3.One; public bool Fainting, Hidden;
     /// <summary>For lanterns: leaning to one side in radians, height against its natural height, and how low its light burns (1 nearly out, below 0 brighter).</summary>
     public float Tilt, Stretch = 1, Dim;
-    public readonly MeshFrame Frame = new(); public float Sight = 1, SightTarget = 1; public double NextGround; public float GroundY; public Vector3 Top => Pos + new Vector3(0, (KithModels.Get(Model).Height + KithModels.Get(Model).Hover) * Scale, 0); public Vector3 Mid => Vector3.Lerp(Pos, Top, .55f);
+    public readonly MeshFrame Frame = new(); public float Sight = 1, SightTarget = 1; public double NextGround; public float GroundY; /// <summary>How far a rush at somebody has carried it from where it stands.</summary>
+    public Vector3 Lean; public Vector3 Top => Pos + Lean + new Vector3(0, (KithModels.Get(Model).Height + KithModels.Get(Model).Hover) * Scale, 0); public Vector3 Mid => Vector3.Lerp(Pos + Lean, Top, .55f);
     public float Radius => KithModels.Get(Model).Height * Scale * .45f; /// <summary>How quickly it fades in and out.</summary>
     public float FadeRate = 6; /// <summary>Distance-true walk cycle, in radians. The renderer's own clock-based cycle jumps whenever the speed changes.</summary>
     public float Stride; public bool InAir => Air; public bool Turning => MathF.Abs(Spin) > .3f;
@@ -48,6 +49,8 @@ public sealed class Follower
     public void Join(Vector3 lead) { Reset(); Trail.Lay(lead); Lost = false; S = Trail.End; }
     public void Reset() { Trail.Clear(); Lost = true; Going = Stepping = Known = false; Stuck = InWay = 0; }
 }
+/// <summary>Where a battle stands: Place is [side][slot], Mid the middle of each side's row, Axis the way from your side to theirs.</summary>
+public sealed class Field { public readonly Vector3[][] Place = [new Vector3[2], new Vector3[2]]; public readonly Vector3[] Mid = new Vector3[2]; public Vector3 Axis = Vector3.UnitZ; public float Trouble; }
 struct Spark { public Vector3 P, V; public float Life, Max, Size, Gravity; public uint Col; public int Kind; }
 struct Floating { public Vector3 P; public string Text; public float Life; public uint Col; public float Size; }
 
@@ -144,11 +147,52 @@ public sealed class Stage(IGameHost host)
         return Clear(a.Pos + up, spot + up + new Vector3(d.X, 0, d.Y) * r) && Clear(spot + up - side, spot + up + side * 1.3f);
     }
 
+    /// <summary>Finds places for up to four fighters around you on the real ground: two rows facing each other ahead of you, closer together where it is tight, or in single file where there is only a path.
+    /// `size` holds the radii of each side's fighters, one or two of them. `foeAt` pins the middle of the far row, for somebody who won't move. `avoid` are others to keep out of.</summary>
+    public Field Arrange(Vector3 you, Vector3 ahead, float[][] size, Vector3? foeAt, IReadOnlyList<(Vector3 P, float R)> avoid)
+    {
+        ahead.Y = 0; ahead = ahead.LengthSquared() < .01f ? new(0, 0, 1) : Vector3.Normalize(ahead); float a = size[0].Max(), b = size[1].Max(); bool twoOwn = size[0].Length > 1, twoFoe = size[1].Length > 1; Field? best = null; Vector3 up = new(0, .8f, 0), eye = you + new Vector3(0, 1.4f, 0); float own0 = size[0][0], own1 = size[0][^1], foe0 = size[1][0], foe1 = size[1][^1];
+        for (int shape = 0; shape < 3; shape++)
+        {
+            // Sideways and forward from you, for each of the four. Alone, yours stands a step to the side so that you don't hide it.
+            float room = shape == 0 ? 2.3f : 1.7f, side = shape == 0 ? .75f : .5f, shift = twoOwn || shape == 2 ? 0 : a + side, z0 = (shape == 0 ? 1.2f : .8f) + a, z1 = z0 + a + b + room; Vector2[] at;
+            if (shape < 2) at = [new(twoOwn ? -a - side : shift, z0), new(a + side, z0), new(shift - (twoFoe ? b + side - .2f : 0), z1), new(shift + b + side - .2f, z1)];
+            else { float back = .5f + own1, front = twoOwn ? back + own1 + own0 + .2f : .5f + own0, f = front + own0 + foe0 + room; at = [new(0, front), new(0, back), new(0, f), new(0, f + foe0 + foe1 + .2f)]; }
+            var mid = new[] { twoOwn ? (at[0] + at[1]) / 2 : at[0], twoFoe ? (at[2] + at[3]) / 2 : at[2] };
+            foreach (float turn in new[] { 0, .35f, -.35f, .8f, -.8f, 1.3f, -1.3f, 1.9f, -1.9f, 2.5f, -2.5f, 3.14f })
+            {
+                var f = Vector3.Transform(ahead, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)); var right = new Vector3(-f.Z, 0, f.X); var o = foeAt is { } pin ? pin - f * mid[1].Y - right * mid[1].X : you; Vector3 On(Vector2 q) => o + right * q.X + f * q.Y; var field = new Field { Axis = f }; float bad = shape * .1f, lo = 99999, hi = -99999; int lost = 0;
+                for (int i = 0; i < 4; i++)
+                {
+                    if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = On(at[i]); float near = foeAt is { } fp && i > 1 ? fp.Y : you.Y, r = size[i / 2][i % 2 == 0 ? 0 : ^1]; bool floor = Floor(q.X, q.Z, near + .9f, out var y, 3.8f) && MathF.Abs(y - near) < 2.4f; if (!floor) { bad += 10; lost++; y = near; if (lost > 1 && best is not null) break; } q.Y = y; field.Place[i / 2][i % 2] = q; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
+                    if (Vector2.Distance(Flat(q), Flat(you)) < r + .4f) bad += 5; foreach (var (p, w) in avoid) if (MathF.Abs(p.Y - y) < 2.5f && Vector2.Distance(Flat(q), Flat(p)) < r + w + .1f) bad += 4;
+                }
+                if (best is not null && bad >= best.Trouble) continue; if (!twoOwn) field.Place[0][1] = On(at[1]) with { Y = field.Place[0][0].Y }; if (!twoFoe) field.Place[1][1] = On(at[3]) with { Y = field.Place[1][0].Y }; if (hi - lo > 1.7f) bad += 3; for (int s = 0; s < 2; s++) field.Mid[s] = On(mid[s]) with { Y = (field.Place[s][0].Y + field.Place[s][(s == 0 ? twoOwn : twoFoe) ? 1 : 0].Y) / 2 };
+                // From the middle, everyone's place has to be in the open with room behind them, and you have to be able to see it.
+                var c = (field.Mid[0] + field.Mid[1]) / 2; if (!Floor(c.X, c.Z, c.Y + .5f, out var cy, 3) || MathF.Abs(cy - c.Y) > .8f) bad += 3; c.Y = MathF.Max(c.Y, cy);
+                for (int i = 0; i < 4 && lost == 0 && (best is null || bad < best.Trouble); i++) { if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = field.Place[i / 2][i % 2]; var d = q - c; if (!Clear(c + up, q + Vector3.Normalize(d) * (size[i / 2][i % 2 == 0 ? 0 : ^1] + .7f) + up)) bad += 5; if (!Clear(eye, q + up)) bad += 2; } if (lost == 0 && !Clear(eye, c + up)) bad += 2;
+                field.Trouble = bad; if (best is null || bad < best.Trouble) best = field; if (bad < 1) return best;
+            }
+        }
+        // Nowhere is good. Whoever has no floor is drawn in towards you until there is some.
+        foreach (var row in best!.Place) for (int i = 0; i < 2; i++) for (float t = 0; t < 1; t += .2f) { var q = Vector3.Lerp(row[i], you, t); if (Floor(q.X, q.Z, you.Y + .9f, out var y, 3.8f) && MathF.Abs(y - you.Y) < 2.4f) { row[i] = new(q.X, y, q.Z); break; } if (t > .75f) row[i] = you; } return best;
+    }
+    /// <summary>Light on the ground under somebody, renewed every frame by whoever wants it there.</summary>
+    public readonly List<(Actor A, uint Col, float Alpha)> Rings = new();
+    void Ring(ImDrawListPtr dl, Actor a, uint col, float alpha)
+    {
+        const int N = 40; var c = a.Pos + a.Lean; c.Y = a.GroundY + .04f; float r = a.Radius * 1.05f + .22f; if (!Project(c, out var m)) return; Span<Vector2> p = stackalloc Vector2[N], q = stackalloc Vector2[N]; Span<bool> cut = stackalloc bool[N]; float px = Vector2.Distance(m, Project(c + new Vector3(0, 1, 0), out var top) ? top : m), far = Vector3.DistanceSquared(c, view.CameraPos);
+        for (int i = 0; i < N; i++) { float t = i * MathF.Tau / N; var d = new Vector3(MathF.Sin(t), 0, MathF.Cos(t)); if (!Project(c + d * r, out p[i]) || !Project(c + d * (r + .09f), out q[i])) return; }
+        // People stand in front of the light on the ground, not under it
+        foreach (var l in host.Bodies) { if (Vector3.DistanceSquared(l.A, c) > 36 || Vector3.DistanceSquared(l.A with { Y = c.Y }, view.CameraPos) > far + r * r * 4 || !Project(l.A, out var u) || !Project(l.B, out var w)) continue; var e = w - u; float w2 = MathF.Max(1, e.LengthSquared()), thick = px * MathF.Max(l.Ra, l.Rb) * 1.15f; for (int i = 0; i < N; i++) { float t = Math.Clamp(Vector2.Dot(q[i] - u, e) / w2, 0, 1); if (Vector2.DistanceSquared(q[i], u + e * t) < thick * thick && Vector3.DistanceSquared(l.A with { Y = c.Y }, view.CameraPos) < Vector3.DistanceSquared(c + new Vector3(MathF.Sin(i * MathF.Tau / N), 0, MathF.Cos(i * MathF.Tau / N)) * r, view.CameraPos) + .1f) cut[i] = true; } }
+        uint line = Ui.C(col, alpha * a.Fade); for (int i = 0; i < N; i++) { int j = (i + 1) % N; if (cut[i] || cut[j]) continue; dl.AddTriangleFilled(p[i], q[i], q[j], line); dl.AddTriangleFilled(p[i], q[j], p[j], line); }
+    }
+
     public void Burst(Vector3 p, uint col, int n, float speed, float size = .06f, float life = .7f, int kind = 0, float gravity = 3)
     { for (int i = 0; i < n && sparks.Count < 500; i++) { float a = rng.NextSingle() * MathF.Tau, u = rng.NextSingle() * 2 - 1, r = MathF.Sqrt(1 - u * u); sparks.Add(new Spark { P = p, V = new Vector3(r * MathF.Cos(a), u * .6f + .5f, r * MathF.Sin(a)) * speed * (.4f + rng.NextSingle() * .8f), Life = life * (.6f + rng.NextSingle() * .6f), Max = life, Size = size * (.6f + rng.NextSingle() * .8f), Col = col, Kind = kind, Gravity = gravity }); } }
     public void Trail(Vector3 p, uint col, float size, float life = .35f) { if (sparks.Count < 500) sparks.Add(new Spark { P = p + new Vector3(rng.NextSingle() - .5f, rng.NextSingle() - .5f, rng.NextSingle() - .5f) * .1f, Life = life, Max = life, Size = size, Col = col }); }
     public void Float(Vector3 p, string t, uint col, float size = 30) => floats.Add(new Floating { P = p, Text = t, Life = 1.3f, Col = col, Size = size });
-    public void Clear() { sparks.Clear(); floats.Clear(); }
+    public void Clear() { sparks.Clear(); floats.Clear(); Rings.Clear(); }
 
     RenderStyle Light()
     {
@@ -197,12 +241,12 @@ public sealed class Stage(IGameHost host)
     public void Draw(IEnumerable<Actor> actors)
     {
         var dl = ImGui.GetBackgroundDrawList(); dl.PushTextureID(ImGui.GetFontTexIdWhitePixel()); var v = host.View; var style = Light(); var bodies = host.Bodies; order.Clear(); foreach (var a in actors) if (a.Alpha * a.Fade * a.Sight > .02f && Vector3.DistanceSquared(a.Pos, v.CameraPos) < 90 * 90) order.Add(a); order.Sort((p, q) => Vector3.DistanceSquared(q.Pos, v.CameraPos).CompareTo(Vector3.DistanceSquared(p.Pos, v.CameraPos)));
-        foreach (var p in Painters) p?.Invoke(dl, false);
+        foreach (var p in Painters) p?.Invoke(dl, false); foreach (var (who, col, al) in Rings) Ring(dl, who, col, al * who.Sight);
         foreach (var a in order)
         {
             float dist = Vector3.Distance(a.Pos, v.CameraPos), alpha = a.Alpha * a.Fade * Ease(Math.Clamp(a.Sight * 1.25f, 0, 1)) * Math.Clamp((90 - dist) / 15, 0, 1); var m = KithModels.Get(a.Model);
-            if (KithRenderer.BuildShadow(new Vector3(a.Pos.X, a.GroundY + .03f, a.Pos.Z), m.Height * a.Scale * .44f * (1 - a.Faint * .3f), alpha * .42f, v, bodies, shade)) Emit(dl, shade, host.ChatRect); var st = style; st.Alpha = alpha; st.Prismatic = a.Prismatic; st.Elder = a.Elder; st.Flash = a.Flash; st.FlashColor = a.FlashColor; st.Dim = a.Dim; st.Bodies = bodies;
-            if (KithRenderer.Build(m, Pose(a), Matrix4x4.CreateScale(a.Scale, a.Scale * a.Stretch, a.Scale) * Matrix4x4.CreateRotationZ(a.Tilt) * Matrix4x4.CreateRotationY(a.Yaw) * Matrix4x4.CreateTranslation(a.Pos), v, st, a.Frame)) Emit(dl, a.Frame, host.ChatRect);
+            if (KithRenderer.BuildShadow(new Vector3(a.Pos.X + a.Lean.X, a.GroundY + .03f, a.Pos.Z + a.Lean.Z), m.Height * a.Scale * .44f * (1 - a.Faint * .3f), alpha * .42f, v, bodies, shade)) Emit(dl, shade, host.ChatRect); var st = style; st.Alpha = alpha; st.Prismatic = a.Prismatic; st.Elder = a.Elder; st.Flash = a.Flash; st.FlashColor = a.FlashColor; st.Dim = a.Dim; st.Bodies = bodies;
+            if (KithRenderer.Build(m, Pose(a), Matrix4x4.CreateScale(a.Scale, a.Scale * a.Stretch, a.Scale) * Matrix4x4.CreateRotationZ(a.Tilt) * Matrix4x4.CreateRotationY(a.Yaw) * Matrix4x4.CreateTranslation(a.Pos + a.Lean), v, st, a.Frame)) Emit(dl, a.Frame, host.ChatRect);
             if (a.Prismatic && rng.Next(14) == 0) Burst(a.Mid + new Vector3(rng.NextSingle() - .5f, rng.NextSingle() - .3f, rng.NextSingle() - .5f) * a.Radius * 2, 0xFFF3B0, 1, .2f, .05f, .8f, 1, 0); if (a.Elder && rng.Next(9) == 0) Burst(a.Pos + new Vector3((rng.NextSingle() - .5f) * a.Radius * 3, .2f, (rng.NextSingle() - .5f) * a.Radius * 3), 0xFFD27A, 1, .5f, .05f, 1.6f, 0, -1);
         }
         foreach (var s in sparks)
