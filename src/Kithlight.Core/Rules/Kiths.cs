@@ -60,19 +60,21 @@ public static class KithFactory
     {
         var sp = GameData.GetSpecies(species); var all = sp.Learnset.Where(m => m.Level <= level).Select(m => GameData.GetMove(m.MoveKey)).ToList(); if (all.Count <= 4) return all.Select(m => m.Key).ToList();
         bool own(Move m) => m.Element == sp.Primary || m.Element == sp.Secondary; float worth(Move m) => m.Power * (own(m) ? BattleEngine.SameElement : 1) * (m.Aim == Aim.BothFoes ? 1.5f : 1) / (1 + .25f * m.Hold); var pick = new List<Move>(); void Take(IEnumerable<Move> from) { var m = from.FirstOrDefault(x => !pick.Contains(x)); if (m is not null && pick.Count < 4) pick.Add(m); }
-        // Always something it can use straight away and often, then its best, then help, then something that reaches what the rest can't.
-        var attacks = all.Where(m => m.Kind != MoveKind.Support).OrderByDescending(worth).ToList(); Take(attacks.Where(m => own(m) && m.Hold == 0)); Take(attacks.Where(own)); Take(all.Where(m => m.Kind == MoveKind.Support && m.Element == sp.Primary)); Take(attacks.Where(m => !own(m) && m.Key != "allin" && m.Element != Element.None)); Take(attacks); Take(Enumerable.Reverse(all)); return pick.Select(m => m.Key).ToList();
+        // Always something it can use straight away and often, then its best (some families are fondest of their signature), then help, then something of another element for what the rest can't reach.
+        var attacks = all.Where(m => m.Kind != MoveKind.Support).OrderByDescending(worth).ToList(); Take(attacks.Where(m => own(m) && m.Hold == 0)); if (sp.No % 2 == 1) Take(attacks.Where(m => own(m) && m.Key[0] == 'x')); if (pick.Count < 2) Take(attacks.Where(own)); Take(all.Where(m => m.Kind == MoveKind.Support && m.Element == sp.Primary)); Take(attacks.Where(m => m.Element != Element.None && pick.All(p => p.Kind == MoveKind.Support || p.Element != m.Element))); Take(attacks); Take(Enumerable.Reverse(all)); return pick.Select(m => m.Key).ToList();
     }
     static int Base(Species s, Stat t) => t switch { Stat.Vigor => s.Vigor, Stat.Might => s.Might, Stat.Ward => s.Ward, Stat.Spirit => s.Spirit, Stat.Swift => s.Swift, Stat.Stamina => s.Stamina, _ => s.Poise };
+    static float StaminaAt(int b, int level, int talent, int training) => b / 4f + 6 * MathF.Pow(level, .35f) + talent * level * b / 12400f + training * level * b / 15120f;
     public static int GetStat(Kith k, Stat s)
     {
         int i = (int)s, b = 2 * Base(GameData.GetSpecies(k.Species), s) + k.Talents.ElementAtOrDefault(i) + k.Training.ElementAtOrDefault(i) / 4; var (up, down) = GameData.TemperamentStats(k.Temperament);
         float mod = s == up ? 1.1f : s == down ? .9f : 1f;
-        int v = s switch { Stat.Vigor => b * k.Level / 100 + k.Level + 12, Stat.Stamina => 20 + k.Level / 5 + b * k.Level / 200, _ => b * k.Level / 100 + 5 };
-        return Math.Max(1, (int)(v * mod * (k.Elder ? ElderBoost(k.Level, s) : 1f)));
+        // Stamina hardly grows by itself: talent and above all training make the difference.
+        int v = s switch { Stat.Vigor => b * k.Level / 100 + k.Level + 16, Stat.Stamina => (int)StaminaAt(Base(GameData.GetSpecies(k.Species), s), k.Level, k.Talents.ElementAtOrDefault(i), k.Training.ElementAtOrDefault(i)), _ => b * k.Level / 100 + 5 };
+        return Math.Max(1, (int)(v * mod * (k.Elder ? ElderBoost(k.Species, k.Level, s) : 1f)));
     }
-    /// <summary>Elders start gentle, since the first is met by a team that has barely grown, and end formidable.</summary>
-    static float ElderBoost(int level, Stat s) { float t = Math.Clamp((level - 14) / 42f, 0, 1); return s == Stat.Vigor ? 1.8f + .8f * t : s == Stat.Stamina ? 1.6f : 1f + .15f * t; }
+    /// <summary>Elders start gentle, since the first is met by a team that has barely grown, and end formidable. Those with less natural staying power hit a little harder.</summary>
+    static float ElderBoost(int species, int level, Stat s) { float t = Math.Clamp((level - 14) / 42f, 0, 1); return s == Stat.Vigor ? 2.1f + .3f * t : s == Stat.Stamina ? 1.8f : 1.14f + .12f * t + species switch { 9 => .43f, 13 => .38f, 15 => .38f, 11 => .27f, 17 => .2f, 19 => .1f, 3 => .06f, _ => 0 }; }
     public static int MaxHp(Kith k) => GetStat(k, Stat.Vigor);
     /// <summary>All the xp a species needs to reach a level. The curves rise with the cube of the level, some families faster than others.</summary>
     public static int XpForLevel(int species, int level)

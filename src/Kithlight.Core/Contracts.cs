@@ -75,7 +75,7 @@ public sealed class FighterView
     public List<int>? Holds { get; set; }
     /// <summary>It overexerted itself, and has to rest this turn.</summary>
     public bool Spent { get; set; }
-    /// <summary>Changes made during this battle, -5..5, indexed by Stat.</summary>
+    /// <summary>Changes made during this battle, -8..8, a quarter each, indexed by Stat. They stay through swaps.</summary>
     public int[] Steps { get; set; } = new int[7];
     public List<Condition> Conditions { get; set; } = new();
     public int TeamIndex { get; set; } public int TeamAlive { get; set; } public int TeamSize { get; set; }
@@ -97,4 +97,4 @@ public sealed class BattleEvent
     /// <summary>For End: 0/1 winning side, 2 fled or draw, 3 every wild kith is gone and at least one of them came along.</summary>
     public int Result { get; set; }
 }
-public static class BattleRules { public const int MaxTeam = 6, MaxLevel = 100, Spots = 2, MaxStep = 5, MaxConditions = 2, DuelTurns = 25, MaxTurns = 150; }
+public static class BattleRules { public const int MaxTeam = 6, MaxLevel = 100, Spots = 2, MaxStep = 8, MaxConditions = 2, DuelTurns = 25, MaxTurns = 150; }
