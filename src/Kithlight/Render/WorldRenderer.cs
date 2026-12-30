@@ -43,6 +43,8 @@ public sealed unsafe class WorldRenderer : IDisposable
         front = Raster(D3D11_CULL_MODE.D3D11_CULL_BACK); back = Raster(D3D11_CULL_MODE.D3D11_CULL_FRONT); flat = Raster(D3D11_CULL_MODE.D3D11_CULL_NONE);
         write = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); same = DepthState(true, false, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_EQUAL); test = DepthState(true, false, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); off = DepthState(false, false, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_ALWAYS);
         // `over` lays premultiplied colour on top. Colour with no alpha adds light, so glows and solid things mix freely. The game's own alpha is left alone by `overColour`.
+        // Have our own code compiled here, on the worker, and not in the middle of the first frame.
+        foreach (var t in new[] { typeof(WorldRenderer), typeof(Saved), typeof(Lens), typeof(Gpu), typeof(Feed) }) foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)) if (!m.ContainsGenericParameters && !m.IsAbstract) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle);
         set = Blend(false, 15); over = Blend(true, 15); overColour = Blend(true, 7); none = Blend(false, 0);
     }
     ID3D11VertexShader* Vs(ID3DBlob* b) { ID3D11VertexShader* s = null; Gpu.Check(dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreateVertexShader"); return s; }
