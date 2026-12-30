@@ -12,6 +12,8 @@ public sealed class KithGame : IDisposable
     public readonly IGameHost Host; public readonly Stage Stage; public readonly Settings Cfg; public SaveData Save = new(); public readonly WorldClient Net = new(); public WorldServer? Hosting; public readonly Hud Hud; public readonly Satchel Satchel; /// <summary>What moves and lanterns look like.</summary>
     public readonly BattleFx Fx; public readonly LanternShow Lamp; /// <summary>Everyone living wild around you.</summary>
     public readonly WildLife Life;
+    /// <summary>The story: its people, its quests and what it opens.</summary>
+    public readonly Tale Tale;
     readonly string dir; SaveWriter? writer; /* Why the save could not be opened, for the plugin to tell the player */ public string Trouble { get; private set; } = ""; readonly Random rng, whim = new(11); /* whim: who looks where and wanders when; kept apart so movement never touches battle luck */ double clock, nextScan, nextSave, nextJoin, idleUntil; bool dirty; uint zone; int joinTries;
     public bool Active { get; private set; } public ZoneInfo? Zone { get; private set; } public readonly List<WildOne> Wild = new(); public readonly List<SightActor> Sights = new(); public readonly Dictionary<string, FellowKeeper> Fellows = new(); public Actor? Companion, Guide; public (Actor A, ElderInfo E)? Elder; public readonly List<(Actor A, Kith K)> Starters = new();
     public Battle? Battle; public Dialogue? Talk; public TradeState? Trade; public (int Id, NetPlayer From, InviteKind Kind)? Invitation; public string Prompt = "", PromptWho = ""; Action? promptDo; public readonly List<(string Text, uint Col, float Age)> Toasts = new(); public string Banner = "", BannerSub = ""; public float BannerAge = 99; public bool Hurry, Resting; /// <summary>Moves waiting to be learned, one decision at a time.</summary>
@@ -24,7 +26,7 @@ public sealed class KithGame : IDisposable
 
     public KithGame(IGameHost host, Settings cfg, string dataDir, int? seed = null)
     {
-        rng = seed is { } sd ? new Random(sd) : new Random(); Host = host; Cfg = cfg; dir = dataDir; Stage = new Stage(host); Fx = new BattleFx(Stage, host); Lamp = new LanternShow(Stage, host); Fx.PartnerOf = a => Battle?.Spots.FirstOrDefault(s => s.Any(x => x.A == a))?.FirstOrDefault(x => x.A != a && x.On)?.A; Life = new WildLife(this); Hud = new Hud(this); Satchel = new Satchel(this);
+        rng = seed is { } sd ? new Random(sd) : new Random(); Host = host; Cfg = cfg; dir = dataDir; Stage = new Stage(host); Fx = new BattleFx(Stage, host); Lamp = new LanternShow(Stage, host); Fx.PartnerOf = a => Battle?.Spots.FirstOrDefault(s => s.Any(x => x.A == a))?.FirstOrDefault(x => x.A != a && x.On)?.A; Life = new WildLife(this); Tale = new Tale(this); Hud = new Hud(this); Satchel = new Satchel(this);
         Net.AutoReconnect = true; Net.CanSettle = () => Battle is null && Learning.Count == 0; Net.TradeSaved += TradeDone; Net.Notice += s => Toast(s); Net.Disconnected += () => { Toast("The shared world went quiet. " + Net.LastError, Ui.Red); Trade = null; Invitation = null; nextJoin = clock + 20; };
         Net.InviteReceived += (id, p, k) => { if (!Active || Occupied || Invitation is not null || !Save.Started || Host.Suspended) { Net.Answer(id, false); return; } Invitation = (id, p, k); Host.Play(Sfx.Alert); }; Net.InviteClosed += (id, why) => { if (Invitation?.Id == id) Invitation = null; if (why != "") Toast(why); };
         Net.DuelTeamRequested += () => { Satchel.Open = false; duelTeam = Save.Team.Take(BattleRules.MaxTeam).Select(KithFactory.Fair).ToList(); Net.SendDuelTeam(duelTeam); }; Net.DuelStarted += StartDuel; Net.DuelTurn += e => Battle?.Push(e); Net.DuelAwaitingAction += swap => { if (Battle is { Kind: BattleKind.Duel }) pendingTurn = swap ? 2 : 1; };
@@ -41,17 +43,18 @@ public sealed class KithGame : IDisposable
     public void Enter()
     {
         if (Active || !Host.Ready) return; Trouble = ""; string who = string.Concat($"{Host.Name}@{Host.HomeWorld}".Select(c => char.IsLetterOrDigit(c) || c is '@' or '\'' or '-' ? c : '_')); string path = Path.Combine(dir, "saves", who + ".json"); try { Save = SaveStore.Load(path); } catch (SaveBlockedException e) { Trouble = e.Message; return; }
+        Tale.Reset();
         Active = true; Save.Keeper = Host.Name; var w = writer = new SaveWriter(path); var mine = Save; Net.UseSave(mine, () => w.Now(mine)); if (Save.Note != "") Toast(Save.Note, Ui.Red);
         Intro = 0; Host.Play(Sfx.Kindle); zone = 0; nextScan = 0; nextJoin = clock + 2; joinTries = 0; Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Cfg.MuteGameMusic); Host.Music(Track.Road); if (Save.Team.Count > 0) { Companion = NewActor(Lead()!); heel.Reset(); }
     }
-    public void Leave() { if (!Active) return; Abandon(2); Learning.Clear(); Flush(true); writer?.Dispose(); writer = null; Active = false; Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; ClearWorld(); Companion = null; Net.Disconnect(); StopHosting(); Host.Music(Track.None); Host.ShowNativeHud(true); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false); Cfg.Save(Path.Combine(dir, "settings.json")); }
+    public void Leave() { if (!Active) return; Abandon(2); Tale.Reset(); Learning.Clear(); Flush(true); writer?.Dispose(); writer = null; Active = false; Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; ClearWorld(); Companion = null; Net.Disconnect(); StopHosting(); Host.Music(Track.None); Host.ShowNativeHud(true); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false); Cfg.Save(Path.Combine(dir, "settings.json")); }
     public void Dispose() { Leave(); Net.Dispose(); }
     public void SaveSettings() { Cfg.Save(Path.Combine(dir, "settings.json")); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Active && Cfg.MuteGameMusic); }
     /// <summary>Writes the save if anything changed: in the background while playing, and at once when it matters.</summary>
     void Flush(bool force = false) { if (writer is not { } w) return; if (w.Problem is { } bad) { dirty = true; Toast(bad, Ui.Red); } if (!dirty && !force) return; nextSave = clock + 20; if (!force) { w.Later(Save); dirty = false; } else if (w.Now(Save)) dirty = false; else { dirty = true; Toast(w.Problem ?? "", Ui.Red); } }
     /// <summary>Lets something of ours fade away instead of blinking out.</summary>
     internal void Retire(Actor a) { a.Hidden = true; if (!leaving.Contains(a)) leaving.Add(a); }
-    void ClearWorld() { leaving.Clear(); later.Clear(); Wild.Clear(); Life.Clear(); Sights.Clear(); Fellows.Clear(); Elder = null; Guide = null; Starters.Clear(); Lamp.Clear(); Fx.Clear(); Stage.Clear(); }
+    void ClearWorld() { leaving.Clear(); later.Clear(); Wild.Clear(); Life.Clear(); Sights.Clear(); Fellows.Clear(); Elder = null; Guide = null; Starters.Clear(); Lamp.Clear(); Fx.Clear(); Stage.Clear(); Tale.Clear(); }
     internal Actor NewActor(Kith k) => new() { Model = k.Species, Prismatic = k.Prismatic, Elder = k.Elder, Pos = Host.PlayerPos, Seed = (k.Id.GetHashCode() & 1023) / 100f, Fade = 0 };
     public void SetCompanion(int i) { if (i <= 0 || i >= Save.Team.Count) return; (Save.Team[0], Save.Team[i]) = (Save.Team[i], Save.Team[0]); RefreshCompanion(); }
     public void RefreshCompanion() { dirty = true; if (Save.Team.Count == 0) { Companion = null; return; } var pos = Companion?.Pos; Companion = NewActor(Lead()!); if (pos is { } p) Companion.Pos = p; else heel.Reset(); Stage.Burst(Companion.Mid, 0xFFD98A, 14, 1.6f, .06f, .7f, 1, 0); }
@@ -66,6 +69,7 @@ public sealed class KithGame : IDisposable
     {
         dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; } if (Astray) { Prompt = ""; return; }
         if (Net.State == NetState.Offline && Net.WorthRetrying && Cfg.AutoJoin && Cfg.Host != "" && Hosting is null && clock > nextJoin && Save.Started) { nextJoin = clock + Math.Min(300, 20 * Math.Pow(2, joinTries++)); Join(Cfg.Host, Cfg.Port, Cfg.Password); } if (Net.State == NetState.Online) joinTries = 0;
+        Tale.Roads();
         Net.SetPresence(Host.Suspended ? 0 : Host.Territory, Host.CurrentWorld, Host.Instance, Save.Started ? Save.Team.FirstOrDefault() : null, Occupied || !Save.Started); Host.ShowNativeHud(Host.Suspended || !Cfg.HideHud);
         Host.WantKeys(!Host.Suspended && (Battle is not null || Invitation is not null || Learning.Count > 0), !Host.Suspended && (Satchel.Open || Battle is not null)); if (Host.Suspended) { Prompt = ""; if (Satchel.Open) Satchel.Open = false; if (clock > nextSave) Flush(); return; }
         Intro += dt; BannerAge += dt; if (BannerAge > 2.8f && banners.TryDequeue(out var nb)) { Banner = nb.T; BannerSub = nb.S; BannerAge = 0; } for (int i = Toasts.Count - 1; i >= 0; i--) { var t = Toasts[i]; t.Age += dt; if (t.Age > 5) Toasts.RemoveAt(i); else Toasts[i] = t; }
@@ -74,9 +78,11 @@ public sealed class KithGame : IDisposable
         var stepped = Host.PlayerPos - lastPos; stepped.Y = 0; lastPos = Host.PlayerPos; if (dt > 0) pace += (MathF.Min(12, stepped.Length() / dt) - pace) * MathF.Min(1, dt * 6); Stage.Gather(all, Host.PlayerPos);
         Life.Tick(dt); TickCompanion(dt); TickFellows(dt); foreach (var s in Sights) TickSight(s, dt);
         if (Guide is not null) { Guide.Face(Host.PlayerPos, dt, 4); Stage.Settle(Guide, dt); } if (Elder is { } el) { if (Battle?.Foe != el.A) { el.A.Face(Host.PlayerPos, dt, 1.5f); Stage.Settle(el.A, dt); } } foreach (var s in Starters) { s.A.Face(Host.PlayerPos, dt, 4); Stage.Settle(s.A, dt); }
+        Tale.Tick(dt);
         if (!Save.Started) Opening(); if (Talk is not null) TickTalk(dt); else if (Battle is not null) TickBattle(dt); else if (Learning.Count > 0) { Prompt = ""; for (int i = 0; i < 5; i++) if (Host.Pressed(GameKey.D1 + i)) { Learn(i); break; } } else FindPrompt();
         if (Invitation is { } iv) { if (Host.Pressed(GameKey.D1)) AnswerInvite(true); else if (Host.Pressed(GameKey.D2)) AnswerInvite(false); }
-        all.Clear(); foreach (var w in Wild) { all.Add(w.A); if (w.Pal is { } pal) all.Add(pal); } foreach (var s in Sights) all.Add(s.A); foreach (var f in Fellows.Values) all.Add(f.A); foreach (var s in Starters) all.Add(s.A); if (Companion is not null) all.Add(Companion); if (Guide is not null) all.Add(Guide); if (Elder is { } e2) all.Add(e2.A); leaving.RemoveAll(a => !a.Hidden || a.Fade < .03f); all.AddRange(leaving); if (Battle is not null) { foreach (var s in Battle.All) if (s.V.Species > 0 && !all.Contains(s.A)) all.Add(s.A); } if (Lamp.Prop is { } lit) all.Add(lit); float quick = dt * (Hurry ? Battle.Haste : 1); Fx.Tick(quick); Lamp.Tick(quick); Stage.Tick(all, quick);
+        all.Clear(); all.AddRange(Tale.Bodies);
+        foreach (var w in Wild) { all.Add(w.A); if (w.Pal is { } pal) all.Add(pal); } foreach (var s in Sights) all.Add(s.A); foreach (var f in Fellows.Values) all.Add(f.A); foreach (var s in Starters) all.Add(s.A); if (Companion is not null) all.Add(Companion); if (Guide is not null) all.Add(Guide); if (Elder is { } e2) all.Add(e2.A); leaving.RemoveAll(a => !a.Hidden || a.Fade < .03f); all.AddRange(leaving); if (Battle is not null) { foreach (var s in Battle.All) if (s.V.Species > 0 && !all.Contains(s.A)) all.Add(s.A); } if (Lamp.Prop is { } lit) all.Add(lit); float quick = dt * (Hurry ? Battle.Haste : 1); Fx.Tick(quick); Lamp.Tick(quick); Stage.Tick(all, quick);
     }
     public void AnswerInvite(bool yes) { if (Invitation is not { } i) return; Net.Answer(i.Id, yes); Invitation = null; }
     /// <summary>FFXIV gave a place or a camera that is no number at all. One frame of that would stay in everybody's steps for good, so it is sat out.</summary>
@@ -95,7 +101,7 @@ public sealed class KithGame : IDisposable
         Resting = Host.Aetheryte is { } ae && Vector3.Distance(ae, Host.PlayerPos) < 14; if (Zone is null || !Save.Started) return; var p = Host.PlayerPos; long now = Unix; foreach (var k in Save.Done.Where(x => x.Value < now).Select(x => x.Key).ToList()) { Save.Done.Remove(k); dirty = true; }
         Spawner.SightsNear(zone, Host.Instance, p.X, p.Z, now, 44, sightBuf); Sights.RemoveAll(s => { bool out_ = Battle?.Rival != s.S && Talk?.Who != s.A && (Save.Done.ContainsKey(s.S.Id) || Vector3.Distance(s.A.Pos, p) > 70); if (out_) Retire(s.A); return out_; }); int tries = 2;
         foreach (var s in sightBuf) { if (tries == 0) break; if (Sights.Count >= 8 || Save.Done.ContainsKey(s.Id) || later.GetValueOrDefault(s.Id) > clock || Sights.Any(x => x.S.Id == s.Id)) continue; tries--; var a = new Actor { Model = s.Kind == SightKind.Rival ? KithModels.Rival + (int)s.Element : KithModels.Pickup + s.Item switch { "paper" => 0, "glimmer" => 1, "salve" => 2, "tonic" => 3, "starbell" => 4, _ => 0 }, Yaw = s.Facing, Seed = s.X % 5, Fade = 0, FadeRate = 3 }; if (!Stage.Place(a, s.X, s.Z, p.Y) || !Stage.Roomy(a.Pos, .5f) || !Stage.Reachable(a.Pos, p)) { later[s.Id] = clock + 20; continue; } Sights.Add(new SightActor { S = s, A = a, Yaw = s.Facing }); }
-        if (Zones.ElderIn(zone) is { } el && !Save.HasSigil(el.Index)) { if (Elder is null && Host.Aetheryte is { } at && later.GetValueOrDefault("elder") <= clock) { later["elder"] = clock + 6; var a = new Actor { Model = el.Species, Elder = true, Scale = 2.1f, Fade = 0 }; for (int i = 0; i < 12 && Elder is null; i++) { float ang = .8f + i * 1.6f; if (Stage.Place(a, at.X + MathF.Cos(ang) * 17, at.Z + MathF.Sin(ang) * 17, at.Y) && (i > 7 || Stage.Roomy(a.Pos, 1.5f) && Stage.Reachable(a.Pos, at))) Elder = (a, el); } } } else if (Battle?.Elder is null && (Elder is not { } last || Talk?.Who != last.A)) Elder = null;
+        if ((Tale.Visitor ?? Zones.ElderIn(zone)) is { } el && !Save.HasSigil(el.Index)) { if (Elder is null && Host.Aetheryte is { } at && later.GetValueOrDefault("elder") <= clock) { later["elder"] = clock + 6; var a = new Actor { Model = el.Species, Elder = true, Scale = 2.1f, Fade = 0 }; for (int i = 0; i < 12 && Elder is null; i++) { float ang = .8f + i * 1.6f; if (Stage.Place(a, at.X + MathF.Cos(ang) * 17, at.Z + MathF.Sin(ang) * 17, at.Y) && (i > 7 || Stage.Roomy(a.Pos, 1.5f) && Stage.Reachable(a.Pos, at))) Elder = (a, el); } } } else if (Battle?.Elder is null && (Elder is not { } last || Talk?.Who != last.A)) Elder = null;
     }
 
     /// <summary>The first kith able to walk with you.</summary>
@@ -165,6 +171,7 @@ public sealed class KithGame : IDisposable
         {
             if (Starters.Count > 0 && Guide is { } tallow && !Host.Mounted && Starters.All(s => Flat(s.A.Pos, Host.PlayerPos) > 40)) { foreach (var s in Starters) Retire(s.A); Starters.Clear(); Beside(tallow, Ahead(Host.PlayerPos, Host.PlayerRot, 3.2f, 1.6f)); tallow.Fade = 0; ShowStarters(); Toast("Tallow and the youngsters hurry after you."); } else DoPrompt(); return;
         }
+        Tale.Prompts(Offer);
         // People come first: a curious kith at your feet shouldn't talk over a rival or an Elder.
         for (int i = Sights.Count - 1; i >= 0; i--) { var s = Sights[i]; float d = Flat(s.A.Pos, Host.PlayerPos); if (s.S.Kind == SightKind.Pickup) { if (d < 1.7f && MathF.Abs(s.A.Pos.Y - Host.PlayerPos.Y) < 3) { Sights.RemoveAt(i); PickUp(s); } } else if (!s.A.Hidden && !Save.Done.ContainsKey(s.S.Id)) Offer(d, 4, "Battle", s.S.Name, () => MeetRival(s), 3); }
         foreach (var w in Wild) if (Flat(w.A.Pos, Host.PlayerPos) < 8 && !w.Aloft) OfferWild(w); void OfferWild(WildOne w) => Offer(Flat(w.A.Pos, Host.PlayerPos) - w.A.Radius, 4.2f, "Approach", $"wild {GameData.GetSpecies(w.Spawn.Kith.Species).Name}", () => StartWild(w)); if (Elder is { } e) Offer(Flat(e.A.Pos, Host.PlayerPos) - e.A.Radius, 6, "Challenge the Elder", e.E.Name, () => MeetElder(e.A, e.E), 3);
@@ -177,7 +184,7 @@ public sealed class KithGame : IDisposable
         var it = s.S.Item; int n = Math.Max(1, s.S.Amount), had = it == "glimmer" ? Save.Glimmer : Save.Items.GetValueOrDefault(it); bool took = Shop.Give(Save, it, n); if (took) n = (it == "glimmer" ? Save.Glimmer : Save.Items[it]) - had;
         string what = it == "glimmer" ? $"{n} glimmer" : Shop.Items.FirstOrDefault(q => q.Key == it) is { } i ? n == 1 ? $"a {i.Name.ToLowerInvariant()}" : $"{n} {i.Name.ToLowerInvariant()}s" : n == 1 ? $"a {Lanterns.Get(it).Name}" : $"{n} {Lanterns.Get(it).Name}s"; if (took) Toast("Found " + what, Ui.Gold); else { Save.Glimmer += 30; Toast("Full up. You sell it on for 30 glimmer."); } Save.Done[s.S.Id] = Unix + 7200; Host.Play(Sfx.Pickup); Stage.Burst(s.A.Mid, 0xFFE08A, 18, 1.8f, .06f, .8f, 1, 1); dirty = true;
     }
-    void Rest() { int gift = Shop.Rest(Save); if (gift > 0) Toast($"The aetheryte keeper leaves you {gift} paper lanterns.", Ui.Gold); dirty = true; Host.Play(Sfx.Rest); Stage.Burst(Host.PlayerPos + new Vector3(0, 1, 0), 0x9BD3F0, 30, 2, .07f, 1.2f, 1, -1); Toast("Everyone is rested.", Ui.Green); Satchel.Show(Page.Shop); }
+    void Rest() { int gift = Shop.Rest(Save); if (gift > 0) Toast($"The aetheryte keeper leaves you {gift} paper lanterns.", Ui.Gold); dirty = true; Tale.Rested(); Host.Play(Sfx.Rest); Stage.Burst(Host.PlayerPos + new Vector3(0, 1, 0), 0x9BD3F0, 30, 2, .07f, 1.2f, 1, -1); Toast("Everyone is rested.", Ui.Green); Satchel.Show(Page.Shop); }
 
     // --- Dialogue and the opening ---
     public void Say(string who, Actor? a, Action? done, params string[] pages) { Talk = new Dialogue { Speaker = who, Who = a, Pages = pages.ToList(), Done = done }; Prompt = ""; Host.Play(Sfx.Open); }
@@ -186,7 +193,7 @@ public sealed class KithGame : IDisposable
     void Opening()
     {
         if (Intro < 4.5f || Guide is not null) return; var f = Host.PlayerPos; float r = Host.PlayerRot; Guide = new Actor { Model = KithModels.Guide, Fade = 0, Pos = f }; var gp = Ahead(f, r, 3.2f, 1.6f); Beside(Guide, gp); Stage.Burst(Guide.Mid, 0xFFC65A, 40, 2.5f, .08f, 1.2f, 1, 0);
-        string me = Host.Name.Split(' ')[0]; Say("Tallow", Guide, ShowStarters, $"Oh! You can see me, {me}. Good. Most people walk straight through me, which is rude, but they don't know any better. The name's Tallow. I look after the small lights.", "You know this land for its wars and its crystals. There's another tucked in beside it, full of kith. Nobody owns them, but three followed me here this morning. Walk up to the one you like. They're looking at you, too.");
+        string me = Host.Name.Split(' ')[0]; Say("Tallow", Guide, ShowStarters, Tale.Hello() is { Length: > 0 } hello ? hello : [$"Oh! You can see me, {me}. Good. Most people walk straight through me, which is rude, but they don't know any better. The name's Tallow. I look after the small lights.", "You know this land for its wars and its crystals. There's another tucked in beside it, full of kith. Nobody owns them, but three followed me here this morning. Walk up to the one you like. They're looking at you, too."]);
     }
     /// <summary>Stands someone near you: at the spot asked for, or the nearest one around you with a floor and nothing in the way.</summary>
     void Beside(Actor a, Vector3 want)
@@ -194,6 +201,7 @@ public sealed class KithGame : IDisposable
         var p = Host.PlayerPos; foreach (float turn in new[] { 0, .4f, -.4f, .8f, -.8f, 1.3f, -1.3f, 2f, -2f, 2.8f }) { var d = Vector3.Transform(want - p, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)); var q = p + d; if (!Stage.Floor(q.X, q.Z, p.Y + .8f, out var y, 4) || MathF.Abs(y - p.Y) > 1.8f || Stage.Crowded(a, q, .2f, out _) || !Stage.Clear(p + new Vector3(0, 1.2f, 0), new(q.X + d.X * .25f, y + .9f, q.Z + d.Z * .25f))) continue; Stage.Warp(a, new(q.X, y, q.Z)); a.Home = a.Pos; a.Yaw = MathF.Atan2(-d.X, -d.Z); return; }
         if (!Stage.Place(a, want.X, want.Z, p.Y)) Stage.Warp(a, want); a.Home = a.Pos;
     }
+    internal void Beside(Actor a, float forward, float right) { Stage.Gather(all, Host.PlayerPos); Beside(a, Ahead(Host.PlayerPos, Host.PlayerRot, forward, right)); }
     static Vector3 Ahead(Vector3 p, float rot, float forward, float right) => p + new Vector3(MathF.Sin(rot) * forward - MathF.Cos(rot) * right, 0, MathF.Cos(rot) * forward + MathF.Sin(rot) * right);
     void ShowStarters()
     {
@@ -202,7 +210,7 @@ public sealed class KithGame : IDisposable
     void ChooseStarter(Kith k, Actor a)
     {
         k.BondedAt = Host.ZoneName; k.BondedBy = Save.Keeper; Save.Add(k); Save.Started = true; foreach (var s in Starters) if (s.A != a) Retire(s.A); Starters.Clear(); Companion = a; heel.Join(Host.PlayerPos); dirty = true; Host.Play(Sfx.Bond); Stage.Burst(a.Mid, 0xFFE08A, 50, 3, .08f, 1.4f, 1, 0); Announce(GameData.GetSpecies(k.Species).Name, "is travelling with you");
-        Say("Tallow", Guide, () => { Guide!.Hidden = true; Stage.Burst(Guide.Mid, 0xFFC65A, 30, 2, .07f, 1, 1, 0); Announce(Zone is { Name.Length: > 0 } ? Zone.Name : Host.ZoneName, Zone is null ? "Wild kith live out in the open fields" : $"Wild kith, levels {Zone.MinLevel}-{Zone.MaxLevel}"); }, $"{GameData.GetSpecies(k.Species).Name}! A fine choice, though I'd have said that about any of them. That makes you a Keeper. Here, some paper lanterns. Tire out a wild kith, toss one over, and if the light holds, you've made a friend.", "Eight Elders wait by aetherytes in the old lands, each with a sigil for a Keeper who earns it. Start with Oldmother Bramble in the Central Shroud. Rest at any aetheryte, it's free. Off you go, then. I'll whisper if you need me.");
+        Say("Tallow", Guide, () => { Guide!.Hidden = true; Stage.Burst(Guide.Mid, 0xFFC65A, 30, 2, .07f, 1, 1, 0); Announce(Zone is { Name.Length: > 0 } ? Zone.Name : Host.ZoneName, Zone is null ? "Wild kith live out in the open fields" : $"Wild kith, levels {Zone.MinLevel}-{Zone.MaxLevel}"); }, Tale.Chosen() is { Length: > 0 } said ? said : [$"{GameData.GetSpecies(k.Species).Name}! A fine choice, though I'd have said that about any of them. That makes you a Keeper. Here, some paper lanterns. Tire out a wild kith, toss one over, and if the light holds, you've made a friend.", "Eight Elders wait by aetherytes in the old lands, each with a sigil for a Keeper who earns it. Start with Oldmother Bramble in the Central Shroud. Rest at any aetheryte, it's free. Off you go, then. I'll whisper if you need me."]);
     }
 
     // --- Battles ---
@@ -216,6 +224,7 @@ public sealed class KithGame : IDisposable
     void Setup(Battle b, List<Kith> mine, float[] theirs, Vector3 ahead)
     {
         var p = Host.PlayerPos; var own = mine.Select(k => KithModels.Get(k.Species).Height * .45f).ToArray(); var avoid = new List<(Vector3, float)>(); if (Guide is { Hidden: false } gd) avoid.Add((gd.Pos, .4f)); if (Elder is { } el && el.A != b.Foe) avoid.Add((el.A.Pos, el.A.Radius)); foreach (var s in Sights) if (s.S != b.Rival && s.S.Kind == SightKind.Rival) avoid.Add((s.A.Pos, .4f)); foreach (var f in Fellows.Values) avoid.Add((f.Body.Pos, .4f));
+        foreach (var a in Tale.Bodies) avoid.Add((a.Pos, .4f));
         var field = b.Field = Stage.Arrange(p, ahead - p, [own, theirs], b.Kind == BattleKind.Elder ? b.Foe.Pos : null, avoid, Cfg.UiScale); b.Measured(own.Max(), theirs.Max()); for (int side = 0; side < 2; side++) for (int i = 0; i < 2; i++) b.Spots[side][i].Place = field.Place[side][i]; b.Centre = (field.Mid[0] + field.Mid[1]) / 2;
         // Whoever walks with you walks into battle too.
         if (Companion is { Hidden: false, Fade: > .3f } c && c.Model == mine[0].Species && c.Prismatic == mine[0].Prismatic && Flat(c.Pos, field.Place[0][0]) < 14) b.Spots[0][0].A = c;
@@ -232,7 +241,9 @@ public sealed class KithGame : IDisposable
         w.A.Hidden = false; w.Doing = Doing.Idle; var b = new Battle(this) { Kind = BattleKind.Wild, Wild = w.Spawn, FoeName = string.Join(" and ", foes.Select(f => GameData.GetSpecies(f.Species).Name)) }; if (foes.Count > 1 && w.Pal is { } pal) { b.Spots[1][1].A = pal; pal.Hidden = false; } Begin(b, foes, w.A, true, w.A.Pos);
     }
     void MeetRival(SightActor s) { if (!CanFight()) return; Say(s.S.Name, s.A, () => { if (!CanFight()) return; foreach (var k in s.S.Team) KithFactory.Heal(k); Begin(new Battle(this) { Kind = BattleKind.Rival, Rival = s.S, FoeName = s.S.Name }, s.S.Team, null, false, s.A.Pos); }, s.S.Line); Talk!.Leash = true; }
-    void MeetElder(Actor a, ElderInfo e) { if (!CanFight()) return; Say(e.Name, a, () => { if (!CanFight()) return; var k = KithFactory.Create(e.Species, e.Level, 4242 + e.Index); k.Elder = true; k.Nickname = e.Name; k.Hp = KithFactory.MaxHp(k); Begin(new Battle(this) { Kind = BattleKind.Elder, Elder = e, FoeName = e.Name }, [k], a, true, a.Pos); }, e.Greeting); Talk!.Leash = true; }
+    /// <summary>A battle with somebody of the story, who has already said their piece.</summary>
+    internal void Meet(Sight s, Actor a) { if (!CanFight()) return; foreach (var k in s.Team) KithFactory.Heal(k); Begin(new Battle(this) { Kind = BattleKind.Rival, Rival = s, FoeName = s.Name }, s.Team, null, false, a.Pos); }
+    void MeetElder(Actor a, ElderInfo e) { if (!CanFight()) return; Say(e.Name, a, () => { if (!CanFight()) return; var k = KithFactory.Create(e.Species, e.Level, 4242 + e.Index); k.Elder = true; k.Nickname = e.Name; k.Hp = KithFactory.MaxHp(k); Begin(new Battle(this) { Kind = BattleKind.Elder, Elder = e, FoeName = e.Name }, [k], a, true, a.Pos); }, [e.Greeting, .. Tale.Greeting(e)]); Talk!.Leash = true; }
     void StartDuel(NetPlayer foe, List<BattleEvent> open)
     {
         Abandon(2); Talk = null; duelFoe = foe; pendingTurn = 0; giveUp = -9; var b = new Battle(this) { Kind = BattleKind.Duel, FoeName = foe.Name, Sent = duelTeam.Count > 0 ? duelTeam : null }; var body = Fellows.Values.FirstOrDefault(f => f.P?.Id == foe.Id); var p = Host.PlayerPos; var there = body is not null && Flat(body.Body.Pos, p) is > 1 and < 25 ? body.Body.Pos : p + new Vector3(MathF.Sin(Host.PlayerRot), 0, MathF.Cos(Host.PlayerRot)) * 7;
@@ -316,7 +327,7 @@ public sealed class KithGame : IDisposable
     void Settle(Battle b, BattleAction a)
     {
         int slot = b.Slot; void Again() { b.Pending = null; if (b.Menu == BattleMenu.Aim) b.Menu = a.Type switch { ActionType.Item => BattleMenu.Items, ActionType.Lantern => BattleMenu.Lanterns, _ => BattleMenu.Moves }; }
-        if (a.Type == ActionType.Lantern && b.Target(a.Target).V.Level > Save.LevelCap + 4) { Toast("It's too strong to follow you yet. Earn another sigil first.", Ui.Red); Again(); return; } if (a.Type != ActionType.Move && Refused(b, slot, a)) { Again(); return; } if (a.Type == ActionType.Item && Enough(b, a.Item, a.Target) is { Length: > 0 } enough) { Toast(enough); Again(); return; }
+        if (a.Type == ActionType.Lantern && b.Target(a.Target).V.Level > Save.LevelCap + 4) { Toast("It's too strong to follow you yet. Go on with the story first.", Ui.Red); Again(); return; } if (a.Type != ActionType.Move && Refused(b, slot, a)) { Again(); return; } if (a.Type == ActionType.Item && Enough(b, a.Item, a.Target) is { Length: > 0 } enough) { Toast(enough); Again(); return; }
         Host.Play(Sfx.Click); b.Pending = null; b.Plan[slot] = a; if (b.Engine is { } en) en.NextIn = slot == 0 && a.Type == ActionType.Swap ? a.Index : -1; if (a.Type != ActionType.Flee && slot == 0 && b.Wants(1)) { b.Slot = 1; b.Menu = b.MustSwap ? BattleMenu.Team : BattleMenu.Moves; return; } Submit(b);
     }
     /// <summary>Sends off what was chosen. Anyone who had nothing to choose takes a rest.</summary>
@@ -356,15 +367,18 @@ public sealed class KithGame : IDisposable
     void EndBattle()
     {
         if (Battle is not { } b) return; Battle = null; Hurry = false; idleUntil = clock + 5; Life.AfterBattle(); Host.Music(Track.Road); dirty = true; var caught = b.Engine?.Caught ?? []; Keep(b, 9);
+        Tale.Fought(b, caught);
         if (b.Wild is { } w && Wild.FirstOrDefault(x => x.Spawn == w) is { } met) { if (b.Result is 0 or 3 || b.Foes.Any(f => f.Hp <= 0 || caught.Contains(f))) { gone.Add(w.Id); if (b.Foes.Count == 1 && w.Partner is { } other) Life.StayBehind(met, other); Wild.Remove(met); Retire(met.A); if (met.Pal is { } pal) Retire(pal); } else { foreach (var f in b.Foes) KithFactory.Heal(f); met.A.Fainting = met.A.Hidden = false; met.Doing = Doing.Idle; met.Think = 2; met.Cool = 12; met.A.Home = met.A.Pos; } } if (b.Elder is not null) b.Foe.Fainting = b.Foe.Hidden = false;
         if (b.Result == 1 && b.Kind != BattleKind.Duel) { int lost = Shop.LossCost(Save); Save.Glimmer -= lost; foreach (var k in Save.Team) { k.Status = Status.None; k.Hp = Math.Max(k.Hp, KithFactory.MaxHp(k) / 5); } Host.Play(Sfx.Lose); Announce("Your team needs a rest", lost > 0 ? $"You dropped {lost} glimmer on the way" : "Find an aetheryte"); }
         GoHome(b); if (b.Kind == BattleKind.Duel) { if (b.Result == 0) { Save.DuelsWon++; Announce("Duel won", $"against {b.FoeName}"); Host.Play(Sfx.Win); } else Announce(b.Result == 1 ? "Duel lost" : "A draw", $"{b.FoeName} was a worthy Keeper"); Flush(true); return; }
         foreach (var k in caught) if (Save.Den.Contains(k)) KithFactory.Heal(k); foreach (var (t, sub) in b.News) Announce(t, sub);
         if (b.Rival is { } r && b.Result == 0) { Save.RivalsBeaten++; Save.Done[r.Id] = Unix + 86400; int g = Shop.RivalPrize(r.Team); Save.Glimmer += g; var a = Sights.FirstOrDefault(s => s.S == r)?.A; Say(r.Name, a, () => { if (a is not null) a.Hidden = true; }, r.Defeat); Toast($"{r.Name} gives you {g} glimmer.", Ui.Gold); }
+        if (b.Rival is { } beaten && b.Result == 0) Tale.RivalBeaten(beaten);
         if (b.Elder is { } e && b.Result == 0)
         {
-            Save.Sigils |= 1 << e.Index; var (g, light, n) = Shop.SigilPrize(Save, e.Level); Save.Glimmer += g; Shop.Give(Save, light, n); Toast($"{e.Name} gives you {g} glimmer and {(n > 1 ? $"{n} {Lanterns.Get(light).Name}s" : $"the {Lanterns.Get(light).Name}")}.", Ui.Gold); Host.Play(Sfx.Evolve); Announce(e.SigilName, $"Your kith can now reach level {Save.LevelCap}"); var a = b.Foe;
+            Save.Sigils |= 1 << e.Index; var (g, light, n) = Shop.SigilPrize(Save, e.Level); Save.Glimmer += g; Shop.Give(Save, light, n); Toast($"{e.Name} gives you {g} glimmer and {(n > 1 ? $"{n} {Lanterns.Get(light).Name}s" : $"the {Lanterns.Get(light).Name}")}.", Ui.Gold); Host.Play(Sfx.Evolve); Announce(e.SigilName, $"{Save.SigilCount} of 8 sigils"); var a = b.Foe;
             Say(e.Name, a, () => { a.Hidden = true; Elder = null; }, Zones.Yields[e.Index], Save.SigilCount >= 8 ? "That was the last of us. The whole road is lit now, Keeper. Walk it as slowly as you like." : $"The next to seek is {Zones.Elders.First(x => !Save.HasSigil(x.Index)).Name}, in {Zones.Elders.First(x => !Save.HasSigil(x.Index)).ZoneName}.");
+            Tale.ElderBeaten();
         }
         Flush(true);
     }
@@ -377,13 +391,13 @@ public sealed class KithGame : IDisposable
             var k = Save.Team[i]; if (caught.Contains(k)) continue; bool fought = b.Fought.Contains(i), down = k.Hp <= 0; if (down && !fought) continue; if (fought) foreach (var f in done) KithFactory.Train(k, f); if (k.Level >= Save.LevelCap) { capped |= fought && k.Level < BattleRules.MaxLevel; continue; } int xp = done.Sum(f => KithFactory.XpReward(f, k.Level, fought));
             string name = KithFactory.DisplayName(k); int had = k.Xp; var g = KithFactory.AddXp(k, xp, Save.LevelCap); gains.Add((name, k.Xp - had, fought)); if (down) k.Hp = 0; if (g.LevelsGained == 0) continue; if (g.EvolvedTo != 0) { Seen(g.EvolvedTo); Save.Befriended.Add(g.EvolvedTo); Host.Play(Sfx.Evolve); Announce($"{name} has grown", $"into {GameData.GetSpecies(g.EvolvedTo).Name}"); if (b.Spots[0].FirstOrDefault(s => s.On && s.V.TeamIndex == i) is { } on) Stage.Burst(on.A.Mid, 0xFFE9A8, 60, 3.2f, .09f, 1.6f, 1, 0); } else Host.Play(Sfx.LevelUp); Toast($"{name} reached level {k.Level}{(g.LearnedMoves.Count > 0 ? $" and learned {string.Join(", ", g.LearnedMoves.Select(m => GameData.GetMove(m).Name))}" : "")}", Ui.Gold); foreach (var m in g.PendingMoves) Learning.Add((k, m));
         }
-        dirty = true; if (capped) Toast($"Level {Save.LevelCap} is the limit until your next sigil."); gains = gains.Where(q => q.Xp > 0).OrderByDescending(q => q.Fought).ToList(); string said = gains.Count == 0 ? "" : gains.Count == 1 ? $"{gains[0].Name} gains {gains[0].Xp:N0} xp." : $"Your team gains xp: {string.Join(", ", gains.Take(3).Select(q => $"{q.Name} {q.Xp:N0}"))}{(gains.Count > 3 ? $" and {gains.Count - 3} more kith" : "")}.";
+        dirty = true; if (capped) Tale.Held(); gains = gains.Where(q => q.Xp > 0).OrderByDescending(q => q.Fought).ToList(); string said = gains.Count == 0 ? "" : gains.Count == 1 ? $"{gains[0].Name} gains {gains[0].Xp:N0} xp." : $"Your team gains xp: {string.Join(", ", gains.Take(3).Select(q => $"{q.Name} {q.Xp:N0}"))}{(gains.Count > 3 ? $" and {gains.Count - 3} more kith" : "")}.";
         return $"{said}{(found > 0 ? $" You find {found} glimmer." : "")}".Trim();
     }
     /// <summary>The trade is already in the save by now. This is only the welcome.</summary>
     void TradeDone(Kith got, int slot) { Trade = null; dirty = true; if (slot == 0) RefreshCompanion(); Host.Play(Sfx.Bond); Announce(KithFactory.DisplayName(got), "has come to travel with you"); if (Satchel.Open && Satchel.Page == Page.Trade) Satchel.Show(slot >= 0 ? Page.Team : Page.Den); }
     public (string Title, string Detail) Goal()
     {
-        if (!Save.Started) return Starters.Count > 0 ? ("Choose a companion", "Walk up to one and press F") : ("", ""); if (Save.Team.All(k => k.Hp <= 0)) return ("Rest at an aetheryte", "Your team is worn out"); if (Save.Befriended.Count < 2) return ("Befriend a wild kith", Zone is null ? "Head out into the fields" : Carried.Count == 0 ? "Pick up some lanterns at an aetheryte" : "Tire it out, then toss a lantern"); var e = Zones.Elders.FirstOrDefault(x => !Save.HasSigil(x.Index)); if (e is null) return ($"Fill your field book, {Save.Befriended.Count} of {GameData.AllSpecies.Count}", "Something walks between dusk and dawn..."); return ($"Seek {e.Name}", $"{e.ZoneName}, level {e.Level}, by the aetheryte");
+        if (!Save.Started) return Starters.Count > 0 ? ("Choose a companion", "Walk up to one and press F") : ("", ""); if (Save.Team.All(k => k.Hp <= 0)) return ("Rest at an aetheryte", "Your team is worn out"); if (Tale.Goal() is { } told) return told; if (Save.Befriended.Count < 2) return ("Befriend a wild kith", Zone is null ? "Head out into the fields" : Carried.Count == 0 ? "Pick up some lanterns at an aetheryte" : "Tire it out, then toss a lantern"); var e = Zones.Elders.FirstOrDefault(x => !Save.HasSigil(x.Index)); if (e is null) return ($"Fill your field book, {Save.Befriended.Count} of {GameData.AllSpecies.Count}", "Something walks between dusk and dawn..."); return ($"Seek {e.Name}", $"{e.ZoneName}, level {e.Level}, by the aetheryte");
     }
 }

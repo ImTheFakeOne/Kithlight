@@ -131,11 +131,12 @@ public static class Journey
         foreach (var (item, n) in q.Gifts ?? []) { int had = d.Items.GetValueOrDefault(item); if (item == "glimmer") glimmer += n; else if (Shop.Give(d, item, n)) given.Add((item, d.Items[item] - had)); else glimmer += 30; /* full up: sold on, as when you find one */ }
         if (glimmer > 0) Shop.Give(d, "glimmer", glimmer); news.Add(new(NewsKind.Finished, q, s, null, glimmer, given.ToArray()));
     }
-    /// <summary>Says that something happened, and moves on every quest it counts for.</summary>
-    public static List<JourneyNews> Report(SaveData d, Deed deed)
+    /// <summary>Says that something happened, and moves on every quest it counts for, or only the one it was about.</summary>
+    public static List<JourneyNews> Report(SaveData d, Deed deed, Quest? only = null)
     {
         var news = new List<JourneyNews>(); Sync(d, news); foreach (var q in Active(d).ToList())
         {
+            if (only is not null && q != only || !d.Journey.Under.ContainsKey(Id(q))) continue;
             int i = StepOf(d, q); var s = q.Steps[i]; if (!Fits(s, deed) || s.Kind == StepKind.Elder) continue; if (s.Kind == StepKind.Bring && !Hand(d, s)) continue;
             int need = s.Kind == StepKind.Bring ? 1 : Math.Max(1, s.Count), have = d.Journey.Counts.GetValueOrDefault(Id(q)) + Math.Max(1, deed.Count); d.Journey.Waited.Remove(Id(q));
             if (have < need) { d.Journey.Counts[Id(q)] = have; news.Add(new(NewsKind.Progress, q, i, null)); } else Advance(d, q, news);
