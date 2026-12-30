@@ -7,7 +7,8 @@ namespace Kithlight.Game;
 public sealed class Settings
 {
     public float SfxVolume { get; set; } = .5f; public float MusicVolume { get; set; } = .35f; public bool MuteGameMusic { get; set; } = true; public bool HideHud { get; set; } = true;
-    public bool BoldKith { get; set; } = true; public float UiScale { get; set; } = 1f; public bool StartWithGame { get; set; }
+    public bool BoldKith { get; set; } = true; public float UiScale { get; set; } = 1f; public bool StartWithGame { get; set; } /// <summary>Draw kith in FFXIV's own frame, so walls hide them. Off: the simple way.</summary>
+    public bool InWorld { get; set; } = true;
     public bool AutoJoin { get; set; } = true; public string Host { get; set; } = ""; public int Port { get; set; } = 47800; public string Password { get; set; } = ""; public int HostPort { get; set; } = 47800; public string HostPassword { get; set; } = "";
     /// <summary>True while FFXIV's music is muted by us, so it can be put back even after a crash.</summary>
     public bool MusicMutedByUs { get; set; }

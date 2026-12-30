@@ -38,6 +38,7 @@ jobs:
         run: |
           dotnet run --project tests/RulesTests -c Release
           dotnet run --project tests/NetTests -c Release
+          dotnet run --project tests/FrameTest -c Release
       - name: Release if the version is new
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
