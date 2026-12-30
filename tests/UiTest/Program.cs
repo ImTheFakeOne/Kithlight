@@ -2,6 +2,7 @@ using System.Diagnostics; using System.Numerics; using System.Text.RegularExpres
 // Draws every Kithlight screen at several window sizes and interface sizes, and checks each one for overlaps, clipped words and stray click areas.
 //   dotnet run -c Release                      checks only, plus a few pictures
 //   SHOT='battle.*3440.*1.0' dotnet run ...    saves the matching pictures to tests/out/ui_*.png  (names look like battle_3440x1440_1.0)
+//   ONLY=press, ONLY=cost or ONLY='battle|duel' runs just that part
 //   FONT=/path/to.ttf                          tries another typeface (the default is a wide one, so it is the hard case)
 unsafe
 {
@@ -176,7 +177,7 @@ unsafe
         Learning("x19"); var keep = Hot("forget 1")!.Value; Bag(Page.Team); ClickAt(keep.Mid); Check(name, g.Learning.Count == 1, "an open satchel shields what lies beneath it"); g.Satchel.Open = true; g.Satchel.Close(); Run(.6f); ClickAt(Hot("forget 1")!.Value.Mid); Check(name, g.Learning.Count == 0 && g.Save.Team[0].Moves[0] == "x19", "a press swaps the move");
     }
 
-    if (only == "")
+    if (only is "" or "cost")
     {
         Console.WriteLine("Cost of the interface alone, 2560x1440:"); foreach (var (n, set) in states.Where(s => s.Name is "roam" or "toasts" or "battle" or "battleaim" or "battlelanterns" or "battleteam" or "bagshop" or "learn" or "bagteam" or "bagden" or "bagbook" or "bagroads" or "trade"))
         {
