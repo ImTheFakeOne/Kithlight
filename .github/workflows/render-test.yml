@@ -68,12 +68,13 @@ jobs:
           dotnet build tests/ShadeTest -c Release -v q; if ($LASTEXITCODE) { exit 1 }
           $o = "tests/ShadeTest/bin/Release/net10.0"; $d = "$env:RUNNER_TEMP/shade"; $bad = 0
           & "$o/ShadeTest.exe" "$env:RUNNER_TEMP/render" plain; $bad += $LASTEXITCODE
-          foreach ($kind in "dxgi", "d3d11") {
-            Copy-Item "$d/ReShade64.dll" "$o/$kind.dll"; Copy-Item "$d/renodx-ffxiv.addon64" $o; Remove-Item "$o/ReShade.log*", "$o/ReShade.ini" -ErrorAction Ignore
+          & "$o/ShadeTest.exe" "$env:RUNNER_TEMP/render" swap; $bad += $LASTEXITCODE
+          foreach ($kind in "dxgi", "early", "d3d11") {
+            $as = $kind -eq "early" ? "dxgi" : $kind; Copy-Item "$d/ReShade64.dll" "$o/$as.dll"; Copy-Item "$d/renodx-ffxiv.addon64" $o; Remove-Item "$o/ReShade.log*", "$o/ReShade.ini" -ErrorAction Ignore
             Set-Content "$o/ReShade.ini" "[GENERAL]`nEffectSearchPaths=`n[OVERLAY]`nTutorialProgress=4`n"
             $p = Start-Process "$o/ShadeTest.exe" "`"$env:RUNNER_TEMP/render`" $kind" -NoNewWindow -PassThru; $null = $p.Handle; if (-not $p.WaitForExit(120000)) { $p.Kill(); "$kind hung" }; "$kind ended with $($p.ExitCode)"; if ($p.ExitCode) { $bad++ }
-            Get-Content "$o/ReShade.log" | Select-Object -First 170 | ForEach-Object { "LOG $kind $($_.Substring(0, [Math]::Min(330, $_.Length)))" }
-            Remove-Item "$o/$kind.dll"
+            Get-Content "$o/ReShade.log" | Select-String -NotMatch "Registering hooks|Libraries loaded|Delayed|Registered (compile|runtime)" | ForEach-Object Line | Select-Object -Last 90 | ForEach-Object { "LOG $kind $($_.Substring(0, [Math]::Min(330, $_.Length)))" }
+            Remove-Item "$o/$as.dll"
           }
           exit $bad
       - uses: actions/upload-artifact@v4
