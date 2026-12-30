@@ -287,7 +287,7 @@ public sealed class BattleEngine
     /// <summary>What an opponent cares about, in points where a kith in full health is worth 110. The numbers were found by letting opponents play each other.</summary>
     internal sealed record Nature
     {
-        public float Slip = 5, Cost = 9, Overexert = 14, Rest = 30, RestBase = -4, Swap = 20, SwapBase = -17, Lift = 7, Guard = 3.2f, Quicken = 9, Drain = .5f, Mend = .9f, Threat = .5f, Daze = 30, Freeze = 34, Chill = 10, Standing = 32, Curve = .8f, Doomed = .45f, Blight = 9;
+        public float Slip = 5, Cost = 9, Overexert = 14, Rest = 30, RestBase = -4, Swap = 20, SwapBase = -17, Lift = 7, Guard = 4.5f, Quicken = 9, Drain = .5f, Mend = .9f, Threat = .5f, Daze = 30, Freeze = 34, Chill = 10, Standing = 32, Curve = .8f, Doomed = .45f, Blight = 9;
     }
     internal static readonly Nature Expertly = new(), Rivalry = new() { Slip = 90 }; internal Nature?[] Natures = new Nature?[2]; Nature mind = Expertly;
     sealed class Choice { public required BattleAction A; public Move? M; public Fighter F = null!; public float Score, When; public int Dazes = -1; public readonly int[] Hurt = new int[4]; }
