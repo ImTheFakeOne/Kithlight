@@ -57,7 +57,7 @@ sealed class Raw : IDisposable
 {
     readonly TcpClient t = new(); readonly StreamReader r; public readonly NetworkStream S; public Raw(int port) { t.Connect(IPAddress.Loopback, port); S = t.GetStream(); S.ReadTimeout = 6000; r = new StreamReader(S); }
     public void Say(string json) { try { S.Write(Encoding.UTF8.GetBytes(json + "\n")); } catch (IOException) { } }
-    public void Hello(string name, string pw = "x", int v = 4, string more = "") => Say($"{{\"T\":\"hello\",\"V\":{v},\"S\":\"{name}\",\"W\":\"Lich\",\"P\":\"{pw}\"{more}}}");
+    public void Hello(string name, string pw = "x", int v = 5, string more = "") => Say($"{{\"T\":\"hello\",\"V\":{v},\"S\":\"{name}\",\"W\":\"Lich\",\"P\":\"{pw}\"{more}}}");
     /// <summary>The next line of this kind, or null when the connection ends or nothing comes.</summary>
     public JsonElement? Next(string kind) { try { while (r.ReadLine() is { } s) { var e = JsonDocument.Parse(s).RootElement; if (e.GetProperty("T").GetString() == kind) return e; } } catch (Exception e) when (e is IOException or ObjectDisposedException) { } return null; }
     /// <summary>The next line, whatever it is.</summary>

@@ -7,7 +7,8 @@ namespace Kithlight.Game;
 public sealed class Settings
 {
     public float SfxVolume { get; set; } = .5f; public float MusicVolume { get; set; } = .35f; public bool MuteGameMusic { get; set; } = true; public bool HideHud { get; set; } = true;
-    public bool BoldKith { get; set; } = true; public float UiScale { get; set; } = 1f; public bool StartWithGame { get; set; } /// <summary>Draw kith in FFXIV's own frame, so walls hide them. Off: the simple way.</summary>
+    public bool BoldKith { get; set; } = true; /// <summary>How many wild kith to show: 0 a few, 1 as usual, 2 as many as there are.</summary>
+    public int WildKith { get; set; } = 1; public float UiScale { get; set; } = 1f; public bool StartWithGame { get; set; } /// <summary>Draw kith in FFXIV's own frame, so walls hide them. Off: the simple way.</summary>
     public bool InWorld { get; set; } = true; /// <summary>Written while a way of drawing is new, so that a crash is noticed at the next start. See FirstSteps.</summary>
     public string DrawMark { get; set; } = "";
     public bool AutoJoin { get; set; } = true; public string Host { get; set; } = ""; public int Port { get; set; } = 47800; public string Password { get; set; } = ""; public int HostPort { get; set; } = 47800; public string HostPassword { get; set; } = "";
@@ -24,7 +25,7 @@ public sealed class Settings
     {
         bool own = File.Exists(path); var s = Read(path); if (own && s is null) { try { File.Copy(path, path + ".unreadable", true); } catch (Exception e) when (Trouble(e)) { } s = Read(path + ".bak"); }
         var world = Read(defaultWorldFile); if (s is null) s = (own ? null : world) ?? new(); if (string.IsNullOrWhiteSpace(s.Host) && world is { Host.Length: > 0 }) { s.Host = world.Host; s.Port = world.Port; s.Password = world.Password; }
-        s.Host ??= ""; s.DrawMark ??= ""; s.Password ??= ""; s.HostPassword ??= ""; s.Port = Math.Clamp(s.Port, 1, 65535); s.HostPort = Math.Clamp(s.HostPort, 1, 65535); s.UiScale = Between(s.UiScale, .7f, 1.6f, 1); s.SfxVolume = Between(s.SfxVolume, 0, 1, .5f); s.MusicVolume = Between(s.MusicVolume, 0, 1, .35f); return s;
+        s.Host ??= ""; s.DrawMark ??= ""; s.Password ??= ""; s.HostPassword ??= ""; s.Port = Math.Clamp(s.Port, 1, 65535); s.HostPort = Math.Clamp(s.HostPort, 1, 65535); s.WildKith = Math.Clamp(s.WildKith, 0, 2); s.UiScale = Between(s.UiScale, .7f, 1.6f, 1); s.SfxVolume = Between(s.SfxVolume, 0, 1, .5f); s.MusicVolume = Between(s.MusicVolume, 0, 1, .35f); return s;
     }
     /// <summary>Losing a setting is no reason to bother anyone, so trouble writing them is ignored.</summary>
     public void Save(string path)

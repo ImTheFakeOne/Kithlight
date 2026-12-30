@@ -40,6 +40,10 @@ Four xp curves by family (0.8n³, n³, 1.2n³ - 15n² + 100n - 140, 1.25n³). Xp
 - `Spawner.Table(zone, night)` is the whole truth: 6 to 9 species, their share out of 100 and their levels. The last is the rare find. Day and night differ. The field book reads the same tables.
 - In the far lands 40 in 100 are kith of that land. Nothing with two elements, and nothing grown, below level 20.
 - Pairs: none in zones that start below level 8, then 11 to 33 in 100. Prismatic: 1 in 2048. The mythic is in no table: 1 in 700, at night, in zones that reach level 40.
+- **Groups** (`Packs.cs`, `Habits.cs`): each species lives alone, in pairs, in families of 3 to 5 or in flocks of 4 to 7. A group is several meetings side by side, each drawn as before, and big groups are picked less often, so every species, level, pair and colour keeps its share of all kith met.
+- **How many**: `Spawner.Crowd` is 2.25 times the meetings of 0.4 on the same ground, with quiet corners and busy meadows. So that this doesn't mean more luck, a zone's rare find and the mythic only show within `RareFrom` (27 yalms, was 48), and prismatic colours within `PrismaticFrom` (21). Raise one and the others have to follow: `WildTests` measures an hour of play against 0.4.
+- Everybody works out the same groups from zone, instance and clock. Changing any of it means raising `Wire.Version`.
+- What they do (`Game/WildLife.cs`) is only for the one watching: at most 8 rays a frame, 24 in the first seconds somewhere new.
 - Rivals bring 2 kith at first and 4 to 6 at the end, a shade under the zone's level, with their best one last.
 
 ## Glimmer

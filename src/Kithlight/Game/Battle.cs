@@ -52,7 +52,7 @@ public sealed class Battle
     /// <summary>Spots a move could go to, as target numbers.</summary>
     public List<int> Aims(int slot, Move m) { var l = new List<int>(); foreach (int t in new[] { 2, 3 }) if (Target(t).On && m.Aim is Aim.Foe or Aim.Any or Aim.BothFoes or Aim.AllOthers or Aim.Everyone) l.Add(t); if (Spots[0][1 - slot].On && m.Aim is Aim.Any or Aim.Ally or Aim.OwnSide or Aim.AllOthers or Aim.Everyone) l.Add(1 - slot); if (m.Aim is Aim.Self or Aim.OwnSide or Aim.Everyone) l.Add(slot); return l; }
 
-    public static void Dress(Actor a, FighterView v) { a.Model = v.Species; a.Prismatic = v.Prismatic; a.Elder = v.Elder; a.Scale = v.Elder ? 2.1f : 1; a.Fainting = false; a.Faint = 0; }
+    public static void Dress(Actor a, FighterView v) { float grew = a.Model == v.Species && a.Scale is > .85f and < 1.15f ? a.Scale : 1; /* a wild one keeps its own size */ a.Model = v.Species; a.Prismatic = v.Prismatic; a.Elder = v.Elder; a.Scale = v.Elder ? 2.1f : grew; a.Fainting = false; a.Faint = 0; }
     public void Push(IEnumerable<BattleEvent> ev) { foreach (var e in ev) Queue.Enqueue(e); Choosing = Waiting = false; Menu = BattleMenu.Moves; Pending = null; }
     /// <summary>Asks what to do next, or gets on with it when there is nothing to decide.</summary>
     public void Ask(bool swap)
