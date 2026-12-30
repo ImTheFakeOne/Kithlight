@@ -1,6 +1,6 @@
 using System.Globalization; using System.Numerics; using Kithlight.Render; using TerraFX.Interop.DirectX; using TerraFX.Interop.Windows; using static TerraFX.Interop.DirectX.DXGI_FORMAT;
 /// <summary>
-/// One real frame of FFXIV's (3440x1440, DLAA, scene at 99%), target by target as it was taped in the game (frame.txt), played with real Direct3D at three tenths of the size. Every pass paints something plain: the scene, or, once the interface has begun, a panel.
+/// One real frame of FFXIV's (3440x1440, DLAA, scene at 99%), target by target as it was taped in the game (FrameTest/tapes), played with real Direct3D at three tenths of the size. Every pass paints something plain: the scene, or, once the interface has begun, a panel.
 /// FrameWatch decides when kith are drawn, and what counts is the picture that is shown. 0.5.0's FrameWatch takes FFXIV's second full-size depth, in the middle of the scene, for the start of the interface, and everything after it paints over kith.
 /// </summary>
 static unsafe partial class Program
