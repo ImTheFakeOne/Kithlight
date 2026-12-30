@@ -51,7 +51,7 @@ public sealed partial class Hud(KithGame g)
         named.Clear(); taken.Clear(); here = g.Host.PlayerPos; foreach (var w in g.Wild) if (Vector3.DistanceSquared(w.A.Pos, here) <= 19 * 19) named.Add(w); else w.Named = 1; named.Sort(nearer);
         foreach (var w in named)
         {
-            bool room = true; if (!w.A.Hidden && g.Stage.Words(w.A) > .05f && g.Stage.Project(w.A.Top + new Vector3(0, .22f, 0), out var p)) { float more = w.Named < .5f ? 1.12f : .94f, wide = 118 * more * ui.S, tall = 44 * more * ui.S; foreach (var q in taken) if (MathF.Abs(q.X - p.X) < wide && MathF.Abs(q.Y - p.Y) < tall) { room = false; break; } if (room) taken.Add(p); }
+            bool room = taken.Count < 6; /* six names are plenty */ if (room && !w.A.Hidden && g.Stage.Words(w.A) > .05f && g.Stage.Project(w.A.Top + new Vector3(0, .22f, 0), out var p)) { float more = w.Named < .5f ? 1.12f : .94f, wide = 118 * more * ui.S, tall = 44 * more * ui.S; foreach (var q in taken) if (MathF.Abs(q.X - p.X) < wide && MathF.Abs(q.Y - p.Y) < tall) { room = false; break; } if (room) taken.Add(p); }
             w.Named += ((room ? 1 : 0) - w.Named) * MathF.Min(1, g.Dt * 8);
         }
     }

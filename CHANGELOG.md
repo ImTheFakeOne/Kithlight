@@ -4,7 +4,7 @@
 - Kith are now drawn inside FFXIV's own picture. Walls, trees, furniture and people hide exactly the part that is behind them, and nothing more.
 - FFXIV's windows and menus now cover kith, instead of the other way round.
 - Shadows and rings lie on the real ground, on steps and slopes too. Kith lean with the slope they stand on, grow up out of the grass, and fade in the distance.
-- Many more wild kith, in every zone, by day and by night: usually five to a dozen within forty yalms, and more beyond. They live alone, in pairs, in families and in flocks. They graze, look around, sleep, circle in the air, come to look at you or run off together.
+- Many more wild kith, in every zone, by day and by night: usually a dozen or more within forty yalms. They live alone, in pairs, in families and in flocks. They graze, look around, sleep, circle in the air, come to look at you or run off together.
 - New setting, "How many wild kith": few for a calmer land, normal, or many for a lively one.
 - Bold kith only charge if you stop beside them, one at a time, and leave you in peace for a while after a battle.
 - The extra kith are ordinary ones. You meet about as many rare and prismatic kith in an hour as before, and can spot them from further away.

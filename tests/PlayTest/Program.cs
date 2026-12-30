@@ -37,7 +37,7 @@ unsafe
     void Audit()
     {
         if (layer is null || !g.Active || layer.Last is not { } f || h.Suspended) return; if (g.Stage.Inked > 0) painted++; heavy = Math.Max(heavy, f.Motes.Count); bool Has(Actor a) => f.Kith.Any(k => k.Mesh == KithModels.Get(a.Model) && Vector3.Distance(k.Centre, a.Mid) < a.Radius * 4 + 2);
-        if (g.Battle is { } b) { fights0++; foreach (var q in b.All) if (q.On && !q.A.Hidden && q.A.Fade > .2f && !Has(q.A)) { missing++; lack = $"{b.Kind} {GameData.GetSpecies(q.A.Model).Name}"; } } if (g.Lamp.Prop is { Alpha: > 0 } lit) { lamps++; if (!Has(lit)) dark++; } if (g.Fx.Alive + g.Lamp.Alive > 14) { sparkle++; if (f.Motes.Count == 0) dark++; }
+        if (g.Battle is { } b) { fights0++; foreach (var q in b.All) if (q.On && !q.A.Hidden && q.A.Fade > .2f && !Has(q.A)) { missing++; lack = $"{b.Kind} {GameData.GetSpecies(q.A.Model).Name}"; } } if (g.Lamp.Prop is { Alpha: > 0 } lit) { lamps++; if (!Has(lit)) { dark++; lack += $" lantern at {Vector3.Distance(lit.Pos, h.View.CameraPos):0} fade {lit.Fade:0.00} alpha {lit.Alpha:0.00}"; } } if (g.Fx.Alive + g.Lamp.Alive > 14) { sparkle++; if (f.Motes.Count == 0) { dark++; lack += $" effects {g.Fx.Alive}+{g.Lamp.Alive} {g.Battle?.Kind} centre {Vector3.Distance(g.Battle?.Centre ?? default, h.View.CameraPos):0} choosing {g.Battle?.Choosing}"; } }
     }
 
     Frame(); g.Enter(); Run(1.8f); Frame("play_01_title.png"); Check("FFXIV interface hidden", !h.Native); Check("guide appears and speaks", Until(() => g.Talk is not null, 8)); Run(3); Frame("play_02_guide.png"); TalkThrough(); Check("three companions offered", g.Starters.Count == 3); Run(1.5f); Frame("play_03_starters.png");
