@@ -22,6 +22,9 @@ Up to 0.4 kith were turned into flat triangles and painted over the finished pic
 
 ## House rules here
 - **Our own code.** Other plugins that draw in the world are copyleft (GPL and AGPL). Nobody writing our renderer copies or ports from them. This page holds the facts we need.
+- An access violation in native code cannot be caught. `Render/FirstSteps.cs` leaves a mark in the settings while a way of drawing is new; if it is still there at the next start, that way stays off until the player unticks and ticks the setting, or a new version comes.
+- Nothing touches Direct3D until Stage asks `IWorldLayer.Working`. Ask it every frame there is something to show, and not otherwise.
+- A hook is switched off first and freed only after no thread has been in it for a while: a thread can stand in it where no counter sees it.
 - TerraFX.Interop.Windows comes with Dalamud: compile against it, never ship it.
 - A crash here crashes FFXIV. Every pointer is checked, every hook body is caught, and nothing is freed while the game may still use it.
 
@@ -35,11 +38,13 @@ public sealed unsafe class WorldRenderer : IDisposable
     // sceneSize: the part of the depth texture in use, in texels. depth may be null: then nothing hides and it returns false.
     // viewProj/eye override the frame's, because the picture may be of a newer camera.
     public bool Draw(ID3D11DeviceContext* c, ID3D11Texture2D* picture, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
-    // The same into a see-through picture of our own (premultiplied), for the ImGui fallback.
+    // The same into a see-through picture of our own (straight alpha, as ImGui wants it), for the fallback.
     public ID3D11ShaderResourceView* DrawApart(ID3D11DeviceContext* c, uint width, uint height, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
     public void ReleaseTargets();                        // before ResizeBuffers
 }
 ```
 - `Render/WorldLayer.cs` (render integrator): `IWorldLayer` for the real game. Owns the hooks and the WorldRenderer.
 - `Game/Stage.cs` (world engineer): fills a `WorldFrame` when `Host.World is { Working: true }`, otherwise paints as before.
+  In a WorldFrame a mote's Size is its radius, Turn is clockwise on screen with a petal or star pointing up at 0, SunDir points towards the sun, and shadows and rings lie at the height of the ground. Streaks, bolts, crescents and slashes are strings of soft dots; rocks, ice and folded paper are small meshes. `Stage.Words(actor)` says how strongly words over a head may show, and is the only thing that still costs rays. A battle's own plates never ask.
+- `tests/common/SoftLayer.cs`: a stand-in for the renderer. PlayTest uses it (`LAYER=0` for the old painter, `ONLY=world` for just the wall checks), FxSheet with `LAYER=1`.
 - `Rules/World.cs`, `Game/KithGame.cs` (world engineer, population): who lives where, and how many.

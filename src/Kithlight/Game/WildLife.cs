@@ -21,14 +21,14 @@ public sealed class WildLife(KithGame g)
 {
     /// <summary>Rays wild kith may use in one frame, and in the first moments somewhere new, when there is a whole land to fill.</summary>
     public const int RaysPerFrame = 8, RaysOnArrival = 24;
-    /// <summary>They come into being out here and go again a little further off; the renderer has faded them away by then. Nearer than Unseen, only where you aren't looking.</summary>
+    /// <summary>They come into being out here and go again a little further off; Stage has faded them away by then. Nearer than Unseen, only where you aren't looking.</summary>
     public const float Far = 88, Beyond = 97, Unseen = 25; const float Ringside = 11;
     readonly Stage stage = g.Stage; readonly Random whim = new(12); readonly List<WildOne> wild = g.Wild;
     IGameHost Host => g.Host; Vector3 You => g.Host.PlayerPos; double Clock => g.Clock;
     /// <summary>For tests: as many as the setting says, even with the old painter.</summary>
     public bool Unlimited; bool Real => Unlimited || Host.World is { Working: true };
     /// <summary>How many may be shown. This never changes who is out there, only how many of them you see: the rare ones close by, then the nearest.</summary>
-    public int Most => Math.Min(g.Cfg.WildKith switch { 0 => 14, 2 => 40, _ => 26 }, Real ? 40 : 14); float Reach => Real ? Far : 60;
+    public int Most => Math.Min(g.Cfg.WildKith switch { 0 => 14, 2 => 40, _ => 26 }, Real ? 40 : 14 /* the old painter draws 16 at most, yours among them */); float Reach => Real ? Far : 60;
     /// <summary>Rays used in the last frame, and the most in any.</summary>
     public int Rays { get; private set; } public int WorstRays { get; private set; }
     long since; int limit; bool Can(int n) => stage.Rays - since + n <= limit;
@@ -173,7 +173,7 @@ public sealed class WildLife(KithGame g)
         // Noticing you takes a clear line of sight, and only once it has finished with the last surprise. Sleepers need waking.
         bool awake = w.Doing is Doing.Idle or Doing.Stroll or Doing.Graze or Doing.Chat; if ((awake && near < 9 && w.Cool <= 0 || w.Doing == Doing.Sleep && (near < 2 || near < 5 && g.Pace > 4)) && !peace && level && a.Fade > .6f && Clock >= w.NextEye && Can(1))
         {
-            w.NextEye = Clock + .6; if (stage.Clear(a.Mid, you + new Vector3(0, 1.3f, 0))) { bool ready = w.Bold && g.Cfg.BoldKith && Clock >= nextCharge && Clock >= nextAlert && w.Doing != Doing.Sleep; Do(w, Doing.Look); if (ready) { nextAlert = Clock + 4; Host.Play(Sfx.Alert); stage.Float(a.Top, "!", Ui.Gold, 46); } }
+            w.NextEye = Clock + .6; if (stage.Clear(a.Mid, you + new Vector3(0, 1.3f, 0))) { bool ready = w.Bold && g.Cfg.BoldKith && Clock >= nextCharge && Clock >= nextAlert && w.Doing != Doing.Sleep; Do(w, Doing.Look); if (ready) { nextAlert = Clock + 4; Host.Play(Sfx.Alert); stage.Float(a.Top, "!", Ui.Gold, 46, a); } }
         }
         if (peace && w.Doing is Doing.Look or Doing.Approach or Doing.Retreat or Doing.Chase or Doing.Flinch) { Do(w, Doing.Idle); w.Cool = MathF.Max(w.Cool, 2); }
         switch (w.Doing)
@@ -198,7 +198,7 @@ public sealed class WildLife(KithGame g)
             case Doing.Graze: Stand(a, dt); if (w.Since > w.Think || Watching(a, dt)) Do(w, Doing.Idle); break;
             case Doing.Chat:
                 if (w.Mate is not { } m || m.A.Hidden || w.Since > w.Think || Flat(m.A.Pos, a.Pos) > 6 || m.Doing == Doing.Fly) { w.Mate = null; a.Lean = default; Do(w, Doing.Idle); break; } a.Face(m.A.Pos, dt, 3); Stand(a, dt); { float t = w.Since * 5 + a.Seed; a.Lean = new(0, MathF.Max(0, MathF.Sin(t)) * .09f * (MathF.Sin(t * .23f) > 0 ? 1 : 0), 0); } break;
-            case Doing.Sleep: if (Stirred(w)) { Do(w, Doing.Idle); break; } Stand(a, dt); if (d < 14 && a.Sight > .5f && (w.Think -= dt) <= 0) { w.Think = 2.6f + whim.NextSingle(); stage.Float(a.Top, "z", 0xCFE0FF, 20); } break;
+            case Doing.Sleep: if (Stirred(w)) { Do(w, Doing.Idle); break; } Stand(a, dt); if (d < 14 && (w.Think -= dt) <= 0) { w.Think = 2.6f + whim.NextSingle(); stage.Float(a.Top, "z", 0xCFE0FF, 20, a); } break;
             case Doing.Ready: Stand(a, dt); if (Can(2)) Probe(w); break;
             case Doing.Fly: Circle(w, dt); break;
             default:

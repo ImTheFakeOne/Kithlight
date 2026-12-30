@@ -1,4 +1,4 @@
-using System.Numerics; using Dalamud.Bindings.ImGui; using Kithlight.Core; using Kithlight.Core.Models;
+using System.Numerics; using Dalamud.Bindings.ImGui; using Kithlight.Core; using Kithlight.Core.Models; using Kithlight.Render;
 namespace Kithlight.Game;
 
 /// <summary>Something of ours standing in the FFXIV world.</summary>
@@ -13,11 +13,17 @@ public sealed class Actor
     public float FadeRate = 6; /// <summary>Distance-true walk cycle, in radians. The renderer's own clock-based cycle jumps whenever the speed changes.</summary>
     public float Stride; public bool InAir => Air; public bool Turning => MathF.Abs(Spin) > .3f;
     // Movement: speed over the ground, turning speed, rising or falling speed
-    internal Vector2 Vel; internal float Spin, VY; internal bool Air, Grounded, Turned, Moved; internal int Gait; internal float Pace;
+    internal Vector2 Vel; internal float Spin, VY; internal bool Air, Grounded, Turned, Moved; internal int Gait; public float Pace;
     // The stretch of ground being walked: height here, height at the end of it, how much of it is behind us
     internal float FromY, ToY, Span, Gone; internal Vector2 Along; internal float Edge; internal bool OffPath;
-    // What the camera could see of it last time: middle, top, feet
-    internal int SeenMid = 1, SeenTop = 1, SeenFeet = 1, Look; internal double LookedAt = -99; internal Vector3 LookedFrom, LookedPos;
+    // What the camera could see of it last time, as a grid of places on its body, and the place to ask about next
+    internal int Cells = Stage.AllCells, Next; internal bool Settled; internal double LookedAt = -99; internal Vector3 LookedFrom, LookedPos; internal float[]? CellVis;
+    // Words over its head: when somebody last wanted some, whether they may show, and how strongly they do
+    internal double Worded = -99; internal bool Worth; internal float Word;
+    // How the ground leans here (rise for each yalm along x and z), and how far out of the ground it has come
+    internal Vector2 Slope, SlopeTo; internal double NextSlope; internal float Grow = 1;
+    // Its last pose for the real renderer, and how it sorts
+    internal Matrix4x4[] Posed = []; internal Vector3 PosedAt; internal int PosedOn = -9; internal KithMesh? PosedMesh; internal float Far, Key, Shown;
     /// <summary>Turns towards a point the way a body does: easing in, easing out, never snapping.</summary>
     public void Face(Vector3 p, float dt, float rate = 7) { var d = p - Pos; if (d.X * d.X + d.Z * d.Z < .01f) return; Turn(MathF.Atan2(d.X, d.Z), dt, rate); }
     public void Turn(float to, float dt, float rate = 7) { if (dt <= 0) return; Turned = true; float want = Math.Clamp(Wrap(to - Yaw) * rate, -rate * 1.3f, rate * 1.3f); Spin += (want - Spin) * MathF.Min(1, dt * rate * 4); Yaw = Wrap(Yaw + Math.Clamp(Spin * dt, -MathF.PI, MathF.PI)); }
@@ -52,14 +58,14 @@ public sealed class Follower
 /// <summary>Where a battle stands: Place is [side][slot], Mid the middle of each side's row, Axis the way from your side to theirs.</summary>
 public sealed class Field { public readonly Vector3[][] Place = [new Vector3[2], new Vector3[2]]; public readonly Vector3[] Mid = new Vector3[2]; public Vector3 Axis = Vector3.UnitZ; public float Trouble; }
 struct Spark { public Vector3 P, V; public float Life, Max, Size, Gravity; public uint Col; public int Kind; }
-struct Floating { public Vector3 P; public string Text; public float Life; public uint Col; public float Size; }
+struct Floating { public Actor? Over; public Vector3 P; public string Text; public float Life; public uint Col; public float Size; }
 
 /// <summary>Draws actors, shadows, sparks and floating numbers into the game view, and keeps feet on the real ground.</summary>
-public sealed class Stage(IGameHost host)
+public sealed partial class Stage(IGameHost host)
 {
     readonly List<Spark> sparks = new(); readonly List<Floating> floats = new(); readonly List<Actor> order = new(); readonly MeshFrame shade = new(); public double Time; RenderView view; Random rng = new(3);
 
-    /// <summary>Drawn with the scene, once behind everyone (false) and once in front (true). Place 0 belongs to BattleFx, 1 to LanternShow.</summary>
+    /// <summary>Drawn with the scene, once behind everyone (false) and once in front (true). Place 0 belongs to BattleFx, 1 to LanternShow. While Filling is set they add to that instead of painting, and depth decides what is in front.</summary>
     public readonly Action<ImDrawListPtr, bool>?[] Painters = new Action<ImDrawListPtr, bool>?[2];
     public bool Project(Vector3 w, out Vector2 s) => Project(host.View, w, out s);
     static bool Project(in RenderView v, Vector3 w, out Vector2 s)
@@ -106,10 +112,16 @@ public sealed class Stage(IGameHost host)
     /// <summary>Standing still: finishes the last step and keeps feet on the floor.</summary>
     public void Settle(Actor a, float dt) => Move(a, a.Pos, 0, dt);
     /// <summary>Puts an actor somewhere outright.</summary>
-    public void Warp(Actor a, Vector3 p) { a.Pos = p; a.GroundY = p.Y; a.Grounded = true; a.NextGround = 0; a.Vel = default; a.Spin = a.VY = a.Speed = a.Span = a.Gone = 0; a.Air = false; a.LookedAt = -99; }
+    public void Warp(Actor a, Vector3 p) { a.Pos = p; a.GroundY = p.Y; a.Grounded = true; a.NextGround = 0; a.Vel = default; a.Spin = a.VY = a.Speed = a.Span = a.Gone = 0; a.Air = false; a.LookedAt = -99; a.NextSlope = 0; a.Slope = a.SlopeTo = default; a.PosedOn = -9; }
     void Land(Actor a) { if (!Floor(a.Pos.X, a.Pos.Z, a.Pos.Y, out a.GroundY)) a.GroundY = a.Pos.Y; a.Pos.Y = a.GroundY; a.Grounded = true; a.NextGround = Time + 5 + a.Seed % 3; }
     // Ground that is stood on hardly ever changes; look again now and then in case the zone was still loading.
-    void Recheck(Actor a) { a.Span = 0; if (Time < a.NextGround || a.Air) return; a.NextGround = Time + 7 + a.Seed % 3; if (Floor(a.Pos.X, a.Pos.Z, a.GroundY, out var y)) a.GroundY = y; }
+    void Recheck(Actor a) { if (a.Span > 0) { a.Span = 0; a.NextSlope = Time + .1; } if (Time >= a.NextSlope && !a.Air) Lean(a); if (Time < a.NextGround || a.Air) return; a.NextGround = Time + 7 + a.Seed % 3; if (Floor(a.Pos.X, a.Pos.Z, a.GroundY, out var y)) a.GroundY = y; }
+    /// <summary>Feels which way the ground leans under somebody who has come to a stop, so that they stand on it and not through it. Two looks, and only for those near enough to tell.</summary>
+    void Lean(Actor a)
+    {
+        if (a.Model >= KithModels.Lantern) { a.NextSlope = double.MaxValue; return; } if (credit < 3 || Vector3.DistanceSquared(a.Pos, view.CameraPos) > 40 * 40) { a.NextSlope = Time + .5; return; } a.NextSlope = Time + 45 + a.Seed; float r = Math.Clamp(a.Radius, .3f, 1);
+        a.SlopeTo = new(Floor(a.Pos.X + r, a.Pos.Z, a.GroundY, out var x, 2) && MathF.Abs(x - a.GroundY) < r * 1.1f ? (x - a.GroundY) / r : 0, Floor(a.Pos.X, a.Pos.Z + r, a.GroundY, out var z, 2) && MathF.Abs(z - a.GroundY) < r * 1.1f ? (z - a.GroundY) / r : 0);
+    }
     /// <summary>Feels for the floor a stride ahead and glides along the line between, instead of asking about every spot.</summary>
     bool Step(Actor a, Vector2 step, float speed, bool bold, float? hint, float low)
     {
@@ -119,6 +131,8 @@ public sealed class Stage(IGameHost host)
             float span = Math.Clamp(.6f + speed * .09f, .6f, 1.5f) * (1 + Math.Clamp((Vector2.Distance(Flat(a.Pos), Flat(view.CameraPos)) - 14) / 30, 0, 1)), x = a.Pos.X + dir.X * span, z = a.Pos.Z + dir.Y * span, near = a.GroundY; if (hint is { } h0) near = Math.Clamp(near, h0 - 1.6f, h0 + .4f);
             bool found = Floor(x, z, near, out var y); if (hint is { } h && (!found || y < MathF.Min(h, low) - 1.7f)) { y = h; found = true; a.OffPath = true; } float dy = y - a.GroundY, most = span * 1.05f + .3f; bool sheer = !found || MathF.Abs(dy) > most; if (sheer && !bold) { a.Span = 0; return false; }
             a.FromY = a.GroundY; a.ToY = found ? y : a.GroundY; a.Span = span; a.Gone = 0; a.Along = dir; a.Edge = !sheer ? 0 : Floor(a.Pos.X + dir.X * span * .5f, a.Pos.Z + dir.Y * span * .5f, a.GroundY, out var half) && MathF.Abs(half - a.GroundY) < .6f ? .8f : .3f; a.NextGround = Time + 1.5;
+            // The way it walks is known now; across it, whatever was known before still counts for something
+            var across = new Vector2(-dir.Y, dir.X); a.SlopeTo = sheer || !found ? default : dir * ((a.ToY - a.FromY) / span) + across * (Vector2.Dot(a.SlopeTo, across) * .6f);
         }
         a.Gone += go; a.Pos.X += step.X; a.Pos.Z += step.Y; float t = Math.Clamp(a.Gone / a.Span, 0, 1); a.GroundY = a.Edge > 0 ? t < a.Edge ? a.FromY : a.ToY : a.FromY + (a.ToY - a.FromY) * t; return true;
     }
@@ -211,21 +225,20 @@ public sealed class Stage(IGameHost host)
     public void Burst(Vector3 p, uint col, int n, float speed, float size = .06f, float life = .7f, int kind = 0, float gravity = 3)
     { for (int i = 0; i < n && sparks.Count < 500; i++) { float a = rng.NextSingle() * MathF.Tau, u = rng.NextSingle() * 2 - 1, r = MathF.Sqrt(1 - u * u); sparks.Add(new Spark { P = p, V = new Vector3(r * MathF.Cos(a), u * .6f + .5f, r * MathF.Sin(a)) * speed * (.4f + rng.NextSingle() * .8f), Life = life * (.6f + rng.NextSingle() * .6f), Max = life, Size = size * (.6f + rng.NextSingle() * .8f), Col = col, Kind = kind, Gravity = gravity }); } }
     public void Trail(Vector3 p, uint col, float size, float life = .35f) { if (sparks.Count < 500) sparks.Add(new Spark { P = p + new Vector3(rng.NextSingle() - .5f, rng.NextSingle() - .5f, rng.NextSingle() - .5f) * .1f, Life = life, Max = life, Size = size, Col = col }); }
-    public void Float(Vector3 p, string t, uint col, float size = 30) => floats.Add(new Floating { P = p, Text = t, Life = 1.3f, Col = col, Size = size });
+    /// <summary>Words that rise and fade. With `over`, they are hidden whenever that kith is.</summary>
+    public void Float(Vector3 p, string t, uint col, float size = 30, Actor? over = null) => floats.Add(new Floating { P = p, Text = t, Life = 1.3f, Col = col, Size = size, Over = over });
     public void Clear() { sparks.Clear(); floats.Clear(); Rings.Clear(); }
 
-    RenderStyle Light()
-    {
-        // Follow Eorzea's sun so kith belong to the scene they stand in.
-        float h = host.EorzeaHour, day = Math.Clamp(MathF.Sin((h - 5.5f) / 13f * MathF.PI) * 1.6f, 0, 1); if (h is < 5.5f or > 18.5f) day = 0; float dusk = MathF.Max(0, 1 - MathF.Abs(h - 18f) / 1.8f) + MathF.Max(0, 1 - MathF.Abs(h - 6f) / 1.5f); float ang = (h - 12) / 12 * MathF.PI;
-        return new RenderStyle { LightDir = new Vector3(-MathF.Sin(ang) * .8f, .9f, .45f), LightColor = Vector3.Lerp(new(.46f, .52f, .74f), new(1f, .95f, .86f), day) + new Vector3(.16f, .02f, -.08f) * MathF.Min(1, dusk), Ambient = Vector3.Lerp(new(.40f, .43f, .58f), new(.60f, .62f, .70f), day), Alpha = 1 };
-    }
+    /// <summary>The zone's light, for the old painter.</summary>
+    RenderStyle Light() { var l = host.Light; return new RenderStyle { LightDir = l.SunDir, LightColor = l.SunColour, Ambient = l.Ambient, Alpha = 1 }; }
     static float Ease(float t) => t * t * (3 - 2 * t);
     KithPose Pose(Actor a) => new() { Time = (float)(Time % 3600), WalkSpeed = a.Pace, Stride = a.Stride + .001f, Attack = a.Attack < 0 ? 0 : a.Attack, Hurt = a.Hurt, Faint = Ease(a.Faint), Seed = a.Seed };
 
-    public void Tick(IEnumerable<Actor> actors, float dt)
+    /// <summary>The list as it is, or a copy of anything else, so that nothing is allocated in play.</summary>
+    List<Actor> Listed(IEnumerable<Actor> l) { if (l is List<Actor> done) return done; guests.Clear(); guests.AddRange(l); return guests; } readonly List<Actor> guests = new();
+    public void Tick(IEnumerable<Actor> everyone, float dt)
     {
-        Time += dt; view = host.View;
+        Time += dt; step = dt; view = host.View; var actors = Listed(everyone); bool now = host.World is { Working: true }; if (now != layered) { layered = now; foreach (var a in actors) a.LookedAt = -99; }
         foreach (var a in actors)
         {
             if (a.Attack >= 0) { a.Attack += dt * 2.6f; if (a.Attack >= 1) a.Attack = -1; } a.Hurt = MathF.Max(0, a.Hurt - dt * 3.2f); a.Flash = MathF.Max(0, a.Flash - dt * 4); a.Faint = Math.Clamp(a.Faint + (a.Fainting ? dt * 1.8f : -dt * 3), 0, 1);
@@ -233,50 +246,74 @@ public sealed class Stage(IGameHost host)
             // Turning on the spot takes little steps too. Three gaits, with some slack between them, keep the legs from flickering.
             if (!a.Turned) a.Spin = 0; a.Turned = false; float pace = a.Air ? 0 : MathF.Max(a.Speed, MathF.Min(1.2f, MathF.Abs(a.Spin) * .35f)); a.Gait = pace > 2.7f || a.Gait == 2 && pace > 2.1f ? 2 : pace > .4f || a.Gait > 0 && pace > .2f ? 1 : 0; a.Pace += (pace - a.Pace) * MathF.Min(1, dt * 12); a.Stride = (a.Stride + pace * dt * 2.6f / MathF.Sqrt(MathF.Max(.35f, a.Radius * 2.2f))) % (MathF.Tau * 100);
             a.Sight += (a.SightTarget - a.Sight) * MathF.Min(1, dt * 9); a.Fade += ((a.Hidden ? 0 : 1) - a.Fade) * MathF.Min(1, dt * a.FadeRate);
+            a.Worth = a.LookedAt >= 0 && (a.SightTarget >= .5f || a.Worth && a.SightTarget > 0); a.Word += ((a.Worth ? 1 : 0) - a.Word) * MathF.Min(1, dt * 9); a.Slope += ((a.Air ? default : a.SlopeTo) - a.Slope) * MathF.Min(1, dt * 7);
+            if (a.Fade < .04f && !a.Fainting) a.Grow = 0; else if (a.Grow < 1) { if (a.Grow == 0 && !a.Hidden) Sprout(a); a.Grow = MathF.Min(1, a.Grow + dt * 2.4f); }
         }
         Watch(actors, dt);
         for (int i = sparks.Count - 1; i >= 0; i--) { var s = sparks[i]; s.Life -= dt; if (s.Life <= 0) { sparks[i] = sparks[^1]; sparks.RemoveAt(sparks.Count - 1); continue; } s.V.Y -= s.Gravity * dt; s.V *= 1 - dt * 1.5f; s.P += s.V * dt; sparks[i] = s; }
         for (int i = floats.Count - 1; i >= 0; i--) { var f = floats[i]; f.Life -= dt; f.P.Y += dt * .7f; if (f.Life <= 0) floats.RemoveAt(i); else floats[i] = f; }
     }
 
-    /// <summary>Checks whether scenery hides anyone, one ray at a time, starting with whoever most needs it: newcomers, then those on screen, near, or moving.</summary>
-    void Watch(IEnumerable<Actor> actors, float dt)
+    // --- What scenery hides ---
+    // A body is asked about at up to fifteen places, five across and three up, numbered from its lower left. The first three asked are its middle, top and feet.
+    internal const int AllCells = 0x7FFF; const int Middle = 7, Head = 12, Feet = 2, Few = 1 << Middle | 1 << Head | 1 << Feet, Main = Few | 1 << 5 | 1 << 9; static readonly int[] asking = [Middle, Head, Feet, 5, 9, 6, 8, 11, 13, 1, 3, 10, 14, 0, 4]; bool layered; float step;
+    Vector3 Cell(Actor a, int i) { var side = a.Pos + a.Lean - view.CameraPos; side = new(-side.Z, 0, side.X); float l = side.Length(); side = l < .01f ? default : side / l; var top = a.Top; float y = a.Pos.Y + a.Lean.Y; return new Vector3(top.X, y + (top.Y - y) * (.12f + i / 5 * .38f), top.Z) + side * ((i % 5 - 2) * .5f * a.Radius); }
+    /// <summary>How strongly words over somebody's head should show: not at all while scenery hides them. Asking is what makes Stage look; nobody else costs a ray while the real renderer works.</summary>
+    public float Words(Actor a) { a.Worded = Time; return a.Word; }
+
+    /// <summary>Checks whether scenery hides anyone, one ray at a time, starting with whoever most needs it: newcomers, then those on screen, near, or moving.
+    /// While the real renderer works this only decides about words. The old painter also asks about more places on anybody who is partly hidden, and leaves those undrawn.</summary>
+    void Watch(List<Actor> actors, float dt)
     {
-        credit = Math.Clamp(credit + RaysPerSecond * dt, -10, 12); spare = MathF.Min(2, spare + 8 * dt); var cam = view.CameraPos;
+        credit = Math.Clamp(credit + RaysPerSecond * dt, -10, 12); spare = MathF.Min(2, spare + 8 * dt); var cam = view.CameraPos; int main = layered ? Few : Main, first = layered ? 3 : 5;
         for (int n = 0; n < 4; n++)
         {
             Actor? pick = null; float best = .12f; bool fresh = false;
             foreach (var a in actors)
             {
-                if (a.Hidden && a.Fade < .05f) continue; float d = Vector3.Distance(a.Pos, cam); if (d > 90) continue; if (a.LookedAt < 0) { pick = a; fresh = true; break; } float since = (float)(Time - a.LookedAt); if (since < .1f) continue;
-                bool still = Vector3.DistanceSquared(cam, a.LookedFrom) + Vector3.DistanceSquared(a.Pos, a.LookedPos) < .02f; bool shown = Project(view, a.Mid, out var s) && s.X > view.Origin.X - 80 && s.Y > view.Origin.Y - 80 && s.X < view.Origin.X + view.Size.X + 80 && s.Y < view.Origin.Y + view.Size.Y + 80;
-                float need = since * (shown ? 1 : .12f) * (still && a.Look > 2 ? .06f : 1) * (d < 16 ? 1.3f : d > 45 ? .5f : 1) * (a.SeenMid == a.SeenTop ? 1 : 1.5f); if (need > best) { best = need; pick = a; }
+                if (a.Hidden && a.Fade < .05f || layered && Time - a.Worded > .5) continue; float d = Vector3.Distance(a.Pos, cam); if (d > 90) continue; if (a.LookedAt < 0) { pick = a; fresh = true; break; } float since = (float)(Time - a.LookedAt); if (since < .1f) continue;
+                bool still = Vector3.DistanceSquared(cam, a.LookedFrom) + Vector3.DistanceSquared(a.Pos, a.LookedPos) < .02f, mixed = (a.Cells & main) is var c && c != 0 && c != main; bool shown = Project(view, a.Mid, out var s) && s.X > view.Origin.X - 80 && s.Y > view.Origin.Y - 80 && s.X < view.Origin.X + view.Size.X + 80 && s.Y < view.Origin.Y + view.Size.Y + 80;
+                float need = since * (shown ? 1 : .12f) * (still && a.Settled ? .06f : 1) * (d < 16 ? 1.3f : d > 45 ? .5f : 1) * (mixed ? 2.5f : 1); if (need > best) { best = need; pick = a; }
             }
-            if (pick is not { } p || !fresh && credit < 1 && spare < 1) return; if (!fresh && credit < 1) spare--; if (Vector3.DistanceSquared(cam, p.LookedFrom) + Vector3.DistanceSquared(p.Pos, p.LookedPos) >= .02f && p.Look > 2) p.Look = 0; p.LookedFrom = cam; p.LookedPos = p.Pos;
-            int was = p.SeenMid; if (fresh) { p.SeenMid = p.SeenTop = p.SeenFeet = Clear(cam, p.Mid) ? 1 : 0; p.Sight = p.SeenMid; p.Look = 1; } else { switch (p.Look % 4) { case 0 or 2: p.SeenMid = Clear(cam, p.Mid) ? 1 : 0; if (p.SeenMid != was && p.Look > 0) p.Look = 0; break; case 1: p.SeenTop = Clear(cam, p.Top - new Vector3(0, .1f, 0)) ? 1 : 0; break; default: p.SeenFeet = Clear(cam, p.Pos + new Vector3(0, .25f, 0)) ? 1 : 0; break; } p.Look = p.Look % 4 == 3 ? 4 : p.Look + 1; }
-            p.LookedAt = Time; p.SightTarget = (p.SeenMid * 2 + p.SeenTop + p.SeenFeet) / 4f;
+            if (pick is not { } p || !fresh && credit < 1 && spare < 1) return; if (!fresh && credit < 1) spare--; if (Vector3.DistanceSquared(cam, p.LookedFrom) + Vector3.DistanceSquared(p.Pos, p.LookedPos) >= .02f && p.Settled) { p.Settled = false; p.Next = 0; } p.LookedFrom = cam; p.LookedPos = p.Pos;
+            if (fresh) { p.Cells = Clear(cam, Cell(p, Middle)) ? AllCells : 0; p.Sight = p.Word = p.Cells == 0 ? 0 : 1; p.Next = 1; p.Settled = false; if (p.CellVis is { } old) Array.Fill(old, p.Sight); }
+            else
+            {
+                int i = asking[p.Next % 15], bit = 1 << i, was = p.Cells; p.Cells = Clear(cam, Cell(p, i)) ? was | bit : was & ~bit; int known = p.Cells & main; bool same = known == 0 || known == main;
+                // Where nobody has looked yet, a place is only taken as seen if both what is beside it and what is level with it are.
+                if (same) p.Cells = known == 0 ? 0 : AllCells; else if (p.Next < first && p.Cells != was) for (int k = 0; k < 15; k++) if ((main >> k & 1) == 0) { int up = k / 5 * 5 + 2, side = k % 5 < 2 ? 5 : k % 5 > 2 ? 9 : up; bool seen = (p.Cells >> up & 1) != 0 && (layered || (p.Cells >> side & 1) != 0); p.Cells = seen ? p.Cells | 1 << k : p.Cells & ~(1 << k); }
+                if (++p.Next >= (same || layered ? first : 15)) { p.Next = 0; p.Settled = true; }
+            }
+            p.LookedAt = Time; p.SightTarget = ((p.Cells >> Middle & 1) * 2 + (p.Cells >> Head & 1) + (p.Cells >> Feet & 1)) / 4f;
         }
     }
 
-    public void Draw(IEnumerable<Actor> actors)
+    /// <summary>How many corners the last Draw painted with ImGui. None, while the real renderer works.</summary>
+    public int Inked { get; private set; } const int MostPainted = 16;
+    public void Draw(IEnumerable<Actor> everyone)
     {
-        var dl = ImGui.GetBackgroundDrawList(); dl.PushTextureID(ImGui.GetFontTexIdWhitePixel()); var v = host.View; var style = Light(); var bodies = host.Bodies; order.Clear(); foreach (var a in actors) if (a.Alpha * a.Fade * a.Sight > .02f && Vector3.DistanceSquared(a.Pos, v.CameraPos) < 90 * 90) order.Add(a); order.Sort((p, q) => Vector3.DistanceSquared(q.Pos, v.CameraPos).CompareTo(Vector3.DistanceSquared(p.Pos, v.CameraPos)));
+        var actors = Listed(everyone); var v = view = host.View; order.Clear(); foreach (var a in actors) if (a.Alpha * a.Fade > .02f) { a.Far = Vector3.Distance(a.Pos, v.CameraPos); if (a.Far >= Farthest) continue; a.Shown = a.Alpha * a.Fade * Math.Clamp((Farthest - a.Far) / 14, 0, 1); order.Add(a); }
+        Inked = 0; if (host.World is { Working: true } layer) { Fill(layer, v); return; }
+        // The old way: painted over the finished picture, furthest first, with whatever scenery hides left out by guesswork.
+        var dl = ImGui.GetBackgroundDrawList(); int before = dl.VtxBuffer.Size; dl.PushTextureID(ImGui.GetFontTexIdWhitePixel()); var style = Light(); var bodies = host.Bodies; foreach (var a in order) a.Key = a.Far; order.Sort(byKey);
+        // Every kith costs this way of drawing dearly, so in a crowd only the nearest are shown, the last of them fading.
+        if (order.Count > MostPainted) { float edge = order[MostPainted].Far; order.RemoveRange(MostPainted, order.Count - MostPainted); foreach (var a in order) a.Shown *= Math.Clamp((edge - a.Far) / 5, 0, 1); } order.Reverse();
         foreach (var p in Painters) p?.Invoke(dl, false); foreach (var (who, col, al) in Rings) Ring(dl, who, col, al * who.Sight);
         foreach (var a in order)
         {
-            float dist = Vector3.Distance(a.Pos, v.CameraPos), alpha = a.Alpha * a.Fade * Ease(Math.Clamp(a.Sight * 1.25f, 0, 1)) * Math.Clamp((90 - dist) / 15, 0, 1); var m = KithModels.Get(a.Model);
-            if (KithRenderer.BuildShadow(new Vector3(a.Pos.X + a.Lean.X, a.GroundY + .03f, a.Pos.Z + a.Lean.Z), m.Height * a.Scale * .44f * (1 - a.Faint * .3f), alpha * .42f, v, bodies, shade)) Emit(dl, shade, host.ChatRect); var st = style; st.Alpha = alpha; st.Prismatic = a.Prismatic; st.Elder = a.Elder; st.Flash = a.Flash; st.FlashColor = a.FlashColor; st.Dim = a.Dim; st.Bodies = bodies;
-            if (KithRenderer.Build(m, Pose(a), Matrix4x4.CreateScale(a.Scale, a.Scale * a.Stretch, a.Scale) * Matrix4x4.CreateRotationZ(a.Tilt) * Matrix4x4.CreateRotationY(a.Yaw) * Matrix4x4.CreateTranslation(a.Pos + a.Lean), v, st, a.Frame)) Emit(dl, a.Frame, host.ChatRect);
-            if (a.Prismatic && rng.Next(14) == 0) Burst(a.Mid + new Vector3(rng.NextSingle() - .5f, rng.NextSingle() - .3f, rng.NextSingle() - .5f) * a.Radius * 2, 0xFFF3B0, 1, .2f, .05f, .8f, 1, 0); if (a.Elder && rng.Next(9) == 0) Burst(a.Pos + new Vector3((rng.NextSingle() - .5f) * a.Radius * 3, .2f, (rng.NextSingle() - .5f) * a.Radius * 3), 0xFFD27A, 1, .5f, .05f, 1.6f, 0, -1);
+            if (a.LookedAt < 0 && a.Model < KithModels.Lantern) continue; bool part = Uncover(a, out bool none); if (none) continue; var m = KithModels.Get(a.Model); float alpha = a.Shown;
+            if (KithRenderer.BuildShadow(new Vector3(a.Pos.X + a.Lean.X, a.GroundY + .03f, a.Pos.Z + a.Lean.Z), m.Height * a.Scale * .44f * (1 - a.Faint * .3f) * Grown(a), alpha * .42f, v, bodies, shade)) { if (part) Cover(a, shade, v); Emit(dl, shade, host.ChatRect); } var st = style; st.Alpha = alpha; st.Prismatic = a.Prismatic; st.Elder = a.Elder; st.Flash = a.Flash; st.FlashColor = a.FlashColor; st.Dim = a.Dim; st.Bodies = bodies;
+            if (KithRenderer.Build(m, Pose(a), Standing(a, m), v, st, a.Frame)) { if (part) Cover(a, a.Frame, v); Emit(dl, a.Frame, host.ChatRect); } Shimmer(a);
         }
         foreach (var s in sparks)
         {
-            if (!Project(s.P, out var p) || !Project(s.P + new Vector3(0, s.Size, 0), out var q)) continue; float r = MathF.Min(40, Vector2.Distance(p, q)), al = Math.Clamp(s.Life / s.Max * 1.6f, 0, 1); if (r < .5f) continue;
+            if (!Project(v, s.P, out var p) || !Project(v, s.P + new Vector3(0, s.Size, 0), out var q)) continue; float r = MathF.Min(40, Vector2.Distance(p, q)), al = Math.Clamp(s.Life / s.Max * 1.6f, 0, 1); if (r < .5f) continue;
             if (s.Kind == 1) { uint c = Ui.C(s.Col, al); dl.AddTriangleFilled(p + new Vector2(-r * .25f, 0), p + new Vector2(0, -r * 1.3f), p + new Vector2(r * .25f, 0), c); dl.AddTriangleFilled(p + new Vector2(-r * .25f, 0), p + new Vector2(r * .25f, 0), p + new Vector2(0, r * 1.3f), c); dl.AddTriangleFilled(p + new Vector2(0, -r * .25f), p + new Vector2(r * 1.3f, 0), p + new Vector2(0, r * .25f), c); dl.AddTriangleFilled(p + new Vector2(0, -r * .25f), p + new Vector2(0, r * .25f), p + new Vector2(-r * 1.3f, 0), c); }
+            else if (s.Kind == 4) dl.AddCircleFilled(p, r, Ui.C(s.Col, al * .16f), 10);
             else { dl.AddCircleFilled(p, r * 1.9f, Ui.C(s.Col, al * .22f), 10); dl.AddCircleFilled(p, r, Ui.C(s.Col, al), 10); }
         }
         foreach (var p in Painters) p?.Invoke(dl, true);
-        dl.PopTextureID();
+        dl.PopTextureID(); Inked = dl.VtxBuffer.Size - before;
     }
     /// <summary>Hands a finished frame to ImGui, leaving `hole` (the chat window) clear.</summary>
     public static void Emit(ImDrawListPtr dl, MeshFrame f, Vector4 hole = default)
@@ -291,7 +328,7 @@ public sealed class Stage(IGameHost host)
     {
         dl.PushTextureID(ImGui.GetFontTexIdWhitePixel()); var uv = ImGui.GetFontTexUvWhitePixel(); dl.PrimReserve(f.IndexCount, f.VertexCount); uint b = dl.VtxCurrentIdx; for (int i = 0; i < f.IndexCount; i++) dl.PrimWriteIdx((ushort)(b + f.Indices[i])); for (int i = 0; i < f.VertexCount; i++) dl.PrimWriteVtx(f.Pos[i], uv, f.Color[i]); dl.PopTextureID();
     }
-    public void DrawFloats(Ui ui) { foreach (var f in floats) if (Project(f.P, out var p)) { float t = 1.3f - f.Life, pop = t < .12f ? .6f + t / .12f * .7f : MathF.Max(1, 1.3f - (t - .12f) * 2); ui.Text(f.Text, p - new Vector2(0, f.Size * ui.S * pop * .5f), f.Size * pop, f.Col, Math.Clamp(f.Life * 2.4f, 0, 1), .5f); } }
+    public void DrawFloats(Ui ui) { foreach (var f in floats) if ((f.Over is null || Words(f.Over) > .5f) && Project(f.P, out var p)) { float t = 1.3f - f.Life, pop = t < .12f ? .6f + t / .12f * .7f : MathF.Max(1, 1.3f - (t - .12f) * 2); ui.Text(f.Text, p - new Vector2(0, f.Size * ui.S * pop * .5f), f.Size * pop, f.Col, Math.Clamp(f.Life * 2.4f, 0, 1), .5f); } }
 
     readonly Dictionary<int, MeshFrame> portraits = new();
     /// <summary>A living portrait inside the interface.</summary>

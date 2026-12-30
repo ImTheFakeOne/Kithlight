@@ -1,13 +1,13 @@
 using Action = System.Action; using System.Numerics; using System.Runtime.InteropServices;
 using Dalamud.Game.Addon.Lifecycle; using Dalamud.Game.ClientState.Conditions; using Dalamud.Game.ClientState.Keys; using Dalamud.Game.ClientState.Objects.Enums; using Dalamud.Game.ClientState.Objects.SubKinds; using Dalamud.Game.Config; using Dalamud.Interface.ManagedFontAtlas; using Dalamud.IoC; using Dalamud.Plugin; using Dalamud.Plugin.Services;
-using FFXIVClientStructs.FFXIV.Client.Game.Control; using FFXIVClientStructs.FFXIV.Client.UI; using FFXIVClientStructs.FFXIV.Common.Component.BGCollision; using Lumina.Excel.Sheets; using Kithlight.Core.Models; using Kithlight.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.Control; using FFXIVClientStructs.FFXIV.Client.UI; using FFXIVClientStructs.FFXIV.Common.Component.BGCollision; using Lumina.Excel.Sheets; using Kithlight.Core.Models; using Kithlight.Game; using Kithlight.Render;
 
 namespace Kithlight;
 
 internal sealed class Svc
 {
     [PluginService] public static IDalamudPluginInterface Pi { get; private set; } = null!; [PluginService] public static IClientState Client { get; private set; } = null!; [PluginService] public static IObjectTable Objects { get; private set; } = null!; [PluginService] public static ICondition Cond { get; private set; } = null!; [PluginService] public static IPlayerState Me { get; private set; } = null!;
-    [PluginService] public static IKeyState Keys { get; private set; } = null!; [PluginService] public static IFramework Framework { get; private set; } = null!; [PluginService] public static ICommandManager Commands { get; private set; } = null!; [PluginService] public static IDataManager Data { get; private set; } = null!; [PluginService] public static IPluginLog Log { get; private set; } = null!; [PluginService] public static IGameConfig Config { get; private set; } = null!; [PluginService] public static IAddonLifecycle Addons { get; private set; } = null!; [PluginService] public static IChatGui Chat { get; private set; } = null!;
+    [PluginService] public static IKeyState Keys { get; private set; } = null!; [PluginService] public static IFramework Framework { get; private set; } = null!; [PluginService] public static ICommandManager Commands { get; private set; } = null!; [PluginService] public static IDataManager Data { get; private set; } = null!; [PluginService] public static IPluginLog Log { get; private set; } = null!; [PluginService] public static IGameConfig Config { get; private set; } = null!; [PluginService] public static IAddonLifecycle Addons { get; private set; } = null!; [PluginService] public static IChatGui Chat { get; private set; } = null!; [PluginService] public static IGameInteropProvider Interop { get; private set; } = null!;
 }
 
 /// <summary>Reads the real FFXIV: your character, the camera, the ground and the interface. It never sends anything to the game's servers.</summary>
@@ -19,12 +19,15 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
     // FFXIV's own interface pieces that step aside. The chat log, cast bar and any window you open stay.
     static readonly string[] Hud = ["_ActionBar", "_ActionBar01", "_ActionBar02", "_ActionBar03", "_ActionBar04", "_ActionBar05", "_ActionBar06", "_ActionBar07", "_ActionBar08", "_ActionBar09", "_ActionBarEx", "_ActionCross", "_ActionDoubleCrossL", "_ActionDoubleCrossR", "_ParameterWidget", "_Exp", "_MainCross", "_MainCommand", "_Money", "_BagWidget", "_NaviMap", "_ToDoList", "ScenarioTree", "_DTR", "_PartyList", "_EnemyList", "_LimitBreak", "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "NamePlate", "_AreaText", "_LocationTitle", "_LocationTitleShort"];
 
+    /// <summary>Draws kith inside FFXIV's own frame.</summary>
+    public WorldLayer Layer { get; } public IWorldLayer? World => Layer; public string Drawing => Layer.Status;
+
     public DalamudHost(Settings cfg, Action saveCfg)
     {
         this.cfg = cfg; this.saveCfg = saveCfg; mixer = new Mixer(m => Svc.Log.Warning(m)); atlas = Svc.Pi.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, false, "Kithlight"); IFontHandle F(float px) => atlas.NewDelegateFontHandle(e => e.OnPreBuild(t => t.AddDalamudDefaultFont(px))); small = F(20); mid = F(32); big = F(54);
-        Svc.Addons.RegisterListener(AddonEvent.PreDraw, Hud, OnHudDraw); if (cfg.MusicMutedByUs) MuteGame(false);
+        Svc.Addons.RegisterListener(AddonEvent.PreDraw, Hud, OnHudDraw); if (cfg.MusicMutedByUs) MuteGame(false); Layer = new WorldLayer(() => cfg.InWorld, new FirstSteps(typeof(DalamudHost).Assembly.GetName().Version?.ToString() ?? "", cfg.DrawMark, m => { cfg.DrawMark = m; saveCfg(); }));
     }
-    public void Dispose() { Svc.Addons.UnregisterListener(OnHudDraw); ShowNativeHud(true); MuteGame(false); mixer.Dispose(); small.Dispose(); mid.Dispose(); big.Dispose(); atlas.Dispose(); }
+    public void Dispose() { Layer.Dispose(); Svc.Addons.UnregisterListener(OnHudDraw); ShowNativeHud(true); MuteGame(false); mixer.Dispose(); small.Dispose(); mid.Dispose(); big.Dispose(); atlas.Dispose(); }
 
     public bool Ready => Svc.Client.IsLoggedIn && Svc.Objects.LocalPlayer is not null || Svc.Client.IsLoggedIn && Svc.Cond.Any(ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51) && home != "";
     public string Name { get; private set; } = ""; public string HomeWorld => home; public string CurrentWorld => world; public uint Territory => Svc.Client.TerritoryType; public uint Instance => Svc.Client.Instance; public bool FieldZone => isField; public string ZoneName => zoneName;
@@ -55,6 +58,25 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
             var m = Control.Instance()->ViewProjectionMatrix; var d = FFXIVClientStructs.FFXIV.Client.Graphics.Kernel.Device.Instance(); var vp = Dalamud.Bindings.ImGui.ImGui.GetMainViewport();
             // The eye is the one point that projects to x = y = w = 0.
             Vector3 a = new(m.M11, m.M21, m.M31), b = new(m.M12, m.M22, m.M32), c = new(m.M14, m.M24, m.M34); float det = Vector3.Dot(a, Vector3.Cross(b, c)); var eye = MathF.Abs(det) < 1e-9f ? PlayerPos + new Vector3(0, 3, 6) : (Vector3.Cross(b, c) * -m.M41 + Vector3.Cross(c, a) * -m.M42 + Vector3.Cross(a, b) * -m.M44) / det; return new RenderView { ViewProj = m, CameraPos = eye, Origin = vp.Pos, Size = new(d->Width, d->Height) };
+        }
+    }
+    Sky sky = Sky.Clear, skyNow = Sky.Clear; int weather = -1; long skyAt; ulong lightFrame = ulong.MaxValue; SceneLight light;
+    /// <summary>
+    /// FFXIV's own sun colour isn't in any structure we know, so colours come from Eorzea's clock and the weather overhead.
+    /// The direction is real when it can be: the game's shadow camera looks along the light, so our shading matches the shadows on the ground.
+    /// </summary>
+    public SceneLight Light
+    {
+        get
+        {
+            ulong frame = Svc.Pi.UiBuilder.FrameCount; if (frame == lightFrame) return light; lightFrame = frame; Vector3? towards = null; var env = FFXIVClientStructs.FFXIV.Client.Graphics.Environment.EnvManager.Instance();
+            if (env != null)
+            {
+                if (env->ActiveWeather != weather) { weather = env->ActiveWeather; sky = Svc.Data.GetExcelSheet<Weather>(Dalamud.Game.ClientLanguage.English).GetRowOrDefault((uint)weather)?.Name.ExtractText() is { } name ? Sky.Named(name) : Sky.Clear; }
+                Matrix4x4 v = env->ShadowCamera.ViewMatrix; Vector3 back = new(v.M13, v.M23, v.M33); if (back.Y < 0) back = -back; if (back.LengthSquared() is > .98f and < 1.02f && back.Y is > .15f and < .9999f) towards = Vector3.Normalize(back);
+            }
+            // The weather changes over some seconds, not at once.
+            long now = Environment.TickCount64; float t = skyAt == 0 || now - skyAt > 5000 ? 1 : 1 - MathF.Exp(-(now - skyAt) / 4000f); skyAt = now; skyNow = Sky.Mix(skyNow, sky, t); return light = Daylight.At(EorzeaHour, skyNow, towards);
         }
     }
     // Bones that outline a person: head, spine, arms, legs and tail.
