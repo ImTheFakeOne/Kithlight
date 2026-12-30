@@ -31,7 +31,8 @@ public sealed class Battle
             if (Engine.NeedsSwap(1) && !Engine.NeedsSwap(0)) { Push(Engine.Resolve(null, Engine.ChooseAi(1))); return; } MustSwap = Engine.NeedsSwap(0); Choosing = true; Menu = MustSwap ? 1 : 0;
         }
     }
-    void Take(Actor a, Vector3 spot, Actor other, float dt) { var d = spot - a.Pos; d.Y = 0; g.Stage.Move(a, spot, 5.5f, dt); if (d.Length() < .3f) a.Face(other.Pos, dt, 9); }
+    /// <summary>Walks a fighter to its place, then keeps it facing the other. Nobody shuffles about once they have fallen.</summary>
+    void Take(Actor a, Vector3 spot, Actor other, float dt) { if (a.Fainting) { g.Stage.Settle(a, dt); return; } var d = spot - a.Pos; d.Y = 0; bool there = d.Length() < .3f; g.Stage.Move(a, there && a.Speed < .5f ? a.Pos : spot, 5.5f, dt); if (there) a.Face(other.Pos, dt, 6); }
     void Say(string t) { if (t.Length > 0) { Line = t; LineAge = 0; } }
     void Play(BattleEvent e)
     {
