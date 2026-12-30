@@ -30,7 +30,7 @@ public static class GameData
     [
         "Hearty", "Stolid", "Drowsy", "Cuddly", "Brash", "Headstrong", "Rowdy", "Reckless",
         "Patient", "Guarded", "Stubborn", "Staid", "Dreamy", "Curious", "Wistful", "Solemn",
-        "Skittish", "Impish", "Restless", "Breezy",
+        "Skittish", "Puckish", "Restless", "Breezy",
     ];
     public static (Stat Up, Stat Down) TemperamentStats(int t)
     {
@@ -118,7 +118,7 @@ public static class GameData
                 (24, y + "1" + k), (30, sig), (37, y + "2" + k), (45, x + "4" + k), (53, vig + war >= 170 ? "breather" : "allin"), (62, y + "s"), (72, z + "4" + k) };
             int sum = vig + mig + war + spi + swi, sta = Math.Clamp(58 + (vig + war - swi) / 6 - Math.Max(0, Math.Max(mig, spi) - 90) / 3, 40, 95), poise = (int)(war * .55f + spi * .45f);
             int rate = Upbringing.CatchRate(name, r), yield = Upbringing.XpYield(sum, stage, evo != 0), from = l.FirstOrDefault(p => p.EvolvesTo == l.Count + 1)?.EvolveLevel ?? 1; var grow = Upbringing.GrowthOf(name);
-            l.Add(new Species(l.Count + 1, name, a, b, stage, evo, evoLv, vig, mig, war, spi, swi, sta, poise, r, Math.Max(Math.Max(from, b != Element.None ? 20 : 1), vig + mig + war + spi + swi >= 350 && evo == 0 && stage == 1 ? 24 : r == Rarity.Rare ? 5 : 1), rate, yield, grow, h, trait, lore, set.DistinctBy(s => s.Item2).ToArray()));
+            l.Add(new Species(l.Count + 1, name, a, b, stage, evo, evoLv, vig, mig, war, spi, swi, sta, poise, r, Math.Max(Math.Max(from > 1 ? Math.Max(from, 20) : 1, b != Element.None ? 20 : 1), vig + mig + war + spi + swi >= 350 && evo == 0 && stage == 1 ? 24 : r == Rarity.Rare ? 5 : 1), rate, yield, grow, h, trait, lore, set.DistinctBy(s => s.Item2).ToArray()));
         }
         const Element E = Element.Fire, T = Element.Water, M = Element.Plant, G = Element.Wind, F = Element.Earth, I = Element.Ice, D = Element.Shadow, L = Element.Light, N = Element.None, Z = Element.Storm, K = Element.Metal, V = Element.Venom, Y = Element.Mind;
         const Rarity C = Rarity.Common, U = Rarity.Uncommon, R = Rarity.Rare, X = Rarity.Mythic;

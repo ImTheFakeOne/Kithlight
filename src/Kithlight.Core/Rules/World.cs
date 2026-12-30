@@ -59,11 +59,11 @@ public static class Zones
     [
         new(0, "Oldmother Bramble", "Leaf Sigil", 148, "Central Shroud", 9, 14, "Small light, small Keeper. Show me you know how to walk softly."),
         new(1, "Hearthkeep", "Kiln Sigil", 141, "Central Thanalan", 3, 20, "The desert forgets its fires. I do not. Warm your hands, then raise them."),
-        new(2, "The Standing Judge", "Stone Sigil", 146, "Southern Thanalan", 13, 29, "I have been standing here a very long time, waiting for a good argument."),
+        new(2, "The Standing Judge", "Menhir Sigil", 146, "Southern Thanalan", 13, 29, "I have been standing here a very long time, waiting for a good argument."),
         new(3, "Long Tide", "Wave Sigil", 137, "Eastern La Noscea", 6, 34, "I have carried ships on my back. Let us see what you carry."),
         new(4, "First Morning", "Dawn Sigil", 139, "Upper La Noscea", 19, 37, "Every road you walked was lit from here. Now, shine back."),
         new(5, "Whitewhisker", "Rime Sigil", 155, "Coerthas Central Highlands", 15, 42, "The snow took this land quietly. I taught it how."),
-        new(6, "Stormwarden Keth", "Feather Sigil", 180, "Outer La Noscea", 11, 46, "You are late! Or early. The wind will not say."),
+        new(6, "Stormwarden Keth", "Squall Sigil", 180, "Outer La Noscea", 11, 46, "You are late! Or early. The wind will not say."),
         new(7, "Moonhusk", "Dusk Sigil", 156, "Mor Dhona", 17, 50, "Your lantern is very bright. May I have some?"),
     ];
     public static ElderInfo? ElderIn(uint territory) => Elders.FirstOrDefault(e => e.Territory == territory);
@@ -96,7 +96,7 @@ public static class Spawner
     static int Lean(Species s) => s.Primary switch { Element.Shadow or Element.Mind or Element.Venom => 1, Element.Light or Element.Wind or Element.Fire or Element.Plant => -1, _ => 0 };
     /// <summary>The shape a line has in this zone, and the levels it is met at. Null if it is too strong to live here.</summary>
     static SpawnEntry? Form(Species s, ZoneInfo z) { int mid = (z.MinLevel + z.MaxLevel) / 2; return Fits(GameData.GetSpecies(Grow(s.No, mid)), z); }
-    static SpawnEntry? Fits(Species s, ZoneInfo z) { int lo = Math.Max(z.MinLevel, s.WildFrom), hi = Math.Min(z.MaxLevel, s.EvolvesTo != 0 ? s.EvolveLevel + 1 : BattleRules.MaxLevel); return lo > hi ? null : new SpawnEntry(s.No, 0, lo, hi); }
+    static SpawnEntry? Fits(Species s, ZoneInfo z) { int lo = Math.Max(z.MinLevel, s.WildFrom), hi = Math.Min(z.MaxLevel, s.EvolvesTo != 0 ? Math.Max(s.EvolveLevel + 1, GrownFrom - 1) : BattleRules.MaxLevel); return lo > hi ? null : new SpawnEntry(s.No, 0, lo, hi); }
     static List<SpawnEntry> Draw(ZoneInfo z, bool night)
     {
         var list = new List<SpawnEntry>(); void Put(SpawnEntry e, int percent) => list.Add(e with { Percent = percent });
@@ -140,7 +140,9 @@ public static class Spawner
     }
     /// <summary>How many in a hundred wild meetings are with two at once: none until a zone starts at level 8, then slowly more, up to a third.</summary>
     public static int PairPercent(ZoneInfo z) => z.MinLevel < 8 ? 0 : Math.Min(33, 10 + (z.MinLevel - 8) / 2);
-    public static int Grow(int no, int level) { for (var s = GameData.GetSpecies(no); s.EvolvesTo != 0 && level >= s.EvolveLevel + 2; s = GameData.GetSpecies(no)) no = s.EvolvesTo; return no; }
+    /// <summary>No wild kith or rival's kith is a grown form below this level, even where yours could be.</summary>
+    public const int GrownFrom = 20;
+    public static int Grow(int no, int level) { for (var s = GameData.GetSpecies(no); s.EvolvesTo != 0 && level >= Math.Max(s.EvolveLevel + 2, GrownFrom); s = GameData.GetSpecies(no)) no = s.EvolvesTo; return no; }
 
     public static void SpawnsNear(uint territory, uint instance, float x, float z, long unix, bool night, float radius, List<WildSpawn> into)
     {
@@ -166,10 +168,10 @@ public static class Spawner
     // What lies in the fields, out of 100. Better lanterns turn up further along the road, a little before most Keepers can buy them.
     static readonly (string Key, int Weight)[][] lying =
     [
-        [("paper", 42), ("glimmer", 25), ("salve", 20), ("tonic", 6), ("nest", 3), ("glass", 2), ("starbell", 2)],
-        [("paper", 28), ("glimmer", 25), ("salve", 17), ("glass", 13), ("tonic", 7), ("starbell", 4), ("dusk", 2), ("dawn", 2), ("nest", 2)],
-        [("glimmer", 24), ("glass", 22), ("paper", 14), ("salve", 14), ("tonic", 8), ("silver", 7), ("starbell", 5), ("dusk", 2), ("dawn", 2), ("patient", 2)],
-        [("glimmer", 23), ("silver", 18), ("glass", 17), ("salve", 13), ("tonic", 9), ("starbell", 7), ("paper", 5), ("dusk", 2), ("dawn", 2), ("patient", 2), ("kindred", 2)],
+        [("paper", 42), ("glimmer", 25), ("salve", 20), ("tonic", 6), ("cradle", 3), ("glass", 2), ("starbell", 2)],
+        [("paper", 28), ("glimmer", 25), ("salve", 17), ("glass", 13), ("tonic", 7), ("starbell", 4), ("moonlit", 2), ("dawn", 2), ("cradle", 2)],
+        [("glimmer", 24), ("glass", 22), ("paper", 14), ("salve", 14), ("tonic", 8), ("silver", 7), ("starbell", 5), ("moonlit", 2), ("dawn", 2), ("patient", 2)],
+        [("glimmer", 23), ("silver", 18), ("glass", 17), ("salve", 13), ("tonic", 9), ("starbell", 7), ("paper", 5), ("moonlit", 2), ("dawn", 2), ("patient", 2), ("kindred", 2)],
     ];
     static (string, int) Lying(ref Rng r, ZoneInfo z)
     {

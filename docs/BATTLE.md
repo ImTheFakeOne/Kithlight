@@ -21,7 +21,7 @@ The director's brief (0.4.0): **combat works like Temtem; capturing, levelling, 
 Lanterns are bought, thrown, and used up. Pull = (3 x max - 2 x now) / (3 x max) x species rate x lantern x condition (2.5 Dazed or Frozen, 1.5 for other bad ones), up to 255. The light must hold four times, each with chance (pull / 255)^0.1875, and flickers up to three times on the way. An extra bright lantern needs to hold once. A failed throw uses that kith's turn. When two are wild, the other fights on. The caught kith remembers its lantern. How wary each species is, is set by hand in `Upbringing`: 255 for the first commons, 25-45 for the first companions' families, 3 for the mythic, and always less for grown forms.
 
 ## Growth
-Four xp curves by family (0.8n³, n³, 1.2n³ - 15n² + 100n - 140, 1.25n³). Xp scales with the difference in level; everyone on the team learns, those who stayed out half. Talents 0-31, training 252 a stat and 510 in all, temperaments ±10%. About ten to a dozen fights in each zone keep a team level with the road.
+Four xp curves by family (0.8n³, n³, 1.2n³ - 15n² + 100n - 140, 1.25n³). Xp scales with the difference in level; everyone on the team learns, those who stayed out half. Talents 0-31, training 252 a stat and 510 in all, temperaments ±10%. A kith more than two levels behind its foe learns 6% more for each further level, up to 60%. Eight wild fights and a rival in each zone keep a team within ten levels of the road; a dozen and two keep it on or a little ahead.
 
 ## Where kith live
 - `Spawner.Table(zone, night)` is the whole truth: 6 to 9 species, their share out of 100 and their levels. The last is the rare find. Day and night differ. The field book reads the same tables.

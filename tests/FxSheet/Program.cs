@@ -53,7 +53,7 @@ static class Sheets
     static Raster New(int cols, int rows) => new(cols * Scene.CW, rows * Scene.CH);
     public static void Capture(string dir)
     {
-        foreach (var (file, key, bright, stays, sways, night, foe) in new[] { ("fx_capture_stay", "paper", false, true, 3, false, 2), ("fx_capture_free", "dusk", false, false, 2, true, 5), ("fx_capture_bright", "silver", true, true, 1, false, 14) })
+        foreach (var (file, key, bright, stays, sways, night, foe) in new[] { ("fx_capture_stay", "paper", false, true, 3, false, 2), ("fx_capture_free", "moonlit", false, false, 2, true, 5), ("fx_capture_bright", "silver", true, true, 1, false, 14) })
         {
             using var s = new Scene([8], [foe]); if (night) s.H.EorzeaHour = 23; var r = New(4, 3); int cell = 0; var foeAt = s.Them[0].Mid; void Snap(float z = 2.0f, Vector3? at = null) { if (cell < 12) s.Shot(r, cell % 4, cell++ / 4, z, at ?? foeAt, night); }
             float wait = s.Lamp.Throw(key, s.H.PlayerPos + new Vector3(0, 1.3f, 0), s.Them[0], bright), at = 0; void To(float t) { s.Run(t - at); at = t; } To(.25f); Snap(1); To(.68f); Snap(); To(.90f); Snap(); To(1.15f); Snap(); To(1.35f); Snap(); To(wait); at = 0;

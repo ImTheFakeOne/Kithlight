@@ -32,7 +32,7 @@ public static class Shop
     /// <summary>What you drop on the way when your team is worn out. More as you go, never the last hundred.</summary>
     public static int LossCost(SaveData d) => d.Team.Count == 0 ? 0 : Math.Clamp(d.Team.Max(k => k.Level) * (2 + d.SigilCount) / 4, 0, Math.Max(0, d.Glimmer - 100));
     /// <summary>What an Elder gives along with the sigil: glimmer, and five of a lantern shops have just begun to sell. The eighth gives the Everlight. Call it after the sigil is added.</summary>
-    public static (int Glimmer, string Lantern, int Count) SigilPrize(SaveData d, int elderLevel) => (100 + 8 * elderLevel, d.SigilCount switch { 1 => "glass", 2 => "patient", 3 => "silver", 4 => "nest", 5 => "dusk", 6 => "kindred", 7 => "dawn", >= 8 => "everlight", _ => "paper" }, d.SigilCount >= 8 ? 1 : 5);
+    public static (int Glimmer, string Lantern, int Count) SigilPrize(SaveData d, int elderLevel) => (100 + 8 * elderLevel, d.SigilCount switch { 1 => "glass", 2 => "patient", 3 => "silver", 4 => "cradle", 5 => "moonlit", 6 => "kindred", 7 => "dawn", >= 8 => "everlight", _ => "paper" }, d.SigilCount >= 8 ? 1 : 5);
 }
 
 public sealed class SaveData
@@ -147,7 +147,7 @@ public static class SaveStore
         for (int i = d.Strays.Count - 1; i >= 0; i--) try { if (d.Strays[i].Deserialize<Kith>(Opt) is { } k && GameData.SpeciesExists(k.Species)) { d.Den.Add(k); d.Strays.RemoveAt(i); } } catch (Exception e) when (e is JsonException or InvalidOperationException) { }
         // Before 0.4 everyone shared one xp curve. Keep how far along each was to its next level.
         bool old = d.Version < 3; if (old) foreach (var k in d.Team.Concat(d.Den)) if (k.Level is >= 1 and < BattleRules.MaxLevel) { static double was(double n) => n <= 1 ? 0 : .3 * n * n * n + 9 * n * n; double part = Math.Clamp((k.Xp - was(k.Level)) / (was(k.Level + 1) - was(k.Level)), 0, .99); int from = KithFactory.XpForLevel(k.Species, k.Level); k.Xp = from + (int)(part * (KithFactory.XpForLevel(k.Species, k.Level + 1) - from)); }
-        d.Team.RemoveAll(k => !KithFactory.Sanitize(k)); d.Den.RemoveAll(k => !KithFactory.Sanitize(k)); while (d.Team.Count > BattleRules.MaxTeam) { d.Den.Add(d.Team[^1]); d.Team.RemoveAt(d.Team.Count - 1); }
+        d.Team.RemoveAll(k => !KithFactory.Sanitize(k, own: true)); d.Den.RemoveAll(k => !KithFactory.Sanitize(k, own: true)); while (d.Team.Count > BattleRules.MaxTeam) { d.Den.Add(d.Team[^1]); d.Team.RemoveAt(d.Team.Count - 1); }
         // Kith are told apart by id, so no two may share one
         var ids = new HashSet<Guid>(); foreach (var k in d.Team.Concat(d.Den)) while (k.Id == Guid.Empty || !ids.Add(k.Id)) k.Id = Guid.NewGuid();
         foreach (var key in d.Items.Keys.ToList()) d.Items[key] = Math.Clamp(d.Items[key], 0, Shop.MaxStack); if (old) d.Items["paper"] = Math.Min(Shop.MaxStack, d.Items.GetValueOrDefault("paper") + Math.Clamp(d.Oil, 10, 20)); d.Oil = 0; /* resting used to fill the lantern to 10 for nothing, so that is the least anyone brings along */ d.Glimmer = Math.Clamp(d.Glimmer, 0, 9_999_999); d.Sigils &= 0xFF; if (d.Team.Count == 0 && d.Den.Count > 0) { d.Team.Add(d.Den[0]); d.Den.RemoveAt(0); }

@@ -42,8 +42,8 @@ public static class Upbringing
         "Kilnit" or "Kilnox" or "Kilnarch" or "Skatelet" or "Skerray" or "Thalassar" or "Burrling" or "Brackenbuck" or "Thornwold" or "Puffinch" or "Squallard" or "Cobblet" or "Menhirn" or "Wellsprig" or "Lilypaddle" or "Bathyscamp" => Growth.Late,
         "Crageram" or "Ashwyrm" or "Auroreel" or "Vesperine" or "Moonlumber" or "Hailfellow" or "Verdigrove" => Growth.Slow, _ => Growth.Steady,
     };
-    /// <summary>Worth around 60 when young, 120 half grown and 145 to 190 at the end, so that a dozen or so fights a zone keep a team level with the road.</summary>
-    public static int XpYield(int sum, int stage, bool grows) => (int)(sum * (grows ? sum < 330 ? .2f : .31f : stage == 3 ? .42f : .35f));
+    /// <summary>Worth around 60 when young, 110 half grown and 135 to 175 at the end, so that a dozen or so fights a zone keep a team level with the road.</summary>
+    public static int XpYield(int sum, int stage, bool grows) => (int)(sum * (grows ? sum < 330 ? .2f : .3f : stage == 3 ? .39f : .33f));
 }
 
 public static class KithFactory
@@ -79,8 +79,9 @@ public static class KithFactory
     {
         if (level <= 1) return 0; double n = level, c = n * n * n; return (int)(GameData.GetSpecies(species).Growth switch { Growth.Fast => .8 * c, Growth.Steady => c, Growth.Late => Math.Max(n * n, 1.2 * c - 15 * n * n + 100 * n - 140), _ => 1.25 * c });
     }
-    /// <summary>What one of yours learns from a foe. Kith below the foe's level learn more and those above it less; the ones that stayed out get half.</summary>
-    public static int XpReward(Kith foe, int level, bool fought) => Math.Max(1, (int)(GameData.GetSpecies(foe.Species).XpYield * foe.Level / 5.0 * (fought ? 1 : .5) * Math.Pow((2.0 * foe.Level + 10) / (foe.Level + level + 10), 2.5) * (foe.Elder ? 2 : 1)) + 1);
+    /// <summary>What one of yours learns from a foe. Kith below the foe's level learn more and those above it less; the ones that stayed out get half.
+    /// A kith more than two levels behind its foe gets 6% extra for each further level, up to 60%, so that nobody who travels light is left behind by the road.</summary>
+    public static int XpReward(Kith foe, int level, bool fought) => Math.Max(1, (int)(GameData.GetSpecies(foe.Species).XpYield * foe.Level / 5.0 * (fought ? 1 : .5) * Math.Pow((2.0 * foe.Level + 10) / (foe.Level + level + 10), 2.5) * (1 + Math.Clamp(.06 * (foe.Level - level - 2), 0, .6)) * (foe.Elder ? 2 : 1)) + 1);
     /// <summary>Everyone who fought is trained a little by the foe, in whatever that foe is best at.</summary>
     public static void Train(Kith k, Kith foe)
     {
@@ -134,8 +135,9 @@ public static class KithFactory
         if (string.IsNullOrEmpty(s)) return "";
         return new string(s.Take(200).Where(c => !char.IsControl(c) && !char.IsSurrogate(c) && c != '#').Take(max).ToArray()).Trim();
     }
-    /// <summary>Repairs a kith from an untrusted source. False means it cannot be used at all.</summary>
-    public static bool Sanitize(Kith? k, int maxLevel = BattleRules.MaxLevel)
+    /// <summary>Repairs a kith from an untrusted source. False means it cannot be used at all.
+    /// Own is for the player's own save, and never for anything that came over the network: it keeps every move the game knows, even one learned at a lower level than it is taught at now.</summary>
+    public static bool Sanitize(Kith? k, int maxLevel = BattleRules.MaxLevel, bool own = false)
     {
         if (k is null || !GameData.SpeciesExists(k.Species)) return false;
         k.Elder = false; k.Level = Math.Clamp(k.Level, 1, maxLevel); k.Temperament = Math.Clamp(k.Temperament, 0, 19);
@@ -146,13 +148,15 @@ public static class KithFactory
         // Moves from before 0.2 that were split into physical and mystic versions
         var sp = GameData.GetSpecies(k.Species); k.Moves = (k.Moves ?? new()).Select(m => m is { Length: 3 } && m[2] == '2' && !GameData.Moves.ContainsKey(m) ? m + (sp.Might >= sp.Spirit ? 'p' : 'm') : m).ToList();
         // If a kith's leaning changes between versions, its moves change with it, physical for mystic
-        var can = KnowableMoves(k).ToHashSet(); string turned(string m) => m is { Length: 4 } && !can.Contains(m) && m[^1] is 'p' or 'm' ? m[..^1] + (m[^1] == 'p' ? 'm' : 'p') : m;
-        k.Moves = k.Moves.Where(m => m is not null).Select(turned).Where(can.Contains).Distinct().Take(4).ToList();
-        if (k.Moves.Count == 0) k.Moves = DefaultMoves(k.Species, k.Level);
+        int had = Math.Min(4, k.Moves.Count); var can = own ? GameData.Moves.Keys.ToHashSet() : KnowableMoves(k).ToHashSet(); string turned(string m) => m is { Length: 4 } && !can.Contains(m) && m[^1] is 'p' or 'm' ? m[..^1] + (m[^1] == 'p' ? 'm' : 'p') : m;
+        k.Moves = k.Moves.Where(m => m is not null).Select(m => m == "scuffle" ? "bump" : turned(m)).Where(can.Contains).Distinct().Take(4).ToList();
+        if (k.Moves.Count == 0) k.Moves = DefaultMoves(k.Species, k.Level); else if (own && k.Moves.Count < had) k.Moves.AddRange(DefaultMoves(k.Species, k.Level).Except(k.Moves).Take(had - k.Moves.Count).ToList());
         k.Xp = Math.Clamp(k.Xp, XpForLevel(k.Species, k.Level), k.Level >= BattleRules.MaxLevel ? XpForLevel(k.Species, k.Level) : XpForLevel(k.Species, k.Level + 1) - 1);
         k.Hp = Math.Clamp(k.Hp, 0, MaxHp(k)); k.Status = Status.None; k.Spent = new();
         return true;
     }
+    /// <summary>A copy as other players' games will see it, after their strict check. Show this one in duels, so that a move's place in the list means the same on both sides.</summary>
+    public static Kith Fair(Kith k) { k = Clone(k); Sanitize(k); return k; }
     public static Kith Clone(Kith k) => new()
     {
         Id = k.Id, Species = k.Species, Nickname = k.Nickname, Level = k.Level, Xp = k.Xp, Hp = k.Hp, Status = k.Status, Talents = (int[])k.Talents.Clone(), Training = (int[])k.Training.Clone(), Lantern = k.Lantern,
