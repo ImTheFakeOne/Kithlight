@@ -125,7 +125,7 @@ public static class Spawner
                 if (near(px, pz)) into.Add(s);
             }
             var q2 = new Rng(Rng.Hash(territory, cx, cz, hour, 78));
-            if (q2.Percent(9)) { float px = (cx + q2.Float()) * Cell, pz = (cz + q2.Float()) * Cell; int k = q2.Int(100); if (near(px, pz)) into.Add(new Sight { Id = $"p{territory}.{cx}.{cz}.{hour}", Kind = SightKind.Pickup, X = px, Z = pz, Item = k < 50 ? "oil" : k < 75 ? "glimmer" : k < 90 ? "salve" : k < 98 ? "tonic" : "starbell" }); }
+            if (q2.Percent(9)) { float px = (cx + q2.Float()) * Cell, pz = (cz + q2.Float()) * Cell; int k = q2.Int(100); if (near(px, pz)) into.Add(new Sight { Id = $"p{territory}.{cx}.{cz}.{hour}", Kind = SightKind.Pickup, X = px, Z = pz, Item = k < 50 ? "paper" : k < 75 ? "glimmer" : k < 90 ? "salve" : k < 98 ? "tonic" : "starbell" }); }
         }
     }
 }

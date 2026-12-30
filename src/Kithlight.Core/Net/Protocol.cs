@@ -19,7 +19,7 @@ public sealed class Msg
     public string T { get; set; } = ""; public int V { get; set; } public int Id { get; set; } public string? S { get; set; } public string? P { get; set; } public string? W { get; set; }
     public string? Key { get; set; } public bool Ok { get; set; } public InviteKind Kind { get; set; } public NetPlayer? Who { get; set; } public List<NetPlayer>? All { get; set; }
     public Kith? K { get; set; } public Kith? K2 { get; set; } public bool R1 { get; set; } public bool R2 { get; set; } public Guid Gid { get; set; }
-    public List<Kith>? Team { get; set; } public BattleAction? Act { get; set; } public List<BattleEvent>? Ev { get; set; } public FighterView? A { get; set; } public FighterView? B { get; set; } public int N { get; set; }
+    public List<Kith>? Team { get; set; } /* one for each of your two spots */ public BattleAction?[]? Acts { get; set; } public List<BattleEvent>? Ev { get; set; } public int N { get; set; }
     /// <summary>A random number for this visit, so a dropped connection can pick its duel up again.</summary>
     public Guid Tok { get; set; }
     /// <summary>The trade being settled, and the world that decides about it.</summary>
@@ -30,7 +30,7 @@ public sealed class Msg
 static class Wire
 {
     /// <summary>3: trades are settled in two steps, duels survive a dropped connection.</summary>
-    public const int Version = 3;
+    public const int Version = 4;
     /// <summary>The longest line a world accepts before and after the greeting, and the longest a player accepts.</summary>
     public const int MaxHello = 4096, MaxLine = 65536, MaxFromWorld = 262144;
     static readonly System.Text.Json.Serialization.Metadata.JsonTypeInfo<Msg> Shape = new WireJson(new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault, MaxDepth = 16, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Msg;

@@ -6,20 +6,22 @@ namespace Kithlight.Core;
 public sealed record ShopItem(string Key, string Name, int Price, int Amount, string Description);
 public static class Shop
 {
-    public const int MaxOil = 20, RestOil = 10, MaxStack = 99;
+    public const int MaxStack = 999;
     public static readonly IReadOnlyList<ShopItem> Items =
     [
-        new("oil", "Lantern oil", 60, 5, "Fuel for five Kindles."), new("salve", "Salve", 80, 1, "Restores half of a kith's Vigor."),
-        new("tonic", "Bright tonic", 70, 1, "Cures a status and restores 5 uses of each move."), new("starbell", "Starbell", 240, 1, "Wakes a worn-out kith with half Vigor."),
+        new("salve", "Salve", 80, 1, "Restores half of a kith's Vigor."),
+        new("tonic", "Bright tonic", 70, 1, "In battle: clears bad conditions and restores half of a kith's stamina."), new("starbell", "Starbell", 240, 1, "Wakes a worn-out kith with half Vigor."),
     ];
     public static bool Give(SaveData d, string key, int n)
     {
-        if (key == "oil") { if (d.Oil >= MaxOil) return false; d.Oil = Math.Min(MaxOil, d.Oil + n); return true; }
         if (key == "glimmer") { d.Glimmer = Math.Min(9_999_999, d.Glimmer + n); return true; }
         int have = d.Items.GetValueOrDefault(key); if (have >= MaxStack) return false; d.Items[key] = Math.Min(MaxStack, have + n); return true;
     }
     public static bool Buy(SaveData d, ShopItem i) { if (d.Glimmer < i.Price || !Give(d, i.Key, i.Amount)) return false; d.Glimmer -= i.Price; return true; }
-    public static void Rest(SaveData d) { foreach (var k in d.Team) KithFactory.Heal(k); d.Oil = Math.Max(d.Oil, RestOil); }
+    /// <summary>Whether shops will sell you this lantern yet.</summary>
+    public static bool Sells(SaveData d, Lantern l) => l.Price > 0 && d.SigilCount >= l.Sigils;
+    public static bool Buy(SaveData d, Lantern l, int n) { n = Math.Min(n, MaxStack - d.Items.GetValueOrDefault(l.Key)); if (n <= 0 || !Sells(d, l) || d.Glimmer < l.Price * n || !Give(d, l.Key, n)) return false; d.Glimmer -= l.Price * n; return true; }
+    public static void Rest(SaveData d) { foreach (var k in d.Team) KithFactory.Heal(k); }
 }
 
 public sealed class SaveData
@@ -29,7 +31,8 @@ public sealed class SaveData
     public const int Current = 2, CurrentNeeds = 2;
     public int Version { get; set; } = 1; public int Needs { get; set; } = 1; public string Keeper { get; set; } = "";
     [JsonConverter(typeof(KithListConverter))] public List<Kith> Team { get; set; } = new(); [JsonConverter(typeof(KithListConverter))] public List<Kith> Den { get; set; } = new();
-    public int Oil { get; set; } = 10; public int Glimmer { get; set; } = 200; public Dictionary<string, int> Items { get; set; } = new() { ["salve"] = 3 };
+    /// <summary>From before 0.4. Turned into paper lanterns when a save is opened.</summary>
+    public int Oil { get; set; } public int Glimmer { get; set; } = 200; public Dictionary<string, int> Items { get; set; } = new() { ["salve"] = 3, ["paper"] = 10 };
     public int Sigils { get; set; } public HashSet<int> Seen { get; set; } = new(); public HashSet<int> Befriended { get; set; } = new(); public HashSet<int> PrismaticSeen { get; set; } = new();
     public int BattlesWon { get; set; } public int RivalsBeaten { get; set; } public int DuelsWon { get; set; } public bool Started { get; set; }
     /// <summary>Rivals beaten and pickups taken recently, with the time they can be forgotten.</summary>
@@ -134,7 +137,7 @@ public static class SaveStore
         d.Team.RemoveAll(k => !KithFactory.Sanitize(k)); d.Den.RemoveAll(k => !KithFactory.Sanitize(k)); while (d.Team.Count > BattleRules.MaxTeam) { d.Den.Add(d.Team[^1]); d.Team.RemoveAt(d.Team.Count - 1); }
         // Kith are told apart by id, so no two may share one
         var ids = new HashSet<Guid>(); foreach (var k in d.Team.Concat(d.Den)) while (k.Id == Guid.Empty || !ids.Add(k.Id)) k.Id = Guid.NewGuid();
-        foreach (var key in d.Items.Keys.ToList()) d.Items[key] = Math.Clamp(d.Items[key], 0, Shop.MaxStack); d.Oil = Math.Clamp(d.Oil, 0, Shop.MaxOil); d.Glimmer = Math.Max(0, d.Glimmer); d.Sigils &= 0xFF; if (d.Team.Count == 0 && d.Den.Count > 0) { d.Team.Add(d.Den[0]); d.Den.RemoveAt(0); }
+        foreach (var key in d.Items.Keys.ToList()) d.Items[key] = Math.Clamp(d.Items[key], 0, Shop.MaxStack); if (d.Oil > 0) { d.Items["paper"] = Math.Min(Shop.MaxStack, d.Items.GetValueOrDefault("paper") + Math.Min(d.Oil, 20)); d.Oil = 0; } d.Glimmer = Math.Max(0, d.Glimmer); d.Sigils &= 0xFF; if (d.Team.Count == 0 && d.Den.Count > 0) { d.Team.Add(d.Den[0]); d.Den.RemoveAt(0); }
         // Before 0.2 kith had less Vigor and other moves, so let everyone who could still stand start fresh. Sigils keep their places in the list, whatever each is called now.
         if (d.Version < 2) foreach (var k in d.Team.Concat(d.Den)) if (k.Hp > 0) KithFactory.Heal(k);
         d.Version = Math.Max(d.Version, SaveData.Current); d.Needs = Math.Max(d.Needs, SaveData.CurrentNeeds); return d;

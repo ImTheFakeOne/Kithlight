@@ -11,9 +11,12 @@ Kithlight is made by a director and a team of AI specialists.
 | World engineer | `world-engineer` | Movement, following, roaming, encounters, staging and everything that touches the real FFXIV world |
 | Interface designer | `interface-designer` | HUD, satchel, prompts, readability and controls at every screen size |
 | Network and save engineer | `network-engineer` | Shared worlds, duels, trades, the server, saves and security |
+| Battle director | `battle-director` | How fights play out in the world: placement of four fighters, pacing and input |
+| Effects artist | `effects-artist` | Lanterns and props, move effects, capture moments and their sounds |
 | Sound composer | `sound-composer` | Original music and sound effects, all synthesised in code |
 | Writer | `writer` | Dialogue, lore, names, rival lines, quests and the words on screen |
 | Progression and economy designer | `progression-designer` | Levels, xp, zones, prices, rewards, goals and what players do each day |
+| Production coordinator | `production-coordinator` | Checks every hand-in against its brief, and the merged game against the director's words |
 | Quality tester | `quality-tester` | Independent tester who tries to break each build before release |
 
 ## Hiring
@@ -24,10 +27,11 @@ When work needs a skill nobody here has, the producer writes a new role in `.cla
 
 1. **Brief.** The director says what they want. The producer turns it into tasks with one owner each.
 2. **Build.** Specialists work at the same time, each in their own copy, each editing only the files they own.
-3. **Merge.** The producer brings the work together and runs every test.
-4. **Test.** For feature releases, the quality tester tries to break the merged build. Serious problems go back to their owner. Small fixes skip this step and get one quick playthrough.
-5. **Release.** The producer raises the version, writes the change notes and publishes.
-6. **Play.** The director plays it in FFXIV, which is the only real test, and the next brief starts.
+3. **Check.** The production coordinator compares each hand-in with its brief before it counts as done.
+4. **Merge.** The producer brings the work together and runs every test.
+5. **Test.** For feature releases, the quality tester tries to break the merged build. Serious problems go back to their owner. Small fixes skip this step and get one quick playthrough.
+6. **Release.** The producer raises the version, writes the change notes and publishes.
+7. **Play.** The director plays it in FFXIV, which is the only real test, and the next brief starts.
 
 ## House rules
 

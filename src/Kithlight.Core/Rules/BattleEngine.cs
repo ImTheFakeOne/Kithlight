@@ -1,195 +1,304 @@
 namespace Kithlight.Core;
 
-/// <summary>Turn-based battle. Both sides choose at once, then Resolve plays the turn out as a list of events.</summary>
+/// <summary>Two against two. Everyone chooses at once, then Resolve plays the turn out as a list of events. The rules are written down in docs/BATTLE.md.
+/// Nothing in a fight is left to luck. Only lanterns, running away and what wild kith feel like doing are.</summary>
 public sealed class BattleEngine
 {
     /// <summary>The dials that set the pace and weight of battles.</summary>
-    public const float SameElement = 1.35f, CritPower = 1.5f, GuardTaken = .2f; public const int CritPercent = 6, MaxStage = 4;
+    public const float SameElement = 1.5f, ScorchedPower = .7f, WearyCost = 1.5f, EagerCost = .5f;
     sealed class Fighter
     {
-        public required Kith K; public int Max, Hp, DazeTurns, BlightStack, Offence, Ward, Swift, Trust, GuardRun, Streak, Mends; public bool Guarding, Fresh, Keen; public Status Status; public bool Alive => Hp > 0;
-        public string Trait => GameData.GetSpecies(K.Species).Trait; public Species Sp => GameData.GetSpecies(K.Species);
+        public required Kith K; public required int Index; public int Max, Hp, MaxSta, Sta, Streak, Entered = -1; public readonly int[] Steps = new int[7]; public readonly List<Condition> Conds = new(); public readonly Dictionary<string, int> Hold = new(); public bool MustRest, Hit, Gone; public string Last = "";
+        public bool Alive => Hp > 0 && !Gone; public Species Sp => GameData.GetSpecies(K.Species); public string Trait => Sp.Trait; public bool Has(Status s) => Conds.Any(c => c.Status == s);
     }
-    readonly Fighter[][] teams = new Fighter[2][]; readonly int[] active = new int[2], lastSwap = [-9, -9]; int lastHit = -1; readonly bool wild; Rng rng; List<BattleEvent> ev = new(); static readonly List<string> Desperate = ["scuffle"];
+    readonly Fighter[][] teams = new Fighter[2][]; readonly int[][] field = [[-1, -1], [-1, -1]]; readonly bool wild; Rng rng; List<BattleEvent> ev = new(); int arrow, tries;
     public bool Over { get; private set; } public int Result { get; private set; } = -1; public int Turn { get; private set; }
-    /// <summary>Set for player duels: nobody may use items.</summary>
-    public bool FlatItemsOff { get; init; }
+    /// <summary>Set for player duels: no items, and a decision after 25 turns.</summary>
+    public bool Duel { get; init; }
+    /// <summary>For lanterns: whether it is night, and which species you have befriended.</summary>
+    public bool Night { get; init; } public IReadOnlySet<int> Known { get; init; } = new HashSet<int>();
+    /// <summary>Wild kith that stepped into a lantern during this battle.</summary>
+    public List<Kith> Caught { get; } = new();
 
     public BattleEngine(IList<Kith> a, IList<Kith> b, bool wild, int seed, bool flatLevel50 = false)
     {
         this.wild = wild; rng = new Rng(seed); teams[0] = Make(a, flatLevel50); teams[1] = Make(b, flatLevel50);
-        for (int s = 0; s < 2; s++) active[s] = Math.Max(0, Array.FindIndex(teams[s], f => f.Alive)); if (teams.Any(t => t.Length == 0 || !t.Any(f => f.Alive))) { Over = true; Result = 2; }
+        for (int s = 0; s < 2; s++) for (int i = 0; i < 2; i++) field[s][i] = NextUp(s); if (teams.Any(t => !t.Any(f => f.Alive))) { Over = true; Result = 2; }
     }
-    static Fighter[] Make(IList<Kith> l, bool flat) => l.Take(BattleRules.MaxTeam).Select(k =>
+    static Fighter[] Make(IList<Kith> l, bool flat) => l.Take(BattleRules.MaxTeam).Select((k, i) =>
     {
-        if (flat) { k = KithFactory.Clone(k); k.Level = 50; KithFactory.Heal(k); } if (k.Moves.Count == 0) k.Moves = KithFactory.DefaultMoves(k.Species, k.Level); int m = KithFactory.MaxHp(k); return new Fighter { K = k, Max = m, Hp = Math.Clamp(k.Hp, 0, m), Status = k.Status == Status.Dazed ? Status.None : k.Status, Fresh = true };
+        if (flat) { k = KithFactory.Clone(k); k.Level = 50; KithFactory.Heal(k); } if (k.Moves.Count == 0) k.Moves = KithFactory.DefaultMoves(k.Species, k.Level); int m = KithFactory.MaxHp(k), st = KithFactory.GetStat(k, Stat.Stamina); return new Fighter { K = k, Index = i, Max = m, Hp = Math.Clamp(k.Hp, 0, m), MaxSta = st, Sta = st };
     }).ToArray();
+    /// <summary>The first kith able to step in, or -1.</summary>
+    int NextUp(int s) { foreach (var f in teams[s]) if (f.Alive && !field[s].Contains(f.Index)) return f.Index; return -1; }
 
-    Fighter A(int s) => teams[s][active[s]];
-    public Kith Active(int side) => A(side).K; public int ActiveIndex(int side) => active[side]; public int TeamSize(int side) => teams[side].Length; public Kith Member(int side, int i) => teams[side][i].K; public (int Hp, int Max) MemberHp(int side, int i) => (teams[side][i].Hp, teams[side][i].Max);
-    public bool NeedsSwap(int side) => !Over && !A(side).Alive;
-    string Name(int s) => s == 1 && wild && !A(s).K.Elder ? "The wild " + KithFactory.DisplayName(A(s).K) : KithFactory.DisplayName(A(s).K);
-    /// <summary>What it can use now: its moves, or a last scuffle when every one is spent.</summary>
-    static List<string> Usable(Fighter f) => f.K.Moves.Any(m => KithFactory.UsesLeft(f.K, m) > 0) ? f.K.Moves : Desperate;
-    public bool IsDesperate(int side) => Usable(A(side)) == Desperate;
-    public FighterView View(int s)
+    // --- Looking in ---
+    Fighter? At(int s, int i) => field[s][i] is >= 0 and var n && teams[s][n].Alive ? teams[s][n] : null;
+    public int ActiveIndex(int side, int slot) => field[side][slot]; public Kith? Active(int side, int slot) => field[side][slot] is >= 0 and var n ? teams[side][n].K : null; public bool Standing(int side, int slot) => At(side, slot) is not null;
+    public int TeamSize(int side) => teams[side].Length; public Kith Member(int side, int i) => teams[side][i].K; public (int Hp, int Max) MemberHp(int side, int i) => (teams[side][i].Gone ? 0 : teams[side][i].Hp, teams[side][i].Max); public (int Now, int Max) MemberStamina(int side, int i) => (teams[side][i].Sta, teams[side][i].MaxSta);
+    /// <summary>An empty spot that somebody on the bench could fill.</summary>
+    public bool NeedsSwap(int side, int slot) => !Over && At(side, slot) is null && Bench(side) > (slot == 1 && At(side, 0) is null ? 1 : 0); public bool NeedsSwap(int side) => NeedsSwap(side, 0) || NeedsSwap(side, 1);
+    int Bench(int s) => teams[s].Count(f => f.Alive && !field[s].Contains(f.Index));
+    public FighterView? View(int s, int slot)
     {
-        var f = A(s); return new FighterView { Species = f.K.Species, Name = KithFactory.DisplayName(f.K), Level = f.K.Level, Prismatic = f.K.Prismatic, Elder = f.K.Elder, Hp = f.Hp, MaxHp = f.Max, Uses = f.K.Moves.Select(m => KithFactory.UsesLeft(f.K, m)).ToList(), Status = f.Status, Offence = f.Offence, Ward = f.Ward, Swift = f.Swift, Trust = f.Trust, TeamIndex = active[s], TeamAlive = teams[s].Count(x => x.Alive), TeamSize = teams[s].Length };
+        if (field[s][slot] is not (>= 0 and var n)) return null; var f = teams[s][n];
+        return new FighterView { Slot = slot, Species = f.K.Species, Name = KithFactory.DisplayName(f.K), Level = f.K.Level, Prismatic = f.K.Prismatic, Elder = f.K.Elder, Hp = f.Hp, MaxHp = f.Max, Stamina = f.Sta, MaxStamina = f.MaxSta, Holds = f.K.Moves.Select(m => f.Hold.GetValueOrDefault(m)).ToList(), Spent = f.MustRest, Steps = (int[])f.Steps.Clone(), Conditions = f.Conds.Select(c => new Condition { Status = c.Status, Turns = c.Turns }).ToList(), TeamIndex = n, TeamAlive = teams[s].Count(x => x.Alive), TeamSize = teams[s].Length };
     }
-    void Emit(EventKind k, int s, string text = "", int value = 0, string move = "", float mult = 1f, int result = 0, bool crit = false) => ev.Add(new BattleEvent { Kind = k, Side = s, Text = text, Value = value, MoveKey = move, Multiplier = mult, Result = result, Critical = crit, View = View(s) });
-    void Trait(int s, string text) => Emit(EventKind.Trait, s, text, move: A(s).Trait);
+    string Name(int s, Fighter f) => s == 1 && wild && !f.K.Elder ? "The wild " + KithFactory.DisplayName(f.K) : KithFactory.DisplayName(f.K);
+    int Side(Fighter f) => teams[0].Contains(f) ? 0 : 1; int Slot(Fighter f) => Array.IndexOf(field[Side(f)], f.Index);
+    void Emit(EventKind k, int s, int slot, string text = "", int value = 0, string move = "", float mult = 1f, int result = 0, bool crit = false, Status st = Status.None, Stat stat = Stat.Vigor, int ts = -1, int tt = -1) => ev.Add(new BattleEvent { Kind = k, Side = s, Slot = Math.Max(0, slot), Text = text, Value = value, MoveKey = move, Multiplier = mult, Result = result, Critical = crit, Status = st, Stat = stat, TargetSide = ts, TargetSlot = tt, View = View(s, Math.Max(0, slot)) });
+    void Emit(EventKind k, Fighter f, string text = "", int value = 0, string move = "", float mult = 1f, Status st = Status.None, Stat stat = Stat.Vigor, int ts = -1, int tt = -1) => Emit(k, Side(f), Slot(f), text, value, move, mult, 0, false, st, stat, ts, tt);
+    void Trait(Fighter f, string text) => Emit(EventKind.Trait, f, text, move: f.Trait);
 
-    public List<BattleEvent> Start()
+    // --- Numbers ---
+    /// <summary>One step up is half as much again, one step down two thirds.</summary>
+    public static float Step(int n) => n >= 0 ? 1f + .5f * n : 1f / (1f - .5f * n);
+    static float Quick(Pace p) => p switch { Pace.Low => .5f, Pace.High => 1.5f, Pace.VeryHigh => 1.75f, _ => 1f };
+    float Speed(Fighter f) => KithFactory.GetStat(f.K, Stat.Swift) * Step(f.Steps[(int)Stat.Swift]);
+    public int Cost(int side, int slot, int move) => At(side, slot) is { } f && move >= 0 && move < f.K.Moves.Count ? Cost(f, GameData.GetMove(f.K.Moves[move])) : 0;
+    static int Cost(Fighter f, Move m) => Math.Max(1, (int)MathF.Ceiling(m.Stamina * (f.Has(Status.Weary) ? WearyCost : f.Has(Status.Eager) ? EagerCost : 1f)));
+    /// <summary>Vigor lost for every point of stamina a move needs beyond what is left.</summary>
+    public static int StrainPerPoint(int level) => 1 + (level + 24) / 25;
+    public int Strain(int side, int slot, int move) => At(side, slot) is { } f ? Math.Max(0, Cost(side, slot, move) - f.Sta) * StrainPerPoint(f.K.Level) : 0;
+    Fighter? Partner(Fighter f) => At(Side(f), 1 - Slot(f));
+    /// <summary>The bonus a move gets from the kith beside its user, if any.</summary>
+    TeamUp? Joined(Fighter f, Move m) => m.TeamUp is { } t && !f.Has(Status.Alone) && Partner(f) is { } p && !p.Has(Status.Alone) && (p.Sp.Primary == t.With || p.Sp.Secondary == t.With) ? t : null; public bool TeamsUp(int side, int slot, int move) => At(side, slot) is { } f && move >= 0 && move < f.K.Moves.Count && Joined(f, GameData.GetMove(f.K.Moves[move])) is not null;
+    float Suit(Fighter f, Fighter d, Move m) { if (d.Has(Status.Unmoored)) return 1; if (d.Trait == "emberheart" && m.Element == Element.Fire) return 0; float x = GameData.Multiplier(m.Element, d.Sp); return f.Trait == "threshold" ? MathF.Max(1, x) : x; }
+    /// <summary>What a move would do, exactly. Used by the screen and by the opponents to think ahead.</summary>
+    public int Forecast(int side, int slot, int move, int target) => At(side, slot) is { } f && move >= 0 && move < f.K.Moves.Count && Spot(side, target) is { } d ? Hit(f, d, GameData.GetMove(f.K.Moves[move])) : 0; public float Suits(int side, int slot, int move, int target) => At(side, slot) is { } f && move >= 0 && move < f.K.Moves.Count && Spot(side, target) is { } d ? Suit(f, d, GameData.GetMove(f.K.Moves[move])) : 1;
+    int Hit(Fighter f, Fighter d, Move m)
     {
-        ev = new(); if (Over) { Emit(EventKind.End, 0, "Nobody here is able to battle.", result: 2); return ev; }
-        Emit(EventKind.Switch, 1, wild ? A(1).K.Elder ? $"{Name(1)} rises." : $"A wild {KithFactory.DisplayName(A(1).K)} looks up!" : $"{KithFactory.DisplayName(A(1).K)} steps forward!"); Emit(EventKind.Switch, 0, $"Go on, {KithFactory.DisplayName(A(0).K)}!"); int f = Speed(0) >= Speed(1) ? 0 : 1; Arrive(f); Arrive(1 - f); return ev;
+        var join = Joined(f, m); int power = m.Power + (join?.Power ?? 0); float suit = Suit(f, d, m); if (power <= 0 || suit <= 0) return 0; bool phys = m.Kind == MoveKind.Physical; Stat a = phys ? Stat.Might : Stat.Spirit, w = phys ? Stat.Ward : Stat.Poise;
+        float atk = KithFactory.GetStat(f.K, a) * Step(f.Steps[(int)a]) * (f.Has(Status.Scorched) ? ScorchedPower : 1), def = KithFactory.GetStat(d.K, w) * Step(d.Steps[(int)w]); bool own = m.Element != Element.None && (m.Element == f.Sp.Primary || m.Element == f.Sp.Secondary);
+        float x = suit * (own ? SameElement : 1); if (own && f.Trait == "deeproots" && f.Hp * 3 <= f.Max) x *= 1.5f; if (f.Trait == "momentum") x *= 1 + .1f * Math.Min(3, f.Streak); if (d.Trait == "thickdown" && suit > 1.1f) x *= .75f; if (d.Trait == "plated" && phys) x *= .8f; if (d.Trait == "springy" && m.Aim is Aim.BothFoes or Aim.AllOthers or Aim.Everyone) x *= .6f; if (d.Trait == "foresight" && !d.Hit) x *= .5f;
+        if (wild && Side(f) == 1 && !f.K.Elder) x *= WildPower(f.K.Level); int n = Math.Max(1, (int)MathF.Round((Floor(f.K.Level) + f.K.Level / 200f * power * atk / def) * x)); return d.Trait == "immovable" && d.Hp == d.Max && n >= d.Hp && d.Max > 1 ? d.Hp - 1 : n;
     }
-    void Arrive(int s) { if (A(s).Trait == "chillair" && A(1 - s).Alive && A(1 - s).Swift > -MaxStage) { A(1 - s).Swift--; Trait(s, $"{Name(s)}'s Chill Air slows {Name(1 - s)}."); } }
+    /// <summary>The part of every hit that doesn't depend on stats. Smaller for the very young, who would otherwise fall in one.</summary>
+    public static float Floor(int level) => MathF.Min(7, 2.5f + level * .15f);
+    /// <summary>Wild kith hold back a little, most of all near the start.</summary>
+    public static float WildPower(int level) => MathF.Min(1, .75f + level * .006f);
 
-    public bool IsLegal(int s, BattleAction? a, out string reason)
+    // --- Choosing ---
+    Fighter? Spot(int side, int target) => target switch { 0 or 1 => At(side, target), 2 or 3 => At(1 - side, target - 2), _ => null };
+    /// <summary>Whether you have to pick who this move goes to.</summary>
+    public static bool Picks(Move m) => m.Aim is Aim.Foe or Aim.Any;
+    /// <summary>The spots a move may be sent to, seen from its user's side.</summary>
+    public List<int> Targets(int side, int slot, Move m) { var l = new List<int>(); void Try(int t) { if (Spot(side, t) is not null) l.Add(t); } switch (m.Aim) { case Aim.Self: Try(slot); break; case Aim.Ally: Try(1 - slot); break; case Aim.OwnSide: Try(slot); Try(1 - slot); break; case Aim.Foe or Aim.BothFoes: Try(2); Try(3); break; case Aim.Any: Try(2); Try(3); Try(1 - slot); break; case Aim.AllOthers: Try(2); Try(3); Try(1 - slot); break; default: for (int t = 0; t < 4; t++) Try(t); break; } return l; }
+    public bool IsLegal(int s, int slot, BattleAction? a, out string reason)
     {
-        reason = ""; if (Over) { reason = "The battle is over."; return false; } if (a is null || s is < 0 or > 1) { reason = "Choose something to do."; return false; } var f = A(s); if (!f.Alive && a.Type != ActionType.Swap) { reason = "Choose who steps in next."; return false; }
+        reason = ""; if (Over) { reason = "The battle is over."; return false; } if (a is null || s is < 0 or > 1 || slot is < 0 or > 1) { reason = "Choose something to do."; return false; } var f = At(s, slot);
+        if (f is null) { if (a.Type != ActionType.Swap || !NeedsSwap(s, slot)) { reason = "Choose who steps in next."; return false; } } else if (NeedsSwap(0) || NeedsSwap(1)) { reason = "Someone has to step in first."; return false; }
         switch (a.Type)
         {
-            case ActionType.Move: { var u = Usable(f); if (a.Index < 0 || a.Index >= (u == Desperate ? 4 : u.Count)) { reason = "No move there."; return false; } if (u != Desperate && KithFactory.UsesLeft(f.K, u[a.Index]) <= 0) { reason = "That move is spent. Rest to restore it."; return false; } return true; }
-            case ActionType.Swap: if (a.Index < 0 || a.Index >= teams[s].Length) { reason = "Nobody there."; return false; } if (a.Index == active[s]) { reason = "Already out here."; return false; } if (!teams[s][a.Index].Alive) { reason = "Too tired to battle."; return false; } return true;
-            case ActionType.Kindle: if (!wild || s != 0) { reason = "That kith already has a Keeper."; return false; } if (A(1).K.Elder) { reason = "An Elder belongs to its land."; return false; } return true;
+            case ActionType.Rest: return true;
+            case ActionType.Move:
+                if (f!.MustRest) { reason = "It pushed too hard, and has to rest this turn."; return false; } if (a.Index < 0 || a.Index >= f.K.Moves.Count) { reason = "No move there."; return false; } var m = GameData.GetMove(f.K.Moves[a.Index]); int h = f.Hold.GetValueOrDefault(m.Key); if (h > 0) { reason = h == 1 ? "Ready next turn." : $"Ready in {h} turns."; return false; }
+                var t = Targets(s, slot, m); if (t.Count == 0) { reason = "There's nobody to use it on."; return false; } if (Picks(m) && !t.Contains(a.Target) && !(a.Target is >= 0 and < 4)) { reason = "Choose who it goes to."; return false; } return true;
+            case ActionType.Swap: if (f is not null && f.Has(Status.Rooted)) { reason = "It's Rooted, and can't leave."; return false; } if (a.Index < 0 || a.Index >= teams[s].Length) { reason = "Nobody there."; return false; } if (field[s].Contains(a.Index) && teams[s][a.Index].Alive) { reason = "Already out here."; return false; } if (!teams[s][a.Index].Alive) { reason = "Too tired to battle."; return false; } return true;
+            case ActionType.Lantern: if (!wild || s != 0) { reason = "That kith already has a Keeper."; return false; } if (!Lanterns.Is(a.Item)) { reason = "No such lantern."; return false; } var w = Foe(s, a.Target); if (w is null) { reason = "There's nobody there."; return false; } if (w.K.Elder || teams[1].Any(x => x.K.Elder)) { reason = "An Elder belongs to its land."; return false; } return true;
             case ActionType.Item:
-                if (FlatItemsOff) { reason = "No items in a duel."; return false; } if (a.Item == "salve") { if (f.Hp >= f.Max) { reason = "Vigor is already full."; return false; } return true; }
-                if (a.Item == "tonic") { if (f.Status == Status.None && f.K.Spent.Values.All(v => v <= 0)) { reason = "It doesn't need that."; return false; } return true; } if (a.Item == "starbell") { if (teams[s].All(x => x.Alive)) { reason = "Nobody needs waking."; return false; } return true; } reason = "No such item."; return false;
-            case ActionType.Flee: if (!wild) { reason = "You can't walk away from this one."; return false; } return true;
-            case ActionType.Guard: return true;
+                if (Duel) { reason = "No items in a duel."; return false; } var to = At(s, a.Target is 0 or 1 ? a.Target : slot); if (a.Item == "salve") { if (to is null || to.Hp >= to.Max) { reason = "Vigor is already full."; return false; } return true; }
+                if (a.Item == "tonic") { if (to is null || to.Conds.Count == 0 && to.Sta >= to.MaxSta) { reason = "It doesn't need that."; return false; } return true; } if (a.Item == "starbell") { if (teams[s].All(x => x.Alive)) { reason = "Nobody needs waking."; return false; } return true; } reason = "No such item."; return false;
+            case ActionType.Flee: if (!wild || teams[1].Any(x => x.K.Elder)) { reason = "You can't walk away from this one."; return false; } return true;
         }
         reason = "Can't do that."; return false;
     }
+    /// <summary>The foe aimed at, or the other one if that spot is empty.</summary>
+    Fighter? Foe(int s, int target) { int i = target is 2 or 3 ? target - 2 : 0; return At(1 - s, i) ?? At(1 - s, 1 - i); }
 
-    public List<BattleEvent> Resolve(BattleAction? a, BattleAction? b)
+    // --- Playing a turn ---
+    public List<BattleEvent> Start()
     {
-        ev = new(); if (Over) return ev; var act = new[] { a, b };
+        ev = new(); if (Over) { Emit(EventKind.End, 0, 0, "Nobody here is able to battle.", result: 2); return ev; }
+        string foes = string.Join(" and ", new[] { 0, 1 }.Select(i => At(1, i)).Where(f => f is not null).Select(f => KithFactory.DisplayName(f!.K))); bool two = At(1, 1) is not null, elder = teams[1].Any(x => x.K.Elder), said = false;
+        foreach (int s in new[] { 1, 0 }) for (int i = 0; i < 2; i++) if (At(s, i) is { } f) { string own = string.Join(" and ", new[] { 0, 1 }.Select(q => At(0, q)).Where(q => q is not null).Select(q => KithFactory.DisplayName(q!.K))); Enter(f, i, i > 0 ? "" : s == 0 ? $"Go on, {own}!" : elder ? $"{KithFactory.DisplayName(At(1, 0)!.K)} rises." : wild ? $"{(two ? "Wild" : "A wild")} {foes} {(two ? "look" : "looks")} up!" : $"{foes} {(two ? "step" : "steps")} forward!"); said = true; }
+        _ = said; foreach (var f in Order()) Arrive(f); return ev;
+    }
+    IEnumerable<Fighter> Out() { for (int s = 0; s < 2; s++) for (int i = 0; i < 2; i++) if (At(s, i) is { } f) yield return f; }
+    List<Fighter> Order() => Out().OrderByDescending(Speed).ThenBy(f => Side(f) == arrow ? 0 : 1).ThenBy(Slot).ToList();
+    void Enter(Fighter f, int slot, string text) { int s = Side(f); field[s][slot] = f.Index; Array.Clear(f.Steps); f.Hold.Clear(); foreach (var m in f.K.Moves) if (GameData.GetMove(m).Hold is > 0 and var h) f.Hold[m] = h; f.Entered = Turn; f.Streak = 0; f.Last = ""; f.Hit = f.MustRest = false; Emit(EventKind.Switch, f, text); }
+    void Arrive(Fighter f)
+    {
+        if (!f.Alive) return; int s = Side(f); if (f.Trait == "chillair") { bool any = false; for (int i = 0; i < 2; i++) if (At(1 - s, i) is { } d && d.Steps[(int)Stat.Swift] > -BattleRules.MaxStep) { if (!any) Trait(f, $"{Name(s, f)} fills the air with cold."); any = true; Shift(d, Stat.Swift, -1); } }
+        if (f.Trait == "shimmer") { Trait(f, $"{Name(s, f)} is hard to look at."); Afflict(f, Status.Veiled, 2, f); }
+    }
+    /// <summary>Each side gives one action for each of its two spots. An empty spot needs none.</summary>
+    public List<BattleEvent> Resolve(BattleAction?[]? a, BattleAction?[]? b)
+    {
+        ev = new(); if (Over) return ev; var act = new[] { new[] { a?.ElementAtOrDefault(0), a?.ElementAtOrDefault(1) }, new[] { b?.ElementAtOrDefault(0), b?.ElementAtOrDefault(1) } };
         if (NeedsSwap(0) || NeedsSwap(1))
         {
-            var came = new List<int>(); for (int s = 0; s < 2; s++) if (NeedsSwap(s)) { SwapTo(s, act[s] is { Type: ActionType.Swap } x && IsLegal(s, x, out _) ? x.Index : Array.FindIndex(teams[s], f => f.Alive)); came.Add(s); } foreach (int s in came) Arrive(s); return Finish();
+            var came = new List<Fighter>(); for (int s = 0; s < 2; s++) for (int i = 0; i < 2; i++) if (At(s, i) is null && Bench(s) > 0) { int to = act[s][i] is { Type: ActionType.Swap } x && IsLegal(s, i, x, out _) ? x.Index : NextUp(s); if (to < 0) continue; var f = teams[s][to]; Enter(f, i, s == 0 ? $"Your turn, {KithFactory.DisplayName(f.K)}!" : $"{KithFactory.DisplayName(f.K)} steps in."); came.Add(f); }
+            foreach (var f in came.OrderByDescending(Speed)) Arrive(f); return Finish();
         }
-        Turn++; lastHit = -1; for (int s = 0; s < 2; s++) { if (!IsLegal(s, act[s], out _)) act[s] = new BattleAction { Type = ActionType.Guard }; A(s).Guarding = false; }
-        int Prio(BattleAction x, int s) => x.Type switch { ActionType.Flee => 9, ActionType.Swap => 8, ActionType.Item => 7, ActionType.Kindle => 6, ActionType.Guard => 5, _ => Chosen(s, x.Index).Priority * 2 + (A(s).Trait == "slipstream" && A(s).Fresh && Turn > 0 ? 1 : 0) };
-        int p0 = Prio(act[0]!, 0), p1 = Prio(act[1]!, 1), v0 = Speed(0), v1 = Speed(1), first = p0 != p1 ? (p0 > p1 ? 0 : 1) : v0 != v1 ? (v0 > v1 ? 0 : 1) : rng.Int(2);
-        bool[] stay = [act[0]!.Type != ActionType.Swap, act[1]!.Type != ActionType.Swap];
-        foreach (int s in new[] { first, 1 - first }) { if (Over) break; if (A(s).Alive && (s == first || A(1 - s).Alive || act[s]!.Type != ActionType.Move)) Act(s, act[s]!); }
-        if (!Over) foreach (int s in new[] { first, 1 - first }) EndTurn(s); for (int s = 0; s < 2; s++) if (stay[s]) A(s).Fresh = false; return Finish();
+        Turn++; var plan = new List<(Fighter F, BattleAction A)>();
+        for (int s = 0; s < 2; s++) { int going = -1; for (int i = 0; i < 2; i++) if (At(s, i) is { } f) { var x = act[s][i]; if (!IsLegal(s, i, x, out _) || x!.Type == ActionType.Swap && x.Index == going) x = new BattleAction { Type = ActionType.Rest }; if (x.Type == ActionType.Swap) going = x.Index; plan.Add((f, x)); } }
+        if (plan.Any(p => p.A.Type == ActionType.Flee) && Flee()) return Finish();
+        foreach (var (f, x) in plan) if (x.Type != ActionType.Move) f.Streak = 0;
+        static int Phase(BattleAction x, Move? m) => x.Type switch { ActionType.Swap => 1, ActionType.Item => 2, ActionType.Lantern => 3, ActionType.Rest or ActionType.Flee => 4, _ => m!.Pace switch { Pace.First => 0, Pace.Last => 6, _ => 5 } };
+        var todo = plan.Select(p => (p.F, p.A, M: p.A.Type == ActionType.Move ? GameData.GetMove(p.F.K.Moves[p.A.Index]) : null)).ToList();
+        while (todo.Count > 0 && !Over)
+        {
+            // Looked at again before every action, since Swift can change during a turn.
+            int phase = todo.Min(t => Phase(t.A, t.M)); float Fast((Fighter F, BattleAction A, Move? M) t) => Speed(t.F) * (t.M is null ? 1 : Quick(t.M.Pace)) * (t.F.Trait == "slipstream" && t.M is not null && t.F.Entered >= Turn - 1 ? 1.5f : 1);
+            var now = todo.Where(t => Phase(t.A, t.M) == phase).OrderByDescending(Fast).ToList(); var next = now[0]; if (now.Count > 1 && Fast(now[0]) == Fast(now[1])) { var tied = now.Where(t => Fast(t) == Fast(next)).ToList(); if (tied.Any(t => Side(t.F) == 0) && tied.Any(t => Side(t.F) == 1)) { next = tied.Where(t => Side(t.F) == arrow).OrderBy(t => Slot(t.F)).First(); arrow = 1 - arrow; } else next = tied.OrderBy(t => Slot(t.F)).First(); }
+            todo.Remove(next); if (next.F.Alive && Slot(next.F) >= 0) Act(next.F, next.A, next.M); Judge();
+        }
+        if (!Over) EndTurn(); return Finish();
     }
-    Move Chosen(int s, int i) { var u = Usable(A(s)); return GameData.GetMove(u[Math.Min(i, u.Count - 1)]); }
-    int Speed(int s) => (int)(KithFactory.GetStat(A(s).K, Stat.Swift) * Stage(A(s).Swift) * (A(s).Status == Status.Slowed ? .5f : 1f)); static float Stage(int n) => n >= 0 ? 1f + .35f * n : 1f / (1f - .35f * n);
-
-    void SwapTo(int s, int to)
+    void Act(Fighter f, BattleAction a, Move? m)
     {
-        if (to < 0) return; var old = A(s); old.Offence = old.Ward = old.Swift = old.BlightStack = old.GuardRun = old.Streak = 0; old.Guarding = old.Keen = false; if (old.Status == Status.Dazed) old.Status = Status.None; active[s] = to; A(s).Fresh = true; lastSwap[s] = Turn; Emit(EventKind.Switch, s, s == 0 ? $"Your turn, {KithFactory.DisplayName(A(s).K)}!" : $"{KithFactory.DisplayName(A(s).K)} steps in.");
-    }
-
-    void Act(int s, BattleAction a)
-    {
-        var f = A(s); int o = 1 - s; if (a.Type != ActionType.Guard) f.GuardRun = 0; if (a.Type != ActionType.Move) f.Streak = 0;
+        int s = Side(f), slot = Slot(f);
         switch (a.Type)
         {
-            case ActionType.Guard: if (f.GuardRun > 0 && !rng.Percent(100 >> (2 * f.GuardRun))) { f.GuardRun = 0; Emit(EventKind.Miss, s, $"{Name(s)} can't keep its guard up!"); return; } f.GuardRun++; f.Guarding = true; Emit(EventKind.Guard, s, $"{Name(s)} braces itself."); return;
-            case ActionType.Swap: SwapTo(s, a.Index); Arrive(s); return;
+            case ActionType.Rest or ActionType.Flee: Rest(f); return;
+            case ActionType.Swap: { var to = teams[s][a.Index]; if (!to.Alive || field[s].Contains(a.Index)) { Rest(f); return; } Array.Clear(f.Steps); f.MustRest = false; Enter(to, slot, s == 0 ? $"Come back, {KithFactory.DisplayName(f.K)}. Your turn, {KithFactory.DisplayName(to.K)}!" : $"{KithFactory.DisplayName(f.K)} steps back, and {KithFactory.DisplayName(to.K)} steps in."); Arrive(to); return; }
             case ActionType.Item:
-                if (a.Item == "salve") Heal(s, f.Max / 2, $"The salve soothes {Name(s)}."); else if (a.Item == "tonic") { f.Status = Status.None; f.BlightStack = 0; foreach (var m in f.K.Spent.Keys.ToList()) f.K.Spent[m] = Math.Max(0, f.K.Spent[m] - 5); Emit(EventKind.Status, s, $"{Name(s)} feels bright and clear."); }
-                else { var t = teams[s].First(x => !x.Alive); t.Hp = Math.Max(1, t.Max / 2); t.Status = Status.None; Emit(EventKind.Text, s, $"The starbell rings, and {KithFactory.DisplayName(t.K)} wakes up."); } return;
-            case ActionType.Kindle:
-                { var w = A(1); int gain = Math.Max(3, (int)(KindlePreview() * (.8f + rng.Float() * .45f))); w.Trust = Math.Min(100, w.Trust + gain); Emit(EventKind.Trust, 1, gain >= 30 ? $"{Name(1)} steps into the lantern light!" : gain >= 15 ? $"{Name(1)} leans closer to the light." : $"{Name(1)} eyes the lantern, unsure.", gain); if (w.Trust >= 100) { Over = true; Result = 3; Emit(EventKind.Bonded, 1, $"{KithFactory.DisplayName(w.K)} wants to travel with you!"); Emit(EventKind.End, 1, "", result: 3); } return; }
-            case ActionType.Flee: if (s == 1 || Speed(0) >= Speed(1) || rng.Percent(75)) { Over = true; Result = 2; Emit(EventKind.End, s, s == 0 ? "You slip away." : $"{Name(1)} wanders off.", result: 2); } else Emit(EventKind.Text, 0, "You can't get clear yet!"); return;
+                { var to = At(s, a.Target is 0 or 1 ? a.Target : slot) ?? f; if (a.Item == "salve") Heal(to, to.Max / 2, $"The salve soothes {Name(s, to)}."); else if (a.Item == "tonic") { to.Conds.RemoveAll(c => Harmful(c.Status)); int g = Math.Min(to.MaxSta - to.Sta, to.MaxSta / 2); to.Sta += g; Emit(EventKind.StaminaChange, to, $"{Name(s, to)} feels bright and clear.", g); }
+                    else { var t = a.Index >= 0 && a.Index < teams[s].Length && !teams[s][a.Index].Alive ? teams[s][a.Index] : teams[s].FirstOrDefault(x => !x.Alive && !x.Gone); if (t is null) return; t.Hp = Math.Max(1, t.Max / 2); t.Sta = t.MaxSta / 2; t.Conds.Clear(); t.MustRest = false; Emit(EventKind.Text, s, slot, $"The starbell rings, and {KithFactory.DisplayName(t.K)} wakes up."); } return; }
+            case ActionType.Lantern: Throw(s, a); return;
         }
-        if (f.Status == Status.Dazed) { if (f.DazeTurns-- <= 0) { f.Status = Status.None; Emit(EventKind.Status, s, $"{Name(s)} shakes off the daze."); } else if (rng.Percent(28)) { f.Streak = 0; Emit(EventKind.Miss, s, $"{Name(s)} is too dazed to move."); return; } }
-        var mv = Chosen(s, a.Index); if (mv.Key != "scuffle") f.K.Spent[mv.Key] = f.K.Spent.GetValueOrDefault(mv.Key) + 1; Emit(EventKind.Use, s, mv.Key == "scuffle" ? $"{Name(s)} has nothing left but a scuffle!" : $"{Name(s)} uses {mv.Name}!", move: mv.Key); if (mv.Kind == MoveKind.Support) { f.Streak = 0; Effect(s, mv, 0); return; } Strike(s, mv);
+        if (f.Has(Status.Dazed) || f.Has(Status.Frozen)) { f.Streak = 0; Emit(EventKind.Blocked, f, $"{Name(s, f)} is {(f.Has(Status.Frozen) ? "frozen solid" : "in a daze")}."); return; } Use(f, m!, a.Target);
+    }
+    void Rest(Fighter f)
+    {
+        int g = Math.Min(f.MaxSta - f.Sta, (int)MathF.Ceiling(f.MaxSta * .15f)); f.Sta += g; f.Streak = 0; bool tired = f.MustRest; f.MustRest = false; Emit(EventKind.Rest, f, tired ? $"{Name(Side(f), f)} has to catch its breath." : $"{Name(Side(f), f)} takes a rest.", g); if (f.Trait == "snailpace" && f.Hp < f.Max) { Trait(f, $"{Name(Side(f), f)} is in no hurry."); Heal(f, f.Max / 8, ""); }
+    }
+    void Use(Fighter f, Move m, int target)
+    {
+        int s = Side(f), slot = Slot(f), cost = Cost(f, m), strain = Math.Max(0, cost - f.Sta) * StrainPerPoint(f.K.Level); var join = Joined(f, m); var hit = new List<Fighter>();
+        // Aimed at someone who has gone: it goes to the one still standing beside them.
+        if (Picks(m)) { var d = target is 0 or 1 && m.Aim == Aim.Any && target != slot ? At(s, target) : Foe(s, target); if (d is not null) hit.Add(d); } else hit.AddRange(Targets(s, slot, m).Select(t => Spot(s, t)!));
+        f.Sta = Math.Max(0, f.Sta - cost); if (m.Hold > 0) f.Hold[m.Key] = m.Hold + 1; f.Streak = m.Kind == MoveKind.Support ? 0 : f.Streak; f.Last = m.Key; var first = hit.FirstOrDefault(); Emit(EventKind.Use, f, $"{Name(s, f)} uses {m.Name}!", move: m.Key, ts: first is null ? -1 : Side(first), tt: first is null ? -1 : Slot(first));
+        if (hit.Count == 0) { Emit(EventKind.Text, f, "There's nobody there."); } else
+        {
+            if (join is not null) Emit(EventKind.TeamUp, s, 1 - slot, join.Text == "" ? $"{Name(s, Partner(f)!)} joins in!" : $"{Name(s, Partner(f)!)} joins in! {join.Text}", move: m.Key); int total = 0; bool power = m.Power + (join?.Power ?? 0) > 0; var effects = m.Effects.Concat(join?.Extra ?? []).ToList(); var struck = new List<Fighter>();
+            foreach (var d in hit) { if (power) { int n = Strike(f, d, m); if (n < 0) continue; total += n; } struck.Add(d); if (d.Alive) foreach (var e in effects) if (e.On == EffectOn.Target) Apply(f, d, e, 0); if (Over) return; }
+            if (power && struck.Count > 0) f.Streak++; foreach (var e in effects) if (e.On != EffectOn.Target && f.Alive && (struck.Count > 0 || !power)) { if (e.On == EffectOn.User) Apply(f, f, e, total); else if (e.On == EffectOn.Ally) { if (Partner(f) is { } p) Apply(f, p, e, total); } else { Apply(f, f, e, total); if (Partner(f) is { } p) Apply(f, p, e, total); } }
+            foreach (var d in struck) if (power && d.Alive && f.Alive && Side(d) != s && m.Kind == MoveKind.Physical) Sting(f, d);
+        }
+        if (strain > 0 && f.Alive) { f.Hp = Math.Max(0, f.Hp - strain); f.MustRest = true; Emit(EventKind.Overexert, f, $"{Name(s, f)} overexerts itself!", strain); Faint(f); }
+    }
+    /// <summary>What a physical blow costs the one who landed it.</summary>
+    void Sting(Fighter f, Fighter d)
+    {
+        string who = Name(Side(d), d); if (d.Trait == "hotshell" && CanAfflict(f, Status.Scorched)) { Trait(d, $"{who}'s Hot Shell burns back!"); Afflict(f, Status.Scorched, 2, d); } else if (d.Trait == "sporecoat" && CanAfflict(f, Status.Blighted)) { Trait(d, $"{who}'s Spore Coat bursts!"); Afflict(f, Status.Blighted, 2, d); } else if (d.Trait == "prickly") { int n = Math.Max(1, f.Max / 12); f.Hp = Math.Max(0, f.Hp - n); Trait(d, $"{Name(Side(f), f)} is pricked!"); Emit(EventKind.Damage, f, "", n); Faint(f); }
+    }
+    /// <summary>The damage done, or -1 if it never reached them.</summary>
+    int Strike(Fighter f, Fighter d, Move m)
+    {
+        string who = Name(Side(d), d); if (d.Has(Status.Veiled)) { d.Conds.RemoveAll(c => c.Status == Status.Veiled); Emit(EventKind.Blocked, d, $"{who} wasn't where it seemed.", st: Status.Veiled); return -1; }
+        if (d.Trait == "emberheart" && m.Element == Element.Fire) { Trait(d, $"{who}'s Fire Heart drinks in the flames."); Shift(d, Stat.Might, 1); Shift(d, Stat.Spirit, 1); return -1; }
+        float suit = Suit(f, d, m); int n = Hit(f, d, m), was = d.Hp; bool held = d.Trait == "immovable" && was == d.Max && n == was - 1, eased = d.Trait == "foresight" && !d.Hit; d.Hit = true; d.Hp = Math.Max(0, was - n); if (d.Has(Status.Dazed)) d.Conds.RemoveAll(c => c.Status == Status.Dazed);
+        Emit(EventKind.Damage, d, suit > 3 ? "It strikes right at the weak spot!" : suit > 1.1f ? "It strikes a weak spot!" : suit < .3f ? "It hardly does a thing." : suit < .9f ? "It barely gets through." : "", n, m.Key, suit); if (held && d.Hp == 1) Trait(d, $"{who} is Immovable. It holds on!"); if (eased) Trait(d, $"{who} saw that coming."); Faint(d);
+        if (!d.Alive && f.Alive && f.Trait == "showoff" && Side(d) != Side(f) && !Over && teams[Side(d)].Any(x => x.Alive)) { Trait(f, $"{Name(Side(f), f)} is Showing off."); Shift(f, Stat.Might, 1); Shift(f, Stat.Spirit, 1); } return was - d.Hp;
+    }
+    void Apply(Fighter f, Fighter d, Effect e, int dealt)
+    {
+        if (!d.Alive) return; string who = Name(Side(d), d);
+        switch (e.Kind)
+        {
+            case EffectKind.Afflict: Afflict(d, e.Status, e.Value, f); break; case EffectKind.Shift: Shift(d, e.Stat, e.Value); break;
+            case EffectKind.Heal: if (d.Hp >= d.Max) Emit(EventKind.Text, d, $"{who} is already at full Vigor."); else Heal(d, d.Max * e.Value / 100, $"{who} recovers."); break;
+            case EffectKind.Drain: if (d.Hp < d.Max && dealt > 0) Heal(d, Math.Max(1, dealt * e.Value / 100), $"{who} drinks in some Vigor."); break; case EffectKind.Recoil: if (dealt > 0) { int n = Math.Max(1, dealt * e.Value / 100); d.Hp = Math.Max(0, d.Hp - n); Emit(EventKind.Damage, d, $"{who} is hurt by the effort.", n); Faint(d); } break;
+            case EffectKind.Stamina: { int n = d.MaxSta * e.Value / 100, was = d.Sta; d.Sta = Math.Clamp(d.Sta + n, 0, d.MaxSta); if (d.Sta != was) Emit(EventKind.StaminaChange, d, $"{who} {(n > 0 ? "gets some stamina back" : "loses some stamina")}.", d.Sta - was); break; }
+            case EffectKind.Cleanse: if (d.Conds.RemoveAll(c => Harmful(c.Status)) > 0) Emit(EventKind.StatusEnd, d, $"{who} feels clear again."); break; case EffectKind.Ready: { bool any = false; foreach (var k in d.Hold.Keys.ToList()) if (d.Hold[k] > 0) { d.Hold[k] = Math.Max(0, d.Hold[k] - e.Value); any = true; } if (any) Emit(EventKind.Text, d, $"{who}'s moves are ready sooner."); break; }
+        }
+    }
+    public static bool Harmful(Status s) => s is not (Status.None or Status.Mending or Status.Veiled or Status.Sheltered or Status.Eager);
+    bool CanAfflict(Fighter d, Status st) { if (!d.Alive || d.Has(st) && st != Status.Chilled || st == Status.Chilled && d.Has(Status.Frozen) || st is Status.None or Status.Slowed) return false; bool harm = Harmful(st); if (harm && (d.Trait == "steadylight" || d.Has(Status.Sheltered))) return false; bool Of(Element e) => d.Sp.Primary == e || d.Sp.Secondary == e; return !(st == Status.Scorched && Of(Element.Fire) || st is Status.Chilled or Status.Frozen && Of(Element.Ice) || st == Status.Blighted && Of(Element.Venom) || st == Status.Dazed && Of(Element.Mind)); }
+    void Afflict(Fighter d, Status st, int turns, Fighter by)
+    {
+        string who = Name(Side(d), d); if (!CanAfflict(d, st)) { if (Harmful(st) && d.Trait == "steadylight") Trait(d, $"{who}'s Steady Light won't dim."); return; }
+        if (st == Status.Chilled && d.Has(Status.Chilled)) { d.Conds.RemoveAll(c => c.Status == Status.Chilled); st = Status.Frozen; }
+        if (st is Status.Scorched) d.Conds.RemoveAll(c => c.Status is Status.Chilled or Status.Frozen); if (st is Status.Chilled or Status.Frozen) d.Conds.RemoveAll(c => c.Status == Status.Scorched); if (st == Status.Weary && d.Conds.RemoveAll(c => c.Status == Status.Eager) > 0 || st == Status.Eager && d.Conds.RemoveAll(c => c.Status == Status.Weary) > 0) { Emit(EventKind.StatusEnd, d, $"{who} feels like itself again.", st: st); return; }
+        while (d.Conds.Count >= BattleRules.MaxConditions) d.Conds.RemoveAt(0); d.Conds.Add(new Condition { Status = st, Turns = turns }); Emit(EventKind.Status, d, st switch { Status.Mending => $"{who} begins to mend.", Status.Veiled => $"{who} slips behind a veil.", Status.Sheltered => $"{who} is sheltered from harm.", Status.Eager => $"{who} is eager to go!", Status.Fading => $"{who} is fading. {turns} turns left!", Status.Frozen => $"{who} is frozen solid!", _ => $"{who} is {st.ToString().ToLowerInvariant()}!" }, turns, st: st);
+    }
+    void Shift(Fighter d, Stat stat, int by)
+    {
+        int was = d.Steps[(int)stat], n = Math.Clamp(was + by, -BattleRules.MaxStep, BattleRules.MaxStep); d.Steps[(int)stat] = n; string who = Name(Side(d), d); int got = n - was; Emit(EventKind.StatChange, d, got == 0 ? $"{who}'s {stat} won't go any {(by > 0 ? "higher" : "lower")}." : $"{who}'s {stat} {(by > 0 ? by > 1 ? "rises sharply" : "rises" : by < -1 ? "falls sharply" : "falls")}.", got, stat: stat);
+    }
+    void Heal(Fighter d, int n, string text) { int b = d.Hp; d.Hp = Math.Min(d.Max, b + Math.Max(1, n)); Emit(EventKind.Heal, d, text, d.Hp - b); }
+    void Faint(Fighter d) { if (d.Hp > 0 || d.Gone || Slot(d) < 0) return; d.Conds.Clear(); d.MustRest = false; Emit(EventKind.Faint, d, $"{Name(Side(d), d)} is worn out."); Judge(); }
+    bool Flee() { tries++; float mine = Out().Where(f => Side(f) == 0).Min(Speed), theirs = Out().Where(f => Side(f) == 1).Max(Speed); if (mine >= theirs || rng.Percent(50 + 25 * tries)) { End(2, "You slip away."); return true; } Emit(EventKind.Text, 0, 0, "You can't get clear yet!"); return false; }
+
+    // --- Lanterns ---
+    Moment Now(Fighter w) => new(Turn, Night, Known.Contains(w.K.Species), w.Sp, w.K.Level, teams[0].Max(f => f.K.Level));
+    float Pull(Fighter w, string key) => Lanterns.Pull(w.Hp, w.Max, key, Now(w), w.Conds.Select(c => c.Status));
+    /// <summary>The chance that this lantern, thrown next turn, would win over the wild kith at a spot (2 or 3).</summary>
+    public float Chance(string key, int target) { if (Foe(0, target) is not { } w) return 0; Turn++; float p = Lanterns.Chance(Pull(w, key), Known.Count); Turn--; return p; }
+    void Throw(int s, BattleAction a)
+    {
+        var w = Foe(s, a.Target); if (w is null) return; float pull = Pull(w, a.Item), hold = Lanterns.Holds(pull); bool bright = pull < 255 && rng.Float() < Lanterns.Bright(pull, Known.Count); int slot = Slot(w); string who = Name(1, w), light = Lanterns.Get(a.Item).Name;
+        Emit(EventKind.Throw, 1, slot, bright ? $"You toss a {light}. It burns extra bright!" : $"You toss {(light[0] is 'E' ? "an" : "a")} {light}.", move: a.Item, crit: bright);
+        int need = bright ? 1 : 4, held = 0; while (held < need && (pull >= 255 || rng.Float() < hold)) held++; int shows = Math.Min(3, bright ? 1 : held); for (int i = 1; i <= shows; i++) Emit(EventKind.Flicker, 1, slot, i switch { 1 => "The light flickers...", 2 => "...and flickers...", _ => "...and flickers..." }, i, a.Item);
+        if (held < need) { Emit(EventKind.BreakFree, 1, slot, shows switch { 0 => $"{who} won't have it!", 1 => $"{who} steps back out!", 2 => $"{who} almost stayed!", _ => "So close! The light goes out." }, shows, a.Item); return; }
+        w.K.Lantern = a.Item; w.K.Status = Status.None; w.K.Hp = w.Hp; Caught.Add(w.K); Emit(EventKind.Bonded, 1, slot, $"{KithFactory.DisplayName(w.K)} wants to travel with you!", move: a.Item); w.Gone = true;
     }
 
-    void Strike(int s, Move m)
+    // --- The end of a turn ---
+    void EndTurn()
     {
-        var f = A(s); int o = 1 - s; var d = A(o); if (!rng.Percent(m.Accuracy) || d.Trait is "shimmer" or "springy" && rng.Percent(10)) { f.Streak = 0; Emit(EventKind.Miss, o, $"{Name(o)} avoids it!"); return; }
-        if (d.Trait == "emberheart" && m.Element == Element.Fire) { Trait(o, $"{Name(o)}'s Ember Heart drinks in the flames."); Shift(o, 'o', 1); return; }
-        float mult = GameData.Multiplier(m.Element, d.Sp); if (f.Trait == "threshold") mult = MathF.Max(1, mult); int hits = m.Effect == MoveEffect.HitsTwice ? 2 : 1, total = 0;
-        for (int h = 0; h < hits && d.Alive; h++)
+        foreach (var f in Order())
         {
-            bool crit = d.Trait != "plated" && (f.Keen || rng.Percent(m.Effect == MoveEffect.SureCritical ? m.EffectChance : CritPercent)); f.Keen = false; int n = Math.Max(1, (int)(Hit(f, d, m, mult, crit) * (.88f + rng.Float() * .12f))); if (d.Guarding) n = Math.Max(1, (int)(n * GuardTaken)); bool eased = d.Trait == "foresight" && d.Fresh && h == 0 && lastSwap[o] < Turn; if (eased) { n = Math.Max(1, n / 2); d.Fresh = false; }
-            bool held = d.Trait == "immovable" && d.Hp == d.Max && n >= d.Hp && d.Max > 1; if (held) n = d.Hp - 1; total += Math.Min(n, d.Hp); d.Hp = Math.Max(0, d.Hp - n); Emit(EventKind.Damage, o, string.Join(" ", new[] { d.Guarding ? "The guard holds." : crit ? "A brilliant hit!" : "", mult > 1.1f ? "It strikes a weak spot!" : mult < .9f ? "It barely gets through." : "" }.Where(t => t != "")), n, m.Key, mult, crit: crit); if (held) Trait(o, $"{Name(o)} is Immovable. It holds on!"); if (eased) Trait(o, $"{Name(o)} saw that coming.");
+            if (Over) return; if (!f.Alive) continue; string who = Name(Side(f), f);
+            foreach (var c in f.Conds.ToList())
+            {
+                if (!f.Alive) break; int n = c.Status switch { Status.Scorched => Math.Max(1, f.Max / 16), Status.Blighted => Math.Max(1, f.Max / 8), _ => 0 }; if (n > 0) { f.Hp = Math.Max(0, f.Hp - n); Emit(EventKind.Damage, f, $"{who} is hurt by the {(c.Status == Status.Scorched ? "scorch" : "blight")}.", n, st: c.Status); Faint(f); }
+                if (c.Status == Status.Mending && f.Alive && f.Hp < f.Max) Heal(f, f.Max / 10, $"{who} mends a little."); if (!f.Alive) break;
+                if (--c.Turns <= 0) { f.Conds.Remove(c); if (c.Status == Status.Fading) { f.Hp = 0; Emit(EventKind.Damage, f, $"{who} fades away.", 0, st: Status.Fading); Faint(f); } else Emit(EventKind.StatusEnd, f, c.Status is Status.Chilled or Status.Veiled ? "" : $"{who} is no longer {c.Status.ToString().ToLowerInvariant()}.", st: c.Status); }
+            }
+            if (!f.Alive) continue; if (f.Trait == "lampeater" && f.Hp < f.Max && Out().Any(d => Side(d) != Side(f) && d.Conds.Any(c => Harmful(c.Status)))) { Trait(f, $"{who} feeds on the glow."); Heal(f, f.Max / 14, ""); }
         }
-        f.Streak++; if (m.Effect == MoveEffect.Recoil) { int r = Math.Max(1, (int)(total * m.EffectValue)); f.Hp = Math.Max(0, f.Hp - r); Emit(EventKind.Damage, s, $"{Name(s)} is hurt by the effort.", r); }
-        if (d.Alive) { if (m.Effect is not (MoveEffect.None or MoveEffect.Recoil or MoveEffect.HitsTwice or MoveEffect.SureCritical or MoveEffect.Finisher or MoveEffect.Ambush) && !(d.Guarding && Harms(m.Effect)) && rng.Percent(m.EffectChance)) Effect(s, m, total); if (d.Trait == "hotshell" && m.Kind == MoveKind.Physical && f.Alive && !d.Guarding && rng.Percent(25) && CanAfflict(s, Status.Scorched)) { Trait(o, $"{Name(o)}'s Hot Shell burns back!"); Afflict(s, Status.Scorched); } if (d.Trait == "sporecoat" && m.Kind == MoveKind.Physical && f.Alive && !d.Guarding && rng.Percent(25) && CanAfflict(s, Status.Blighted)) { Trait(o, $"{Name(o)}'s Spore Coat bursts!"); Afflict(s, Status.Blighted); } if (d.Trait == "prickly" && m.Kind == MoveKind.Physical && f.Alive && !d.Guarding) { int r = Math.Max(1, f.Max / 12); f.Hp = Math.Max(0, f.Hp - r); Trait(o, $"{Name(s)} is pricked!"); Emit(EventKind.Damage, s, "", r); } }
-        else if (m.Effect == MoveEffect.Drain) Effect(s, m, total);
-        if (!d.Alive && !f.Alive) lastHit = s; Faint(o); Faint(s); if (!d.Alive && f.Alive && f.Trait == "showoff" && f.Offence < MaxStage && teams[o].Any(x => x.Alive)) { Trait(s, $"{Name(s)} is Showing off."); Shift(s, 'o', 1); }
+        if (Over) return; foreach (var t in teams) foreach (var f in t) if (f.Alive) { f.Sta = Math.Min(f.MaxSta, f.Sta + (int)MathF.Ceiling(f.MaxSta * .05f) + 1); if (Slot(f) >= 0 && f.Entered < Turn) foreach (var k in f.Hold.Keys.ToList()) if (f.Hold[k] > 0) f.Hold[k]--; }
+        for (int s = 0; s < 2; s++) for (int i = 0; i < 2; i++) if (At(s, i) is not null) Emit(EventKind.TurnEnd, s, i);
+        if (Duel && Turn >= BattleRules.DuelTurns) { float Score(int s) => teams[s].Count(f => f.Alive) * 1000 + teams[s].Sum(f => 100f * f.Hp / f.Max); float a = Score(0), b = Score(1); End(a > b + .01f ? 0 : b > a + .01f ? 1 : 2, "Time! The stronger team is still standing."); } else if (Turn >= BattleRules.MaxTurns) End(2, "Both sides call it a draw.");
     }
-    static bool Harms(MoveEffect e) => e is MoveEffect.Scorch or MoveEffect.Blight or MoveEffect.Slow or MoveEffect.Chill or MoveEffect.Daze or MoveEffect.LowerOffence or MoveEffect.LowerSwift or MoveEffect.LowerWard or MoveEffect.LowerWardSwift;
-    /// <summary>Damage before luck and guarding. Also used by the AI to think ahead.</summary>
-    float Hit(Fighter f, Fighter d, Move m, float mult, bool crit)
-    {
-        bool phys = m.Kind == MoveKind.Physical; float atk = KithFactory.GetStat(f.K, phys ? Stat.Might : Stat.Spirit) * (crit ? MathF.Max(1, Stage(f.Offence)) : Stage(f.Offence)), ward = KithFactory.GetStat(d.K, Stat.Ward), def = (phys ? ward : ward * .7f + KithFactory.GetStat(d.K, Stat.Spirit) * .3f) * (crit ? MathF.Min(1, Stage(d.Ward)) : Stage(d.Ward));
-        float x = ((.36f * f.K.Level + 3.4f) * m.Power * atk / def / 53f + 2f) * mult * (crit ? CritPower : 1); bool own = m.Element != Element.None && (m.Element == f.Sp.Primary || m.Element == f.Sp.Secondary); if (own) x *= SameElement;
-        if (f.Status == Status.Scorched && phys || f.Status == Status.Chilled && !phys) x *= .65f; if (own && f.Trait == "deeproots" && f.Hp * 3 <= f.Max) x *= 1.4f; if (f.Trait == "momentum") x *= 1 + .1f * Math.Min(3, f.Streak); if (d.Trait == "thickdown" && mult > 1.1f) x *= .75f;
-        if (m.Effect == MoveEffect.Finisher && d.Hp * 2 <= d.Max || m.Effect == MoveEffect.Ambush && d.Status != Status.None) x *= 1.5f; if (wild && f == A(1) && !f.K.Elder) x *= f.K.Level < 10 ? .55f : .70f; return x;
-    }
-    void Effect(int s, Move m, int dealt)
-    {
-        var f = A(s); int o = 1 - s; int v = Math.Max(1, (int)m.EffectValue); bool support = m.Kind == MoveKind.Support; if (support && A(o).Guarding && Harms(m.Effect)) { Emit(EventKind.Miss, o, $"{Name(o)} guards against it."); return; }
-        Status st = m.Effect switch { MoveEffect.Scorch => Status.Scorched, MoveEffect.Blight => Status.Blighted, MoveEffect.Slow => Status.Slowed, MoveEffect.Chill => Status.Chilled, MoveEffect.Daze => Status.Dazed, _ => Status.None };
-        if (st != Status.None) { if (CanAfflict(o, st)) Afflict(o, st); else if (support) { if (A(o).Trait == "steadylight") Trait(o, $"{Name(o)}'s Steady Light won't dim."); else Emit(EventKind.Text, s, "Nothing happens."); } return; }
-        switch (m.Effect)
-        {
-            case MoveEffect.HealSelf: if (f.Hp >= f.Max) Emit(EventKind.Text, s, $"{Name(s)} is already at full Vigor."); else Heal(s, (int)(f.Max * m.EffectValue) >> Math.Min(f.Mends++, 6), $"{Name(s)} recovers{(f.Mends > 1 ? ", but less than before" : "")}."); break;
-            case MoveEffect.Cleanse: f.Status = Status.None; f.BlightStack = 0; Heal(s, (int)(f.Max * m.EffectValue) >> Math.Min(f.Mends++, 6), $"{Name(s)} glows with new life."); break; case MoveEffect.Drain: if (f.Hp < f.Max && f.Alive) Heal(s, Math.Max(1, dealt / 2), $"{Name(s)} drinks in some Vigor."); break; case MoveEffect.Keen: f.Keen = true; Emit(EventKind.StatChange, s, $"{Name(s)} narrows its eyes.", 1); break;
-            case MoveEffect.RaiseOffence: Shift(s, 'o', v); break; case MoveEffect.RaiseWard: Shift(s, 'w', v); break; case MoveEffect.RaiseSwift: Shift(s, 's', v); break; case MoveEffect.RaiseAll: Shift(s, 'o', 1); Shift(s, 'w', 1); Shift(s, 's', 1); break;
-            case MoveEffect.LowerOffence: Shift(o, 'o', -v); break; case MoveEffect.LowerWard: Shift(o, 'w', -v); break; case MoveEffect.LowerSwift: Shift(o, 's', -v); break; case MoveEffect.LowerWardSwift: Shift(o, 'w', -v); Shift(o, 's', -v); break;
-        }
-    }
-    void Shift(int s, char stat, int by)
-    {
-        var f = A(s); int Do(ref int v) { int n = Math.Clamp(v + by, -MaxStage, MaxStage), was = v; v = n; return n - was; } int got = stat switch { 'o' => Do(ref f.Offence), 'w' => Do(ref f.Ward), _ => Do(ref f.Swift) }; string what = stat switch { 'o' => "Might and Spirit", 'w' => "Ward", _ => "Swift" };
-        Emit(EventKind.StatChange, s, got == 0 ? $"{Name(s)}'s {what} won't go any {(by > 0 ? "higher" : "lower")}." : $"{Name(s)}'s {what} {(by > 0 ? by > 1 ? "rises sharply" : "rises" : by < -1 ? "falls sharply" : "falls")}.", by);
-    }
-    bool CanAfflict(int s, Status st) { var f = A(s); return f.Alive && f.Status == Status.None && f.Trait != "steadylight" && !(st == Status.Scorched && (f.Sp.Primary == Element.Fire || f.Sp.Secondary == Element.Fire)) && !(st == Status.Chilled && (f.Sp.Primary == Element.Ice || f.Sp.Secondary == Element.Ice)); }
-    void Afflict(int s, Status st) { var f = A(s); f.Status = st; f.BlightStack = 0; f.DazeTurns = 2 + rng.Int(2); Emit(EventKind.Status, s, $"{Name(s)} is {st.ToString().ToLowerInvariant()}!"); }
-    void Heal(int s, int n, string text) { var f = A(s); int b = f.Hp; f.Hp = Math.Min(f.Max, f.Hp + Math.Max(1, n)); Emit(EventKind.Heal, s, text, f.Hp - b); }
-    void Faint(int s) { if (A(s).Alive || Over || ev.Any(e => e.Kind == EventKind.Faint && e.Side == s)) return; A(s).Status = Status.None; Emit(EventKind.Faint, s, $"{Name(s)} is worn out."); }
-    void EndTurn(int s)
-    {
-        var f = A(s); if (Over || !f.Alive) return;
-        if (f.Status is Status.Scorched or Status.Blighted) { int n = Math.Max(1, f.Status == Status.Scorched ? f.Max / 14 : f.Max * Math.Min(8, 1 + ++f.BlightStack) / 24); f.Hp = Math.Max(0, f.Hp - n); Emit(EventKind.Damage, s, $"{Name(s)} is hurt by the {(f.Status == Status.Scorched ? "scorch" : "blight")}.", n); Faint(s); if (!f.Alive) return; }
-        if (f.Trait == "snailpace" && f.Hp < f.Max) { int b = f.Hp; f.Hp = Math.Min(f.Max, f.Hp + Math.Max(1, f.Max / 18)); Emit(EventKind.Heal, s, "", f.Hp - b); }
-        if (f.Trait == "lampeater" && f.Hp < f.Max && A(1 - s).Alive && A(1 - s).Status != Status.None) { Trait(s, $"{Name(s)} feeds on the glow."); Heal(s, f.Max / 14, ""); }
-    }
+    /// <summary>Whoever is still standing when the other side runs out has won, so the order things happen in matters.</summary>
+    void Judge() { if (Over) return; bool l0 = teams[0].All(f => !f.Alive), l1 = teams[1].All(f => !f.Alive); if (l1) End(Caught.Count > 0 ? 3 : 0, ""); else if (l0) End(1, ""); }
+    void End(int result, string text) { if (Over) return; Over = true; Result = result; Emit(EventKind.End, result == 1 ? 1 : 0, 0, text, result: result); }
     List<BattleEvent> Finish()
     {
-        if (!Over)
-        {
-            bool l0 = teams[0].All(f => !f.Alive), l1 = teams[1].All(f => !f.Alive); if (l0 || l1) { Over = true; Result = l0 && l1 ? Turn > 0 && lastHit >= 0 ? lastHit : 2 : l0 ? 1 : 0; Emit(EventKind.End, Result == 1 ? 1 : 0, "", result: Result); } else if (Turn >= 150) { Over = true; Result = 2; Emit(EventKind.End, 0, "Both sides call it a draw.", result: 2); } else for (int s = 0; s < 2; s++) if (NeedsSwap(s)) Emit(EventKind.NeedSwap, s);
-        }
-        foreach (var t in teams) foreach (var f in t) { f.K.Hp = f.Hp; f.K.Status = f.Status == Status.Dazed && Over ? Status.None : f.Status; } return ev;
+        if (!Over) for (int s = 0; s < 2; s++) for (int i = 0; i < 2; i++) if (NeedsSwap(s, i)) Emit(EventKind.NeedSwap, s, i); foreach (var t in teams) foreach (var f in t) { f.K.Hp = f.Hp; f.K.Status = Status.None; } return ev;
     }
-
-    /// <summary>Average trust the next Kindle would add.</summary>
-    public float KindlePreview() { var w = A(1); float hurt = 1f - (float)w.Hp / w.Max, diff = Math.Clamp(1f + (A(0).K.Level - w.K.Level) * .02f, .6f, 1.25f); return w.Sp.TrustBase * (1f + 1.9f * hurt) * (w.Status != Status.None ? 1.35f : 1f) * diff; }
 
     // --- Opponents ---
-    float Guess(Fighter f, Fighter d, Move m) { if (m.Kind == MoveKind.Support || d.Trait == "emberheart" && m.Element == Element.Fire) return 0; float mult = GameData.Multiplier(m.Element, d.Sp); if (f.Trait == "threshold") mult = MathF.Max(1, mult); return Hit(f, d, m, mult, false) * .94f * m.Accuracy / 100f * (m.Effect == MoveEffect.HitsTwice ? 2 : 1); }
-    float BestHit(Fighter f, Fighter d) => Usable(f).Where(k => k == "scuffle" || KithFactory.UsesLeft(f.K, k) > 0).Max(k => Guess(f, d, GameData.GetMove(k)));
-    public BattleAction ChooseAi(int s)
+    /// <summary>What this side would do: one action for each spot, null where none is needed.</summary>
+    public BattleAction?[] ChooseAi(int s)
     {
-        if (NeedsSwap(s)) return new BattleAction { Type = ActionType.Swap, Index = BestSwap(s) }; var f = A(s); var d = A(1 - s); var u = Usable(f); if (u == Desperate) return new BattleAction { Type = ActionType.Move }; bool smart = !wild || s == 0 || f.K.Elder;
-        float mine = BestHit(f, d), theirs = BestHit(d, f); bool faster = Speed(s) > Speed(1 - s);
-        // A poor matchup is worth leaving, but not over and over.
-        if (smart && teams[s].Length > 1 && Turn - lastSwap[s] >= 3 && !(mine >= d.Hp && faster) && theirs > f.Hp * .55f && mine < d.Hp * .5f && f.Hp > f.Max * .3f && rng.Percent(65)) { int to = BestSwap(s); if (to >= 0 && to != active[s] && Match(s, to) > Match(s, active[s]) * 1.5f) return new BattleAction { Type = ActionType.Swap, Index = to }; }
-        int best = -1; float top = -1; for (int i = 0; i < u.Count; i++)
+        var r = new BattleAction?[2]; if (Over) return r; if (NeedsSwap(0) || NeedsSwap(1)) { var used = new List<int>(); for (int i = 0; i < 2; i++) if (NeedsSwap(s, i)) { int to = BestIn(s, used); if (to >= 0) { used.Add(to); r[i] = new BattleAction { Type = ActionType.Swap, Index = to }; } } return r; }
+        bool smart = !wild || s == 0 || teams[s].Any(f => f.K.Elder); var opts = new List<(BattleAction A, Move? M)>[2]; for (int i = 0; i < 2; i++) opts[i] = At(s, i) is { } f ? Options(s, i, f, smart) : [];
+        if (!smart) { for (int i = 0; i < 2; i++) if (opts[i].Count > 0) { float total = opts[i].Sum(o => Whim(At(s, i)!, o.M, o.A)); float roll = rng.Float() * total; foreach (var o in opts[i]) { roll -= Whim(At(s, i)!, o.M, o.A); if (roll <= 0) { r[i] = o.A; break; } } r[i] ??= opts[i][^1].A; } return r; }
+        float top = float.MinValue; foreach (var x in opts[0].DefaultIfEmpty()) foreach (var y in opts[1].DefaultIfEmpty())
         {
-            var m = GameData.GetMove(u[i]); if (KithFactory.UsesLeft(f.K, u[i]) <= 0) continue; float sc = Guess(f, d, m) / Math.Max(1, d.Hp) * 100; if (m.Kind != MoveKind.Support) { if (sc >= 100) sc = 130 + (m.Priority > 0 || faster ? 25 : 0) + m.Accuracy * .2f; if (m.Priority > 0 && !faster && sc >= 100) sc += 20; }
-            else sc = m.Effect switch
-            {
-                MoveEffect.HealSelf or MoveEffect.Cleanse => f.Hp < f.Max * .45f && theirs < f.Max * m.EffectValue / (1 << Math.Min(f.Mends, 6)) ? 90 : 0, MoveEffect.RaiseOffence => f.Offence < 2 && theirs < f.Hp * .4f && mine < d.Hp * .7f ? 58 : 0, MoveEffect.RaiseWard => f.Ward < 2 && theirs is > 0 && theirs < f.Hp * .5f && mine < d.Hp * .6f ? 45 : 0,
-                MoveEffect.RaiseSwift => !faster && f.Swift < 2 && theirs < f.Hp * .45f ? 48 : 0, MoveEffect.LowerSwift => !faster && d.Swift > -2 && theirs < f.Hp * .45f ? 42 : 0, MoveEffect.LowerWard or MoveEffect.LowerOffence or MoveEffect.LowerWardSwift => d.Ward > -2 && mine < d.Hp * .6f && theirs < f.Hp * .45f ? 40 : 0,
-                MoveEffect.Blight or MoveEffect.Chill or MoveEffect.Daze or MoveEffect.Scorch or MoveEffect.Slow => d.Status == Status.None && d.Trait != "steadylight" && mine < d.Hp * .8f ? 55 : 0, _ => 0,
-            };
-            sc = smart ? sc * (.9f + rng.Float() * .2f) : MathF.Min(sc, 80) * .5f + rng.Float() * 70 + (m.Kind == MoveKind.Support ? -15 : 5); if (sc > top) { top = sc; best = i; }
+            if (x.A is { Type: ActionType.Swap } p && y.A is { Type: ActionType.Swap } q && p.Index == q.Index) continue; var hurt = new Dictionary<Fighter, float>(); float sc = 0; if (x.A is not null) sc += Worth(s, 0, x.A, x.M, hurt); if (y.A is not null) sc += Worth(s, 1, y.A, y.M, hurt); foreach (var (d, n) in hurt) sc += (Side(d) == s ? -1.2f : 1) * (MathF.Min(n, d.Hp) / d.Max * 100 + (n >= d.Hp ? 55 : 0)); sc *= .93f + rng.Float() * .14f; if (sc > top) { top = sc; r[0] = x.A; r[1] = y.A; }
         }
-        return new BattleAction { Type = ActionType.Move, Index = Math.Max(0, best) };
+        return r;
     }
-    float Match(int s, int i) { var me = teams[s][i]; var foe = A(1 - s); return (BestHit(me, foe) / Math.Max(1, foe.Hp) + .15f) / (BestHit(foe, me) / Math.Max(1, me.Hp) + .15f); }
-    int BestSwap(int s) { int best = -1; float bs = -1; for (int i = 0; i < teams[s].Length; i++) if (teams[s][i].Alive) { float v = Match(s, i); if (v > bs) { bs = v; best = i; } } return best; }
+    List<(BattleAction, Move?)> Options(int s, int slot, Fighter f, bool smart)
+    {
+        var l = new List<(BattleAction, Move?)> { (new BattleAction { Type = ActionType.Rest }, null) }; if (!f.MustRest && !f.Has(Status.Frozen) && !f.Has(Status.Dazed)) for (int i = 0; i < f.K.Moves.Count; i++) { var m = GameData.GetMove(f.K.Moves[i]); if (f.Hold.GetValueOrDefault(m.Key) > 0) continue; var t = Targets(s, slot, m); if (t.Count == 0) continue; if (Picks(m)) { foreach (int x in t) if (x >= 2) l.Add((new BattleAction { Type = ActionType.Move, Index = i, Target = x }, m)); } else l.Add((new BattleAction { Type = ActionType.Move, Index = i, Target = t[0] }, m)); }
+        // A poor matchup is worth leaving, but not over and over.
+        if (smart && Bench(s) > 0 && !f.Has(Status.Rooted) && Turn - f.Entered >= 2 && f.Hp > f.Max * .3f) { int to = BestIn(s, []); if (to >= 0) l.Add((new BattleAction { Type = ActionType.Swap, Index = to }, null)); } return l;
+    }
+    /// <summary>Wild kith mostly do what comes naturally.</summary>
+    float Whim(Fighter f, Move? m, BattleAction a) { if (m is null) return a.Type != ActionType.Rest ? 0 : f.Sta < f.MaxSta * .25f ? 3 : f.Sta < f.MaxSta * .5f ? .5f : .05f; float w = m.Kind == MoveKind.Support ? .7f : 1.5f; return Cost(f, m) > f.Sta ? w * .12f : w; }
+    float Worth(int s, int slot, BattleAction a, Move? m, Dictionary<Fighter, float> hurt)
+    {
+        var f = At(s, slot)!; if (a.Type == ActionType.Rest) return f.MustRest ? 0 : f.Sta < f.MaxSta * .3f ? 26 : 2; if (a.Type == ActionType.Swap) { float now = Match(s, f), then = Match(s, teams[s][a.Index]); return then > now * 1.6f ? 24 + MathF.Min(20, 8 * then / now) : -30; }
+        float sc = 0; int cost = Cost(f, m!); if (cost > f.Sta) { float strain = (cost - f.Sta) * StrainPerPoint(f.K.Level); sc -= 26 + 90 * strain / Math.Max(1, f.Hp); if (strain >= f.Hp) sc -= 80; } else sc -= 5f * cost / f.MaxSta; var join = Joined(f, m!); var at = Picks(m!) ? new List<Fighter> { Foe(s, a.Target)! } : Targets(s, slot, m!).Select(t => Spot(s, t)!).ToList();
+        foreach (var d in at) { int n = d.Has(Status.Veiled) ? 0 : Hit(f, d, m!); if (n > 0) hurt[d] = hurt.GetValueOrDefault(d) + n; foreach (var e in m!.Effects.Concat(join?.Extra ?? [])) if (e.On == EffectOn.Target) sc += Value(d, e, Side(d) == s, n); } foreach (var e in m!.Effects.Concat(join?.Extra ?? [])) if (e.On is EffectOn.User or EffectOn.OwnSide) sc += Value(f, e, true, 0); else if (e.On == EffectOn.Ally && Partner(f) is { } p) sc += Value(p, e, true, 0); return sc;
+    }
+    float Value(Fighter d, Effect e, bool friend, int also)
+    {
+        float left = Math.Max(0, d.Hp - also) / (float)d.Max; if (left <= 0) return 0; float v = e.Kind switch
+        {
+            EffectKind.Heal => friend ? MathF.Min(1 - d.Hp / (float)d.Max, e.Value / 100f) * 85 : 0, EffectKind.Cleanse => friend && d.Conds.Any(c => Harmful(c.Status)) ? 18 : 0, EffectKind.Stamina => friend ? MathF.Min(1 - d.Sta / (float)d.MaxSta, e.Value / 100f) * 50 : -e.Value * .4f, EffectKind.Drain => (1 - d.Hp / (float)d.Max) * 14, EffectKind.Recoil => -10, EffectKind.Ready => d.Hold.Values.Any(h => h > 0) ? 10 : 0,
+            EffectKind.Shift => (friend ? 1 : -1) * e.Value * (Math.Abs(d.Steps[(int)e.Stat]) >= 2 ? 3 : 11) * left, EffectKind.Afflict => !CanAfflict(d, e.Status) ? 0 : (Harmful(e.Status) != friend ? 1 : -1) * left * e.Status switch { Status.Blighted => 11f * e.Value, Status.Scorched => 9f * e.Value, Status.Dazed => 30, Status.Chilled => d.Has(Status.Chilled) ? 34 : 9, Status.Frozen => 34, Status.Weary => 14, Status.Fading => 30, Status.Mending => (1 - left) * 30 + 5, Status.Eager => 15, Status.Veiled => 20, Status.Sheltered => 8, _ => 7 }, _ => 0,
+        }; return v;
+    }
+    float Best(Fighter f, Fighter d) { float b = 0; foreach (var k in f.K.Moves) b = MathF.Max(b, Slot(f) >= 0 && Slot(d) >= 0 ? Hit(f, d, GameData.GetMove(k)) : Rough(f, d, GameData.GetMove(k))); return b; }
+    float Rough(Fighter f, Fighter d, Move m) { bool phys = m.Kind == MoveKind.Physical; float suit = Suit(f, d, m); return m.Power <= 0 ? 0 : (Floor(f.K.Level) + f.K.Level / 200f * m.Power * KithFactory.GetStat(f.K, phys ? Stat.Might : Stat.Spirit) / KithFactory.GetStat(d.K, phys ? Stat.Ward : Stat.Poise)) * suit * (m.Element == f.Sp.Primary || m.Element == f.Sp.Secondary ? SameElement : 1); }
+    float Match(int s, Fighter me) { float x = 0, n = 0; for (int i = 0; i < 2; i++) if (At(1 - s, i) is { } d) { x += (MathF.Min(Best(me, d), d.Hp) / d.Max + .15f) / (MathF.Min(Best(d, me), me.Hp * 1.5f) / Math.Max(1, me.Hp) + .15f); n++; } return n == 0 ? 1 : x / n; }
+    int BestIn(int s, List<int> not) { int best = -1; float top = -1; foreach (var f in teams[s]) if (f.Alive && !field[s].Contains(f.Index) && !not.Contains(f.Index)) { float v = Match(s, f); if (v > top) { top = v; best = f.Index; } } return best; }
 }
