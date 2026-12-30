@@ -84,7 +84,7 @@ sealed class ThicketShapes
                 // A rounded little leaf that lies half over the next one. It bulges, so light slides over it.
                 var way = Vector3.Normalize(tip - at); var to = Vector3.Normalize(fwd - way * Vector3.Dot(fwd, way)); Vector3 At(float u, float s) => Vector3.Lerp(at, tip, u) + to * (s * wide) + n * (.012f * MathF.Sin(u * MathF.PI)); Vector3 Tone(float u) => Vector3.Lerp(root, end, u); int x = Put(at, m, root, 0, 0, 0, 0);
                 if (lod == 0) { int l1 = Put(At(.30f, -.85f), m - to * .8f, Tone(.3f), 0, -1, .3f, 0), r1 = Put(At(.30f, .85f), m + to * .8f, Tone(.3f), 0, 1, .3f, 0), l2 = Put(At(.74f, -.72f), m - to * .8f, Tone(.8f), glow * t * t * .5f, -1, .7f, 0), r2 = Put(At(.74f, .72f), m + to * .8f, Tone(.8f), glow * t * t * .5f, 1, .7f, 0), z = Put(tip, m, end, glow * t * t, 0, 1, 0); Tri(x, l1, r1); Tri(l1, r1, l2); Tri(r1, r2, l2); Tri(l2, r2, z); }
-                else { int l = Put(At(.45f, -1), m - to * .8f, Tone(.5f), 0, -1, .5f, 0), r = Put(At(.45f, 1), m + to * .8f, Tone(.5f), 0, 1, .5f, 0), z = Put(tip, m, end, glow * t * t, 0, 1, 0); Tri(x, l, r); Tri(l, r, z); }
+                else { int h = Put(At(.45f, -1), m - to * .8f, Tone(.5f), 0, -1, .5f, 0), r = Put(At(.45f, 1), m + to * .8f, Tone(.5f), 0, 1, .5f, 0), z = Put(tip, m, end, glow * t * t, 0, 1, 0); Tri(x, h, r); Tri(h, r, z); }
             }
         }
     }
