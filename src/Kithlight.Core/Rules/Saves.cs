@@ -21,8 +21,8 @@ public static class Shop
     /// <summary>Whether shops will sell you this lantern yet.</summary>
     public static bool Sells(SaveData d, Lantern l) => l.Price > 0 && d.SigilCount >= l.Sigils;
     public static bool Buy(SaveData d, Lantern l, int n) { n = Math.Min(n, MaxStack - d.Items.GetValueOrDefault(l.Key)); if (n <= 0 || !Sells(d, l) || d.Glimmer < l.Price * n || !Give(d, l.Key, n)) return false; d.Glimmer -= l.Price * n; return true; }
-    /// <summary>Heals the team. A Keeper with no lantern and no glimmer for one is given a few, so nobody is ever stuck. Says how many.</summary>
-    public static int Rest(SaveData d) { foreach (var k in d.Team) KithFactory.Heal(k); if (d.Glimmer >= Lanterns.All[0].Price || Lanterns.All.Any(l => l.Key != "everlight" && d.Items.GetValueOrDefault(l.Key) > 0)) return 0; Give(d, "paper", 3); return 3; }
+    /// <summary>Heals the team. A Keeper with no lantern who can't buy one here is given a few, so nobody is ever stuck: because they have no glimmer, or because this is a checkpoint, where nobody sells any. Says how many.</summary>
+    public static int Rest(SaveData d, bool shop = true) { foreach (var k in d.Team) KithFactory.Heal(k); if (shop && d.Glimmer >= Lanterns.All[0].Price || Lanterns.All.Any(l => l.Key != "everlight" && d.Items.GetValueOrDefault(l.Key) > 0)) return 0; Give(d, "paper", 3); return 3; }
 
     // --- What battles pay ---
     /// <summary>For winning against wild kith, whether they were beaten or came along.</summary>
