@@ -91,7 +91,7 @@ public sealed class Satchel(KithGame g)
         if (sp.Rarity == Rarity.Mythic) { ui.Text("Walks only at night, in the far lands", P(1004, y), 16, Ui.Cream, A); return; } ui.Text("Its line is often found in", P(1004, y), 16, Ui.Dim, A); foreach (var z in Homes(sp)) { y += 25; if (y > 822) break; ui.TextFit(z.Name, P(1004, y), 16, 370, Ui.Cream, A); ui.Text($"Lv. {z.MinLevel}-{z.MaxLevel}", P(1476, y), 16, Ui.Gold, A, 1); }
     }
     (int, List<ZoneInfo>) homes = (0, new());
-    List<ZoneInfo> Homes(Species sp) { if (homes.Item1 != sp.No) homes = (sp.No, Zones.All.Where(z => z.Name != "" && z.MaxLevel >= sp.WildFrom && z.Elements.Any(e => e.Element == sp.Primary && e.Weight >= 4)).OrderBy(z => z.MinLevel).Take(5).ToList()); return homes.Item2; }
+    List<ZoneInfo> Homes(Species sp) { if (homes.Item1 != sp.No) homes = (sp.No, Zones.WhereFound(sp).Where(z => z.Name != "").Take(5).ToList()); return homes.Item2; }
 
     // --- Where to go ---
     static readonly string[] Lands = ["A Realm Reborn", "Heavensward", "Stormblood", "Shadowbringers", "Endwalker", "Dawntrail"];
