@@ -27,6 +27,25 @@ Everything is our own: words, looks, names, people. We follow how the genre work
 - It ends at once when Kithlight is switched off, and there is a setting, "Travel on foot", so nobody can be stuck.
 - Opened by the story: mounts at the end of chapter 4, teleport to places you have been at the end of chapter 6, flying at the end of chapter 8. Numbers in `Journey.cs`.
 
+### What travelling on foot touches
+Five hooks on FFXIV's own functions (`Travel.cs`), and one decision (`TravelRules.cs`, tested by `tests/TravelTest`). A refused call answers "no" and goes no further. Nothing is sent, no game data is written, no key is swallowed.
+
+| Refused | Where |
+| --- | --- |
+| Mounts and both mount roulettes, from guide, hotbar or macro | `UseAction`, `UseActionLocation` |
+| Teleport, Return, items named "... Aetheryte Ticket" | the same two |
+| Choosing a place in the Teleport window or on the map | `Telepo.Teleport`, `TeleportWithTickets` |
+| Taking off, when mounts are open and flying isn't | `Control.GetFlightAllowedStatus`: FFXIV asks itself whether you may take off, and hears what it hears in lands without flying |
+
+- **Never refused:** jumping, sprint, getting off, landing, aethernet, ferries, airships, lifts, zone borders, a raise, Return when knocked out, and everything in duties, combat, cutscenes, instanced places (island, exploration zones) or while Kithlight steps aside.
+- **A party member's offer to teleport** goes through: somebody else is taking you along, and a story shouldn't split a party. Going to a friend's house from the friend list is your own choice of a teleport, so it is refused if FFXIV sends it through the functions above.
+- **A second seat** goes through, also in the air: it is the driver's ride. So do chocobo porters.
+- **Already riding or flying when the journey starts:** you are told once and may ride on until you get off.
+- **Left out:** mounting under water, because Kithlight steps aside while you dive; rings, wedding or event items that teleport; other plugins that talk to FFXIV's server by themselves.
+- **When in doubt, FFXIV wins.** A hook that can't be made, a number that isn't found, an error, or five seconds without a word from Kithlight all let everything through. The log says so once.
+- `/kith travel` tells what is open, what was refused last and whether each hook listens.
+- Named places come from FFXIV's map tables (`Lands.cs`). Labels that point to another zone are left out. Cities are the 18 town maps; inns, houses, the Firmament and the Gold Saucer aren't cities.
+
 ## 5. Story and levels
 - The story is told in chapters. Each has a main line of quests, ends with an Elder and raises the level cap. Kith at the cap gain no xp and are told what comes next.
 - Eight chapters now, so nobody is ever stuck at a cap with nothing to do. The prologue and chapters 1 and 2 are told in full; chapters 3 to 8 have a shorter main line that is filled out in later updates. The far lands come after.
