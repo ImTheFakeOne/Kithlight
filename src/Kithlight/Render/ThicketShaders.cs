@@ -51,7 +51,7 @@ static class ThicketShaders
         o.Pos = mul(float4(p, 1), VP); o.P = float4(p, o.Pos.w); o.Pos.z = .05; // our own depth, as kith have it
         o.N = n; float shade = .86 + .28 * Rnd(seed * 3.1); o.C = float4(i.C.rgb * lerp(float3(.93, 1, 1.06), float3(1.08, 1, .92), Rnd(seed * 9.7)) * shade, i.C.a);
         // Down among the stems little light arrives. At the rim more of it does.
-        float low = smoothstep(-.02, .62 * k.Tall, q.y); o.U = float3(i.U.xy, lerp(lerp(.30, .52, 1 - i.Y.x), 1, low)); o.M = float2(mat, own); return o;
+        float low = smoothstep(-.02, .62 * k.Tall, q.y); o.U = float3(i.U.xy, lerp(lerp(.46, .62, 1 - i.Y.x), 1, low)); o.M = float2(mat, own); return o;
     }
     // Asks only the four texels around: there are many more leaves than kith.
     float Clear(float2 px, float w) { if (Lin.z == 0) return 1; float near = 1 / max(w - .02 - .0015 * w, .01); float4 k; float2 f; float4 s = Around(px, k, f); float a = dot(k, s < near ? 1.0 : 0.0); return a > .999 ? 1 : a < .001 ? 0 : a; }
@@ -88,7 +88,7 @@ static class ThicketShaders
     {
         static const float2 corner[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
         Clump k = Clumps[(uint)i.Y.w]; Mid o = (Mid)0; float seed = i.X.w, keep, g = Grown(k, k.At + i.At, i.X.z, keep); if (g <= 0) return o; float2 q = corner[v % 6]; float3 p; float r, a, adds = 1; float3 c; float dark = Dark();
-        if (v < 6) { if (k.HaloK <= 0) return o; r = k.Halo.w * (.8 + .5 * Rnd(seed * 4)); a = k.HaloK * lerp(.10, 1, dark) * g * (.8 + .2 * sin(FogD.z * 1.7 + seed * 40)); c = k.Halo.rgb; p = Bent(float3(0, k.HaloY * i.X.y * g, 0), Lean(k, i.At, seed, .5)) + i.At + k.At; }
+        if (v < 6) { if (k.HaloK <= 0) return o; r = k.Halo.w * (.8 + .5 * Rnd(seed * 4)); a = k.HaloK * lerp(.03, 1, dark) * g * (.8 + .2 * sin(FogD.z * 1.7 + seed * 40)); c = k.Halo.rgb; p = Bent(float3(0, k.HaloY * i.X.y * g, 0), Lean(k, i.At, seed, .5)) + i.At + k.At; }
         else
         {
             if (Rnd(seed * 23 + 5) >= k.SporeChance) return o; float life = 5 + 4 * Rnd(seed * 2 + 1), t = FogD.z / life + Rnd(seed * 11), n = floor(t), u = t - n, h = Rnd(seed * 3 + n * .37), w = Rnd(seed * 8 + n * .61) * 6.28;
@@ -110,7 +110,8 @@ static class ThicketShaders
     StructuredBuffer<float> Ground : register(t2); // first which thicket it is, then its heights
     struct Mid { float4 Pos : SV_Position; nointerpolation uint K : K; };
     Mid VS(uint v : SV_VertexID) { Mid o; o.K = (uint)Ground[0]; float4 r = Clumps[o.K].Rect; o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); return o; }
-    float Lump(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f); float n = i.x * 1.37 + i.y * 5.71; return lerp(lerp(Rnd(n), Rnd(n + 1.37), f.x), lerp(Rnd(n + 5.71), Rnd(n + 7.08), f.x), f.y); }
+    float Grain(float2 c) { int2 i = int2(c); uint n = (uint)(i.x * 374761393 + i.y * 668265263); n = (n ^ n >> 13) * 1274126177u; return ((n ^ n >> 16) & 0xFFFF) / 65535.0; }
+    float Lump(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f); return lerp(lerp(Grain(i), Grain(i + float2(1, 0)), f.x), lerp(Grain(i + float2(0, 1)), Grain(i + 1), f.x), f.y); }
     float4 PS(Mid i) : SV_Target
     {
         if (Lin.z == 0) discard; Clump k = Clumps[i.K]; float2 s = i.Pos.xy * Size.zw * float2(2, -2) + float2(-1, 1); float3 ray = Ray0.xyz + s.x * RayX.xyz + s.y * RayY.xyz; float4 weight; float2 f; float4 z = Around(i.Pos.xy, weight, f);

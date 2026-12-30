@@ -16,14 +16,14 @@ sealed unsafe class ThicketPainter : IDisposable
     readonly record struct Look(float Fill, float Tall, float Height, float Sway, Vector3 Soil, float SoilA, float Rime, Vector4 Halo, float HaloY, float HaloK, Vector4 Spore, float SporeA, float SporeChance, bool Adds, float Rise, float Drift);
     static readonly Look[] looks =
     [
-        new(7.5f, 3.4f, 1.00f, 1.00f, new(.05f, .10f, .05f), .72f, 0, new(1, .62f, .22f, .34f), .84f, .34f, new(1, .82f, .42f, .020f), .9f, .16f, true, .9f, .30f), // lantern grass: seeds that drift up like sparks
-        new(7.5f, 3.4f, 1.08f, .55f, new(.07f, .09f, .08f), .72f, 0, new(.40f, .90f, .84f, .24f), .55f, .16f, new(1, .94f, .88f, .022f), .75f, .10f, false, .7f, .60f), // reeds: silk off the plumes
-        new(4.4f, 2.4f, .72f, .60f, new(.02f, .08f, .09f), .78f, 0, new(.24f, .92f, .80f, .42f), .52f, .26f, new(.50f, 1, .86f, .018f), .9f, .22f, true, .55f, .35f), // glowing fern: spores
-        new(7.0f, 2.7f, .82f, .35f, new(.09f, .045f, .04f), .80f, .3f, new(1, .40f, .10f, .38f), .66f, .34f, new(1, .56f, .16f, .017f), 1, .30f, true, 1.1f, .25f), // ember brush: sparks
-        new(6.5f, 3.6f, .66f, .40f, new(.78f, .88f, .96f), .62f, 1, new(.56f, .84f, 1, .30f), .55f, .20f, new(.92f, .98f, 1, .018f), .9f, .22f, false, .5f, .45f), // frost bloom: rime
-        new(7.0f, 2.3f, .74f, .16f, new(.15f, .11f, .19f), .74f, .4f, new(.68f, .46f, 1, .36f), .46f, .26f, new(.86f, .78f, 1, .015f), .9f, .16f, true, .4f, .20f), // crystal scrub: glints
-        new(5.6f, 2.5f, .92f, .70f, new(.05f, .10f, .09f), .74f, 0, new(.66f, .64f, 1, .36f), .74f, .22f, new(.86f, .90f, .98f, .62f), .13f, .16f, false, .35f, .50f), // mist bells: mist
-        new(5.2f, 2.9f, .78f, .40f, new(.22f, .24f, .25f), .58f, .5f, new(.42f, .60f, 1, .30f), .62f, .14f, new(.86f, .92f, 1, .016f), .7f, .08f, false, .5f, .50f), // sea holly
+        new(9.5f, 3.6f, 1.00f, 1.00f, new(.07f, .13f, .06f), .66f, 0, new(1, .60f, .20f, .28f), .84f, .30f, new(1, .82f, .42f, .020f), .9f, .16f, true, .9f, .30f), // lantern grass: seeds that drift up like sparks
+        new(9.0f, 3.8f, 1.08f, .55f, new(.09f, .12f, .10f), .66f, 0, new(.40f, .90f, .84f, .24f), .55f, .16f, new(1, .94f, .88f, .022f), .75f, .10f, false, .7f, .60f), // reeds: silk off the plumes
+        new(5.4f, 2.8f, .72f, .60f, new(.03f, .10f, .11f), .74f, 0, new(.24f, .92f, .80f, .36f), .52f, .20f, new(.50f, 1, .86f, .018f), .9f, .22f, true, .55f, .35f), // glowing fern: spores
+        new(9.0f, 3.1f, .82f, .35f, new(.12f, .06f, .05f), .74f, .3f, new(1, .38f, .10f, .34f), .66f, .28f, new(1, .56f, .16f, .017f), 1, .30f, true, 1.1f, .25f), // ember brush: sparks
+        new(9.0f, 4.0f, .66f, .40f, new(.62f, .74f, .86f), .50f, 1, new(.56f, .84f, 1, .30f), .55f, .20f, new(.92f, .98f, 1, .018f), .9f, .22f, false, .5f, .45f), // frost bloom: rime
+        new(10f, 3.0f, .74f, .20f, new(.17f, .13f, .21f), .72f, .2f, new(.68f, .46f, 1, .36f), .46f, .26f, new(.86f, .78f, 1, .015f), .9f, .16f, true, .4f, .20f), // crystal scrub: glints
+        new(7.0f, 2.6f, .92f, .70f, new(.07f, .13f, .11f), .68f, 0, new(.66f, .64f, 1, .32f), .74f, .20f, new(.88f, .92f, 1, .70f), .20f, .40f, false, .35f, .50f), // mist bells: mist
+        new(8.0f, 3.3f, .78f, .40f, new(.20f, .24f, .25f), .60f, .3f, new(.42f, .60f, 1, .30f), .62f, .14f, new(.86f, .92f, 1, .016f), .7f, .08f, false, .5f, .50f), // sea holly
     ];
     const int Room = 32, WalkMost = 12; const float TileSize = 5;
 
@@ -36,6 +36,8 @@ sealed unsafe class ThicketPainter : IDisposable
     public string? Problem { get; private set; }
     /// <summary>Thickets on screen the last time, and how many triangles and plants they took.</summary>
     public int Shown => shown; public long Triangles { get; private set; } public int Plants { get; private set; }
+    /// <summary>How long working it all out took the last time, in milliseconds, and how many calls the plants need.</summary>
+    public double Took { get; private set; } public int Calls => tiles;
     /// <summary>Thickets still to be planted: only one or two a frame are.</summary>
     public int Waiting { get; private set; }
     /// <summary>Thickets whose plants lie on the card.</summary>
@@ -84,7 +86,7 @@ sealed unsafe class ThicketPainter : IDisposable
             {
                 float x = -R + (cx + .5f + (cz & 1) * .5f - .25f + (Rnd(ref s) - .5f) * .8f) * gap, z = -R + (cz + .5f + (Rnd(ref s) - .5f) * .8f) * gap, luck = Rnd(ref s), size = Rnd(ref s), yaw = Rnd(ref s) * MathF.Tau, seed = Rnd(ref s), rank = Rnd(ref s), r = MathF.Sqrt(x * x + z * z), into = shape.Edge(MathF.Atan2(z, x)) - r; if (into < .04f || x < -R || z < -R || x >= R || z >= R) continue;
                 // Lower and a little thinner over the last yalm, but no gaps: the rim has to be plain to see.
-                float rim = Math.Clamp(into / 1.2f, 0, 1), lump = Lump(x + bump, z - bump); if (luck > (layer == 0 ? .72f + .28f * rim : (.35f + .65f * rim) * (.62f + .55f * lump))) continue; float u = (x / R + 1) / 2, v = (z / R + 1) / 2, y = Height(g, side, u, v); if (float.IsNaN(y)) continue;
+                float rim = Math.Clamp(into / 1.2f, 0, 1), lump = Lump(x + bump, z - bump); if (luck > (layer == 0 ? .90f + .10f * rim : (.55f + .45f * rim) * (.66f + .50f * lump))) continue; float u = (x / R + 1) / 2, v = (z / R + 1) / 2, y = Height(g, side, u, v); if (float.IsNaN(y)) continue;
                 const float e = .02f; float hx = (Height(g, side, u + e, v) - Height(g, side, u - e, v)) / (4 * e * R), hz = (Height(g, side, u, v + e) - Height(g, side, u, v - e)) / (4 * e * R); if (!float.IsFinite(hx)) hx = 0; if (!float.IsFinite(hz)) hz = 0; hx = Math.Clamp(hx, -1.2f, 1.2f); hz = Math.Clamp(hz, -1.2f, 1.2f);
                 if (n == raw.Length) { Array.Resize(ref raw, n * 2); sorted = new Stand[n * 2]; Array.Resize(ref place, n * 2); index = new int[n * 2]; }
                 int tx = Math.Clamp((int)((x + R) / tile), 0, per - 1), tz = Math.Clamp((int)((z + R) / tile), 0, per - 1); raw[n] = new() { At = new(x, y - p.Mid.Y, z), Yaw = (Half)yaw, Size = (Half)((.80f + .30f * size) * (.66f + .34f * rim) * (.90f + .20f * lump)), Seed = (Half)seed, Rim = (Half)rim, TiltX = (Half)hx, TiltZ = (Half)hz, Slot = (Half)slot }; place[n++] = (ulong)((layer * per + tz) * per + tx) << 32 | (uint)(rank * 4e9f);
@@ -126,7 +128,7 @@ sealed unsafe class ThicketPainter : IDisposable
     public void Fill(ID3D11DeviceContext* c, in Lens L, Vector3 eye, WorldFrame f, float scale, ref Vector2 lo, ref Vector2 hi)
     {
         ticks++; shown = tiles = walkers = Waiting = Plants = 0; Triangles = 0; anyGlow = false; if (Problem != null) return; if ((ticks & 63) == 0) Sweep(600); if (f.Thickets.Count == 0) return;
-        try { Choose(c, L, eye, f, scale, ref lo, ref hi); } catch (Exception e) { Problem = e.Message; shown = tiles = 0; }
+        long was = Stopwatch.GetTimestamp(); try { Choose(c, L, eye, f, scale, ref lo, ref hi); } catch (Exception e) { Problem = e.Message; shown = tiles = 0; anyGlow = false; } Took = Stopwatch.GetElapsedTime(was).TotalMilliseconds;
     }
     void Choose(ID3D11DeviceContext* c, in Lens L, Vector3 eye, WorldFrame f, float scale, ref Vector2 lo, ref Vector2 hi)
     {
@@ -164,11 +166,11 @@ sealed unsafe class ThicketPainter : IDisposable
         if (tiles == 0) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(plantL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(plantVs, null, 0); c->PSSetShader(plantPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0); c->IASetIndexBuffer(corners, DXGI_FORMAT.DXGI_FORMAT_R16_UINT, 0);
         int bound = -1; for (int i = 0; i < tiles; i++) { int k = order[i], slot = first[k] >> 16; var p = kept[slot]!; ref var q = ref p.Tiles[first[k] & 0xFFFF]; if (bound != slot) { Bind(c, p); bound = slot; } ref var m = ref pieces[ThicketShapes.At((int)p.Shape.Kind, q.Layer, many[k] >> 28)]; c->DrawIndexedInstanced((uint)m.Count, (uint)(many[k] & 0xFFFFFFF), (uint)m.First, m.Base, (uint)q.At); }
     }
-    /// <summary>Light around seed heads and what drifts off them, after everything solid.</summary>
+    /// <summary>Light around seed heads and what drifts off them, after everything solid. Every other plant is enough.</summary>
     public void PaintGlow(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11RasterizerState* flat, ID3D11DepthStencilState* test, ID3D11BlendState* over)
     {
         if (!anyGlow) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(glowL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(glowVs, null, 0); c->PSSetShader(glowPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(over, null, ~0u); c->OMSetDepthStencilState(test, 0);
-        int bound = -1; for (int i = tiles - 1; i >= 0; i--) { int k = order[i], slot = first[k] >> 16; var p = kept[slot]!; ref var q = ref p.Tiles[first[k] & 0xFFFF]; if (q.Layer == 0) continue; if (bound != slot) { Bind(c, p); bound = slot; } c->DrawInstanced(12, (uint)(many[k] & 0xFFFFFFF), 0, (uint)q.At); }
+        int bound = -1; for (int i = tiles - 1; i >= 0; i--) { int k = order[i], slot = first[k] >> 16; var p = kept[slot]!; ref var q = ref p.Tiles[first[k] & 0xFFFF]; if (q.Layer == 0) continue; if (bound != slot) { Bind(c, p); bound = slot; } c->DrawInstanced(12, (uint)((many[k] & 0xFFFFFFF) + 1) / 2, 0, (uint)q.At); }
     }
     void Bind(ID3D11DeviceContext* c, Patch p) { var v = stackalloc ID3D11Buffer*[2]; v[0] = leaves; v[1] = p.Stands; var a = stackalloc uint[4]; a[0] = (uint)sizeof(Leaf); a[1] = (uint)sizeof(Stand); a[2] = a[3] = 0; c->IASetVertexBuffers(0, 2, v, a, a + 2); }
     static void Views(ID3D11DeviceContext* c, ID3D11ShaderResourceView* a, ID3D11ShaderResourceView* b, ID3D11ShaderResourceView* d) { var v = stackalloc ID3D11ShaderResourceView*[3]; v[0] = a; v[1] = b; v[2] = d; c->VSSetShaderResources(0, 3, v); c->PSSetShaderResources(0, 3, v); }
