@@ -1,0 +1,40 @@
+name: Draw kith
+
+# Real Direct3D on Windows without a graphics card. The pictures are kept with the run.
+on:
+  push:
+    branches: [r-gfx, inworld]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  draw:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DALAMUD_HOME: ${{ github.workspace }}/../dalamud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Get Dalamud
+        shell: bash
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/dalamud.zip" https://raw.githubusercontent.com/goatcorp/dalamud-distrib/main/latest.zip
+          mkdir -p "$DALAMUD_HOME"
+          unzip -q "$RUNNER_TEMP/dalamud.zip" -d "$DALAMUD_HOME"
+      - name: Draw and check
+        shell: bash
+        run: dotnet run --project tests/RenderTest -c Release -- "$RUNNER_TEMP/render"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: render
+          path: ${{ runner.temp }}/render
