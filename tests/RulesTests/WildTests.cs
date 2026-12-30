@@ -76,7 +76,7 @@ static class WildTests
         // Quiet corners and busy ones
         {
             var z = Zones.Get(148, true)!; var by = new List<int>(); var b = new List<float>(); var l = new List<WildSpawn>(); for (int i = 0; i < 900; i++) { Spawner.SpawnsNear(148, 0, i % 30 * 180, i / 30 * 180, T0, false, 90, l); by.Add(l.Sum(w => Kiths(w).Count())); } for (int x = 0; x < 400; x++) for (int y = 0; y < 400; y++) b.Add(Spawner.Bustle(148, x, y, 20000)); by.Sort(); b.Sort();
-            Check("busy meadows and quiet corners", by[45] < 18 && by[^45] > 40 && Math.Abs(b.Average() - 1) < .05, $"kith within 90 yalms: {by[45]} in a quiet spot, {by[450]} usually, {by[^45]} in a busy one; bustle {b[8000]:0.0} to {b[^8000]:0.0}, average {b.Average():0.00}");
+            Check("busy meadows and quiet corners", by[45] is > 4 and < 20 && by[^45] > 40 && Math.Abs(b.Average() - 1) < .05, $"kith within 90 yalms: {by[45]} in a quiet spot, {by[450]} usually, {by[^45]} in a busy one; bustle {b[8000]:0.0} to {b[^8000]:0.0}, average {b.Average():0.00}");
         }
         // An hour of play
         {

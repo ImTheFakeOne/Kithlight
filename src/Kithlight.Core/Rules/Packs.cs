@@ -33,11 +33,11 @@ public static partial class Spawner
     const int Mythic = 24;
 
     // --- Quiet corners and favourite spots ---
-    /// <summary>How busy a cell is: about 0.1 where hardly anyone goes, 1 usually, 2 where everybody meets. It averages 1, changes over a hundred yalms or so, and moves on from day to day.</summary>
+    /// <summary>How busy a cell is: a quarter where hardly anyone goes, 1 usually, nearly 2 where everybody meets. It averages 1, changes over a hundred yalms or so, and moves on from day to day.</summary>
     public static float Bustle(uint territory, long cx, long cz, long day)
     {
         const int Wide = 4; long gx = Math.DivRem(cx, Wide).Quotient, gz = Math.DivRem(cz, Wide).Quotient; if (cx < gx * Wide) gx--; if (cz < gz * Wide) gz--; float tx = Ease((cx - gx * Wide + .5f) / Wide), tz = Ease((cz - gz * Wide + .5f) / Wide);
-        float At(long x, long y) => new Rng(Rng.Hash(territory, x, y, day, 79)).Int(100) switch { < 35 => .1f, < 70 => 1, _ => 2.05f };
+        float At(long x, long y) => new Rng(Rng.Hash(territory, x, y, day, 79)).Int(100) switch { < 35 => .25f, < 70 => 1, _ => 1.875f };
         return (At(gx, gz) * (1 - tx) + At(gx + 1, gz) * tx) * (1 - tz) + (At(gx, gz + 1) * (1 - tx) + At(gx + 1, gz + 1) * tx) * tz; static float Ease(float t) => t * t * (3 - 2 * t);
     }
     /// <summary>Which quarter of an hour a cell is in. Each keeps its own time, so a meadow never changes all at once.</summary>
@@ -58,7 +58,7 @@ public static partial class Spawner
             w.Size = n < 3 ? .95f + r.Float() * .1f : i == 0 ? p.Mixed ? 1.04f : 1.12f : .88f + r.Float() * .1f;
             // Half of all pairs are two of a kind.
             if (r.Percent(PairPercent(zone))) { int second = (int)Rng.Hash(seed, 2, i), lv = Math.Max(zone.MinLevel, w.Kith.Level - r.Range(0, 2)); w.Partner = w.Kith.Species != Mythic && r.Percent(50) ? KithFactory.Create(w.Kith.Species, Math.Max(lv, GameData.GetSpecies(w.Kith.Species).WildFrom), second, r.Int(PrismaticOdds) == 0) : Stray(ref r, table, second); if (w.Partner.Species == table[^1].Species) w.Notable = true; }
-            room[i] = Broad(w.Kith) * w.Size + (w.Partner is { } two ? Broad(two) + .35f : 0); float wide = MathF.Min(4.4f, 1.3f + n * .45f + room[0]); 
+            room[i] = Broad(w.Kith) * w.Size + (w.Partner is { } two ? Broad(two) + .35f : 0); float wide = MathF.Min(4.4f, 1.3f + n * .45f + room[0]);
             for (int t = 0; i > 0 && t < 80; t++)
             {
                 float dx = (r.Float() * 2 - 1) * wide, dz = (r.Float() * 2 - 1) * wide; if (t % 8 == 7 && wide < 6.5f) wide *= 1.1f; bool ok = dx * dx + dz * dz <= wide * wide || t > 70; for (int j = 0; ok && j < i; j++) { float ax = dx - px[j], az = dz - pz[j], need = room[i] + room[j] + .55f; ok = ax * ax + az * az >= need * need; } px[i] = dx; pz[i] = dz; if (ok) break;
