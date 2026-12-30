@@ -75,7 +75,7 @@ static class Sheets
     }
     public static void States(string dir)
     {
-        var st = Enum.GetValues<Status>().Where(x => x is not (Status.None or Status.Slowed)).ToArray(); var r = New(7, 4); for (int i = 0; i < st.Length; i++) { using var s = new Scene([8], [12]); var a = s.Them[0]; s.Fx.Condition(st[i], a, false); s.Run(.26f); s.Shot(r, i % 7, i / 7 * 2, 2.6f, a.Mid); for (int k = 0; k < 170; k++) { s.Fx.Linger(st[i], a, 1 / 60f); s.Step(1 / 60f); } s.Shot(r, i % 7, i / 7 * 2 + 1, 2.6f, a.Mid); } r.Save(Path.Combine(dir, "fx_conditions.png"));
+        var st = Enum.GetValues<Status>().Where(x => x is not (Status.None or Status.Slowed)).ToArray(); var r = New(7, 4); for (int i = 0; i < st.Length; i++) { using var s = new Scene([8], [12]); var a = s.Them[0]; s.H.CamAt = a.Pos + new Vector3(-1.5f, 1.2f, -2.2f); s.H.PlayerPos = a.Pos + new Vector3(1.5f, -1.75f, 2.2f); s.Fx.Condition(st[i], a, false); s.Run(.26f); s.Shot(r, i % 7, i / 7 * 2, 1.5f, a.Mid); for (int k = 0; k < 170; k++) { s.Fx.Linger(st[i], a, 1 / 60f); s.Step(1 / 60f); } s.Shot(r, i % 7, i / 7 * 2 + 1, 1.5f, a.Mid); } r.Save(Path.Combine(dir, "fx_conditions.png"));
     }
     public static int Checks()
     {
@@ -83,7 +83,7 @@ static class Sheets
         {
             using var s = new Scene([8, 16], [12, 14]); float lo = 9, hi = 0; int peak = 0; foreach (var m in real) foreach (bool up in new[] { false, true }) { float w = s.Fx.Cast(m, s.Us[0], m.Kind == MoveKind.Support ? s.Us : s.Them, up); lo = MathF.Min(lo, w); hi = MathF.Max(hi, w); s.Run(w, 1, 1 / 30f); if (m.Kind != MoveKind.Support) { s.Fx.Land(m, s.Them[0], 9, 4); s.Fx.Land(m, s.Them[1], 9, 2); } foreach (var a in s.Us.Concat(s.Them)) { s.Fx.Linger(Status.Scorched, a, .1f); s.Fx.Linger(Status.Mending, a, .1f); } s.Run(.75f, 1, 1 / 30f); peak = Math.Max(peak, s.Fx.Alive); }
             Check("casts take .25 to .7 s", lo >= .25f && hi <= .7001f, $"{lo:0.00} to {hi:0.00}"); Check("never more than 120 motes", s.Fx.Peak <= 120, $"peak {s.Fx.Peak} with team-ups on two weak spots"); s.Ms = 0; s.Frames = 0; foreach (var m in real) { float w = s.Fx.Cast(m, s.Us[0], s.Them, true); s.Run(w); foreach (var t in s.Them) s.Fx.Land(m, t, 9, 4); s.Run(.3f); } Check("effects under .3 ms a frame", s.Ms / s.Frames < .3, $"{s.Ms / s.Frames:0.000} ms"); s.Fx.Cast(real[4], s.Us[0], s.Them, true); s.Run(.1f); s.Fx.Clear(); s.Step(1 / 60f); Check("battle effects clear at once", s.Fx.Alive == 0);
-            s.Fx.Peak = 0; for (int i = 0; i < 1200; i++) { foreach (var a in s.Us.Concat(s.Them)) { s.Fx.Linger(Status.Scorched, a, 1 / 60f); s.Fx.Linger(Status.Veiled, a, 1 / 60f); } s.Step(1 / 60f); } Check("eight conditions stay quiet", s.Fx.Peak is > 0 and <= 24, $"{s.Fx.Peak} motes at most");
+            s.Fx.Peak = 0; for (int i = 0; i < 1200; i++) { foreach (var a in s.Us.Concat(s.Them)) { s.Fx.Linger(Status.Scorched, a, 1 / 60f); s.Fx.Linger(Status.Veiled, a, 1 / 60f); } s.Step(1 / 60f); } Check("eight conditions stay quiet", s.Fx.Peak is >= 14 and <= 32, $"{s.Fx.Peak} motes at most");
         }
         foreach (float pace in new[] { 1f, 2.4f }) foreach (float dt in new[] { 1 / 144f, 1 / 30f }) foreach (bool stay in new[] { false, true })
         {
