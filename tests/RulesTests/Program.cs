@@ -1,5 +1,6 @@
 using Kithlight.Core;
 int fail = 0; void Check(string n, bool ok, string info = "") { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {n} {info}"); if (!ok) fail++; }
+if (Environment.GetEnvironmentVariable("ONLY") == "wild") { WildTests.Run(Check); Console.WriteLine(fail == 0 ? "ALL PASS" : $"{fail} FAILED"); return fail; }
 // Chart: every element beats two and is beaten by two
 foreach (var e in Enum.GetValues<Element>().Skip(1)) if (GameData.StrongAgainst(e).Count() is < 2 or > 3 || Enum.GetValues<Element>().Skip(1).Count(a => GameData.StrongAgainst(a).Contains(e)) is < 2 or > 3) Check("chart " + e, false);
 Check("species", GameData.AllSpecies.Count == 51 && GameData.AllSpecies.Select(s => s.Name).Distinct().Count() == 51 && GameData.Moves.Values.Select(m => m.Name).Distinct().Count() == GameData.Moves.Count && GameData.AllSpecies.All(s => s.Learnset.All(l => GameData.Moves.ContainsKey(l.MoveKey)) && s.Learnset.Any(l => l.Level == 1)));
@@ -9,6 +10,7 @@ MoveTests.Run(Check);
 // XP pacing
 { var k = KithFactory.Create(1, 5, 3); var s = "  wins per level: "; for (int lv = 5; lv < 100; lv += 11) { var me = KithFactory.Create(1, lv, 1); int f = 0; while (me.Level == lv) { KithFactory.AddXp(me, KithFactory.XpReward(KithFactory.Create(Spawner.Grow(10, lv), lv, f), lv, true), 100); f++; } s += $"L{lv}:{f} "; } Console.WriteLine(s); var r = KithFactory.AddXp(k, 10_000_000, 100); Check("evolution", k.Species == 3 && k.Level == 100 && r.EvolvedFrom == 1, $"-> {GameData.GetSpecies(k.Species).Name}, pending {r.PendingMoves.Count}"); var c = KithFactory.Create(1, 16, 1); KithFactory.AddXp(c, 999999, 16); Check("level cap", c.Level == 16); }
 GrowthTests.Run(Check);
+WildTests.Run(Check);
 // Sanitise
 { var bad = new Kith { Species = 6, Level = 9999, Talents = [999, -4], Moves = ["hax", null!, "em4p", "em4p"], Nickname = new string('\n', 9) + new string('x', 5000), Temperament = -3, Hp = 999999, Elder = true }; bool ok = KithFactory.Sanitize(bad) && bad is { Level: 100, Elder: false } && bad.Talents.Length == 7 && bad.Talents.Max() <= 31 && bad.Moves.Count is > 0 and <= 4 && bad.Nickname.Length <= 16 && bad.Hp <= KithFactory.MaxHp(bad); Check("sanitise", ok); Check("sanitise rejects", !KithFactory.Sanitize(new Kith { Species = 999 }) && !KithFactory.Sanitize(null)); Check("sanitise nulls", KithFactory.Sanitize(new Kith { Species = 1, Talents = null!, Moves = null!, Nickname = null! })); }
 // Spawns

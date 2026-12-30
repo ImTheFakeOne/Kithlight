@@ -1,0 +1,61 @@
+name: Draw kith
+
+# Real Direct3D on Windows without a graphics card. The pictures are kept with the run.
+on:
+  push:
+    branches: [r-gfx, inworld]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  draw:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DALAMUD_HOME: ${{ github.workspace }}/../dalamud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Get Dalamud
+        shell: pwsh
+        run: |
+          curl.exe -sSfL -o "$env:RUNNER_TEMP/dalamud.zip" https://raw.githubusercontent.com/goatcorp/dalamud-distrib/main/latest.zip
+          Expand-Archive "$env:RUNNER_TEMP/dalamud.zip" "$env:DALAMUD_HOME"
+      - name: Let Direct3D check our work
+        shell: pwsh
+        continue-on-error: true
+        timeout-minutes: 6
+        run: Add-WindowsCapability -Online -Name Tools.Graphics.DirectX~~~~0.0.1.0
+      - name: Draw and check
+        shell: bash
+        run: dotnet run --project tests/RenderTest -c Release -- "$RUNNER_TEMP/render"
+      - name: Play the game and draw it
+        if: always()
+        shell: bash
+        run: dotnet run --project tests/WorldTest -c Release -- "$RUNNER_TEMP/render"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: render
+          path: ${{ runner.temp }}/render
+      # Small copies in the log, for whoever can read logs but not download files.
+      - name: Pictures as text
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $jpg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $how = New-Object System.Drawing.Imaging.EncoderParameters 1
+          $how.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), ([long]90)
+          Get-ChildItem "$env:RUNNER_TEMP/render" -Filter *.png | ForEach-Object {
+            $m = New-Object System.IO.MemoryStream; $b = [System.Drawing.Image]::FromFile($_.FullName); $b.Save($m, $jpg, $how); $t = [Convert]::ToBase64String($m.ToArray())
+            for ($i = 0; $i -lt $t.Length; $i += 8000) { "PIC $($_.BaseName) $($t.Substring($i, [Math]::Min(8000, $t.Length - $i)))" }
+          }

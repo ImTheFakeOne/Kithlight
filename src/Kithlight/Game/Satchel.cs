@@ -26,7 +26,7 @@ public sealed class Satchel(KithGame g)
         if (Page == Page.Trade && g.Trade is not null) { Trading(); return; } if (Page == Page.Trade) Page = Page.Team;
         for (int i = 0; i < Nav.Length; i++) if (ui.Button(R(0, 104 + i * 56, 216, 48), Nav[i].T, true, Ui.Gold, 19, Page == Nav[i].P, "", "", A)) { Show(Nav[i].P); return; }
         if (ui.Button(R(0, 746, 216, 48), "Close", true, Ui.Green, 19, false, "Tab", "", A)) { Close(); return; } bool sure = g.Clock - leaving < 4; if (ui.Button(R(0, 808, 216, 48), sure ? "Press again to leave" : "Leave Kithlight", true, Ui.Red, 17, sure, "", "", A)) { if (sure) { leaving = -9; g.Leave(); return; } leaving = g.Clock; }
-        ui.Panel(R(240, 0, 1260, 856), A, Ui.Gold, 14, "page"); switch (Page) { case Page.Team: Team(); break; case Page.Den: Den(); break; case Page.Book: Book(); break; case Page.Roads: Map(); break; case Page.Keepers: Keepers(); break; case Page.Shop: Store(); break; case Page.Help: Battles(); break; case Page.Settings: Options(); break; }
+        ui.Panel(R(240, 0, 1260, 856), A, Ui.Gold, 14, "page"); switch (Page) { case Page.Team: Team(); break; case Page.Den: Den(); break; case Page.Book: Book(); break; case Page.Roads: Map(); break; case Page.Keepers: Keepers(); break; case Page.Shop: Store(); break; case Page.Help: Battles(); break; case Page.Settings: Options(); HowMany(); break; }
     }
     void Title(string t, string more = "") { ui.Text(t, P(264, 20), 26, Ui.Gold, A); if (more != "") ui.TextFit(more, P(264, 56), 17, 1100, Ui.Cream, A); }
 
@@ -104,8 +104,8 @@ public sealed class Satchel(KithGame g)
         for (int i = 0; i < shown; i++) { int at = i == shown - 1 && top >= shown ? top : i; var (z, day, night) = home[at]; y += 24; bool most = Math.Max(day, night) == best; string lv = $"Lv. {z.MinLevel}-{z.MaxLevel}"; ui.Text(lv, P(1370, y), 15, Ui.Gold, A, 1); if (most) Lamp(P(1011, y + 10), Ui.Gold, false); ui.TextFit(z.Name, P(1024, y), 16, 346 - ui.Measure(lv, 15).X / s - 10, most ? Ui.Gold : Ui.Cream, A); Share(P(1420, y), day); Share(P(1476, y), night); }
         if (home.Count > shown) ui.Text($"and {home.Count - shown} more. A flame marks the best odds.", P(1024, y + 24), 15, Ui.Dim, A);
     }
-    /// <summary>How common something is, as a percentage in a colour that says it at a glance.</summary>
-    void Share(Vector2 at, int percent) => ui.Text(percent == 0 ? "-" : $"{percent}%", at, 15, percent >= 20 ? Ui.Green : percent >= 8 ? Ui.Cream : percent > 0 ? 0xF0B942 : Ui.Dim, A, 1);
+    /// <summary>How common something is among ordinary kith, as a percentage in a colour that says it at a glance. The rare find comes and goes by itself, so it has no share.</summary>
+    void Share(Vector2 at, int percent) => ui.Text(percent == 0 ? "-" : percent < 4 ? "rare" : $"{percent}%", at, 15, percent >= 20 ? Ui.Green : percent >= 8 ? Ui.Cream : percent > 0 ? 0xF0B942 : Ui.Dim, A, 1);
     static int ShareOf(ZoneInfo z, int species, bool night) { int n = 0; foreach (var e in Spawner.Table(z, night)) if (e.Species == species) n += e.Percent; return n; }
     /// <summary>How hard a species is to win over with a lantern, in words.</summary>
     static (string, uint) Ease(int rate) => rate >= 200 ? ("Very easy", Ui.Green) : rate >= 140 ? ("Easy", Ui.Green) : rate >= 90 ? ("Takes a few tries", Ui.Cream) : rate >= 60 ? ("Tricky", 0xF0B942) : rate >= 20 ? ("Hard", 0xF0B942) : ("Hardly ever stays", Ui.Red);
@@ -243,8 +243,16 @@ public sealed class Satchel(KithGame g)
     static readonly (string K, string T)[] Keys = [("F", "Approach, talk and continue"), ("Tab", "Open or close the satchel"), ("Esc", "Go back"), ("1 to 4", "Choose a move"), ("5", "Rest"), ("6", "Lanterns"), ("7", "Swap kith"), ("8", "Items"), ("9", "Go back, or leave a battle")];
     void Options()
     {
-        var c = g.Cfg; Title("Settings"); Slide(1, 264, 80, "Sound effects", c.SfxVolume, 0, 1, v => c.SfxVolume = v); Slide(2, 264, 130, "Music", c.MusicVolume, 0, 1, v => c.MusicVolume = v); Slide(3, 264, 180, "Interface size", Math.Clamp(c.UiScale, .8f, 1.3f), .8f, 1.3f, v => c.UiScale = v, true); Tick(R(264, 236, 900, 36), "Mute FFXIV's own music while playing", c.MuteGameMusic, v => c.MuteGameMusic = v); Tick(R(264, 282, 900, 36), "Hide FFXIV's hotbars and other interface while playing", c.HideHud, v => c.HideHud = v); Tick(R(264, 328, 900, 36), "Bold wild kith may run up and start a battle", c.BoldKith, v => c.BoldKith = v); Tick(R(264, 374, 900, 36), "Start Kithlight by itself when I log in", c.StartWithGame, v => c.StartWithGame = v);
-        ui.Text("Keys", P(264, 442), 22, Ui.Gold, A); for (int i = 0; i < Keys.Length; i++) { var p = P(264 + i / 3 * 404, 482 + i % 3 * 40); ui.Key(Keys[i].K, p, A); ui.TextFit(Keys[i].T, p + new Vector2(74 * ui.S, 3 * ui.S), 17, 320, Ui.Cream, A); } ui.Para("Walk, jump, ride and teleport exactly as you do in FFXIV. If real combat, a duty or a cutscene begins, Kithlight steps aside and FFXIV's interface comes back.", P(264, 622), 17, 1200 * ui.S, Ui.Cream, A); ui.Text("Your travels so far", P(264, 700), 22, Ui.Gold, A); ui.TextFit($"{g.Save.BattlesWon:N0} battles won, {g.Save.RivalsBeaten:N0} rivals beaten, {g.Save.DuelsWon:N0} duels won", P(264, 736), 17, 1200, Ui.Cream, A);
+        var c = g.Cfg; Title("Settings"); Slide(1, 264, 80, "Sound effects", c.SfxVolume, 0, 1, v => c.SfxVolume = v); Slide(2, 264, 130, "Music", c.MusicVolume, 0, 1, v => c.MusicVolume = v); Slide(3, 264, 180, "Interface size", Math.Clamp(c.UiScale, .8f, 1.3f), .8f, 1.3f, v => c.UiScale = v, true); Tick(R(264, 236, 900, 36), "Mute FFXIV's own music while playing", c.MuteGameMusic, v => c.MuteGameMusic = v); Tick(R(264, 276, 900, 36), "Hide FFXIV's hotbars and other interface while playing", c.HideHud, v => c.HideHud = v); Tick(R(264, 316, 900, 36), "Bold wild kith may run up and start a battle", c.BoldKith, v => c.BoldKith = v); Tick(R(264, 356, 900, 36), "Start Kithlight by itself when I log in", c.StartWithGame, v => c.StartWithGame = v); Tick(R(264, 396, 900, 36), "Kith in the world: walls and people hide them", c.InWorld, v => c.InWorld = v); if (g.Host.Drawing != "") ui.Text(g.Host.Drawing, P(302, 431), 15, Ui.Dim, A);
+        ui.Text("Keys", P(264, 464), 22, Ui.Gold, A); for (int i = 0; i < Keys.Length; i++) { var p = P(264 + i / 3 * 404, 502 + i % 3 * 38); ui.Key(Keys[i].K, p, A); ui.TextFit(Keys[i].T, p + new Vector2(74 * ui.S, 3 * ui.S), 17, 320, Ui.Cream, A); } ui.Para("Walk, jump, ride and teleport exactly as you do in FFXIV. If real combat, a duty or a cutscene begins, Kithlight steps aside and FFXIV's interface comes back.", P(264, 622), 17, 1200 * ui.S, Ui.Cream, A); ui.Text("Your travels so far", P(264, 700), 22, Ui.Gold, A); ui.TextFit($"{g.Save.BattlesWon:N0} battles won, {g.Save.RivalsBeaten:N0} rivals beaten, {g.Save.DuelsWon:N0} duels won", P(264, 736), 17, 1200, Ui.Cream, A);
+    }
+
+    static readonly string[] many = ["Few", "Normal", "Many"];
+    /// <summary>How many wild kith are shown at once. Who is out there stays the same for everybody.</summary>
+    void HowMany()
+    {
+        ui.Text("How many wild kith", P(1180, 236), 18, Ui.Cream, A); for (int i = 0; i < 3; i++) if (ui.Button(R(1180 + i * 98, 266, 92, 38), many[i], true, Ui.Gold, 17, g.Cfg.WildKith == i, "", "", A) && g.Cfg.WildKith != i) { g.Cfg.WildKith = i; g.SaveSettings(); g.Host.Play(Sfx.Click); }
+        ui.Para(g.Life.Held ? "Drawn the simple way right now, so 14 at most." : "Who lives there stays the same for everybody. Try fewer if the game slows down.", P(1180, 314), 15, 288 * ui.S, g.Life.Held ? 0xF0B942 : Ui.Dim, A, 4);
     }
 
     // --- Trading ---

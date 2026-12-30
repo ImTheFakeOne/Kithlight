@@ -7,7 +7,12 @@ public sealed record ZoneInfo(uint Territory, string Name, ElementWeight[] Eleme
 public sealed record ElderInfo(int Index, string Name, string SigilName, uint Territory, string ZoneName, int Species, int Level, string Greeting);
 public sealed class WildSpawn { public string Id = ""; public float X, Z, Facing; public required Kith Kith;
     /// <summary>The second of a pair, or null when it is alone.</summary>
-    public Kith? Partner; }
+    public Kith? Partner;
+    /// <summary>Everyone who stands together shares a Band. Place 0 of `Of` is the head of the group.</summary>
+    public long Band; public int Place, Of = 1; /// <summary>A little bigger or smaller than most of its kind. Only for show.</summary>
+    public float Size = 1; /// <summary>Something special: the zone's rare find, the mythic or anything prismatic. It is shown whatever the setting, as soon as you are near enough (see Spawner.SpecialFrom).</summary>
+    public bool Notable; /// <summary>0 is always shown, 1 with the usual number of wild kith or more, 2 only with many.</summary>
+    public int Tier; }
 /// <summary>One line of a zone's encounter table: how much of what lives there is this species, and at what levels.</summary>
 public readonly record struct SpawnEntry(int Species, int Percent, int MinLevel, int MaxLevel);
 public enum SightKind { Rival, Pickup }
@@ -78,7 +83,7 @@ public static class Zones
 }
 
 /// <summary>Decides where everything stands from the zone and the clock alone, so every player sees the same world without a server.</summary>
-public static class Spawner
+public static partial class Spawner
 {
     public const float Cell = 26f; public const int SlotSeconds = 900;
     static long Floor(float v) => (long)MathF.Floor(v / Cell);
@@ -94,7 +99,7 @@ public static class Spawner
     // --- Encounter tables ---
     /// <summary>The mythic walks at night, where kith are at least this strong, once in so many.</summary>
     public const int MythicFrom = 40, MythicOdds = 700;
-    /// <summary>One wild kith in so many is prismatic. Far kinder than one in several thousand, because only a few kith stand around you at a time and everyone shares the same ones.</summary>
+    /// <summary>One wild kith in so many is prismatic. Far kinder than one in several thousand, because everyone shares the same few special kith.</summary>
     public const int PrismaticOdds = 2048;
     static readonly System.Collections.Concurrent.ConcurrentDictionary<(uint, bool), IReadOnlyList<SpawnEntry>> tables = new();
     /// <summary>What lives in a zone by day or by night, most common first. The percentages add up to 100, and the last is the zone's rare find.</summary>
@@ -142,29 +147,11 @@ public static class Spawner
         list = list.OrderByDescending(e => e.Percent).ToList(); Put(rare.E, 100 - list.Sum(e => e.Percent)); return list;
     }
     static SpawnEntry Roll(ref Rng r, IReadOnlyList<SpawnEntry> t) { int n = r.Int(100); foreach (var e in t) if ((n -= e.Percent) < 0) return e; return t[0]; }
-    static Kith Meet(ref Rng r, ZoneInfo z, IReadOnlyList<SpawnEntry> t, bool night, int seed)
-    {
-        bool pris = r.Int(PrismaticOdds) == 0; if (night && z.MaxLevel >= MythicFrom && r.Int(MythicOdds) == 0) return KithFactory.Create(24, r.Range(Math.Max(MythicFrom, z.MinLevel), z.MaxLevel), seed, pris); var e = Roll(ref r, t); return KithFactory.Create(e.Species, r.Range(e.MinLevel, e.MaxLevel), seed, pris);
-    }
     /// <summary>How many in a hundred wild meetings are with two at once: none until a zone starts at level 8, then slowly more, up to a third.</summary>
     public static int PairPercent(ZoneInfo z) => z.MinLevel < 8 ? 0 : Math.Min(33, 10 + (z.MinLevel - 8) / 2);
     /// <summary>No wild kith or rival's kith is a grown form below this level, even where yours could be.</summary>
     public const int GrownFrom = 20;
     public static int Grow(int no, int level) { for (var s = GameData.GetSpecies(no); s.EvolvesTo != 0 && level >= Math.Max(s.EvolveLevel + 2, GrownFrom); s = GameData.GetSpecies(no)) no = s.EvolvesTo; return no; }
-
-    public static void SpawnsNear(uint territory, uint instance, float x, float z, long unix, bool night, float radius, List<WildSpawn> into)
-    {
-        into.Clear(); var zone = Zones.Get(territory, false); if (zone is null || !float.IsFinite(x + z)) return; long slot = Math.DivRem(unix, SlotSeconds).Quotient; var table = Table(zone, night);
-        for (long cx = Floor(x - radius); cx <= Floor(x + radius); cx++) for (long cz = Floor(z - radius); cz <= Floor(z + radius); cz++)
-        {
-            long seed = Rng.Hash(territory, instance, cx, cz, slot, night ? 1 : 0); var r = new Rng(seed); if (!r.Percent(38)) continue;
-            float px = (cx + .12f + r.Float() * .76f) * Cell, pz = (cz + .12f + r.Float() * .76f) * Cell; if ((px - x) * (px - x) + (pz - z) * (pz - z) > radius * radius) continue;
-            var w = new WildSpawn { Id = $"{territory}.{instance}.{cx}.{cz}.{slot}.{(night ? 1 : 0)}", X = px, Z = pz, Facing = r.Float() * MathF.Tau, Kith = Meet(ref r, zone, table, night, (int)seed) };
-            // Half of all pairs are two of a kind.
-            if (r.Percent(PairPercent(zone))) { int second = (int)Rng.Hash(seed, 2), lv = Math.Max(zone.MinLevel, w.Kith.Level - r.Range(0, 2)); w.Partner = w.Kith.Species != 24 && r.Percent(50) ? KithFactory.Create(w.Kith.Species, Math.Max(lv, GameData.GetSpecies(w.Kith.Species).WildFrom), second, r.Int(PrismaticOdds) == 0) : Meet(ref r, zone, table, false, second); }
-            into.Add(w);
-        }
-    }
 
     static readonly string[] First = ["Maren", "Odd", "Fenwick", "Ysolde", "Tamsin", "Corviner", "Bertrand", "Hesper", "Joss", "Linnet", "Orrin", "Petra", "Quill", "Rowan", "Sabine", "Tobin", "Una", "Wystan", "Isaura", "Dov"];
     static readonly string[] Title = ["Kiln-tender", "Tidewalker", "Moss-reader", "Kite-flyer", "Cairn-stacker", "Snow-sweeper", "Dusk-lister", "Lamplighter", "Storm-counter", "Kettle-mender", "Mushroom-taster", "Daydreamer"];

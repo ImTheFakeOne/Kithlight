@@ -1,15 +1,15 @@
-using System.Numerics; using Dalamud.Bindings.ImGui; using Kithlight.Core; using Kithlight.Core.Models;
+using System.Numerics; using Dalamud.Bindings.ImGui; using Kithlight.Core; using Kithlight.Core.Models; using Kithlight.Render;
 namespace Kithlight.Game;
 
 /// <summary>What a mote is drawn as. Ground lies flat, Bolt and Shaft reach from P to To, the rest face the viewer.</summary>
-public enum Shape : byte { Glow, Flame, Drop, Leaf, Shard, Rock, Ring, Ground, Crescent, Bolt, Streak, Star, Bubble, Smoke, Shaft, Slash, Fold }
+public enum Shape : byte { Glow, Flame, Drop, Leaf, Shard, Rock, Ring, Ground, Crescent, Bolt, Streak, Star, Bubble, Smoke, Shaft, Slash, Fold, /*a soft round light, as from a lantern*/ Light }
 public struct Mote
 {
     public Shape S; public Vector3 P, V, From, To, Anchor; public float Life, Max, Size, End, Rot, Spin, Grav, Drag, Curl, Orbit, Wait, Alpha; public uint C, D; /// <summary>Homing glides from From to To whatever else happens. Held stays drawn behind its anchor when it is further away.</summary>
     public bool Homing, Held;
 }
 /// <summary>Little drawn shapes with colour and character: tongues of flame, leaves, shards, rings. Runs on the time it is given, and never holds more than its limit.</summary>
-public sealed class Motes(IGameHost host, int limit)
+public sealed class Motes(Stage stage, IGameHost host, int limit)
 {
     readonly List<Mote> all = new(limit); readonly MeshFrame f = new() { Pos = new Vector2[9000], Color = new uint[9000], Indices = new ushort[24000] }; readonly Random rng = new(11); float px; Vector3 cam; public int Count => all.Count; public int Peak;
     public float R() => rng.NextSingle() * 2 - 1; public float U() => rng.NextSingle();
@@ -37,9 +37,9 @@ public sealed class Motes(IGameHost host, int limit)
     // --- Drawing ---
     /// <summary>The camera is read once a pass: asking for it at every point costs more than the drawing.</summary>
     RenderView view; bool Project(Vector3 w, out Vector2 s) { var c = Vector4.Transform(new Vector4(w, 1), view.ViewProj); s = default; if (c.W < .1f) return false; s = view.Origin + new Vector2(.5f * (c.X / c.W + 1), .5f * (1 - c.Y / c.W)) * view.Size; return true; }
-    public void Begin() { f.VertexCount = f.IndexCount = 0; f.Min = new(float.MaxValue); f.Max = new(float.MinValue); var v = view = host.View; px = .5f * v.Size.Y * new Vector3(v.ViewProj.M12, v.ViewProj.M22, v.ViewProj.M32).Length(); cam = v.CameraPos; }
-    public void Draw(bool front) { for (int i = 0; i < all.Count; i++) { var m = all[i]; if (m.Wait > 0) continue; bool back = m.S is Shape.Ground or Shape.Shaft || m.Held && Vector3.DistanceSquared(m.P, cam) > Vector3.DistanceSquared(m.Anchor with { Y = m.P.Y }, cam); if (back != front) Paint(m); } }
-    public void End(ImDrawListPtr dl) { if (f.IndexCount > 0) Stage.Emit(dl, f, host.ChatRect); }
+    public void Begin() { world = stage.Filling; if (world is not null) { cam = stage.Eye; return; } f.VertexCount = f.IndexCount = 0; f.Min = new(float.MaxValue); f.Max = new(float.MinValue); var v = view = host.View; px = .5f * v.Size.Y * new Vector3(v.ViewProj.M12, v.ViewProj.M22, v.ViewProj.M32).Length(); cam = v.CameraPos; }
+    public void Draw(bool front) { for (int i = 0; i < all.Count; i++) { var m = all[i]; if (m.Wait > 0) continue; bool back = m.S is Shape.Ground or Shape.Shaft || m.Held && Vector3.DistanceSquared(m.P, cam) > Vector3.DistanceSquared(m.Anchor with { Y = m.P.Y }, cam); if (back == front) continue; near = front; Paint(m); } near = front; }
+    public void End(ImDrawListPtr dl) { if (world is not null) world = null; else if (f.IndexCount > 0) Stage.Emit(dl, f, host.ChatRect); }
     int Dot(Vector2 p, uint c) { int n = f.VertexCount++; f.Pos[n] = p; f.Color[n] = c; f.Min = Vector2.Min(f.Min, p); f.Max = Vector2.Max(f.Max, p); return n; }
     void Tri(int a, int b, int c) { f.Indices[f.IndexCount++] = (ushort)a; f.Indices[f.IndexCount++] = (ushort)b; f.Indices[f.IndexCount++] = (ushort)c; }
     void Fan(Vector2 o, Vector2 x, Vector2 y, ReadOnlySpan<Vector2> rim, uint mid, uint edge) { int h = Dot(o, mid), b = f.VertexCount; foreach (var q in rim) Dot(o + x * q.X + y * q.Y, edge); for (int i = 0; i < rim.Length; i++) Tri(h, b + i, b + (i + 1) % rim.Length); }
@@ -49,12 +49,12 @@ public sealed class Motes(IGameHost host, int limit)
     /// <summary>Draws one shape at once, for things that are placed afresh every frame.</summary>
     public void Paint(in Mote m)
     {
-        if (f.VertexCount > 8800 || !Project(m.P, out var p)) return; float w = Vector4.Transform(new Vector4(m.P, 1), view.ViewProj).W, t = 1 - m.Life / m.Max; if (w < .3f) return; bool ring = m.S is Shape.Ring or Shape.Ground; float grow = ring ? .2f + .8f * (1 - (1 - t) * (1 - t)) : MathF.Min(1, .35f + t * 9) * (1 + (m.End - 1) * t);
+        if (world is not null) { Into(world, m); return; } if (f.VertexCount > 8800 || !Project(m.P, out var p)) return; float w = Vector4.Transform(new Vector4(m.P, 1), view.ViewProj).W, t = 1 - m.Life / m.Max; if (w < .3f) return; bool ring = m.S is Shape.Ring or Shape.Ground; float grow = ring ? .2f + .8f * (1 - (1 - t) * (1 - t)) : MathF.Min(1, .35f + t * 9) * (1 + (m.End - 1) * t);
         float r = MathF.Min(m.Size * grow * px / w, 420), a = m.Alpha * Math.Clamp((1 - t) * (ring ? 1.3f : 2.4f), 0, 1); if (r < .6f || a < .01f) return; float ang = m.Rot; if (m.S is Shape.Drop or Shape.Streak || m.S == Shape.Shard && m.Spin == 0 && m.V != default) { if (Project(m.P + m.V * .03f, out var q) && Vector2.DistanceSquared(p, q) > .01f) ang = MathF.Atan2(q.Y - p.Y, q.X - p.X); }
         var (sn, cs) = MathF.SinCos(ang); Vector2 x = new Vector2(cs, sn) * r, y = new Vector2(-sn, cs) * r; uint ink = Ui.Mix(m.C, 0x140E1E, .72f), line = Ui.C(ink, a * .62f);
         switch (m.S)
         {
-            case Shape.Glow: Soft(p, r * 2, m.C, a * .55f); Soft(p, r * .9f, m.D, a, 10); break; case Shape.Smoke: Soft(p, r * 1.6f, m.C, a * .75f); break;
+            case Shape.Glow: Soft(p, r * 2, m.C, a * .55f); Soft(p, r * .9f, m.D, a, 10); break; case Shape.Smoke or Shape.Light: Soft(p, r * 1.6f, m.C, a * .75f); break;
             case Shape.Flame: { float lick = MathF.Sin(m.Rot * 5 + t * 16) * .22f; x = new Vector2(1, 0) * r; y = new Vector2(-lick, 1) * r; Fan(p, x * 1.22f, y * 1.16f, flame, line, line); Fan(p, x, y, flame, Ui.C(m.C, a), Ui.C(m.C, a)); Fan(p + y * .22f, x * .56f, y * .6f, flame, Ui.C(m.D, a), Ui.C(m.D, a)); break; }
             case Shape.Drop: Fan(p, x * 1.2f, y * 1.28f, drop, line, line); Fan(p, x, y, drop, Ui.C(m.D, a), Ui.C(m.C, a)); break;
             case Shape.Leaf: { y *= .35f + .65f * MathF.Abs(MathF.Cos(m.Rot * .7f)); Fan(p, x * 1.16f, y * 1.34f, leaf, line, line); Fan(p, x, y, leaf, Ui.C(m.C, a), Ui.C(m.C, a)); int i = Dot(p + x * 1.35f, Ui.C(m.D, a)); Dot(p + x * .45f + y * .46f, Ui.C(m.D, a)); Dot(p - x * .5f + y * .4f, Ui.C(m.D, a)); Dot(p - x * 1.1f, Ui.C(m.D, a)); Tri(i, i + 1, i + 2); Tri(i, i + 2, i + 3); break; }
@@ -71,6 +71,52 @@ public sealed class Motes(IGameHost host, int limit)
             case Shape.Bolt: { if (!Project(m.To, out var q)) return; const int N = 7; uint h = (uint)(m.Rot * 977) + (uint)(m.Life * 24) * 7919; var d = q - p; float l = d.Length(); if (l < 2) return; var n = new Vector2(-d.Y, d.X) / l; var was = p; for (int i = 1; i <= N; i++) { h = h * 1664525 + 1013904223; float j = i == N ? 0 : ((h >> 12 & 1023) / 511.5f - 1) * MathF.Min(l * .11f, r * 7); var now = Vector2.Lerp(p, q, i / (float)N) + n * j; Band(was, now, r * 1.9f, r * 1.9f, Ui.C(m.C, a * .45f), Ui.C(m.C, a * .45f)); Band(was, now, r * .7f, r * .7f, Ui.C(m.D, a), Ui.C(m.D, a)); was = now; } break; }
         }
     }
+    // --- Drawing into the world ---
+    WorldFrame? world; bool near; const float Up = MathF.PI / 2;
+    /// <summary>How brightly a colour glows. Dark ones are laid over the picture instead of being added to it.</summary>
+    static bool Glows(uint c) => (c >> 16 & 255) * .3f + (c >> 8 & 255) * .59f + (c & 255) * .11f > 92;
+    /// <summary>One shape as motes and rings of the real renderer: long and curved ones are strings of soft dots. Sizes are in yalms here, and nothing is sorted: depth does that.</summary>
+    void Into(WorldFrame w, in Mote m)
+    {
+        float t = 1 - m.Life / m.Max; bool ring = m.S is Shape.Ring or Shape.Ground; float grow = ring ? .2f + .8f * (1 - (1 - t) * (1 - t)) : MathF.Min(1, .35f + t * 9) * (1 + (m.End - 1) * t), r = m.Size * grow, a = m.Alpha * Math.Clamp((1 - t) * (ring ? 1.3f : 2.4f), 0, 1); if (a < .01f || r < .002f) return;
+        Vector3 c = MeshBuilder.Rgb(m.C), d = MeshBuilder.Rgb(m.D), p = m.P, X = stage.AcrossScreen, Y = stage.UpScreen; if (m.S == Shape.Ground) { float th = r * (.22f * (1 - t) + .05f); w.Rings.Add(new RingDraw { Centre = p - new Vector3(0, .05f, 0), Inner = MathF.Max(0, r - th * 2), Outer = r, Alpha = a, Colour = Vector3.Lerp(c, d, .4f) }); return; }
+        if (near && m.S is not (Shape.Bolt or Shape.Shaft)) stage.InFront(ref p, ref r); bool lit = Glows(m.C), hot = Glows(m.D); float ang = m.Rot; if (m.S is Shape.Drop or Shape.Streak || m.S == Shape.Shard && m.Spin == 0 && m.V != default) { float vx = Vector3.Dot(m.V, X), vy = -Vector3.Dot(m.V, Y); if (vx * vx + vy * vy > 1e-6f) ang = MathF.Atan2(vy, vx); }
+        // Along and across the way it points, as seen on screen. Angles turn the way they do on a page: clockwise, with down as plus.
+        Vector3 On(float q) => X * MathF.Cos(q) - Y * MathF.Sin(q); void Dot(Vector3 at, float size, float alpha, Vector3 col, bool glow) => Stage.Mote(w, at, size, 0, alpha, col, 0, glow); void Draw(int shape, Vector3 at, float size, float alpha, Vector3 col, float turn = 0, bool glow = false) => Stage.Mote(w, at, size, turn, alpha, col, shape, glow);
+        switch (m.S)
+        {
+            case Shape.Glow: Dot(p, r * 2.2f, a * .6f, c, lit); Dot(p, r * 1.15f, a, d, false); break; case Shape.Light: Dot(p, r * 1.9f, a * .8f, c, true); break; case Shape.Smoke: Draw(4, p, r * 1.6f, a * .8f, c, m.Rot + m.Size * 40); break;
+            case Shape.Flame: { float lick = MathF.Sin(m.Rot * 5 + t * 16) * .22f; Dot(p, r * 1.9f, a * .4f, c, true); Draw(2, p + Y * r * .25f, r * 1.55f, a, c, lick); Draw(2, p, r * .95f, a, d, lick); break; }
+            case Shape.Drop: Draw(2, p, r * 1.7f, a, c, ang + Up); Dot(p + On(ang) * r * .4f, r * .8f, a * .9f, d, false); break;
+            case Shape.Leaf: { float open = .55f + .45f * MathF.Abs(MathF.Cos(m.Rot * .7f)); Draw(2, p, r * 1.5f * open, a, c, ang + Up); Draw(2, p + On(ang + Up) * r * .16f, r * 1.05f * open, a, d, ang + Up); break; }
+            case Shape.Shard: Solid(w, m, p, r, a); if (t < .6f) Draw(1, p, r * .8f, a * .7f, d, m.Rot, true); break; case Shape.Rock or Shape.Fold: Solid(w, m, p, r, a); break;
+            case Shape.Star: Dot(p, r * 1.7f, a * .45f, c, lit); Draw(1, p, r * 1.4f, a, c, ang); Draw(1, p, r * .95f, a, d, ang); break;
+            case Shape.Slash: { float k = MathF.Min(1, t * 5), l = r * k; var along = On(ang); for (int i = 0; i < 9; i++) { float q = i / 4f - 1; Dot(p + along * l * q * .85f, r * .17f * (1.15f - MathF.Abs(q)), a * .6f, c, lit); } for (int i = 0; i < 29; i++) { float q = i / 14f - 1; Dot(p + along * l * q, r * (.055f + .045f * (1 - q * q)), a * MathF.Sqrt(1.05f - q * q), d, false); } break; }
+            case Shape.Streak: { float len = Math.Clamp(m.V.Length() * .09f, r * 4, r * 16); var back = m.V.LengthSquared() > 1e-6f ? -Vector3.Normalize(m.V) : On(ang + MathF.PI); const int N = 9; for (int i = 0; i < N; i++) { float q = i / (float)N; Dot(p + back * len * q, r * (1.35f - .8f * q), a * (1 - q) * .6f, c, lit); Dot(p + back * len * q * .8f, r * (.8f - .55f * q), a * (1 - q), d, false); } break; }
+            case Shape.Bubble: Dot(p, r * 1.05f, a * .45f, d, false); Draw(3, p, r * 1.05f, a, c); Dot(p + (Y - X) * r * .35f, r * .34f, a, Vector3.One, false); break;
+            case Shape.Ring: Draw(3, p, r, a, c); Draw(3, p, r * .97f, a * .8f, c); if (m.D != m.C) Draw(3, p, r * .92f, a * .7f, d); break;
+            case Shape.Crescent: for (int i = 0; i < 21; i++) { float q = i / 20f, e = MathF.Sin(q * MathF.PI); if (i % 2 == 0) Dot(p + On(ang - 1.15f + 2.3f * q) * r, r * (.13f + .13f * e), a * .5f * e, c, lit); Dot(p + On(ang - 1.05f + 2.1f * q) * r * 1.05f, r * (.07f + .05f * e), a * MathF.Sqrt(e), d, false); } break;
+            case Shape.Shaft: { float k = MathF.Min(1, t * 6); var up = (m.To - p) * k; const int N = 12; for (int i = 0; i < N; i++) { float q = i / (float)N; Dot(p + up * q, r * 1.5f * (1 - .3f * q), a * .34f * (1 - q * .8f), c, lit); Dot(p + up * q, r * .7f * (1 - .3f * q), a * .42f * (1 - q * .8f), d, true); } break; }
+            case Shape.Bolt:
+            {
+                var go = m.To - p; float l = go.Length(); if (l < .02f) return; var n = Vector3.Cross(go / l, p - cam); n = n.LengthSquared() > 1e-6f ? Vector3.Normalize(n) : Y; uint h = (uint)(m.Rot * 977) + (uint)(m.Life * 24) * 7919; var was = p; int fine = Math.Clamp((int)(l / 7 / (r * .8f)), 3, 9); if (near) { float none = 1; stage.InFront(ref was, ref none); }
+                for (int i = 1; i <= 7; i++) { h = h * 1664525 + 1013904223; float j = i == 7 ? 0 : ((h >> 12 & 1023) / 511.5f - 1) * MathF.Min(l * .11f, r * 7); var now = p + go * (i / 7f) + n * j; if (near) { float none = 1; stage.InFront(ref now, ref none); } for (int k = 0; k < fine; k++) { var q = Vector3.Lerp(was, now, k / (float)fine); if (k % 2 == 0) Dot(q, r * 2.6f, a * .4f, c, lit); Dot(q, r * 1.05f, a, d, false); } was = now; } break;
+            }
+        }
+    }
+    /// <summary>Rocks, ice and folded paper are real things: small models, lit by the zone's own light.</summary>
+    static readonly Dictionary<(Shape, uint, uint), KithMesh> pieces = new();
+    static KithMesh Piece(Shape s, uint c, uint d)
+    {
+        if (pieces.TryGetValue((s, c, d), out var m)) return m; if (pieces.Count > 90) foreach (var (k, old) in pieces) if (k.Item1 == s) return old; var b = new MeshBuilder();
+        if (s == Shape.Rock) b.Crystal(new(0, -.62f, 0), new(0, .62f, 0), .72f, c, d, 0, 5, .55f, .85f); else if (s == Shape.Shard) b.Crystal(new(0, -.95f, 0), new(0, 1.5f, 0), .36f, c, d, .45f, 4, .38f); else b.Sheet(new(0, 0, .22f), [new(.8f, .8f, 0), new(-.8f, .8f, 0), new(-.8f, -.8f, 0), new(.8f, -.8f, 0)], d, c, .25f, true); return pieces[(s, c, d)] = b.Build(s == Shape.Rock ? 1.24f : s == Shape.Shard ? 2.45f : 1.6f);
+    }
+    void Solid(WorldFrame w, in Mote m, Vector3 p, float r, float a)
+    {
+        var mesh = Piece(m.S, m.C, m.D); Matrix4x4 turn; if (m.S == Shape.Shard && m.V.LengthSquared() > .01f && m.Spin == 0) { var y = Vector3.Normalize(m.V); var x = Vector3.Normalize(Vector3.Cross(y, MathF.Abs(y.Y) > .9f ? Vector3.UnitX : Vector3.UnitY)); var z = Vector3.Cross(x, y); turn = new(x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1); } else turn = Matrix4x4.CreateFromYawPitchRoll(m.Rot * 1.3f, m.S == Shape.Shard ? .2f : m.Rot, m.Rot * .7f);
+        // Each stands about its own middle; they were built with their feet at zero.
+        w.Rent(1, out int at)[0] = Matrix4x4.CreateTranslation(0, -mesh.Height / 2, 0) * Matrix4x4.CreateScale(r) * turn * Matrix4x4.CreateTranslation(p); w.Kith.Add(new KithDraw { Mesh = mesh, PartsAt = at, Centre = p, Radius = r * 1.7f, Alpha = a, Time = 0, FlashColor = Vector3.One });
+    }
     void Arc(Vector2 o, float r, float w, float a0, float span, uint c, float a, int n, bool taper) { int b = f.VertexCount; uint q = Ui.C(c, a); for (int i = 0; i <= n; i++) { float k = i / (float)n, t = a0 + span * k, h = taper ? w * MathF.Sin(k * MathF.PI) : w; var d = new Vector2(MathF.Cos(t), MathF.Sin(t)); Dot(o + d * r, q); Dot(o + d * (r - h), q); } for (int i = 0; i < n; i++) { int e = b + i * 2; Tri(e, e + 1, e + 2); Tri(e + 1, e + 3, e + 2); } }
 }
 
@@ -81,7 +127,7 @@ public sealed class BattleFx
     readonly Stage stage; readonly IGameHost host; readonly Motes fx; readonly List<Shot> shots = new(); readonly Dictionary<(Actor, Status), float> next = new(); readonly Dictionary<(Actor, Status), int> turn = new(); float clock; Actor? striker; float weight;
     /// <summary>Tells who fights beside someone, so a team-up can be seen coming from both. Without it the second light gathers out of the air.</summary>
     public Func<Actor, Actor?>? PartnerOf; public int Alive => fx.Count; public int Peak { get => fx.Peak; set => fx.Peak = value; }
-    public BattleFx(Stage stage, IGameHost host) { this.stage = stage; this.host = host; fx = new(host, 120); stage.Painters[0] = Draw; }
+    public BattleFx(Stage stage, IGameHost host) { this.stage = stage; this.host = host; fx = new(stage, host, 120); stage.Painters[0] = Draw; }
 
     /// <summary>Main and second colour, chosen so no two elements share both a hue and a shape.</summary>
     static (uint C, uint D) Tint(Element e) => e switch { Element.Fire => (0xF2682A, 0xFFE07A), Element.Water => (0x2E8FD6, 0xBDEBFF), Element.Plant => (0x5FA03A, 0xB9E06A), Element.Wind => (0x6FD8C0, 0xF0FFFA), Element.Earth => (0xA8743F, 0x6B4526), Element.Ice => (0x8CCBF5, 0xFFFFFF), Element.Shadow => (0x5A3AA8, 0xB08CFF), Element.Light => (0xFFD25A, 0xFFFBE0), Element.Storm => (0x5C8CFF, 0xFFF79A), Element.Metal => (0x8E9BAE, 0xF4F8FF), Element.Venom => (0xA046B8, 0xBFEA4A), Element.Mind => (0xF0689E, 0xFFD6E6), _ => (0xD9CDB4, 0xFFFDF4) };

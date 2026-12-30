@@ -1,0 +1,50 @@
+# Kith inside the world
+
+The director's brief (0.5.0): kith must feel like they are **in** FFXIV's world. No seeing them through walls, not even a little. And more of them, so zones feel alive.
+
+## What was wrong
+Up to 0.4 kith were turned into flat triangles and painted over the finished picture with ImGui. Three rays per kith guessed whether it could be seen, so one visible ear showed the rest through the wall. They also covered FFXIV's own windows.
+
+## How it works now
+1. Each frame the game thread fills a `WorldFrame`: posed kith, soft shadows, rings, motes, the light. No Direct3D here.
+2. In the game's own frame, after the scene is finished and before FFXIV draws its interface, `WorldRenderer` draws that `WorldFrame` with Direct3D 11 onto the same picture, testing every pixel against the scene's depth.
+3. If that moment can't be found (another tool changed the frame), the same renderer draws into a picture of its own at ImGui time, still tested against the scene's depth, and that is shown. If Direct3D can't be used at all, the old painter is the last resort.
+
+## Facts about the game's frame (patch 7.x, Direct3D 11)
+- The immediate context, device, swapchain and sizes hang off `Graphics.Kernel.Device.Instance()`. `Graphics.Render.RenderTargetManager.Instance()` has the scene's `DepthStencil`, `GBuffers`, sizes and the upscaler's scale.
+- Depth is reversed: near is 1, far is 0 (`Render.Camera.StandardZ` says otherwise if it ever changes).
+- With an upscaler or dynamic resolution the scene covers only part of the depth texture, at fewer texels than the screen has pixels.
+- Order in a frame: the scene and its depth, then post-processing onto a picture as large as the screen, then a pass that copies depth into another screen-sized depth buffer with no colour target (for name plates), then name plates and the interface on that picture, then the backbuffer. The moment for us is just before that depth copy.
+- The game sets render targets hundreds of times a frame: anything hooked there must be nearly free and must not call itself.
+- `ResizeBuffers` fails if anything still holds the backbuffer. Views of the game's textures are let go before it, and on unload.
+- The camera used must be the one the picture was drawn with, or kith swim when the camera turns.
+- People run ReShade, upscalers, frame generation and other plugins. Never assume. Check formats and sizes, put back every piece of state we touch, and on any surprise switch off quietly and fall back.
+
+## House rules here
+- **Our own code.** Other plugins that draw in the world are copyleft (GPL and AGPL). Nobody writing our renderer copies or ports from them. This page holds the facts we need.
+- An access violation in native code cannot be caught. `Render/FirstSteps.cs` leaves a mark in the settings while a way of drawing is new; if it is still there at the next start, that way stays off until the player unticks and ticks the setting, or a new version comes.
+- Nothing touches Direct3D until Stage asks `IWorldLayer.Working`. Ask it every frame there is something to show, and not otherwise.
+- A hook is switched off first and freed only after no thread has been in it for a while: a thread can stand in it where no counter sees it.
+- TerraFX.Interop.Windows comes with Dalamud: compile against it, never ship it.
+- A crash here crashes FFXIV. Every pointer is checked, every hook body is caught, and nothing is freed while the game may still use it.
+
+## The seams (so people can work side by side)
+- `Render/WorldFrame.cs`: the data. Changing it needs the producer's word.
+- `Render/WorldRenderer.cs` (graphics engineer): knows Direct3D and nothing about FFXIV or Dalamud.
+```csharp
+public sealed unsafe class WorldRenderer : IDisposable
+{
+    public WorldRenderer(ID3D11Device* device);          // slow, safe on a worker thread, throws on failure
+    // sceneSize: the part of the depth texture in use, in texels. depth may be null: then nothing hides and it returns false.
+    // viewProj/eye override the frame's, because the picture may be of a newer camera.
+    public bool Draw(ID3D11DeviceContext* c, ID3D11Texture2D* picture, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
+    // The same into a see-through picture of our own (straight alpha, as ImGui wants it), for the fallback.
+    public ID3D11ShaderResourceView* DrawApart(ID3D11DeviceContext* c, uint width, uint height, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
+    public void ReleaseTargets();                        // before ResizeBuffers
+}
+```
+- `Render/WorldLayer.cs` (render integrator): `IWorldLayer` for the real game. Owns the hooks and the WorldRenderer.
+- `Game/Stage.cs` (world engineer): fills a `WorldFrame` when `Host.World is { Working: true }`, otherwise paints as before.
+  In a WorldFrame a mote's Size is its radius, Turn is clockwise on screen with a petal or star pointing up at 0, SunDir points towards the sun, and shadows and rings lie at the height of the ground. Streaks, bolts, crescents and slashes are strings of soft dots; rocks, ice and folded paper are small meshes. `Stage.Words(actor)` says how strongly words over a head may show, and is the only thing that still costs rays. A battle's own plates never ask.
+- `tests/common/SoftLayer.cs`: a stand-in for the renderer. PlayTest uses it (`LAYER=0` for the old painter, `ONLY=world` for just the wall checks), FxSheet with `LAYER=1`.
+- `Rules/World.cs`, `Game/KithGame.cs` (world engineer, population): who lives where, and how many.
