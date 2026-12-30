@@ -16,7 +16,7 @@ public sealed class Hud(KithGame g)
         open = Toward(open, g.Satchel.Open ? 1 : 0, 14); battle = Toward(battle, g.Battle is not null ? 1 : 0, 8); cmd = Toward(cmd, g.Battle is { Choosing: true } ? 1 : 0, 12); bool learning = g.Battle is null && g.Talk is null && g.Learning.Count > 0; float road = (1 - open) * Math.Clamp((g.Intro - 4) * 2, 0, 1), calm = road * (1 - battle) * (learning ? 0 : 1); goalEnd = 26;
         // Under an open satchel nothing else listens to the mouse.
         ui.Live = !g.Satchel.Open; ui.Layer = Ui.World; if (g.Battle is null) Plates(learning ? 0 : 1 - open); g.Stage.DrawFloats(ui); ui.Layer = Ui.Road;
-        if (g.Save.Started && calm > .02f) { Team(calm); Compass(calm); } if (g.Battle is { } b) DrawBattle(b); else { Goal(calm); if (g.Talk is not null) Talk(g.Talk); else if (learning) Learn(); else Prompt(road); }
+        if (g.Save.Started && calm > .02f) { Team(calm); Compass(calm); } if (g.Battle is { } b) { DuelClock(b); DrawBattle(b); } else { Goal(calm); if (g.Talk is not null) Talk(g.Talk); else if (learning) Learn(); else Prompt(road); }
         ui.Layer = Ui.Bag; ui.Live = g.Satchel.Open; g.Satchel.Draw(ui, open); ui.Live = true; ui.Layer = Ui.Note; Toasts(); Banner((1 - open) * (1 - battle)); ui.Layer = Ui.Ask; Invite(); ui.Layer = Ui.Cover; Title();
     }
     void Title()
@@ -111,6 +111,12 @@ public sealed class Hud(KithGame g)
 
     // --- Battle ---
     const float BarW = 1132, BarH = 250;
+    /// <summary>How long is left in a duel, and what it is waiting for.</summary>
+    void DuelClock(Battle b)
+    {
+        if (b.Kind != BattleKind.Duel || b.Result >= 0) return; var n = g.Net; string t = n.Reconnecting ? "Connection lost. Finding the way back..." : n.Clock is not { } c ? "" : c.FoeAway ? $"{c.Text} {c.SecondsLeft}" : c.YourMove ? b.Choosing ? $"{c.SecondsLeft} seconds to choose" : "" : $"Waiting for {b.FoeName}, {c.SecondsLeft}"; if (t == "") return;
+        float w = ui.Measure(t, 18).X / ui.S + 36; var r = ui.At(ui.Wide / 2 - w / 2, 26, w, 36); ui.Rect(r, Ui.Ink, battle * .85f, 10); ui.Text(t, new(r.Mid.X, r.Y + 9 * ui.S), 18, n.Reconnecting || n.Clock is { FoeAway: true } or { YourMove: true, SecondsLeft: <= 10 } ? Ui.Red : Ui.Cream, battle, .5f);
+    }
     void FighterPlate(Battle b, int side, Box line)
     {
         var v = b.ViewOf(side); var a = b.Of(side); float s = ui.S, w = 330 * s, al = battle; bool notes = v.Status != Status.None || v.Offence != 0 || v.Ward != 0 || v.Swift != 0; float h = (notes ? 112 : 84) * s; if (a.Fade < .1f && a.Hidden) return; Box r;

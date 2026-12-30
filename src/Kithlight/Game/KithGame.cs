@@ -13,7 +13,7 @@ public sealed class TradeState { public required NetPlayer With; public Kith? Mi
 public sealed class KithGame : IDisposable
 {
     public readonly IGameHost Host; public readonly Stage Stage; public readonly Settings Cfg; public SaveData Save = new(); public readonly WorldClient Net = new(); public WorldServer? Hosting; public readonly Hud Hud; public readonly Satchel Satchel;
-    readonly string dir; string savePath = ""; readonly Random rng, whim = new(11); /* whim: who looks where and wanders when; kept apart so movement never touches battle luck */ double clock, nextScan, nextSave, nextJoin, idleUntil; bool dirty; uint zone; int joinTries;
+    readonly string dir; SaveWriter? writer; /* Why the save could not be opened, for the plugin to tell the player */ public string Trouble { get; private set; } = ""; readonly Random rng, whim = new(11); /* whim: who looks where and wanders when; kept apart so movement never touches battle luck */ double clock, nextScan, nextSave, nextJoin, idleUntil; bool dirty; uint zone; int joinTries;
     public bool Active { get; private set; } public ZoneInfo? Zone { get; private set; } public readonly List<WildOne> Wild = new(); public readonly List<SightActor> Sights = new(); public readonly Dictionary<string, FellowKeeper> Fellows = new(); public Actor? Companion, Guide; public (Actor A, ElderInfo E)? Elder; public readonly List<(Actor A, Kith K)> Starters = new();
     public Battle? Battle; public Dialogue? Talk; public TradeState? Trade; public (int Id, NetPlayer From, InviteKind Kind)? Invitation; public string Prompt = "", PromptWho = ""; Action? promptDo; public readonly List<(string Text, uint Col, float Age)> Toasts = new(); public string Banner = "", BannerSub = ""; public float BannerAge = 99; public bool Hurry, Resting; /// <summary>Moves waiting to be learned, one decision at a time.</summary>
     public readonly List<(Kith K, string Move)> Learning = new(); (int Key, double At) early = (-1, -9); readonly Queue<(string T, string S)> banners = new(); public float Intro = 99, Dt;
@@ -24,11 +24,11 @@ public sealed class KithGame : IDisposable
     public KithGame(IGameHost host, Settings cfg, string dataDir, int? seed = null)
     {
         rng = seed is { } sd ? new Random(sd) : new Random(); Host = host; Cfg = cfg; dir = dataDir; Stage = new Stage(host); Hud = new Hud(this); Satchel = new Satchel(this);
-        Net.Notice += s => Toast(s); Net.Disconnected += () => { Toast("The shared world went quiet. " + Net.LastError, Ui.Red); Trade = null; Invitation = null; nextJoin = clock + 20; if (Battle?.Kind == BattleKind.Duel) EndBattle(); };
+        Net.AutoReconnect = true; Net.CanSettle = () => Battle is null && Learning.Count == 0; Net.TradeSaved += TradeDone; Net.Notice += s => Toast(s); Net.Disconnected += () => { Toast("The shared world went quiet. " + Net.LastError, Ui.Red); Trade = null; Invitation = null; nextJoin = clock + 20; };
         Net.InviteReceived += (id, p, k) => { if (!Active || Occupied || Invitation is not null || !Save.Started || Host.Suspended) { Net.Answer(id, false); return; } Invitation = (id, p, k); Host.Play(Sfx.Alert); }; Net.InviteClosed += (id, why) => { if (Invitation?.Id == id) Invitation = null; if (why != "") Toast(why); };
         Net.DuelTeamRequested += () => { Satchel.Open = false; Net.SendDuelTeam(Save.Team); }; Net.DuelStarted += StartDuel; Net.DuelTurn += e => Battle?.Push(e); Net.DuelAwaitingAction += swap => { if (Battle is { Kind: BattleKind.Duel } b) pendingTurn = swap ? 2 : 1; };
         Net.DuelEnded += (r, why) => { pendingTurn = 0; if (Battle is { Kind: BattleKind.Duel } b) { if (b.Result < 0) { b.Push([new BattleEvent { Kind = EventKind.End, Result = r, Text = why }]); } } else if (why != "") Toast(why); };
-        Net.TradeOpened += p => { Trade = new TradeState { With = p }; Satchel.Show(Page.Trade); }; Net.TradeUpdated += (m, t, r1, r2) => { if (Trade is not null) { if (t is not null && Trade.Theirs?.Id != t.Id) Host.Play(Sfx.Open); Trade.Mine = m; Trade.Theirs = t; Trade.IReady = r1; Trade.TheyReady = r2; } }; Net.TradeCompleted += CompleteTrade; Net.TradeClosed += w => { if (Trade is not null) { Trade = null; if (Satchel.Page == Page.Trade) Satchel.Show(Page.Keepers); } Toast(w); };
+        Net.TradeOpened += p => { Trade = new TradeState { With = p }; Satchel.Show(Page.Trade); }; Net.TradeUpdated += (m, t, r1, r2) => { if (Trade is not null) { if (t is not null && Trade.Theirs?.Id != t.Id) Host.Play(Sfx.Open); Trade.Mine = m; Trade.Theirs = t; Trade.IReady = r1; Trade.TheyReady = r2; } }; Net.TradeClosed += w => { if (Trade is not null) { Trade = null; if (Satchel.Page == Page.Trade) Satchel.Show(Page.Keepers); } Toast(w); };
     }
     int pendingTurn;
     public void Toast(string t, uint col = Ui.Cream) { if (t.Length == 0) return; Toasts.RemoveAll(x => x.Text == t); Toasts.Add((t, col, 0)); if (Toasts.Count > 5) Toasts.RemoveAt(0); }
@@ -39,13 +39,15 @@ public sealed class KithGame : IDisposable
     public void Toggle() { if (Active) Leave(); else Enter(); }
     public void Enter()
     {
-        if (Active || !Host.Ready) return; Active = true; string who = string.Concat($"{Host.Name}@{Host.HomeWorld}".Select(c => char.IsLetterOrDigit(c) || c is '@' or '\'' or '-' ? c : '_')); savePath = Path.Combine(dir, "saves", who + ".json"); Save = SaveStore.Load(savePath); Save.Keeper = Host.Name;
+        if (Active || !Host.Ready) return; Trouble = ""; string who = string.Concat($"{Host.Name}@{Host.HomeWorld}".Select(c => char.IsLetterOrDigit(c) || c is '@' or '\'' or '-' ? c : '_')); string path = Path.Combine(dir, "saves", who + ".json"); try { Save = SaveStore.Load(path); } catch (SaveBlockedException e) { Trouble = e.Message; return; }
+        Active = true; Save.Keeper = Host.Name; var w = writer = new SaveWriter(path); var mine = Save; Net.UseSave(mine, () => w.Now(mine)); if (Save.Note != "") Toast(Save.Note, Ui.Red);
         Intro = 0; Host.Play(Sfx.Kindle); zone = 0; nextScan = 0; nextJoin = clock + 2; joinTries = 0; Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Cfg.MuteGameMusic); Host.Music(Track.Road); if (Save.Team.Count > 0) { Companion = NewActor(Lead()!); heel.Reset(); }
     }
-    public void Leave() { if (!Active) return; if (Battle is { Kind: BattleKind.Duel }) Net.ForfeitDuel(); Flush(true); Active = false; Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; ClearWorld(); Companion = null; Net.Disconnect(); StopHosting(); Host.Music(Track.None); Host.ShowNativeHud(true); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false); Cfg.Save(Path.Combine(dir, "settings.json")); }
+    public void Leave() { if (!Active) return; if (Battle is { Kind: BattleKind.Duel }) Net.ForfeitDuel(); Flush(true); writer?.Dispose(); writer = null; Active = false; Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; ClearWorld(); Companion = null; Net.Disconnect(); StopHosting(); Host.Music(Track.None); Host.ShowNativeHud(true); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false); Cfg.Save(Path.Combine(dir, "settings.json")); }
     public void Dispose() { Leave(); Net.Dispose(); }
     public void SaveSettings() { Cfg.Save(Path.Combine(dir, "settings.json")); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Active && Cfg.MuteGameMusic); }
-    void Flush(bool force = false) { if (!dirty && !force || savePath == "") return; try { SaveStore.Save(savePath, Save); dirty = false; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Toast("Couldn't write your save. Trying again soon.", Ui.Red); } nextSave = clock + 20; }
+    /// <summary>Writes the save if anything changed: in the background while playing, and at once when it matters.</summary>
+    void Flush(bool force = false) { if (writer is not { } w) return; if (w.Problem is { } bad) { dirty = true; Toast(bad, Ui.Red); } if (!dirty && !force) return; nextSave = clock + 20; if (!force) { w.Later(Save); dirty = false; } else if (w.Now(Save)) dirty = false; else { dirty = true; Toast(w.Problem ?? "", Ui.Red); } }
     /// <summary>Lets something of ours fade away instead of blinking out.</summary>
     void Retire(Actor a) { a.Hidden = true; if (!leaving.Contains(a)) leaving.Add(a); }
     void ClearWorld() { leaving.Clear(); later.Clear(); Wild.Clear(); Sights.Clear(); Fellows.Clear(); Elder = null; Guide = null; Starters.Clear(); Stage.Clear(); }
@@ -55,14 +57,14 @@ public sealed class KithGame : IDisposable
 
     // --- Shared world ---
     public void Join(string host, int port, string pw) { if (host.Trim() == "") { Toast("Type a world address first."); return; } Net.Connect(host.Trim(), port, pw, Host.Name, Host.HomeWorld); }
-    public void StartHosting() { try { StopHosting(); Hosting = new WorldServer(Cfg.HostPort, Cfg.HostPassword, 64); Hosting.Start(); Join("127.0.0.1", Cfg.HostPort, Cfg.HostPassword); Toast($"Your world is open on port {Cfg.HostPort}.", Ui.Green); } catch (System.Net.Sockets.SocketException) { Hosting?.Dispose(); Hosting = null; Toast("That port is already in use.", Ui.Red); } }
+    public void StartHosting() { try { StopHosting(); Hosting = new WorldServer(Cfg.HostPort, Cfg.HostPassword, 64) { LedgerPath = Path.Combine(dir, "world", "trades.log") }; Hosting.Start(); Join("127.0.0.1", Cfg.HostPort, Cfg.HostPassword); Toast($"Your world is open on port {Cfg.HostPort}.", Ui.Green); } catch (System.Net.Sockets.SocketException) { Hosting?.Dispose(); Hosting = null; Toast("That port is already in use.", Ui.Red); } }
     public void StopHosting() { Hosting?.Dispose(); Hosting = null; }
 
     // --- Every frame ---
     public void Update(float dt)
     {
         dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; }
-        if (Net.State == NetState.Offline && Cfg.AutoJoin && Cfg.Host != "" && Hosting is null && clock > nextJoin && Save.Started) { nextJoin = clock + Math.Min(300, 20 * Math.Pow(2, joinTries++)); Join(Cfg.Host, Cfg.Port, Cfg.Password); } if (Net.State == NetState.Online) joinTries = 0;
+        if (Net.State == NetState.Offline && Net.WorthRetrying && Cfg.AutoJoin && Cfg.Host != "" && Hosting is null && clock > nextJoin && Save.Started) { nextJoin = clock + Math.Min(300, 20 * Math.Pow(2, joinTries++)); Join(Cfg.Host, Cfg.Port, Cfg.Password); } if (Net.State == NetState.Online) joinTries = 0;
         Net.SetPresence(Host.Suspended ? 0 : Host.Territory, Host.CurrentWorld, Host.Instance, Save.Started ? Save.Team.FirstOrDefault() : null, Occupied || !Save.Started); Host.ShowNativeHud(Host.Suspended || !Cfg.HideHud);
         Host.WantKeys(!Host.Suspended && (Battle is not null || Invitation is not null || Learning.Count > 0), !Host.Suspended && (Satchel.Open || Battle is not null)); if (Host.Suspended) { Prompt = ""; if (Satchel.Open) Satchel.Open = false; if (clock > nextSave) Flush(); return; }
         Intro += dt; BannerAge += dt; if (BannerAge > 2.8f && banners.TryDequeue(out var nb)) { Banner = nb.T; BannerSub = nb.S; BannerAge = 0; } for (int i = Toasts.Count - 1; i >= 0; i--) { var t = Toasts[i]; t.Age += dt; if (t.Age > 5) Toasts.RemoveAt(i); else Toasts[i] = t; }
@@ -324,10 +326,8 @@ public sealed class KithGame : IDisposable
         }
         if (capped) Toast($"Level {Save.LevelCap} is the limit until your next sigil."); return b.Result == 3 ? $"Your team gains {xp:N0} xp." : $"{KithFactory.DisplayName(Save.Team[Math.Clamp(last, 0, Save.Team.Count - 1)])} gains {xp:N0} xp.{(found > 0 ? $" You find {found} glimmer." : "")}";
     }
-    void CompleteTrade(Guid given, Kith got)
-    {
-        int i = Save.Team.FindIndex(k => k.Id == given); if (i >= 0) Save.Team[i] = got; else { int d = Save.Den.FindIndex(k => k.Id == given); if (d >= 0) Save.Den[d] = got; else Save.Den.Add(got); } Save.Seen.Add(got.Species); Save.Befriended.Add(got.Species); Trade = null; if (i == 0) RefreshCompanion(); dirty = true; Flush(true); Host.Play(Sfx.Bond); Announce(KithFactory.DisplayName(got), "has come to travel with you"); Satchel.Show(Page.Team);
-    }
+    /// <summary>The trade is already in the save by now. This is only the welcome.</summary>
+    void TradeDone(Kith got, int slot) { Trade = null; dirty = true; if (slot == 0) RefreshCompanion(); Host.Play(Sfx.Bond); Announce(KithFactory.DisplayName(got), "has come to travel with you"); if (Satchel.Open && Satchel.Page == Page.Trade) Satchel.Show(slot >= 0 ? Page.Team : Page.Den); }
     public (string Title, string Detail) Goal()
     {
         if (!Save.Started) return Starters.Count > 0 ? ("Choose a companion", "Walk up to one and press F") : ("", ""); if (Save.Team.All(k => k.Hp <= 0)) return ("Rest at an aetheryte", "Your team is worn out"); if (Save.Befriended.Count < 2) return ("Befriend a wild kith", Zone is null ? "Head out into the fields" : "Tire it out, then kindle your lantern"); var e = Zones.Elders.FirstOrDefault(x => !Save.HasSigil(x.Index)); if (e is null) return ($"Fill your field book, {Save.Befriended.Count} of {GameData.AllSpecies.Count}", "Something walks between dusk and dawn..."); return ($"Seek {e.Name}", $"{e.ZoneName}, level {e.Level}, by the aetheryte");

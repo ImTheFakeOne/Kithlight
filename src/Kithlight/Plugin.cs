@@ -10,11 +10,12 @@ public sealed class Plugin : IDalamudPlugin
         foreach (var c in new[] { "/kith", "/kithlight" }) Svc.Commands.AddHandler(c, new CommandInfo((_, _) => Toggle()) { HelpMessage = "Turn Kithlight on or off", ShowInHelp = c == "/kith" });
         Svc.Framework.Update += Tick; pi.UiBuilder.Draw += Draw; pi.UiBuilder.OpenMainUi += Toggle; pi.UiBuilder.OpenConfigUi += Config;
     }
-    void Toggle() { trouble = 0; if (!game.Active && !Svc.Client.IsLoggedIn) { Svc.Log.Information("Log in to a character first."); return; } host.Refresh(true); game.Toggle(); }
+    void Toggle() { trouble = 0; if (!game.Active && !Svc.Client.IsLoggedIn) { Svc.Log.Information("Log in to a character first."); return; } host.Refresh(true); game.Toggle(); Explain(); }
+    void Explain() { if (!game.Active && game.Trouble != "") Svc.Chat.PrintError("Kithlight: " + game.Trouble); }
     void Config() { if (!game.Active) Toggle(); if (game.Active && game.Save.Started) game.Satchel.Show(Page.Settings); }
     void Tick(IFramework f)
     {
-        try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) game.Enter(); } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update((float)f.UpdateDelta.TotalSeconds); }
+        try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) { game.Enter(); Explain(); } } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update((float)f.UpdateDelta.TotalSeconds); }
         catch (Exception e) { Fault(e); }
     }
     void Draw() { try { game.Draw(); } catch (Exception e) { Fault(e); } }
