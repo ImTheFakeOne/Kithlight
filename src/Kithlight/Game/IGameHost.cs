@@ -28,6 +28,8 @@ public interface IGameHost
     (string Key, string Name) Area => ("", "");
     /// <summary>A city: Kithlight's hubs.</summary>
     bool City => false;
+    /// <summary>Whether the floor at this spot is water, or lies under it.</summary>
+    bool Wet(Vector3 floor) => false;
     bool Ready { get; } string Name { get; } string HomeWorld { get; } string CurrentWorld { get; }
     uint Territory { get; } uint Instance { get; } bool FieldZone { get; } string ZoneName { get; }
     Vector3 PlayerPos { get; } float PlayerRot { get; } /// <summary>The limbs of characters near you, as they are posed this frame.</summary>
