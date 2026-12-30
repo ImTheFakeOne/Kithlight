@@ -9,7 +9,7 @@ public sealed class LanternShow
     Act act; float t, clock, length = 1, lean; int sent; int sway; bool bright, rang; Vector3 hand, hook; Actor? kith; string key = "paper"; uint c, d;
     /// <summary>The lantern itself while it is in the world, to be drawn with everyone else.</summary>
     public Actor? Prop { get; private set; } public int Alive => fx.Count; public int Peak => fx.Peak;
-    public LanternShow(Stage stage, IGameHost host) { this.stage = stage; this.host = host; fx = new(stage, host, 120); stage.Painters[1] = Draw; }
+    public LanternShow(Stage stage, IGameHost host) { this.stage = stage; this.host = host; fx = new(host, 120); stage.Painters[1] = Draw; }
 
     /// <summary>Each returns how many seconds to wait before the next event.</summary>
     public float Throw(string lantern, Vector3 hand, Actor to, bool bright)
