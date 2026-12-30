@@ -249,7 +249,7 @@ public sealed class KithGame : IDisposable
     void Opening()
     {
         if (Intro < 4.5f || Guide is not null) return; var f = Host.PlayerPos; float r = Host.PlayerRot; Guide = new Actor { Model = KithModels.Guide, Fade = 0, Pos = f }; var gp = Ahead(f, r, 3.2f, 1.6f); Beside(Guide, gp); Stage.Burst(Guide.Mid, 0xFFC65A, 40, 2.5f, .08f, 1.2f, 1, 0);
-        string me = Host.Name.Split(' ')[0]; Say("Tallow", Guide, ShowStarters, $"Oh! You can see me. Good. That means your lantern is lit, {me}. Most people walk straight through me, which is rude, but they don't know any better.", "The name's Tallow. I look after the small lights. You know this land for its wars and its crystals, but there's another one tucked in beside it, and it's full of kith.", "Kith aren't monsters, and nobody owns them. If you're patient and hold your light steady, one may decide to travel with you. We call people like that Keepers.", "Three youngsters followed me here this morning. Walk up to the one you like. Take your time. They're looking at you, too.");
+        string me = Host.Name.Split(' ')[0]; Say("Tallow", Guide, ShowStarters, $"Oh! You can see me, {me}. Good. Most people walk straight through me, which is rude, but they don't know any better. The name's Tallow. I look after the small lights.", "You know this land for its wars and its crystals. There's another tucked in beside it, full of kith. Nobody owns them, but three followed me here this morning. Walk up to the one you like. They're looking at you, too.");
     }
     /// <summary>Stands someone near you: at the spot asked for, or the nearest one around you with a floor and nothing in the way.</summary>
     void Beside(Actor a, Vector3 want)
@@ -265,7 +265,7 @@ public sealed class KithGame : IDisposable
     void ChooseStarter(Kith k, Actor a)
     {
         k.BondedAt = Host.ZoneName; k.BondedBy = Save.Keeper; Save.Add(k); Save.Started = true; foreach (var s in Starters) if (s.A != a) Retire(s.A); Starters.Clear(); Companion = a; heel.Join(Host.PlayerPos); dirty = true; Host.Play(Sfx.Bond); Stage.Burst(a.Mid, 0xFFE08A, 50, 3, .08f, 1.4f, 1, 0); Announce(GameData.GetSpecies(k.Species).Name, "is travelling with you");
-        Say("Tallow", Guide, () => { Guide!.Hidden = true; Stage.Burst(Guide.Mid, 0xFFC65A, 30, 2, .07f, 1, 1, 0); Announce(Zone is { Name.Length: > 0 } ? Zone.Name : Host.ZoneName, Zone is null ? "Wild kith live out in the open fields" : $"Wild kith, levels {Zone.MinLevel}-{Zone.MaxLevel}"); }, $"{GameData.GetSpecies(k.Species).Name}! A fine choice, though I'd have said that about any of them.", "Out in the fields, walk up to wild kith to meet them. Tire one out a little, then kindle your lantern. When its trust is full, it's yours, and you're its.", "Rest at any aetheryte. Eight Elders wait beside aetherytes in the old lands, and each will give you a sigil if you prove yourself. Start with Oldmother Bramble in the Central Shroud.", "Begin somewhere gentle: Middle La Noscea, the Central Shroud or Western Thanalan. Go on, then. Mind your wick.");
+        Say("Tallow", Guide, () => { Guide!.Hidden = true; Stage.Burst(Guide.Mid, 0xFFC65A, 30, 2, .07f, 1, 1, 0); Announce(Zone is { Name.Length: > 0 } ? Zone.Name : Host.ZoneName, Zone is null ? "Wild kith live out in the open fields" : $"Wild kith, levels {Zone.MinLevel}-{Zone.MaxLevel}"); }, $"{GameData.GetSpecies(k.Species).Name}! A fine choice, though I'd have said that about any of them. That makes you a Keeper. Here, some paper lanterns. Tire out a wild kith, toss one over, and if the light holds, you've made a friend.", "Eight Elders wait by aetherytes in the old lands, each with a sigil for a Keeper who earns it. Start with Oldmother Bramble in the Central Shroud. Rest at any aetheryte, it's free. Off you go, then. I'll whisper if you need me.");
     }
 
     // --- Battles ---
@@ -279,7 +279,7 @@ public sealed class KithGame : IDisposable
     void Setup(Battle b, List<Kith> mine, float[] theirs, Vector3 ahead)
     {
         var p = Host.PlayerPos; var own = mine.Select(k => KithModels.Get(k.Species).Height * .45f).ToArray(); var avoid = new List<(Vector3, float)>(); if (Guide is { Hidden: false } gd) avoid.Add((gd.Pos, .4f)); if (Elder is { } el && el.A != b.Foe) avoid.Add((el.A.Pos, el.A.Radius)); foreach (var s in Sights) if (s.S != b.Rival && s.S.Kind == SightKind.Rival) avoid.Add((s.A.Pos, .4f)); foreach (var f in Fellows.Values) avoid.Add((f.Body.Pos, .4f));
-        var field = b.Field = Stage.Arrange(p, ahead - p, [own, theirs], b.Kind == BattleKind.Elder ? b.Foe.Pos : null, avoid); b.Measured(own.Max(), theirs.Max()); for (int side = 0; side < 2; side++) for (int i = 0; i < 2; i++) b.Spots[side][i].Place = field.Place[side][i]; b.Centre = (field.Mid[0] + field.Mid[1]) / 2;
+        var field = b.Field = Stage.Arrange(p, ahead - p, [own, theirs], b.Kind == BattleKind.Elder ? b.Foe.Pos : null, avoid, Cfg.UiScale); b.Measured(own.Max(), theirs.Max()); for (int side = 0; side < 2; side++) for (int i = 0; i < 2; i++) b.Spots[side][i].Place = field.Place[side][i]; b.Centre = (field.Mid[0] + field.Mid[1]) / 2;
         // Whoever walks with you walks into battle too.
         if (Companion is { Hidden: false, Fade: > .3f } c && c.Model == mine[0].Species && c.Prismatic == mine[0].Prismatic && Flat(c.Pos, field.Place[0][0]) < 14) b.Spots[0][0].A = c;
         if (b.Rival is not null)
@@ -314,8 +314,16 @@ public sealed class KithGame : IDisposable
         {
             if (b.Engine is { Over: true }) { Abandon(b.Engine.Result); return; } Toast(b.Kind == BattleKind.Duel ? "You walked away from the duel." : Host.Mounted ? "You ride away from the battle." : "You leave the battle behind."); Abandon(b.Kind == BattleKind.Rival ? 1 : 2); return;
         }
-        if (!b.Warned && far > 20) { b.Warned = true; Toast("Go any further and you'll leave the battle.", Ui.Red); } if (far < 15) b.Warned = false; if (!b.Choosing) return;
+        if (!b.Warned && far > 20) { b.Warned = true; Toast(b.Kind switch { BattleKind.Duel => "Go any further and you'll give up the duel.", BattleKind.Rival => "Go any further and you'll lose the battle.", _ => "Go any further and you'll leave the battle." }, Ui.Red); } if (far < 15) b.Warned = false; if (!b.Choosing) return;
+        Teach(b);
         if (n < 0 && !asked && early.Key >= 0 && clock - early.At < .4 && b.Menu == BattleMenu.Moves) n = early.Key; early = (-1, -9); if (n >= 0) Choose(n);
+    }
+    (Battle? In, int Turn, string Text) taught;
+    /// <summary>Lets Tallow say something useful, once ever for each tip and at most once a turn. It stays up while you choose, so there is time to read it.</summary>
+    void Teach(Battle b)
+    {
+        int turn = b.Engine?.Turn ?? -1; if ((taught.In != b || taught.Turn != turn) && Tips.Next(b, Save, Carried.Count > 0) is { } tip) { Save.Tips.Add(tip.Key); dirty = true; taught = (b, turn, tip.Text); Toast(tip.Text, Ui.Gold); }
+        if (taught.In == b && taught.Turn == turn) for (int i = 0; i < Toasts.Count; i++) if (Toasts[i].Text == taught.Text && Toasts[i].Age > 1) Toasts[i] = Toasts[i] with { Age = 1 };
     }
     /// <summary>Moves: 1-4 moves, 5 rest, 6 lanterns, 7 swap, 8 items, 9 leave, or back to the first kith. Team, Items, Lanterns and Aim: a place in the list, 9 goes back.</summary>
     public void Choose(int n)
@@ -368,7 +376,7 @@ public sealed class KithGame : IDisposable
     void Settle(Battle b, BattleAction a)
     {
         int slot = b.Slot; void Again() { b.Pending = null; if (b.Menu == BattleMenu.Aim) b.Menu = a.Type switch { ActionType.Item => BattleMenu.Items, ActionType.Lantern => BattleMenu.Lanterns, _ => BattleMenu.Moves }; }
-        if (a.Type == ActionType.Lantern && b.Target(a.Target).V.Level > Save.LevelCap + 4) { Toast("It's too strong to trust you yet. Earn another sigil first.", Ui.Red); Again(); return; } if (a.Type != ActionType.Move && Refused(b, slot, a)) { Again(); return; } if (a.Type == ActionType.Item && Enough(b, a.Item, a.Target) is { Length: > 0 } enough) { Toast(enough); Again(); return; }
+        if (a.Type == ActionType.Lantern && b.Target(a.Target).V.Level > Save.LevelCap + 4) { Toast("It's too strong to follow you yet. Earn another sigil first.", Ui.Red); Again(); return; } if (a.Type != ActionType.Move && Refused(b, slot, a)) { Again(); return; } if (a.Type == ActionType.Item && Enough(b, a.Item, a.Target) is { Length: > 0 } enough) { Toast(enough); Again(); return; }
         Host.Play(Sfx.Click); b.Pending = null; b.Plan[slot] = a; if (a.Type != ActionType.Flee && slot == 0 && b.Wants(1)) { b.Slot = 1; b.Menu = b.MustSwap ? BattleMenu.Team : BattleMenu.Moves; return; } Submit(b);
     }
     /// <summary>Sends off what was chosen. Anyone who had nothing to choose takes a rest.</summary>
@@ -416,7 +424,7 @@ public sealed class KithGame : IDisposable
         if (b.Elder is { } e && b.Result == 0)
         {
             Save.Sigils |= 1 << e.Index; var (g, light, n) = Shop.SigilPrize(Save, e.Level); Save.Glimmer += g; Shop.Give(Save, light, n); Toast($"{e.Name} gives you {g} glimmer and {(n > 1 ? $"{n} {Lanterns.Get(light).Name}s" : $"the {Lanterns.Get(light).Name}")}.", Ui.Gold); Host.Play(Sfx.Evolve); Announce(e.SigilName, $"Your kith can now reach level {Save.LevelCap}"); var a = b.Foe;
-            Say(e.Name, a, () => { a.Hidden = true; Elder = null; }, "Yes. That will do nicely.", Save.SigilCount >= 8 ? "That was the last of us. The whole road is lit now, Keeper. Walk it as slowly as you like." : $"The next to seek is {Zones.Elders.First(x => !Save.HasSigil(x.Index)).Name}, in {Zones.Elders.First(x => !Save.HasSigil(x.Index)).ZoneName}.");
+            Say(e.Name, a, () => { a.Hidden = true; Elder = null; }, Zones.Yields[e.Index], Save.SigilCount >= 8 ? "That was the last of us. The whole road is lit now, Keeper. Walk it as slowly as you like." : $"The next to seek is {Zones.Elders.First(x => !Save.HasSigil(x.Index)).Name}, in {Zones.Elders.First(x => !Save.HasSigil(x.Index)).ZoneName}.");
         }
         Flush(true);
     }
@@ -435,6 +443,6 @@ public sealed class KithGame : IDisposable
     void TradeDone(Kith got, int slot) { Trade = null; dirty = true; if (slot == 0) RefreshCompanion(); Host.Play(Sfx.Bond); Announce(KithFactory.DisplayName(got), "has come to travel with you"); if (Satchel.Open && Satchel.Page == Page.Trade) Satchel.Show(slot >= 0 ? Page.Team : Page.Den); }
     public (string Title, string Detail) Goal()
     {
-        if (!Save.Started) return Starters.Count > 0 ? ("Choose a companion", "Walk up to one and press F") : ("", ""); if (Save.Team.All(k => k.Hp <= 0)) return ("Rest at an aetheryte", "Your team is worn out"); if (Save.Befriended.Count < 2) return ("Befriend a wild kith", Zone is null ? "Head out into the fields" : "Tire it out, then kindle your lantern"); var e = Zones.Elders.FirstOrDefault(x => !Save.HasSigil(x.Index)); if (e is null) return ($"Fill your field book, {Save.Befriended.Count} of {GameData.AllSpecies.Count}", "Something walks between dusk and dawn..."); return ($"Seek {e.Name}", $"{e.ZoneName}, level {e.Level}, by the aetheryte");
+        if (!Save.Started) return Starters.Count > 0 ? ("Choose a companion", "Walk up to one and press F") : ("", ""); if (Save.Team.All(k => k.Hp <= 0)) return ("Rest at an aetheryte", "Your team is worn out"); if (Save.Befriended.Count < 2) return ("Befriend a wild kith", Zone is null ? "Head out into the fields" : Carried.Count == 0 ? "Pick up some lanterns at an aetheryte" : "Tire it out, then toss a lantern"); var e = Zones.Elders.FirstOrDefault(x => !Save.HasSigil(x.Index)); if (e is null) return ($"Fill your field book, {Save.Befriended.Count} of {GameData.AllSpecies.Count}", "Something walks between dusk and dawn..."); return ($"Seek {e.Name}", $"{e.ZoneName}, level {e.Level}, by the aetheryte");
     }
 }

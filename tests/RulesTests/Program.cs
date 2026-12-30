@@ -5,6 +5,7 @@ foreach (var e in Enum.GetValues<Element>().Skip(1)) if (GameData.StrongAgainst(
 Check("species", GameData.AllSpecies.Count == 51 && GameData.AllSpecies.Select(s => s.Name).Distinct().Count() == 51 && GameData.Moves.Values.Select(m => m.Name).Distinct().Count() == GameData.Moves.Count && GameData.AllSpecies.All(s => s.Learnset.All(l => GameData.Moves.ContainsKey(l.MoveKey)) && s.Learnset.Any(l => l.Level == 1)));
 Check("20 distinct temperaments", Enumerable.Range(0, 20).Select(GameData.TemperamentStats).Distinct().Count() == 20 && Enumerable.Range(0, 20).All(i => { var (u, d) = GameData.TemperamentStats(i); return u != d; }));
 BattleTests.Run(Check);
+MoveTests.Run(Check);
 // XP pacing
 { var k = KithFactory.Create(1, 5, 3); var s = "  wins per level: "; for (int lv = 5; lv < 100; lv += 11) { var me = KithFactory.Create(1, lv, 1); int f = 0; while (me.Level == lv) { KithFactory.AddXp(me, KithFactory.XpReward(KithFactory.Create(Spawner.Grow(10, lv), lv, f), lv, true), 100); f++; } s += $"L{lv}:{f} "; } Console.WriteLine(s); var r = KithFactory.AddXp(k, 10_000_000, 100); Check("evolution", k.Species == 3 && k.Level == 100 && r.EvolvedFrom == 1, $"-> {GameData.GetSpecies(k.Species).Name}, pending {r.PendingMoves.Count}"); var c = KithFactory.Create(1, 16, 1); KithFactory.AddXp(c, 999999, 16); Check("level cap", c.Level == 16); }
 GrowthTests.Run(Check);

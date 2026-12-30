@@ -29,20 +29,32 @@ unsafe
         g.Save.Started = true; g.Save.Sigils = 1; g.Save.Items["tonic"] = 2; for (int i = 0; i < team; i++) { var k = KithFactory.Create(new[] { 2, 24, 13, 6, 23, 17 }[i], level + i, i + 1, i == 4); if (longName) k.Nickname = longNames[i][..Math.Min(16, longNames[i].Length)]; k.Hp = i == 3 ? 0 : KithFactory.MaxHp(k) * (6 - i) / 6; if (i == 0) k.Status = Status.Blighted; if (i == 1) k.Status = Status.Scorched; g.Save.Team.Add(k); g.Seen(k.Species); g.Save.Befriended.Add(k.Species); } g.RefreshCompanion(); g.Intro = 99; Run(.6f); g.Toasts.Clear();
     }
     Vector3 Around(float turn, float far) { var q = h.PlayerPos + new Vector3(MathF.Sin(h.CamYaw + turn), 0, MathF.Cos(h.CamYaw + turn)) * far; q.Y = FakeHost.H(q.X, q.Z); return q; }
-    Battle Fight(BattleKind kind, int species, int level, float turn = -.25f, float far = 5.5f, int foes = 1)
+    /// Two against two by default: yours nearer, theirs further off, as the camera would see them.
+    Battle Fight(BattleKind kind, int species, int level, float turn = -.05f, float far = 6.5f, int foes = 2, int bench = 0, int mine = 2)
     {
-        var foe = Enumerable.Range(0, foes).Select(i => KithFactory.Create(species + i, level, 9 + i)).ToList(); g.Wild.Clear(); g.Sights.Clear(); var b = new Battle(g) { Kind = kind, FoeName = "Hinge-oiler Bertrand", Foes = foe, Engine = new BattleEngine(g.Save.Team, foe, kind is BattleKind.Wild or BattleKind.Elder, 5), AllySpot = Around(.12f, 2.6f), FoeSpot = Around(turn, far) };
-        b.Ally = new Actor { Model = g.Save.Team[0].Species, Pos = b.AllySpot }; b.Foe = new Actor { Model = species, Pos = b.FoeSpot, Elder = kind == BattleKind.Elder }; if (kind == BattleKind.Elder) foe[0].Elder = true; b.Centre = (b.AllySpot + b.FoeSpot) / 2; if (kind == BattleKind.Wild) b.Wild = new WildSpawn { Kith = foe[0] }; g.Battle = b; b.Push(b.Engine.Start()); b.You = b.Engine.View(0); b.Them = b.Engine.View(1); for (int i = 0; i < 400 && !b.Choosing; i++) Frame(.1f); Run(1.2f, .1f); Check(name, b.Choosing, "battle reaches your turn"); return b;
+        var foe = Enumerable.Range(0, foes + bench).Select(i => KithFactory.Create(1 + (species - 1 + i * 6) % GameData.AllSpecies.Count, level, 9 + i)).ToList(); if (kind == BattleKind.Elder) { foe[0].Elder = true; foe[0].Hp = KithFactory.MaxHp(foe[0]); } g.Wild.Clear(); g.Sights.Clear();
+        var b = new Battle(g) { Kind = kind, FoeName = "Hinge-oiler Bertrand", Foes = foe, Engine = new BattleEngine(g.Save.Team, foe, kind is BattleKind.Wild or BattleKind.Elder, 5) { Known = g.Save.Befriended } }; if (kind == BattleKind.Wild) b.Wild = new WildSpawn { Kith = foe[0] };
+        for (int i = 0; i < 2; i++) { b.Spots[0][i].Place = Around(.28f - i * .62f, 2.7f + i * .3f); b.Spots[1][i].Place = Around(turn - i * .28f, far + i * .4f); } b.Centre = (b.Spots[0][0].Place + b.Spots[1][0].Place) / 2; g.Battle = b; b.Push(b.Engine.Start()); for (int i = 0; i < 400 && !b.Choosing; i++) Frame(.1f); Run(1.2f, .1f); Check(name, b.Choosing, "battle reaches your turn"); return b;
     }
+    /// What the server would show in a duel: no engine here, only views.
+    Battle Duel() { var b = Fight(BattleKind.Rival, 9, 50, foes: 2, bench: 4); b.Kind = BattleKind.Duel; b.Engine = null; b.Down.Add(4); Run(.3f); return b; }
+    void Lights(params string[] keys) { foreach (var l in Lanterns.All) g.Save.Items.Remove(l.Key); foreach (var k in keys.Length > 0 ? keys : Lanterns.All.Select(l => l.Key).ToArray()) g.Save.Items[k] = k == "everlight" ? 1 : 123; }
+    void Moves(int who, params string[] m) => g.Save.Team[who].Moves = [.. m];
+    void Over(string label) { if (Hot(label) is { } m) Point(m.Mid); Run(.2f); }
+    void Views(Battle b, Action<FighterView> f) { foreach (var s in b.All) if (s.On) f(s.V); }
     void Learning(string move) { var k = g.Save.Team[0]; foreach (var m in GameData.GetSpecies(k.Species).Learnset.Select(m => m.MoveKey)) if (k.Moves.Count < 4 && !k.Moves.Contains(m)) k.Moves.Add(m); g.Learning.Add((k, move)); Run(.4f); }
+    void Inside(Battle b, Action<object> f) { var e = b.Engine!; var teams = (System.Collections.IEnumerable)typeof(BattleEngine).GetField("teams", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(e)!; foreach (System.Collections.IEnumerable t in teams) { foreach (var o in t) { f(o); break; } break; } b.Spots[0][0].V = e.View(0, 0)!; Run(.6f); }
+    void Drain(Battle b, int left) => Inside(b, o => o.GetType().GetField("Sta")!.SetValue(o, left));
+    void Ready(Battle b) => Inside(b, o => ((Dictionary<string, int>)o.GetType().GetField("Hold")!.GetValue(o)!).Clear());
+    void Knock(Battle b, params int[] who) { foreach (int i in who) { b.Spots[0][i].On = false; b.Spots[0][i].V.Hp = 0; } var e = b.Engine; b.Engine = null; b.Ask(true); b.Engine = e; }
     void LotsOfToasts() { foreach (var t in new[] { "Wigglesworth III reached level 23", "Snowdrop of Dawn forgot The Long Pause and learned Tremendous Whiteout Verse!", "Full up. You sell it on for 30 glimmer.", "Level 23 is the limit until your next sigil.", "Quartermaster Po did not learn Settle the Matter. You can still teach it from the satchel." }) g.Toast(t, Ui.Gold); }
     void Den(int n) { for (int i = 0; i < n; i++) { var k = KithFactory.Create(1 + i % GameData.AllSpecies.Count, 1 + i * 7 % 60, i, i % 31 == 0); if (i % 5 == 0) k.Nickname = longNames[i / 5 % 6][..Math.Min(16, longNames[i / 5 % 6].Length)]; g.Save.Den.Add(k); } }
     void Bag(Page p) { g.Satchel.Show(p); Run(.7f); }
     void People(int n) { g.Net.GetType(); var near = (Dictionary<int, NetPlayer>)typeof(WorldClient).GetField("near", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(g.Net)!; for (int i = 1; i <= n; i++) near[i] = new() { Id = i, Name = i % 2 == 1 ? "Wwwwwwwwwwwwwww Mwwww" : "Mira Vell", HomeWorld = "Adamantoise", CompanionSpecies = i, CompanionLevel = 100, CompanionName = i % 3 == 1 ? "Mmmmmmmmwmwmwmwm" : "", Busy = i == 3 }; typeof(WorldClient).GetProperty("State")!.SetValue(g.Net, NetState.Online); typeof(WorldClient).GetProperty("PlayerCount")!.SetValue(g.Net, n + 1); }
     var other = new NetPlayer { Id = 4, Name = "Wwwwwwwwwwwwwww Mwwww", HomeWorld = "Adamantoise", CompanionSpecies = 5 };
 
-    var states = new (string Name, Action Set)[]
-    {
+    (string Name, Action Set)[] states =
+    [
         ("title", () => Run(2f)),
         ("guide", () => { for (int i = 0; i < 200 && g.Talk is null; i++) Frame(.1f); g.Talk!.Age = 99; Run(.4f); }),
         ("starters", () => { for (int i = 0; i < 200 && g.Talk is null; i++) Frame(.1f); g.Talk = null; g.Guide!.Hidden = false; h.CamPitch = .3f; for (int i = 0; i < 3; i++) { var k = KithFactory.Create(1 + i * 3, 5, i); g.Starters.Add((new Actor { Model = k.Species, Pos = Around((i - 1) * .7f, 2.2f) }, k)); } Run(1); }),
@@ -50,47 +62,77 @@ unsafe
         ("wilds", () => { Travel(); h.PlayerPos += new Vector3(30, 0, 30); for (int i = 0; i < 90 && g.Wild.Count < 3; i++) { h.PlayerPos += new Vector3(1, 0, 0); h.PlayerPos = h.PlayerPos with { Y = FakeHost.H(h.PlayerPos.X, h.PlayerPos.Z) }; Frame(.1f); } int n = 0; foreach (var w in g.Wild.Take(5)) { w.A.Pos = w.A.Home = w.Goal = Around(-.8f + n * .42f, 4 + n * 2.5f); w.A.NextGround = 0; if (n++ % 2 == 0) g.Seen(w.Spawn.Kith.Species); } g.Banner = ""; g.BannerAge = 99; Run(.5f); }),
         ("banner", () => { Travel(); g.BannerAge = 99; g.Announce("Coerthas Central Highlands", "Wild kith, levels 35-42"); Run(1.2f); }),
         ("toasts", () => { Travel(); LotsOfToasts(); Run(.6f); }),
-        ("wornout", () => { Travel(); foreach (var k in g.Save.Team) k.Hp = 0; g.Save.Oil = 0; g.BannerAge = 99; Run(.3f); }),
-        ("battle", () => { Travel(); Fight(BattleKind.Wild, 34, 13); }),
-        ("battlehover", () => { Travel(); Fight(BattleKind.Wild, 34, 13); if (Hot("move 2") is { } m) Point(m.Mid); Run(.2f); }),
-        ("battlespent", () => { Travel(); foreach (var m in g.Save.Team[0].Moves.Take(2)) g.Save.Team[0].Spent[m] = 99; Fight(BattleKind.Rival, 2, 13, foes: 3); }),
+        ("wornout", () => { Travel(); foreach (var k in g.Save.Team) k.Hp = 0; g.Save.Items["paper"] = 0; g.BannerAge = 99; Run(.3f); }),
+        ("battle", () => { Travel(); Lights("paper", "glass"); Fight(BattleKind.Wild, 34, 13); }),
+        ("battleone", () => { Travel(1); Lights("paper"); Fight(BattleKind.Wild, 34, 13, foes: 1); }),
+        ("battleonetwo", () => { Travel(); Fight(BattleKind.Wild, 34, 13, foes: 1); }),
+        ("battletwoone", () => { Travel(1); Fight(BattleKind.Wild, 34, 13, foes: 2); }),
+        ("battlehover", () => { Travel(6, false, 40); Moves(0, "em1p", "em2p", "em4p", "em4m"); Fight(BattleKind.Wild, 34, 30); Over("move 1"); }),
+        ("battleboth", () => { Travel(6, false, 40); Moves(0, "x24", "x26", "gl2m", "lu2p"); Fight(BattleKind.Wild, 34, 40); Over("move 1"); }),
+        ("battlesecond", () => { Travel(6, true); Fight(BattleKind.Wild, 34, 13); g.Choose(0); if (g.Battle!.Menu == BattleMenu.Aim) g.Choose(1); Run(.3f); Check(name, g.Battle!.Slot == 1, "the second kith is asked next"); }),
+        ("battleaim", () => { Travel(6, true, 30); Fight(BattleKind.Wild, 34, 30); g.Choose(0); Run(.3f); Check(name, g.Battle!.Menu == BattleMenu.Aim, "a move at one of two asks who"); }),
+        ("battleaimhover", () => { Travel(6, true, 60); Fight(BattleKind.Wild, 34, 13); g.Choose(0); Run(.3f); Over("aim 2"); }),
+        ("battleoverexert", () => { Travel(6, false, 40); Moves(0, "em1p", "em2p", "em1m", "ems"); var b = Fight(BattleKind.Wild, 34, 30); Ready(b); Drain(b, 5); Over("move 2"); }),
+        ("battleteamup", () =>
+        {
+            Travel(6, false, 40); var lit = GameData.Moves.Values.First(m => m.TeamUp is not null && m.Power > 0); var idle = GameData.Moves.Values.First(m => m.TeamUp is { } t && t.With != lit.TeamUp!.With); g.Save.Team[1] = KithFactory.Create(GameData.AllSpecies.First(s => s.Primary == lit.TeamUp!.With && s.Secondary == Element.None).No, 40, 3); Moves(0, lit.Key, idle.Key, "bump", "hum"); Ready(Fight(BattleKind.Wild, 34, 30)); Run(.3f);
+            Check(name, trace.Items.Count(i => i.Kind == "text" && i.Name.Contains(" joins in, +")) == 1 && trace.Items.Count(i => i.Kind == "text" && Regex.IsMatch(i.Name, @"^\+\d+ beside ")) == 1, "a team-up is lit when it counts, quiet when it doesn't, and missing where there is none");
+        }),
+        ("battlespent", () => { Travel(6, true, 40); var b = Fight(BattleKind.Rival, 2, 13, bench: 1); b.Spots[0][0].V.Spent = true; b.Spots[0][0].V.Stamina = 3; Run(.6f); }),
+        ("battlelocked", () => { Travel(6, true, 60); Moves(0, "x19", "gl4m", "gls", "x26"); var b = Fight(BattleKind.Rival, 2, 13); b.Spots[0][0].V.Holds = [0, 2, 1, 1]; Run(.3f); }),
         ("battleteam", () => { Travel(6, true); Fight(BattleKind.Wild, 9, 13); g.Choose(6); Run(.3f); }),
-        ("battleitems", () => { Travel(); Fight(BattleKind.Wild, 9, 13); g.Choose(7); Run(.3f); }),
-        ("battleswap", () => { Travel(6, true); var b = Fight(BattleKind.Wild, 9, 13); b.MustSwap = true; b.Menu = 1; b.You.Hp = 0; Run(.3f); }),
-        ("battletrait", () => { Travel(); var b = Fight(BattleKind.Elder, 9, 14); b.TraitName = "Immovable"; b.TraitAge = .3f; b.TraitSide = 1; Run(.1f); }),
-        ("battletraitown", () => { Travel(); var b = Fight(BattleKind.Wild, 9, 14); b.TraitName = "In No Hurry"; b.TraitAge = .3f; b.TraitSide = 0; Run(.1f); }),
-        ("battlestats", () => { Travel(); var b = Fight(BattleKind.Wild, 24, 14); foreach (var v in new[] { b.You, b.Them }) { v.Offence = -4; v.Ward = 3; v.Swift = -2; v.Status = Status.Blighted; } b.Them.Trust = 63; LotsOfToasts(); Run(.3f); }),
+        ("battleitems", () => { Travel(6, true); g.Save.Items["starbell"] = 2; var b = Fight(BattleKind.Wild, 9, 13); b.Spots[0][0].V.Conditions = [new() { Status = Status.Scorched, Turns = 2 }, new() { Status = Status.Blighted, Turns = 3 }]; b.Spots[0][0].V.Stamina = 9; g.Choose(7); Run(.3f); }),
+        ("battleitemaim", () => { Travel(6, true); g.Save.Team[0].Hp /= 2; Fight(BattleKind.Wild, 9, 13); g.Choose(7); g.Choose(0); Run(.3f); }),
+        ("battlelanterns", () => { Travel(); Lights(); Fight(BattleKind.Wild, 9, 13); g.Choose(5); Run(.3f); Check(name, Hot("lantern 9") is not null, "nine lanterns are all there"); }),
+        ("battlelanternsfew", () => { Travel(); Lights("paper", "glass"); Fight(BattleKind.Wild, 9, 13, foes: 1); g.Choose(5); Run(.3f); }),
+        ("battlelanternaim", () => { Travel(); Lights("paper", "glass"); Fight(BattleKind.Wild, 9, 13); g.Choose(5); g.Choose(0); Run(.3f); }),
+        ("battlelanternstrong", () => { Travel(); Lights("paper"); Fight(BattleKind.Wild, 9, 60); }),
+        ("battleswap", () => { Travel(6, true); var b = Fight(BattleKind.Wild, 9, 13); Knock(b, 0); Run(.3f); }),
+        ("battleswaptwo", () => { Travel(6, true); var b = Fight(BattleKind.Wild, 9, 13); Knock(b, 0, 1); Run(.3f); }),
+        ("battletrait", () => { Travel(); var b = Fight(BattleKind.Elder, 9, 14, foes: 1); foreach (var s in b.All) if (s.On) { s.TraitName = "Threshold of Dawn"; s.TraitAge = .3f; } Run(.1f); }),
+        ("battlestats", () => { Travel(6, true); var b = Fight(BattleKind.Wild, 24, 14); Views(b, v => { v.Steps = [0, -8, 3, 8, -2, 0, 1]; v.Conditions = [new() { Status = Status.Sheltered, Turns = 3 }, new() { Status = Status.Unmoored, Turns = 12 }]; }); LotsOfToasts(); Run(.6f); }),
+        .. Enum.GetValues<Status>().Where(s => s is not (Status.None or Status.Slowed)).Chunk(4).Select((c, n) => ($"battlecond{n}", (Action)(() => { Travel(); var b = Fight(BattleKind.Wild, 24, 14); int i = 0; Views(b, v => { v.Conditions = [new() { Status = c[i % c.Length], Turns = 3 }, new() { Status = c[(i + 1) % c.Length], Turns = 1 }]; v.Steps[1 + i++] = 2; }); Run(.5f); }))),
         ("battlebusy", () => { Travel(); var b = Fight(BattleKind.Wild, 9, 14); b.Choosing = false; b.Wait = 9; b.Line = "Snowdrop of Dawn uses Tremendous Whiteout Verse, and the wild Thunderquill is hurt by the effort of it!"; b.LineAge = 1; g.Stage.Float(b.Foe.Mid, "148!", Ui.Gold, 46); Run(.3f); }),
         ("battleleft", () => { Travel(); Fight(BattleKind.Wild, 9, 14, 1.0f, 4); }),
-        ("battleright", () => { Travel(); Fight(BattleKind.Wild, 9, 14, -1.0f, 4); LotsOfToasts(); Run(.3f); }),
+        ("battleright", () => { Travel(); Fight(BattleKind.Wild, 9, 14, -1.0f, 4); LotsOfToasts(); Run(.6f); }),
         ("battlebehind", () => { Travel(); Fight(BattleKind.Wild, 9, 14, 3.1f, 12); }),
-        ("battlenear", () => { Travel(); h.CamDist = 2.5f; h.CamPitch = .1f; var b = Fight(BattleKind.Elder, 9, 14, 0, 2.6f); b.Foe.Scale = 2.1f; Run(.2f); }),
-        ("duel", () => { Travel(6, true); var b = Fight(BattleKind.Rival, 9, 50, foes: 6); b.Kind = BattleKind.Duel; b.Down.Add(2); Run(.2f); }),
+        ("battlenear", () => { Travel(); h.CamDist = 2.5f; h.CamPitch = .1f; Fight(BattleKind.Elder, 9, 14, 0, 2.6f, foes: 1); Run(.2f); }),
+        ("battlecrowd", () => { Travel(6, true); var b = Fight(BattleKind.Wild, 9, 14); foreach (var s in b.All) { s.Place = Around(0, 5); g.Stage.Warp(s.A, s.Place); } Run(.6f); }),
+        ("battleturning", () => { Travel(6, true); var b = Fight(BattleKind.Wild, 9, 14); for (int i = 0; i < 60; i++) { h.CamYaw += .11f; Frame(); if (i % 4 == 0) Inspect(); } }),
+        ("duel", () => { Travel(6, true); Duel(); Over("move 1"); }),
+        ("duelwait", () => { Travel(6, true); var b = Duel(); b.Choosing = false; b.Waiting = true; b.Line = "Waiting for Hinge-oiler Bertrand..."; b.LineAge = 1; Run(.4f); Check(name, Hot("Change my mind") is not null, "a duel choice can be taken back while waiting"); }),
+        ("duelaim", () => { Travel(6, true); Duel(); g.Choose(0); Run(.3f); }),
+        ("duelteam", () => { Travel(6, true); Duel(); g.Choose(6); Run(.3f); }),
+        ("duelswap", () => { Travel(6, true); var b = Duel(); Knock(b, 0); Run(.3f); }),
         ("learn", () => { Travel(6, true); LotsOfToasts(); Learning("x19"); }),
         ("invite", () => { Travel(); g.Invitation = (1, other, InviteKind.Duel); Run(.3f); }),
         ("invitebag", () => { Travel(); Bag(Page.Team); g.Invitation = (1, other, InviteKind.Trade); Run(.3f); }),
-        ("bagteam", () => { Travel(6, true); Bag(Page.Team); }),
+        ("bagteam", () => { Travel(6, true, 60); var k = g.Save.Team[0]; k.Lantern = "kindred"; k.BondedAt = "Coerthas Central Highlands"; k.BondedBy = "Wwwwwwwwwwwwwww Mwwww"; k.Training = [252, 6, 0, 252, 0, 0, 0]; k.Talents = [31, 24, 16, 8, 0, 30, 12]; Bag(Page.Team); }),
         ("bagteach", () => { Travel(6, true, 70); Bag(Page.Team); if (Hot("change move 2") is { } m) ClickAt(m.Mid); Run(.2f); }),
         ("bagname", () => { Travel(6, true); Bag(Page.Team); if (Hot("Rename") is { } m) ClickAt(m.Mid); Run(.2f); }),
         ("bagden", () => { Travel(); Den(130); Bag(Page.Den); }),
         ("bagdenempty", () => { Travel(1); Bag(Page.Den); }),
         ("bagbook", () => { Travel(); for (int i = 1; i <= GameData.AllSpecies.Count; i++) { if (i % 7 != 0) g.Seen(i); if (i % 3 == 0) g.Save.Befriended.Add(i); } Bag(Page.Book); if (Hot("species 6") is { } m) ClickAt(m.Mid); }),
         ("bagroads", () => { Travel(); Bag(Page.Roads); }),
+        ("bagroadsfar", () => { Travel(6, false, 70); for (int i = 1; i <= GameData.AllSpecies.Count; i++) if (i % 4 != 0) g.Seen(i); g.Save.Sigils = 0x7F; Bag(Page.Roads); if (trace.Items.LastOrDefault(i => i.Kind == "hot" && i.Name.StartsWith("road ")) is { Name.Length: > 0 } z) ClickAt(z.B.Mid); Run(.2f); }),
         ("bagkeepers", () => { Travel(); People(9); Bag(Page.Keepers); }),
         ("bagalone", () => { Travel(); Bag(Page.Keepers); }),
+        ("bagpoor", () => { Travel(); Lights("paper"); g.Save.Glimmer = 65; h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Bag(Page.Shop); }),
+        ("bagfull", () => { Travel(); g.Save.Sigils = 0xFF; g.Save.Glimmer = 9999999; foreach (var l in Lanterns.All) g.Save.Items[l.Key] = Lanterns.All.ToList().IndexOf(l) % 2 == 0 ? 999 : 12; h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Bag(Page.Shop); }),
+        ("baghelp", () => { Travel(); Bag(Page.Help); }),
         ("bagshop", () => { Travel(); h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Bag(Page.Shop); }),
         ("bagitems", () => { Travel(); Bag(Page.Shop); LotsOfToasts(); Run(.3f); }),
         ("bagsettings", () => { Travel(); Bag(Page.Settings); if (Hot("Interface size") is { } m) { Point(m.Mid); Frame(); Frame(); io.AddMouseButtonEvent(0, true); Frame(); for (int i = 0; i < 12; i++) { Point(m.Mid + new Vector2(i * 9, 0)); Frame(); } } }),
         ("trade", () => { Travel(6, true); Den(40); g.Trade = new TradeState { With = other, Mine = g.Save.Team[2], Theirs = KithFactory.Create(23, 100, 3, true), TheyReady = true }; g.Trade.Theirs.Nickname = "Mmmmmmmmwmwmwmwm"; Bag(Page.Trade); }),
         ("tradeempty", () => { Travel(); g.Trade = new TradeState { With = other }; Bag(Page.Trade); }),
-    };
+    ];
     Box? Hot(string label) { foreach (var i in trace.Items) if (i.Kind == "hot" && i.Name == label) return i.B; if (label != "") Fail(name, $"nothing to click called {label}"); return null; }
 
     void Inspect()
     {
         var scr = new Box(0, 0, h.Size.X, h.Size.Y); bool In(Box b, Box o, float t = 1.5f) => b.X >= o.X - t && b.Y >= o.Y - t && b.Max.X <= o.Max.X + t && b.Max.Y <= o.Max.Y + t; bool Meet(Box a, Box b, float t = 1.5f) => a.X < b.Max.X - t && b.X < a.Max.X - t && a.Y < b.Max.Y - t && b.Y < a.Max.Y - t; string R(Box b) => $"[{b.X:0},{b.Y:0} {b.W:0}x{b.H:0}]";
         var all = trace.Items.Where(i => i.Alpha > .2f).ToList(); if (g.Satchel.Open) all.RemoveAll(i => i.Layer < Ui.Bag); if (all.Any(i => i.Layer == Ui.Cover)) all.RemoveAll(i => i.Layer < Ui.Cover); var solid = all.Where(i => i.Kind is "panel" && i.Layer != Ui.World).ToList(); var hot = all.Where(i => i.Kind == "hot").ToList(); var text = all.Where(i => i.Kind == "text").ToList();
-        foreach (var i in hot) Check(name, In(i.B, scr), $"click area {i.Name} is off the screen"); foreach (var i in solid) Check(name, In(i.B, scr), $"panel {i.Name} is off the screen {R(i.B)}"); foreach (var i in text) { Check(name, In(i.B, scr), $"words off the screen: {i.Name}"); Check(name, i.Size >= 13.9f || i.Layer == Ui.World, $"tiny words ({i.Size:0.0}): {i.Name}"); }
+        foreach (var i in text) Check(name, !Regex.IsMatch(i.Name, @"\b(uses left|trust|oil|kindle|critical|guard)\b", RegexOptions.IgnoreCase), $"words from the old rules: {i.Name}"); foreach (var i in hot) Check(name, In(i.B, scr), $"click area {i.Name} is off the screen"); foreach (var i in solid) Check(name, In(i.B, scr), $"panel {i.Name} is off the screen {R(i.B)}"); foreach (var i in text) { Check(name, In(i.B, scr), $"words off the screen: {i.Name}"); Check(name, i.Size >= 13.9f || i.Layer == Ui.World, $"tiny words ({i.Size:0.0}): {i.Name}"); }
         bool Same(int a, int b) => a == b || !g.Satchel.Open && a is not (Ui.World or Ui.Cover) && b is not (Ui.World or Ui.Cover);
         for (int a = 0; a < solid.Count; a++) for (int b = a + 1; b < solid.Count; b++) if (Same(solid[a].Layer, solid[b].Layer) && Meet(solid[a].B, solid[b].B) && !In(solid[a].B, solid[b].B) && !In(solid[b].B, solid[a].B)) Check(name, false, $"panels overlap: {solid[a].Name} {R(solid[a].B)} and {solid[b].Name} {R(solid[b].B)}"); else checks++;
         for (int a = 0; a < hot.Count; a++) for (int b = a + 1; b < hot.Count; b++) if (hot[a].Layer == hot[b].Layer && Meet(hot[a].B, hot[b].B) && !In(hot[a].B, hot[b].B) && !In(hot[b].B, hot[a].B)) Check(name, false, $"click areas overlap: {hot[a].Name} and {hot[b].Name}");
@@ -117,9 +159,15 @@ unsafe
     }
     if (only == "" || only == "press") foreach (var (size, scale) in new[] { (new Vector2(3440, 1440), 1f), (new(1280, 800), 1.3f) })
     {
-        name = $"press_{size.X:0}"; Fresh(size, scale); Travel(); var b = Fight(BattleKind.Wild, 9, 13); void Turn(int menu) { foreach (var k in g.Save.Team) KithFactory.Heal(k); foreach (var k in b.Foes) KithFactory.Heal(k); b.Engine = new BattleEngine(g.Save.Team, b.Foes, true, 5); b.Queue.Clear(); b.Wait = 99; b.Choosing = true; b.Menu = menu; b.MustSwap = false; Point(new(-9, -9)); Run(.5f); }
-        foreach (var i in new[] { 1, 4 }) { Turn(0); var box = Hot($"move {i}")!.Value; Whole(box, $"move card {i}", () => Turn(0), () => !b.Choosing); } Turn(0); Whole(Hot("Swap kith")!.Value, "the swap button", () => Turn(0), () => b.Menu == 1); Turn(1); Whole(Hot("Back")!.Value, "the back button", () => Turn(1), () => b.Menu == 0);
-        Turn(1); h.Down.Add(GameKey.D9); Frame(); Check(name, b.Menu == 0, "9 goes back from the team"); Turn(2); h.Down.Add(GameKey.Back); Frame(); Check(name, b.Menu == 0, "Esc goes back from the items"); Turn(1); b.MustSwap = true; h.Down.Add(GameKey.Back); Frame(); Check(name, b.Menu == 1, "a forced swap can't be dismissed"); Turn(0); b.Choosing = false; Run(.6f); Check(name, !trace.Items.Any(i => i.Kind == "hot"), "nothing takes the mouse while the round plays out"); g.Battle = null; Run(1);
+        name = $"press_{size.X:0}"; Fresh(size, scale); Travel(); Lights("paper", "glass"); foreach (var k in g.Save.Team) KithFactory.Heal(k); var b = Fight(BattleKind.Wild, 9, 13);
+        void Turn(BattleMenu menu) { b.Queue.Clear(); b.Wait = 99; b.Ask(false); b.Menu = menu; g.Toasts.Clear(); if (menu == BattleMenu.Aim) { b.Menu = BattleMenu.Moves; g.Choose(0); } Point(new(-9, -9)); Run(.5f); }
+        foreach (var i in new[] { 1, 4 }) { Turn(BattleMenu.Moves); var box = Hot($"move {i}")!.Value; Whole(box, $"move card {i}", () => Turn(BattleMenu.Moves), () => b.Menu == BattleMenu.Aim || b.Plan[0] is not null || g.Toasts.Count > 0); }
+        Turn(BattleMenu.Moves); Whole(Hot("Swap kith")!.Value, "the swap button", () => Turn(BattleMenu.Moves), () => b.Menu == BattleMenu.Team); Turn(BattleMenu.Team); Whole(Hot("Back")!.Value, "the back button", () => Turn(BattleMenu.Team), () => b.Menu == BattleMenu.Moves);
+        Turn(BattleMenu.Aim); Whole(Hot("target 2")!.Value, "a foe's plate while aiming", () => Turn(BattleMenu.Aim), () => b.Plan[0]?.Target == 3); Turn(BattleMenu.Aim); ClickAt(Hot("aim 1")!.Value.Mid); Check(name, b.Plan[0]?.Target == 2 && b.Slot == 1, "aiming from the list settles it and asks the other kith"); Run(.3f);
+        foreach (var from in new[] { BattleMenu.Moves, BattleMenu.Lanterns, BattleMenu.Items, BattleMenu.Team }) { Turn(BattleMenu.Aim); g.Choose(0); b.Menu = from; Run(.3f); ClickAt(Hot("change first order")!.Value.Mid); Check(name, b.Slot == 0 && b.Plan[0] is null && b.Menu == BattleMenu.Moves && g.Battle == b, $"the first order can be changed from {from}"); }
+        Lights(); Turn(BattleMenu.Lanterns); ClickAt(Hot("lantern 9")!.Value.Mid); Check(name, b.Menu == BattleMenu.Aim && b.Pending?.Item == "everlight", "the ninth lantern can be picked"); g.Choose(0); Check(name, b.Plan[0] is { Type: ActionType.Lantern, Item: "everlight", Target: 2 }, "and thrown"); Turn(BattleMenu.Lanterns); ClickAt(Hot("lantern 2")!.Value.Mid); Check(name, b.Pending?.Item == "glass", "a lantern is what was clicked");
+        Turn(BattleMenu.Team); h.Down.Add(GameKey.D9); Frame(); Check(name, b.Menu == BattleMenu.Moves, "9 goes back from the team"); Turn(BattleMenu.Items); h.Down.Add(GameKey.Back); Frame(); Check(name, b.Menu == BattleMenu.Moves, "Esc goes back from the items"); Turn(BattleMenu.Team); b.MustSwap = true; h.Down.Add(GameKey.Back); Frame(); Check(name, b.Menu == BattleMenu.Team, "a forced swap can't be dismissed"); Turn(BattleMenu.Moves); b.Choosing = false; Run(.6f); Check(name, !trace.Items.Any(i => i.Kind == "hot"), "nothing takes the mouse while the round plays out"); g.Battle = null; Run(1);
+        h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Lights("paper"); g.Save.Items["paper"] = 5; g.Save.Glimmer = 445; Bag(Page.Shop); Box Buy(int i) => trace.Items.First(q => q.Name == $"buy paper {i}").B; int price = Lanterns.Get("paper").Price; foreach (int n in new[] { 0, 1, 2, 0 }) { int had = g.Save.Items["paper"], purse = g.Save.Glimmer, want = Math.Min(purse / price, n == 0 ? 1 : n == 1 ? 10 : 999); ClickAt(Buy(n).Mid); Check(name, g.Save.Items["paper"] == had + want && g.Save.Glimmer == purse - want * price, $"buys {want} with {purse} glimmer"); } g.Satchel.Close(); h.Aetheryte = null; Run(1);
 
         ClickAt(Hot("Satchel")!.Value.Mid); Run(.5f); Check(name, g.Satchel.Open, "the satchel key opens it"); ClickAt(Hot("Rename")!.Value.Mid); Run(.2f); foreach (var c in "Pip") io.AddInputCharacter(c); Frame(); io.AddKeyEvent(ImGuiKey.Enter, true); Frame(); io.AddKeyEvent(ImGuiKey.Enter, false); Frame(); Check(name, g.Save.Team[0].Nickname == "Pip", $"Enter saves a new name, got [{g.Save.Team[0].Nickname}]"); ClickAt(Hot("Rename")!.Value.Mid); g.Satchel.Back(); Frame(); Check(name, g.Satchel.Open && !trace.Items.Any(i => i.Name == "Save"), "back leaves naming first"); g.Satchel.Back(); Check(name, !g.Satchel.Open, "and then closes the satchel"); Run(.6f);
         Bag(Page.Settings); ClickAt(Hot("Leave Kithlight")!.Value.Mid); Check(name, g.Active, "one press doesn't leave the game"); var sl = Hot("Interface size")!.Value; float before = g.Cfg.UiScale; Point(sl.Mid); Frame(); Frame(); io.AddMouseButtonEvent(0, true); Frame(); Point(new(sl.Max.X + 400, sl.Mid.Y)); Frame(); Frame(); Check(name, g.Cfg.UiScale == before && Hot("Interface size") == sl, "the size slider holds still under the hand"); io.AddMouseButtonEvent(0, false); Frame(); Frame(); Check(name, g.Cfg.UiScale == 1.3f, "and applies when let go"); g.Cfg.UiScale = scale; Frame(); Frame();
@@ -130,7 +178,7 @@ unsafe
 
     if (only == "")
     {
-        Console.WriteLine("Cost of the interface alone, 2560x1440:"); foreach (var (n, set) in states.Where(s => s.Name is "roam" or "toasts" or "battle" or "battleteam" or "learn" or "bagteam" or "bagden" or "bagbook" or "bagroads" or "trade"))
+        Console.WriteLine("Cost of the interface alone, 2560x1440:"); foreach (var (n, set) in states.Where(s => s.Name is "roam" or "toasts" or "battle" or "battleaim" or "battlelanterns" or "battleteam" or "bagshop" or "learn" or "bagteam" or "bagden" or "bagbook" or "bagroads" or "trade"))
         {
             name = n; Fresh(new(2560, 1440), 1); set(); g.Hud.Ui.Trace = null; for (int i = 0; i < 40; i++) { ImGui.NewFrame(); g.Hud.Draw(); ImGui.Render(); } var sw = new Stopwatch(); long mem = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < 150; i++) { ImGui.NewFrame(); sw.Start(); g.Hud.Draw(); sw.Stop(); ImGui.Render(); } mem = GC.GetAllocatedBytesForCurrentThread() - mem; double ms = sw.Elapsed.TotalMilliseconds / 150; Console.WriteLine($"  {n,-12} {ms:0.00} ms, {mem / 150 / 1024} KB a frame, {ImGui.GetDrawData().TotalVtxCount} vertices"); Check(n, ms < 4, $"costs {ms:0.00} ms a frame");
         }

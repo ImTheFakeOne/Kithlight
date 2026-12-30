@@ -48,6 +48,8 @@ public sealed class SaveData
     public int BattlesWon { get; set; } public int RivalsBeaten { get; set; } public int DuelsWon { get; set; } public bool Started { get; set; }
     /// <summary>Rivals beaten and pickups taken recently, with the time they can be forgotten.</summary>
     public Dictionary<string, long> Done { get; set; } = new();
+    /// <summary>Tips already given, so that each is only ever given once.</summary>
+    public HashSet<string> Tips { get; set; } = new();
     /// <summary>Trades waiting to be settled, and how recent ones ended.</summary>
     public TradeBook Trades { get; set; } = new();
     /// <summary>Kith this version doesn't understand, kept exactly as they were until one that does comes along.</summary>
@@ -143,7 +145,7 @@ public static class SaveStore
     }
     static SaveData Repair(SaveData d)
     {
-        d.Team ??= new(); d.Den ??= new(); d.Items ??= new(); d.Seen ??= new(); d.Befriended ??= new(); d.PrismaticSeen ??= new(); d.Done ??= new(); d.Keeper ??= ""; d.Trades ??= new(); d.Trades.Repair();
+        d.Team ??= new(); d.Den ??= new(); d.Items ??= new(); d.Seen ??= new(); d.Befriended ??= new(); d.PrismaticSeen ??= new(); d.Done ??= new(); d.Tips ??= new(); d.Keeper ??= ""; d.Trades ??= new(); d.Trades.Repair();
         for (int i = d.Strays.Count - 1; i >= 0; i--) try { if (d.Strays[i].Deserialize<Kith>(Opt) is { } k && GameData.SpeciesExists(k.Species)) { d.Den.Add(k); d.Strays.RemoveAt(i); } } catch (Exception e) when (e is JsonException or InvalidOperationException) { }
         // Before 0.4 everyone shared one xp curve. Keep how far along each was to its next level.
         bool old = d.Version < 3; if (old) foreach (var k in d.Team.Concat(d.Den)) if (k.Level is >= 1 and < BattleRules.MaxLevel) { static double was(double n) => n <= 1 ? 0 : .3 * n * n * n + 9 * n * n; double part = Math.Clamp((k.Xp - was(k.Level)) / (was(k.Level + 1) - was(k.Level)), 0, .99); int from = KithFactory.XpForLevel(k.Species, k.Level); k.Xp = from + (int)(part * (KithFactory.XpForLevel(k.Species, k.Level + 1) - from)); }
