@@ -14,7 +14,9 @@ Up to 0.4 kith were turned into flat triangles and painted over the finished pic
 - The immediate context, device, swapchain and sizes hang off `Graphics.Kernel.Device.Instance()`. `Graphics.Render.RenderTargetManager.Instance()` has the scene's `DepthStencil`, `GBuffers`, sizes and the upscaler's scale.
 - Depth is reversed: near is 1, far is 0 (`Render.Camera.StandardZ` says otherwise if it ever changes).
 - With an upscaler or dynamic resolution the scene covers only part of the depth texture, at fewer texels than the screen has pixels.
-- Order in a frame: the scene and its depth, then post-processing onto a picture as large as the screen, then a pass that copies depth into another screen-sized depth buffer with no colour target (for name plates), then name plates and the interface on that picture, then the backbuffer. The moment for us is just before that depth copy.
+- Order in a frame, from a recording in the real game (`tests/FrameTest/tapes`, made with `/kith render frame`): the scene and its depth, then post-processing onto a picture P as large as the screen (P alone, no depth), then a pass that copies depth into another screen-sized depth buffer D with no colour target (for name plates), P alone once more, then P with D: name plates and the interface. Then the backbuffer.
+- In the middle of the scene FFXIV uses a second screen-sized depth of its own, and also sets that alone. 0.5.0 took this for the copy and drew on a G-buffer some ninety passes too early: no error, and nothing to see. So a copy only counts right after a single picture without depth, everything found before the scene's own depth is drawn with again is thrown away, and the last one left is it (`FrameWatch`).
+- The moment for us: right after the call that first binds P with D. Second choice, if that never reaches the screen: at the copy.
 - The game sets render targets hundreds of times a frame: anything hooked there must be nearly free and must not call itself.
 - `ResizeBuffers` fails if anything still holds the backbuffer. Views of the game's textures are let go before it, and on unload.
 - The camera used must be the one the picture was drawn with, or kith swim when the camera turns.
@@ -57,9 +59,9 @@ public sealed unsafe class WorldRenderer : IDisposable
 
 ### What the layer does about it
 - The hook stays on the context the game uses. Behind it `Gpu.Real` finds the real one, and only that and its device go to the renderer, CameraProof and Arrival.
-- At the moment, FrameWatch knows the game's own view of the picture and whether it is still bound. If it is, the real context is asked what is bound, and that is drawn on. If not, all state is put aside, the game's view is bound once more through the game's context (so add-ons swap it), the real context is asked, and afterwards everything is put back.
+- We draw right after the game's own call that begins the interface, so add-ons have done their swap by then, and ask the real context what is bound. Only when we have to draw before a call can the picture be unbound. Then all state is put aside, the game's view is bound once more through the game's context (so add-ons swap it), the real context is asked, and afterwards everything is put back.
 - Arrival looks before and after the drawing, and at the backbuffer just before it is shown. On top, it looks from two ImGui draw callbacks around our picture. There it only asks whether the picture landed where the rest of Dalamud's interface goes: the simple way goes there too.
-- Bad news that lasts for a second or two sends us one step down: inside, on top, simple.
+- Bad news that lasts for a second or two sends us one step down: inside, inside at the second moment, on top, simple.
 - `/kith render inside`, `top`, `simple`, `auto` set the way until the plugin is loaded again. A way set by hand is never left because of what is seen.
 
 ### The scene's viewport (dropped)

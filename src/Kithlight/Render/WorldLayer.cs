@@ -84,7 +84,9 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     {
         if (!measured) return; measured = false; var v = Found(); if (v == Seen.Arrives && down.Last != v) arrivedAt = now; bool leave = down.Tell(v, now);
         if (v == Seen.Arrives && now - arrivedAt > 30000) { arrivedAt = now; arrival?.Reset(); } // It stops looking once it is sure, and people switch their tools on and off.
-        if (!leave || forced != 0) return; int way = judged; Svc.Log.Warning($"Kith aren't seen: {v}. {arrival?.Told}. {arrivalTrouble} {Facts()}"); steps.Leave(way, (int)v); string why = StepDown.Reason(way, (int)v); if (way == 1) MomentOff(why, null); else GiveUp(why, null);
+        if (!leave) return;
+        if (judged == 1 && v == Seen.Lost && !watch.AtCopy) { Svc.Log.Warning($"Kith drawn as the interface begins don't reach the screen, so they are drawn at the depth copy now. {arrival?.Told}. {Facts()}"); watch.AtCopy = true; if (forced == 0) steps.TrySecond(); Judge(1, true); return; }
+        if (forced != 0) return; int way = judged; Svc.Log.Warning($"Kith aren't seen: {v}. {arrival?.Told}. {arrivalTrouble} {Facts()}"); steps.Leave(way, (int)v); string why = StepDown.Reason(way, (int)v); if (way == 1) MomentOff(why, null); else GiveUp(why, null);
     }
 
     // --- The main thread, once a frame ---
@@ -95,7 +97,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             uiThread = Environment.CurrentManagedThreadId; watch.Presented(); long now = Environment.TickCount64; bool on = wanted() && !closing, idle = now - asked > 2000; if (!on) wasOff = true;
             if (on && (!wasOn || again))
             {
-                again = false; if (wasOff) steps.Forgive(); wasOff = false; int by = forced; gaveUp = by == 0 && steps.Banned >= 2; momentOff = by == 0 ? steps.Banned >= 1 : by == 2; trouble = by == 0 && momentOff ? StepDown.Reason(steps.Banned, steps.Why) : ""; if (trouble != "") Svc.Log.Warning(StepDown.Line(steps.Banned, steps.Why)); Judge(momentOff ? 2 : 1, true);
+                again = false; if (wasOff) steps.Forgive(); wasOff = false; int by = forced; gaveUp = by == 0 && steps.Banned >= 2; momentOff = by == 0 ? steps.Banned >= 1 : by == 2; trouble = by == 0 && momentOff ? StepDown.Reason(steps.Banned, steps.Why) : ""; if (trouble != "") Svc.Log.Warning(StepDown.Line(steps.Banned, steps.Why)); lock (gate) watch.AtCopy = steps.SecondMoment; Judge(momentOff ? 2 : 1, true);
                 inFrameFails = onTopFails = noDepth = rehooks = notes = 0; step = Step.Starting; if (!ready && making is { IsCompleted: true }) making = null;
             }
             wasOn = on; if (taped is { } text) { taped = null; Svc.Log.Information("One frame of FFXIV, target by target:\n" + text); }
@@ -164,27 +166,40 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         void Heard(ID3D11DeviceContext* c, uint n, ID3D11RenderTargetView** colours, ID3D11DepthStencilView* depth)
         {
             Interlocked.Increment(ref inside);
-            try { layer.Hear(c, n, colours, depth); /* Never throws. */ hook.OriginalDisposeSafe(c, n, colours, depth); } finally { Interlocked.Decrement(ref inside); }
+            try { bool after = layer.Hear(c, n, colours, depth); /* Never throws, nor does HearAfter. */ hook.OriginalDisposeSafe(c, n, colours, depth); if (after) layer.HearAfter(c); } finally { Interlocked.Decrement(ref inside); }
         }
     }
     /// <summary>Whatever happens to us in here, the game's own call goes through afterwards, once.</summary>
-    void Hear(ID3D11DeviceContext* c, uint n, ID3D11RenderTargetView** colours, ID3D11DepthStencilView* depth)
+    bool Hear(ID3D11DeviceContext* c, uint n, ID3D11RenderTargetView** colours, ID3D11DepthStencilView* depth)
     {
-        try { if (ready && !closing && !momentOff && !gaveUp && (nint)c == context && drawingThread != Environment.CurrentManagedThreadId) Listen(c, n, colours, depth); }
+        try { if (ready && !closing && !momentOff && !gaveUp && (nint)c == context && drawingThread != Environment.CurrentManagedThreadId) return Listen(c, n, colours, depth); }
         catch (Exception e) { try { MomentOff("Listening failed", e); } catch { } }
+        return false;
     }
-    void Listen(ID3D11DeviceContext* c, uint n, ID3D11RenderTargetView** colours, ID3D11DepthStencilView* depth)
+    /// <summary>The game's call has gone through, and with it whatever other tools do to it. What is bound now is what the interface will be drawn on.</summary>
+    void HearAfter(ID3D11DeviceContext* c)
     {
-        long now = Environment.TickCount64; if (now - swap.LastSubmit > FrameSwap.Lifetime) return; var dev = Device.Instance(); if (dev == null || c != dev->D3D11DeviceContext || !Monitor.TryEnter(gate)) return;
         try
         {
-            if (closing || renderer is null || real == null) return; if (now - lastHeard > FrameSwap.Lifetime) { looks.Clear(); watch.Forget(); } lastHeard = now; /* After a pause the old views may be gone and their addresses used again. */ int pictures = watch.Shown; if (pictures != shown) { shown = pictures; looks.Clear(); } /* So is each picture shown: while no world is drawn no frame ends. */ var rt = RenderTargetManager.Instance(); if (rt == null || rt->DepthStencil == null || dev->SwapChain == null) return; hookThread = Environment.CurrentManagedThreadId;
+            if (!ready || closing || momentOff || gaveUp || !Monitor.TryEnter(gate)) return;
+            try { if (!closing && renderer is not null && real != null && watch is { After: true, Picture: not 0 }) DrawInFrame(c, Environment.TickCount64); } catch (Exception e) { if (++inFrameFails >= Tries) MomentOff("Drawing in the game's frame kept failing", e); } finally { Monitor.Exit(gate); }
+        }
+        catch (Exception e) { try { MomentOff("Drawing in the game's frame failed", e); } catch { } }
+    }
+    /// <summary>True: draw once the call has gone through.</summary>
+    bool Listen(ID3D11DeviceContext* c, uint n, ID3D11RenderTargetView** colours, ID3D11DepthStencilView* depth)
+    {
+        long now = Environment.TickCount64; if (now - swap.LastSubmit > FrameSwap.Lifetime) return false; var dev = Device.Instance(); if (dev == null || c != dev->D3D11DeviceContext || !Monitor.TryEnter(gate)) return false;
+        try
+        {
+            if (closing || renderer is null || real == null) return false; if (now - lastHeard > FrameSwap.Lifetime) { looks.Clear(); watch.Forget(); } lastHeard = now; /* After a pause the old views may be gone and their addresses used again. */ int pictures = watch.Shown; if (pictures != shown) { shown = pictures; looks.Clear(); } /* So is each picture shown: while no world is drawn no frame ends. */ var rt = RenderTargetManager.Instance(); if (rt == null || rt->DepthStencil == null || dev->SwapChain == null) return false; hookThread = Environment.CurrentManagedThreadId;
             watch.SceneDepth = (nint)rt->DepthStencil->D3D11Texture2D; watch.BackBuffer = dev->SwapChain->BackBuffer == null ? 0 : (nint)dev->SwapChain->BackBuffer->D3D11Texture2D; watch.ScreenW = (int)dev->Width; watch.ScreenH = (int)dev->Height;
             if (watch.OnScene) LeavePass(real); nint colour = n > 0 && colours != null ? (nint)colours[0] : 0; bool draw = watch.Bind((int)n, colour, (nint)depth); if (watch.OnScene) drawnDepth = watch.SceneDepth;
-            if (watch.Number != lookNumber) { NewFrame(real); draw = false; } if (tape is not null) Write(n, colour, (nint)depth, draw); if (draw && dev->RequestResolutionChange == 0) DrawInFrame(c, now);
+            if (watch.Number != lookNumber) { NewFrame(real); draw = false; } if (tape is not null) Write(n, colour, (nint)depth, draw); if (!draw || dev->RequestResolutionChange != 0) return false; if (watch.After) return true; DrawInFrame(c, now);
         }
         catch (Exception e) { if (++inFrameFails >= Tries) MomentOff("Following the game's frame kept failing", e); }
         finally { Monitor.Exit(gate); }
+        return false;
     }
     void NewFrame(ID3D11DeviceContext* c)
     {
@@ -211,7 +226,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         {
             if (watch.Bound) onto = ReallyBound(true);
             // Something else is bound by now. The game's coming call replaces what we bind here, but views of the picture that were dropped to bind it have to come back, so all is put aside and restored.
-            if (onto == null && watch.View != 0) { aside!.Take(real); moved = true; var v = (ID3D11RenderTargetView*)watch.View; c->OMSetRenderTargets(1, &v, null); onto = ReallyBound(true); }
+            if (onto == null && !watch.After && watch.View != 0) { aside!.Take(real); moved = true; var v = (ID3D11RenderTargetView*)watch.View; c->OMSetRenderTargets(1, &v, null); onto = ReallyBound(true); }
             reboundLast = moved; if (onto == null) problem = "the picture that is really bound isn't one to draw on (" + reallyText + ")";
             else
             {
@@ -306,7 +321,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         {
             var o = new List<string> { Status + (trouble == "" ? "" : ". " + trouble) }; var dev = Device.Instance(); var rt = RenderTargetManager.Instance(); if (dev == null || rt == null) return o;
             o.Add($"Screen {dev->Width}x{dev->Height}. Picture {pictureText}, really {reallyText} ({(sameTexture ? "the same texture" : "another texture")}{(reboundLast ? ", bound again for us" : "")}). Depth {depthText}, {size.X:0}x{size.Y:0} in use (from {sizeFrom})."); if (rt->DepthStencil != null) o.Add($"Game says: used {rt->DepthStencil->ActualWidth}x{rt->DepthStencil->ActualHeight}, made {rt->DepthStencil->AllocatedWidth}x{rt->DepthStencil->AllocatedHeight}, resolution {rt->Resolution_Width}x{rt->Resolution_Height}, height {rt->RenderHeight} of {rt->MaxRenderHeight}, scale {rt->GraphicsRezoScale:0.###}, upscaler {rt->UpscalerRenderScale:0.###}.");
-            o.Add($"Moment: known {Ask(watch.Certain)}, {(watch.Where.Copy ? "depth copy" : "interface start")} {watch.Where.Order + 1} of scene {watch.Where.Round + 1}, {watch.Frames} frames watched, {watch.Unknown} without one. Hook on: {Ask(hook is { IsEnabled: true })}. Same thread: {Ask(hookThread == uiThread)}.");
+            o.Add($"Moment: known {Ask(watch.Certain)}, {watch.Where.Kind switch { FrameWatch.Kind.Follow => "interface start with the copied depth,", FrameWatch.Kind.Begin => "interface start on its own depth,", _ => "depth copy" }} {watch.Where.Order + 1}, {watch.Frames} frames watched, {watch.Unknown} without one. Hook on: {Ask(hook is { IsEnabled: true })}. Same thread: {Ask(hookThread == uiThread)}.");
             o.Add($"Seen {(judged == 1 ? "inside" : "on top")}: {Found() switch { Seen.Arrives => "kith arrive on screen", Seen.Nothing => "nothing appears", Seen.Lost => "kith are drawn, but don't reach the screen", Seen.Blind => "can't be checked", _ => "not sure yet" }}{(down.Proven ? ", and did before" : "")}. {down.Looks} looks. {arrival?.Told}. {arrivalTrouble}".TrimEnd()); o.Add($"Another tool in front of Direct3D: {Ask(real != null && (nint)real != context)}. Way set by hand: {forced switch { 1 => "inside", 2 => "on top", 3 => "simple", _ => "no" }}. Given up before: {(steps.Banned == 0 ? "nothing" : (steps.Banned == 1 ? "inside" : "inside and on top") + ", because " + StepDown.Reason(steps.Banned, steps.Why))}.");
             if (proof is { } p) o.Add($"Camera: {CameraChoice.Names[p.Choice.Use]}{(p.Choice.Forced >= 0 ? " (set by hand)" : "")}, {p.Choice.Agree} of {p.Choice.Votes} votes, {p.Found} of {p.Taken} looks found it. Nudge {p.RealJitter.X:0.#####}, {p.RealJitter.Y:0.#####}.");
             o.Add($"Depth: near {law.Near:0.###}, far {(law.Far <= 0 || !float.IsFinite(law.Far) ? "endless" : law.Far.ToString("0"))}, reversed {Ask(law.Reversed)} (from {lawFrom}). Failures: {inFrameFails} inside, {onTopFails} on top. {renderer?.Problem}"); return o;
@@ -320,6 +335,6 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     public void TapeFrame() => wantTape = true;
     void Write(uint n, nint colour, nint depth, bool draw)
     {
-        if (tape!.Length > 60000) return; string Name(nint v) { if (v == 0) return "-"; var l = ((ILooker)this).At(v); return (l.Texture == watch.SceneDepth ? "SCENE-DEPTH " : l.Texture == watch.BackBuffer ? "BACKBUFFER " : "") + $"{l.Texture:X}({l.W}x{l.H})"; } tape.Append(n).Append(" colours ").Append(Name(colour)).Append("  depth ").Append(Name(depth)).Append(draw ? "   <- kith drawn before this" : "").Append('\n');
+        if (tape!.Length > 60000) return; string Name(nint v) { if (v == 0) return "-"; var l = ((ILooker)this).At(v); return (l.Texture == watch.SceneDepth ? "SCENE-DEPTH " : l.Texture == watch.BackBuffer ? "BACKBUFFER " : "") + $"{l.Texture:X}({l.W}x{l.H})"; } tape.Append(n).Append(" colours ").Append(Name(colour)).Append("  depth ").Append(Name(depth)).Append(draw ? $"   <- kith drawn {(watch.After ? "after" : "before")} this" : "").Append('\n');
     }
 }
