@@ -29,8 +29,8 @@ public sealed class Msg
 [JsonSerializable(typeof(Msg))] sealed partial class WireJson : JsonSerializerContext;
 static class Wire
 {
-    /// <summary>3: trades are settled in two steps, duels survive a dropped connection. 4: two against two, with an action for each spot.</summary>
-    public const int Version = 4;
+    /// <summary>3: trades are settled in two steps, duels survive a dropped connection. 4: two against two, with an action for each spot. 5: more wild kith, in groups; two players see the same ones only if both count them the same way.</summary>
+    public const int Version = 5;
     /// <summary>The longest line a world accepts before and after the greeting, and the longest a player accepts.</summary>
     public const int MaxHello = 4096, MaxLine = 65536, MaxFromWorld = 262144;
     static readonly System.Text.Json.Serialization.Metadata.JsonTypeInfo<Msg> Shape = MakeShape();
