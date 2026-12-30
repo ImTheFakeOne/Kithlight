@@ -11,17 +11,17 @@ public static class Lanterns
     public static readonly IReadOnlyList<Lantern> All =
     [
         new("paper", "Paper Lantern", 20, 0, 0xFFC65A, "A folded paper light. It does the job."), new("glass", "Glass Lantern", 60, 1, 0x7FD0E8, "Burns steadier than paper. Half as good again."),
-        new("silver", "Silver Lantern", 120, 3, 0xDCE6F2, "Twice as good as paper."), new("dusk", "Dusk Lantern", 100, 1, 0x9A7BE0, "Three times as good at night."),
+        new("silver", "Silver Lantern", 120, 3, 0xDCE6F2, "Twice as good as paper."), new("moonlit", "Moonlit Lantern", 100, 1, 0x9A7BE0, "Three times as good at night."),
         new("dawn", "Dawn Lantern", 100, 1, 0xFF9E7A, "Five times as good on the first turn, and no better after."), new("patient", "Patient Lantern", 100, 2, 0x8CD08A, "Grows better every turn, up to four times."),
-        new("kindred", "Kindred Lantern", 100, 2, 0xF08FB4, "Three and a half times as good for kith already in your field book."), new("nest", "Nest Lantern", 80, 1, 0xC9A06A, "The lower the kith's level, the better it works."),
+        new("kindred", "Kindred Lantern", 100, 2, 0xF08FB4, "Three and a half times as good for kith already in your field book."), new("cradle", "Cradle Lantern", 80, 1, 0xC9A06A, "The lower the kith's level, the better it works."),
         new("everlight", "Everlight", 0, 9, 0xFFF3C4, "No kith has ever turned away from it. There is only one."),
     ];
     public static Lantern Get(string key) => All.FirstOrDefault(l => l.Key == key) ?? All[0];
     public static bool Is(string key) => All.Any(l => l.Key == key);
     public static float Bonus(string key, Moment m) => key switch
     {
-        "glass" => 1.5f, "silver" => 2f, "dusk" => m.Night ? 3f : 1f, "dawn" => m.Turn <= 1 ? 5f : 1f, "patient" => MathF.Min(4f, 1f + .3f * Math.Max(0, m.Turn - 1)),
-        "kindred" => m.Known ? 3.5f : 1f, "nest" => MathF.Max(1f, (41 - m.Level) / 10f), "everlight" => 255f, _ => 1f,
+        "glass" => 1.5f, "silver" => 2f, "moonlit" => m.Night ? 3f : 1f, "dawn" => m.Turn <= 1 ? 5f : 1f, "patient" => MathF.Min(4f, 1f + .3f * Math.Max(0, m.Turn - 1)),
+        "kindred" => m.Known ? 3.5f : 1f, "cradle" => MathF.Max(1f, (41 - m.Level) / 10f), "everlight" => 255f, _ => 1f,
     };
     public static float ConditionBonus(IEnumerable<Status> s) { float b = 1; foreach (var x in s) b = MathF.Max(b, x is Status.Dazed or Status.Frozen ? 2.5f : x is Status.Scorched or Status.Blighted or Status.Chilled or Status.Weary or Status.Rooted ? 1.5f : 1f); return b; }
     /// <summary>0 to 255. Full health with a plain lantern gives a third of the kith's own rate, and one Vigor left nearly all of it.</summary>

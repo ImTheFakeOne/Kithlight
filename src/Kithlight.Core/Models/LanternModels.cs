@@ -14,7 +14,7 @@ public static partial class KithModels
     static void LanternItem(MeshBuilder b, int kind, int parent = 0)
     {
         b.Use(parent); b.Cap = .05f;
-        switch (kind) { case 1: Glass(b, parent); break; case 2: Silver(b, parent); break; case 3: Dusk(b, parent); break; case 4: Dawn(b, parent); break; case 5: Patient(b, parent); break; case 6: Kindred(b, parent); break; case 7: Nest(b, parent); break; case 8: Everlight(b, parent); break; default: Paper(b, parent); break; }
+        switch (kind) { case 1: Glass(b, parent); break; case 2: Silver(b, parent); break; case 3: Moonlit(b, parent); break; case 4: Dawn(b, parent); break; case 5: Patient(b, parent); break; case 6: Kindred(b, parent); break; case 7: Cradle(b, parent); break; case 8: Everlight(b, parent); break; default: Paper(b, parent); break; }
         b.Cap = .7f; b.Bias = 0;
     }
     /// <summary>A living flame. `over` lifts it in front of the pane it shines through.</summary>
@@ -47,7 +47,7 @@ public static partial class KithModels
         b.Bias = .05f; for (int i = 0; i < 4; i++) { float a = i * MathF.Tau / 4 + .2f; Vector3 R(float r, float y) => V(MathF.Sin(a) * r, y, MathF.Cos(a) * r); b.Tube([R(.10f, .12f), R(.32f, .50f), R(.36f, .62f), R(.22f, .88f)], .02f, .02f, s0, s1, 0, 5); b.Tube([R(.35f, .58f), R(.50f, .62f), R(.56f, .74f), R(.50f, .84f)], .03f, .01f, s1, s0, 0, 5); }
         b.Bias = .03f; b.Ring(V(0, .59f, 0), .40f, .024f, s1, null, 0, 24); Flame(b, parent, V(0, .40f, 0), 1f, .38f, 0x8CC4FF, 0xFFFFFF); b.Bias = 0; b.Ring(V(0, 1.17f, 0), .08f, .02f, s0, Rot(90), 0, 12);
     }
-    static void Dusk(MeshBuilder b, int parent)
+    static void Moonlit(MeshBuilder b, int parent)
     {
         const uint deep = 0x34246E, mid = 0x7A5BD0, pale = 0xE3D4FF; Vector3 A(float deg, float r = .47f) => V(MathF.Cos(deg * MathF.PI / 180) * r - .02f, .52f + MathF.Sin(deg * MathF.PI / 180) * r, 0);
         foreach (var q in new[] { 1, -1 }) b.Tube([A(180), A(180 - q * 28, .465f), A(180 - q * 56, .45f), A(180 - q * 84, .43f), A(180 - q * 112, .41f), A(180 - q * 134, .40f)], .125f, .012f, mid, deep, .15f, 7); b.Bias = .14f; foreach (var d in new[] { 142f, 180, 218 }) b.Crystal(A(d) - V(0, .05f, 0), A(d) + V(0, .05f, 0), .035f, 0xFFF1C2, 0xFFFFFF, .9f, 4, .5f); b.Bias = 0;
@@ -80,7 +80,7 @@ public static partial class KithModels
         });
         b.Bias = .05f; Sides(q => b.Leaf(V(0, .86f, .02f), V(q * .13f, .74f, .03f), V(q * .5f, .8f, 0), .05f, wine, rose)); b.Bias = 0;
     }
-    static void Nest(MeshBuilder b, int parent)
+    static void Cradle(MeshBuilder b, int parent)
     {
         const uint straw = 0xD2A65E, dark = 0x7A5228, pale = 0xF0CF8C; b.Ball(V(0, .47f, 0), V(.27f, .33f, .27f), 0xFFF4D0, 0xFFC870, null, .85f, 13, 10); b.Lathe([(0, .20f, dark, 0), (.06f, .35f, straw, 0), (.10f, .34f, dark, 0), (.17f, .46f, pale, 0), (.21f, .44f, dark, 0), (.28f, .52f, straw, 0), (.34f, .50f, pale, 0), (.36f, .40f, dark, 0), (.30f, .25f, dark, 0)], 14, .05f);
         for (int i = 0; i < 16; i++) { float a = i * 2.4f, u = .20f + i % 4 * .045f; var o = V(MathF.Sin(a), 0, MathF.Cos(a)); var s = V(o.Z, 0, -o.X) * (i % 2 == 0 ? 1 : -1); b.Bias = .04f; b.Limb(o * .47f + V(0, u, 0) - s * .16f, o * (.52f + i % 3 * .05f) + V(0, u + .10f + i % 5 * .02f, 0) + s * .15f, .020f, .008f, i % 3 == 0 ? dark : straw, i % 3 == 1 ? pale : straw, 0, 4); }
