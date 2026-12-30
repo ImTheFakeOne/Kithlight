@@ -108,6 +108,7 @@ unsafe
         ("bagdenempty", () => { Travel(1); Bag(Page.Den); }),
         ("bagbook", () => { Travel(); for (int i = 1; i <= GameData.AllSpecies.Count; i++) { if (i % 7 != 0) g.Seen(i); if (i % 3 == 0) g.Save.Befriended.Add(i); } Bag(Page.Book); if (Hot("species 6") is { } m) ClickAt(m.Mid); }),
         ("bagroads", () => { Travel(); Bag(Page.Roads); }),
+        ("bagroadsfar", () => { Travel(6, false, 70); for (int i = 1; i <= GameData.AllSpecies.Count; i++) if (i % 4 != 0) g.Seen(i); g.Save.Sigils = 0x7F; Bag(Page.Roads); if (trace.Items.LastOrDefault(i => i.Kind == "hot" && i.Name.StartsWith("road ")) is { Name.Length: > 0 } z) ClickAt(z.B.Mid); Run(.2f); }),
         ("bagkeepers", () => { Travel(); People(9); Bag(Page.Keepers); }),
         ("bagalone", () => { Travel(); Bag(Page.Keepers); }),
         ("bagpoor", () => { Travel(); Lights("paper"); g.Save.Glimmer = 65; h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Bag(Page.Shop); }),
