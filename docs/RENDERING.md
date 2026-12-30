@@ -51,7 +51,11 @@ public sealed unsafe class WorldRenderer : IDisposable
 - `tests/common/SoftLayer.cs`: a stand-in for the renderer. PlayTest uses it (`LAYER=0` for the old painter, `ONLY=world` for just the wall checks), FxSheet with `LAYER=1`.
 - `Rules/World.cs`, `Game/KithGame.cs` (world engineer, population): who lives where, and how many.
 
-## ReShade and RenoDX (found in the director's game, 0.5.0: kith were drawn, but invisible)
+## Why kith were invisible in 0.5.0
+- They were drawn at the wrong pass. FFXIV has a second screen-sized depth of its own in the middle of its scene and also sets it alone, which looked just like the depth copy before the interface. We drew on a G-buffer there, and a hundred passes covered it. A recording of the real frame showed it: `tests/FrameTest` and `tests/ShadeTest` play it back.
+- The first suspect, an add-on that swaps the picture (below), was not it. The section stays because such tools exist.
+
+## ReShade and its add-ons
 - ReShade stands in front of Direct3D: the game's device, context and swapchain are its stand-ins. Textures and views are the real ones. A stand-in gives up the real object when asked (QueryInterface) for ReShade's "unwrapped object" id.
 - RenoDX, a ReShade add-on many people use for HDR, replaces the game's 8-bit pictures (R8G8B8A8 and B8G8R8A8, screen-sized) with 16-bit float copies. The game never learns of it: right after each OMSetRenderTargets that goes through the stand-in, RenoDX binds its copy instead. Whoever makes a view of the game's own texture draws on something nobody will see. Our own screen-sized pictures get the same treatment if they are made through the stand-in.
 - So: everything of ours is made with, and drawn through, the real device and context. The picture to draw on is never a view of our own: it is whatever is really bound, asked of the real context, while the game's picture is the current target.
