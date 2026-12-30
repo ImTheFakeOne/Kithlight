@@ -16,7 +16,7 @@ public static partial class KithModels
         switch (id)
         {
             case <= 3: Kiln(b, id - 1); break; case <= 6: Ray(b, id - 4); break; case <= 9: Stag(b, id - 7); break; case 10: Puffinch(b); break; case 11: Squallard(b); break; case 12: Cobblet(b); break; case 13: Menhirn(b); break;
-            case 14: Cat(b, 0); break; case 15: Cat(b, 1); break; case 16: Moth(b, 0); break; case 17: Moth(b, 1); break; case 18: Halo(b, 0); break; case 19: Halo(b, 1); break; case 20: Mirehop(b); break; case 21: Crageram(b); break; case 22: Ashwyrm(b); break; case 23: Auroreel(b); break; case 24: Vesperine(b); break; case <= 26: Snail(b, id - 25); break; case <= 28: Cricket(b, id - 27); break; case <= 30: Quill(b, id - 29); break; case <= 32: Pangolin(b, id - 31); break; case <= 34: Fungus(b, id - 33); break; case <= 36: Owl(b, id - 35); break; default: Far(b, id); break;
+            case 14: Cat(b, 0); break; case 15: Cat(b, 1); break; case 16: Moth(b, 0); break; case 17: Moth(b, 1); break; case 18: Halo(b, 0); break; case 19: Halo(b, 1); break; case 20: Bitterush(b); break; case 21: Crageram(b); break; case 22: Ashwyrm(b); break; case 23: Auroreel(b); break; case 24: Vesperine(b); break; case <= 26: Snail(b, id - 25); break; case <= 28: Cricket(b, id - 27); break; case <= 30: Quill(b, id - 29); break; case <= 32: Pangolin(b, id - 31); break; case <= 34: Fungus(b, id - 33); break; case <= 36: Owl(b, id - 35); break; default: Far(b, id); break;
         }
         return b.Build(GameData.GetSpecies(id).HeightYalms);
     }
@@ -165,14 +165,20 @@ public static partial class KithModels
         }
         else Sides(q => { b.Part(body, V(q * r * .9f, y - .05f, 0), Anim.Hover, .8f, q); b.Ball(V(q * r * 1.12f, y - r * .42f, .05f), V(.055f, .075f, .055f), core, blush, null, .2f, 8, 5); });
     }
-    static void Mirehop(MeshBuilder b)
+    /// <summary>A stout marsh bird that hides by pointing its beak at the sky, with a stand of bulrushes for a tail.</summary>
+    static void Bitterush(MeshBuilder b)
     {
-        const uint sk = 0x5FA08A, bl = 0xF1E8C4, dk = 0x2F5F5C, pad = 0x7FB554, pd = 0x4C8038, pink = 0xF3A4C0; int body = b.Part(0, V(0, .3f, 0), Anim.Body, 2); b.Ball(V(0, .36f, 0), V(.46f, .33f, .42f), sk, bl, seg: 14, ring: 9); b.Ball(V(0, .28f, .16f), V(.36f, .22f, .30f), bl, null, null, 0, 12, 7);
-        for (int i = 0; i < 5; i++) b.Ball(V(MathF.Sin(i * 2.1f) * .30f, .56f + MathF.Cos(i) * .04f, -.18f - (i % 2) * .10f), V(.06f, .035f, .06f), dk, null, null, 0, 7, 4);
-        Sides(q => { b.Use(body); b.Ball(V(q * .20f, .66f, .20f), V(.14f, .14f, .14f), sk, null, null, 0, 10, 7); b.Eye(V(q * .215f, .67f, .315f), .092f, V(q * .3f, .05f, 1), 0xF2B63C, 1.05f); b.Ball(V(q * .30f, .43f, .36f), V(.06f, .035f, .02f), pink, null, Rot(0, q * 35), .1f, 7, 4); b.Part(body, V(q * .36f, .26f, -.12f), Anim.Leg, .7f, q > 0 ? 0 : 3.14f); b.Ball(V(q * .42f, .22f, -.12f), V(.15f, .19f, .24f), sk, dk, null, 0, 9, 6); b.Ball(V(q * .44f, .045f, .06f), V(.13f, .045f, .19f), dk, null, null, 0, 9, 4); b.Part(body, V(q * .26f, .22f, .28f), Anim.Leg, .5f, q > 0 ? 3.14f : 0); b.Limb(V(q * .27f, .24f, .28f), V(q * .30f, .06f, .36f), .065f, .05f, sk, dk); b.Ball(V(q * .30f, .04f, .40f), V(.08f, .035f, .09f), dk, null, null, 0, 8, 4); });
-        b.Use(body); b.Bias = .05f; b.Tube([V(-.26f, .44f, .355f), V(-.14f, .395f, .415f), V(0, .385f, .435f), V(.14f, .395f, .415f), V(.26f, .44f, .355f)], .013f, .013f, dk, dk, 0, 5); b.Bias = 0;
-        int hat = b.Part(body, V(0, .72f, 0), Anim.Hover, .5f, 2); var rim = new Vector3[17]; for (int i = 0; i < 17; i++) { float a = .28f + i * (MathF.Tau - .56f) / 16; rim[i] = V(MathF.Sin(a) * .50f, .83f - .05f * MathF.Cos(a * 3), .02f - MathF.Cos(a) * -.46f - .06f); } b.Sheet(V(0, .92f, -.04f), rim, pad, pd); b.Limb(V(0, .78f, -.04f), V(0, .92f, -.04f), .06f, .03f, pd, pad);
-        for (int k = 0; k < 2; k++) for (int i = 0; i < 6; i++) { float a = i * MathF.Tau / 6 + k * .5f, o = k == 0 ? .16f : .09f; var c = V(.16f, .92f, -.10f); b.Leaf(c, c + V(MathF.Sin(a) * o, .10f + k * .06f, MathF.Cos(a) * o), Vector3.Normalize(V(MathF.Cos(a), 0, -MathF.Sin(a))), .042f, 0xFFFFFF, pink, .1f); } b.Ball(V(.16f, .97f, -.10f), .035f, 0xFFD75E, null, .3f, 7, 5);
+        const uint tan = 0xC39A58, dk = 0x6E4A2B, pale = 0xF0E3BE, water = 0x3E9BB5, deep = 0x24647E, reed = 0x7E9E46, rd = 0x4E6B2E, rush = 0x7A4526, beak = 0x9DB25A;
+        int body = b.Part(0, V(0, .46f, 0), Anim.Body); b.Ball(V(0, .68f, -.06f), V(.34f, .36f, .42f), tan, water, Rot(-14), 0, 14, 10); b.Ball(V(0, .62f, .14f), V(.25f, .31f, .25f), pale, 0x9CD0D6, null, 0, 12, 8);
+        for (int i = 0; i < 9; i++) b.Leaf(V((i % 3 - 1) * .13f, .97f - i / 3 * .05f, -.08f - i / 3 * .13f), V((i % 3 - 1) * .19f, .90f - i / 3 * .10f, -.28f - i / 3 * .12f), V(1, 0, 0), .06f, dk, tan);
+        int neck = b.Part(body, V(0, .86f, .14f), Anim.Head, .5f); b.Limb(V(0, .74f, .12f), V(0, 1.12f, .22f), .215f, .135f, pale); b.Limb(V(0, .80f, .04f), V(0, 1.16f, .15f), .19f, .125f, tan);
+        foreach (var x in new[] { -.085f, 0, .085f }) b.Tube([V(x * 1.35f, .70f, .355f), V(x * 1.15f, .92f, .355f), V(x * .8f, 1.10f, .345f)], .022f, .012f, dk, tan);
+        b.Ball(V(0, 1.22f, .20f), V(.145f, .15f, .16f), tan, pale, Rot(-35), 0, 12, 8); b.Ball(V(0, 1.30f, .13f), V(.105f, .07f, .13f), dk, dk, Rot(-35), 0, 9, 6); b.Limb(V(0, 1.27f, .29f), V(0, 1.56f, .46f), .058f, .010f, beak, dk);
+        Sides(q => { b.Use(neck); b.Eye(V(q * .098f, 1.235f, .295f), .058f, V(q * .55f, .15f, 1), 0xF2C23C, 1.05f); b.Part(body, V(q * .30f, .84f, -.02f), q < 0 ? Anim.WingL : Anim.WingR, .6f); b.Ball(V(q * .345f, .68f, -.10f), V(.075f, .22f, .30f), dk, deep, Rot(-24, 0, q * 8), 0, 10, 7); b.Leaf(V(q * .36f, .72f, -.22f), V(q * .35f, .46f, -.60f), V(0, .8f, -.6f), .08f, deep, water); });
+        Sides(q => { b.Part(body, V(q * .15f, .42f, .02f), Anim.Leg, .9f, q > 0 ? 0 : 3.14f); b.Ball(V(q * .15f, .42f, .0f), V(.095f, .13f, .11f), water, deep, null, 0, 9, 6); b.Limb(V(q * .15f, .34f, .01f), V(q * .16f, .05f, .03f), .036f, .030f, reed, rd); foreach (var f in new[] { -.10f, 0, .10f }) b.Limb(V(q * .16f, .035f, .03f), V(q * .16f + f, .025f, .22f), .028f, .012f, reed, rd); b.Limb(V(q * .16f, .035f, .03f), V(q * .16f, .025f, -.11f), .026f, .012f, reed, rd); });
+        int tail = b.Part(body, V(0, .66f, -.42f), Anim.Tail, .8f); var tips = new[] { V(-.24f, 1.18f, -.72f), V(0, 1.36f, -.70f), V(.25f, 1.10f, -.78f) };
+        for (int i = 0; i < 3; i++) { var t = tips[i]; var a = V((i - 1) * .06f, .66f, -.42f); var m = Vector3.Lerp(a, t, .5f) + V(0, -.02f, -.06f); b.Tube([a, m, t], .024f, .016f, rd, reed); var up = Vector3.Normalize(t - m); b.Limb(t - up * .04f, t + up * .20f, .052f, .046f, rush, 0x8F5732); b.Limb(t + up * .22f, t + up * .34f, .014f, .005f, reed); }
+        for (int i = 0; i < 4; i++) { float x = (i - 1.5f) * .13f; b.Leaf(V(x * .4f, .64f, -.42f), V(x * 2.2f, .98f - MathF.Abs(x) * .8f, -.92f), V(1, 0, .2f), .045f, rd, reed); }
     }
     static void Crageram(MeshBuilder b)
     {

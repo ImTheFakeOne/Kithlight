@@ -70,7 +70,7 @@ public sealed class BattleEngine
         {
             var came = new List<int>(); for (int s = 0; s < 2; s++) if (NeedsSwap(s)) { SwapTo(s, act[s] is { Type: ActionType.Swap } x && IsLegal(s, x, out _) ? x.Index : Array.FindIndex(teams[s], f => f.Alive)); came.Add(s); } foreach (int s in came) Arrive(s); return Finish();
         }
-        Turn++; for (int s = 0; s < 2; s++) { if (!IsLegal(s, act[s], out _)) act[s] = new BattleAction { Type = ActionType.Guard }; A(s).Guarding = false; }
+        Turn++; lastHit = -1; for (int s = 0; s < 2; s++) { if (!IsLegal(s, act[s], out _)) act[s] = new BattleAction { Type = ActionType.Guard }; A(s).Guarding = false; }
         int Prio(BattleAction x, int s) => x.Type switch { ActionType.Flee => 9, ActionType.Swap => 8, ActionType.Item => 7, ActionType.Kindle => 6, ActionType.Guard => 5, _ => Chosen(s, x.Index).Priority * 2 + (A(s).Trait == "slipstream" && A(s).Fresh && Turn > 0 ? 1 : 0) };
         int p0 = Prio(act[0]!, 0), p1 = Prio(act[1]!, 1), v0 = Speed(0), v1 = Speed(1), first = p0 != p1 ? (p0 > p1 ? 0 : 1) : v0 != v1 ? (v0 > v1 ? 0 : 1) : rng.Int(2);
         bool[] stay = [act[0]!.Type != ActionType.Swap, act[1]!.Type != ActionType.Swap];
@@ -124,7 +124,7 @@ public sealed class BattleEngine
     {
         bool phys = m.Kind == MoveKind.Physical; float atk = KithFactory.GetStat(f.K, phys ? Stat.Might : Stat.Spirit) * (crit ? MathF.Max(1, Stage(f.Offence)) : Stage(f.Offence)), ward = KithFactory.GetStat(d.K, Stat.Ward), def = (phys ? ward : ward * .7f + KithFactory.GetStat(d.K, Stat.Spirit) * .3f) * (crit ? MathF.Min(1, Stage(d.Ward)) : Stage(d.Ward));
         float x = ((.36f * f.K.Level + 3.4f) * m.Power * atk / def / 53f + 2f) * mult * (crit ? CritPower : 1); bool own = m.Element != Element.None && (m.Element == f.Sp.Primary || m.Element == f.Sp.Secondary); if (own) x *= SameElement;
-        if (f.Status == Status.Scorched && phys || f.Status == Status.Chilled && !phys) x *= .65f; if (own && f.Trait == "deeproots" && f.Hp * 3 <= f.Max) x *= 1.4f; if (f.Trait == "momentum") x *= 1 + .1f * Math.Min(3, f.Streak); if (d.Trait == "thickhat" && mult > 1.1f) x *= .75f;
+        if (f.Status == Status.Scorched && phys || f.Status == Status.Chilled && !phys) x *= .65f; if (own && f.Trait == "deeproots" && f.Hp * 3 <= f.Max) x *= 1.4f; if (f.Trait == "momentum") x *= 1 + .1f * Math.Min(3, f.Streak); if (d.Trait == "thickdown" && mult > 1.1f) x *= .75f;
         if (m.Effect == MoveEffect.Finisher && d.Hp * 2 <= d.Max || m.Effect == MoveEffect.Ambush && d.Status != Status.None) x *= 1.5f; if (wild && f == A(1) && !f.K.Elder) x *= f.K.Level < 10 ? .55f : .70f; return x;
     }
     void Effect(int s, Move m, int dealt)

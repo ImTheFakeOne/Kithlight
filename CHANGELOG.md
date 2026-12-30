@@ -10,6 +10,15 @@
 - Move cards show power, how well the move works on this foe, uses left and what it does.
 - The den can be sorted, and every move a kith can relearn is now listed.
 - Esc goes back one step at a time. "Leave Kithlight" asks you to press twice.
+- Trades are settled in two steps and written to your save first, so a crash or lost connection can't lose or copy a kith.
+- If you drop out of a duel you have 20 seconds to come back. Duels now show how long is left to choose.
+- Saves keep backups, and a save that can't be read is never written over.
+- Fixed: a kith or sigil you had just won could be lost if you mounted, changed zone or walked off straight away.
+- Fixed: a save file in use by another program could be replaced by an empty one.
+- Fixed: walking away while a rival was greeting you could cost you the battle.
+- Fixed: items you had no room for now really are sold for 30 glimmer, and a kith that falls while winning gets its xp.
+- Mirehop has been redesigned and is now Bitterush. Any you have keep their level and stats.
+- Everyone in a shared world needs this version.
 
 ## 0.2.0
 - New battle system. Moves have limited uses instead of focus points, with critical hits, statuses that matter, a trait and a signature move for every family, and smarter rivals that swap.
