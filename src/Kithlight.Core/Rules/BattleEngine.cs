@@ -82,7 +82,7 @@ public sealed class BattleEngine
     /// <summary>From here on everyone tires, and hits land a tenth harder each turn, so that no battle goes on for ever.</summary>
     public const int LongBattle = 30; public static float Weariness(int turn) => 1 + .1f * Math.Max(0, turn - LongBattle);
     /// <summary>Wild kith hold back a little, most of all near the start.</summary>
-    public static float WildPower(int level) => MathF.Min(1, .57f + level * .01f);
+    public static float WildPower(int level) => MathF.Min(1, .55f + level * .01f);
 
     // --- Choosing ---
     Fighter? Spot(int side, int target) => target switch { 0 or 1 => At(side, target), 2 or 3 => At(1 - side, target - 2), _ => null };
@@ -279,7 +279,7 @@ public sealed class BattleEngine
     internal void Put(int side, int slot, int? hp = null, int? stamina = null, Status give = Status.None, int turns = 2) { var f = At(side, slot)!; if (hp is { } h) f.Hp = h; if (stamina is { } n) f.Sta = n; if (give != Status.None) Afflict(f, give, turns, f); }
 
     // --- Opponents ---
-    /// <summary>Both sides play as well as they can. Without it, rival Keepers miss things now and then. Duels and Elders are always at their best.</summary>
+    /// <summary>Both sides play as well as they can. Without it, rival Keepers and Elders miss things now and then. Duels are always at their best.</summary>
     public bool Expert { get; init; }
     /// <summary>For tests: sides that never use moves with a hold, or whose partners never help each other.</summary>
     internal bool[] NoHolds = new bool[2], NoTeamUps = new bool[2];
@@ -299,7 +299,7 @@ public sealed class BattleEngine
     {
         var r = new BattleAction?[2]; if (Over) return r;
         if (NeedsSwap(0) || NeedsSwap(1)) { var used = new List<int>(); for (int i = 0; i < 2; i++) if (NeedsSwap(s, i)) { int to = BestIn(s, used); if (to >= 0) { used.Add(to); r[i] = new BattleAction { Type = ActionType.Swap, Index = to }; } } return r; }
-        bool elder = teams[s].Any(f => f.K.Elder), whims = wild && s == 1 && !elder; mind = Natures[s] ?? (Expert || Duel || elder || s == 0 ? Expertly : Rivalry);
+        bool elder = teams[s].Any(f => f.K.Elder), whims = wild && s == 1 && !elder; mind = Natures[s] ?? (Expert || Duel || s == 0 ? Expertly : Rivalry);
         var opts = new List<Choice>[2]; for (int i = 0; i < 2; i++) opts[i] = At(s, i) is { } f ? Options(s, i, f, !whims) : [];
         if (whims)
         {

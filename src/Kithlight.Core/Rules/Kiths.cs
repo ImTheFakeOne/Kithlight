@@ -71,10 +71,15 @@ public static class KithFactory
         float mod = s == up ? 1.1f : s == down ? .9f : 1f;
         // Stamina hardly grows by itself: talent and above all training make the difference.
         int v = s switch { Stat.Vigor => b * k.Level / 100 + k.Level + 16, Stat.Stamina => (int)StaminaAt(Base(GameData.GetSpecies(k.Species), s), k.Level, k.Talents.ElementAtOrDefault(i), k.Training.ElementAtOrDefault(i)), _ => b * k.Level / 100 + 5 };
-        return Math.Max(1, (int)(v * mod * (k.Elder ? ElderBoost(k.Species, k.Level, s) : 1f)));
+        return Math.Max(1, (int)(v * mod * (k.Elder ? ElderBoost(k.Species, s) : 1f)));
     }
-    /// <summary>Elders start gentle, since the first is met by a team that has barely grown, and end formidable. Those with less natural staying power hit a little harder.</summary>
-    static float ElderBoost(int species, int level, Stat s) { float t = Math.Clamp((level - 14) / 42f, 0, 1); return s == Stat.Vigor ? 2.1f + .3f * t : s == Stat.Stamina ? 1.8f : 1.14f + .12f * t + species switch { 9 => .43f, 13 => .38f, 15 => .38f, 11 => .27f, 17 => .2f, 19 => .1f, 3 => .06f, _ => 0 }; }
+    /// <summary>How much more an Elder has than others of its kind: Vigor, then what it hits with, then the rest. Set for each by playing them against teams that walked there,
+    /// so that a careless Keeper with only three kith gets past every one within a few tries.</summary>
+    static float ElderBoost(int species, Stat s)
+    {
+        var (vigor, strike, rest) = species switch { 9 => (1.6f, 1.57f, 1.57f), 3 => (1.9f, 1.22f, 1.22f), 13 => (2.8f, 2.2f, 1.56f), 6 => (2.1f, 1.55f, 1.2f), 19 => (1.9f, 1.7f, 1.3f), 15 => (1.85f, 1.6f, 1.6f), 11 => (1.85f, 1.5f, 1.5f), 17 => (1.65f, 1.9f, 1.45f), _ => (2f, 1.3f, 1.3f) };
+        return s switch { Stat.Vigor => vigor, Stat.Stamina => 1.8f, Stat.Might or Stat.Spirit => strike, _ => rest };
+    }
     public static int MaxHp(Kith k) => GetStat(k, Stat.Vigor);
     /// <summary>All the xp a species needs to reach a level. The curves rise with the cube of the level, some families faster than others.</summary>
     public static int XpForLevel(int species, int level)

@@ -20,10 +20,10 @@ The director's brief (0.4.0): **combat works like Temtem; capturing, levelling, 
 - What it was measured against, with sources: `docs/reference/turns.md` and `docs/reference/conditions.md`.
 
 ### Different on purpose
-- **Wild kith hold back** (`WildPower`: 0.58 of their strength at level 1, all of it from 43). Without it a lone first companion loses one fight in three to an equal.
+- **Wild kith hold back** (`WildPower`: 0.56 of their strength at level 1, all of it from 45). Without it a lone first companion loses one fight in three to an equal.
 - **Two wild against your last one**: most turns one of them only watches (`LonerMercy`). Losing to numbers isn't a lesson.
 - **Hits grow after turn 30**, a tenth more each turn (`LongBattle`), so no battle can go on for ever. Duels end before it starts.
-- **Rivals slip up** now and then; Elders and duels don't. An even team wins about six in ten.
+- **Rivals and Elders slip up** now and then; duels don't. With no luck in a fight, a flawless Elder would beat the same team the same way every time. An even team wins about six in ten.
 - **Elders** never Fade, and get half as much from healing. There is only one of them, so a short count would settle it, and healing made them last twenty turns.
 - **Ice kith can't be Chilled**, since ours have an element for it. **Frozen always lasts 2 turns**, or one move could shut down a whole side.
 - **Running away** always works for the quicker side, and never fails twice. A failed escape is only a delay.
