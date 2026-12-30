@@ -146,7 +146,7 @@ public static class Journey
     /// <summary>Starts a side quest, if it is there to be started.</summary>
     public static List<JourneyNews> Start(SaveData d, Quest q) { var news = new List<JourneyNews>(); if (!Offered(d).Contains(q)) return news; d.Journey.Under[Id(q)] = 0; Fresh(d, q); news.Add(new(NewsKind.Started, q, 0, null)); Pass(d, q, news); return news; }
     /// <summary>The other way: somebody sees to a step the player couldn't. Never an Elder.</summary>
-    public static List<JourneyNews> SeeTo(SaveData d, Quest q) { var news = new List<JourneyNews>(); if (d.Journey.Under.ContainsKey(Id(q)) && q.Steps[StepOf(d, q)].Kind != StepKind.Elder) { Advance(d, q, news); Sync(d, news); } return news; }
+    public static List<JourneyNews> SeeTo(SaveData d, Quest q) { var news = new List<JourneyNews>(); if (d.Journey.Under.ContainsKey(Id(q)) && q.Steps[StepOf(d, q)] is { Kind: not StepKind.Elder, Target: not "starter" }) { Advance(d, q, news); Sync(d, news); } return news; }
 
     // --- What fits what ---
     static bool Fits(QuestStep s, Deed x)

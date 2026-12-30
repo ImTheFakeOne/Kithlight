@@ -29,12 +29,12 @@ public sealed class Tale(KithGame g)
     /// <summary>Follows a quest in the tracker, or the main one again if it is followed already.</summary>
     public void Follow(string questId) { Save.Journey.Tracked = Save.Journey.Tracked == questId ? "" : questId; Changed(); }
 
-    SaveData Save => g.Save; IGameHost Host => g.Host; List<JournalChapter>? journal; SaveData? journalOf; readonly List<Folk> folk = new(); readonly Queue<Action> scenes = new(); double nextLook, nextPlace, nextSpeech, nextRefusal, nextHeld, nextWait, inZone; uint zone; Travel refused; readonly HashSet<string> walked = new(), watched = new(); string watching = ""; float watch; readonly Dictionary<string, (int Try, Vector3 From, double Since)> tries = new(); readonly Dictionary<string, Vector3> stood = new(); (string Quest, Sight S)? battle;
+    SaveData Save => g.Save; IGameHost Host => g.Host; List<JournalChapter>? journal; SaveData? journalOf; readonly List<Folk> folk = new(); readonly Queue<Action> scenes = new(); Action? speaking; int turns; double nextLook, nextPlace, nextSpeech, nextRefusal, nextHeld, nextWait, inZone; uint zone; Travel refused; readonly HashSet<string> walked = new(), watched = new(); string watching = ""; float watch; readonly Dictionary<string, (int Try, Vector3 From, double Since)> tries = new(); readonly Dictionary<string, Vector3> stood = new(); (string Quest, Sight S)? battle;
     void Changed() { journal = null; g.Touch(); }
     /// <summary>Forgets everybody nearby. They are found again when they are wanted.</summary>
     public void Clear() { folk.Clear(); tries.Clear(); stood.Clear(); Mark = null; zone = 0; watching = ""; }
     /// <summary>A Keeper has just been let in or has left: nothing said to the last one matters any more.</summary>
-    public void Reset() { Clear(); scenes.Clear(); walked.Clear(); watched.Clear(); battle = null; journal = null; nextLook = nextSpeech = nextHeld = 0; nextWait = g.Clock + 10; Host.Allowed = Travel.All; Host.Refused(); }
+    public void Reset() { Clear(); scenes.Clear(); speaking = null; walked.Clear(); watched.Clear(); battle = null; journal = null; nextLook = nextSpeech = nextHeld = 0; nextWait = g.Clock + 10; Host.Allowed = Travel.All; Host.Refused(); }
 
     // --- Travelling ---
     /// <summary>Tells FFXIV's side which ways of travelling are open, and says kindly why one isn't. Called on every frame, also while Kithlight steps aside.</summary>
@@ -95,12 +95,12 @@ public sealed class Tale(KithGame g)
             var a = f.A; a.Hidden = false; if (battle is { } s && g.Battle is { KeeperPlace: { } stand } b && b.Rival == s.S && f.For is not null && Journey.Id(f.For) == s.Quest) { if (Flat(a.Pos, stand) > .3f) { g.Stage.Move(a, stand, 3.6f, dt); continue; } a.Face(b.Centre, dt, 4); }
             else if (g.Battle is null && Flat(a.Pos, f.Home) > .6f) { g.Stage.Move(a, f.Home, 2.4f, dt); continue; } else if (Flat(a.Pos, Host.PlayerPos) < 9 || g.Talk?.Who == a) a.Face(Host.PlayerPos, dt, 4); else a.Turn(f.Yaw, dt, 2); g.Stage.Settle(a, dt);
         }
-        if (scenes.Count > 0 && g.Free && g.Trade is null && g.Invitation is null && g.Intro > 5 && g.Clock > nextSpeech) scenes.Dequeue()(); if (!g.Free) nextSpeech = g.Clock + 1.2;
+        if ((scenes.Count > 0 || speaking is not null) && g.Free && g.Trade is null && g.Invitation is null && g.Intro > 5 && g.Clock > nextSpeech) (speaking ??= scenes.Dequeue())(); if (!g.Free) nextSpeech = g.Clock + 1.2;
     }
     void Return()
     {
         Save.Journey.Returning = false; var c = Journey.Current(Save); if (c is not null) g.Announce(c.Name, Name(c)); var w = Fill(Story.Lines("returning", 0)); if (w.Length == 0) w = ["There you are, Keeper. While you were out walking, the land has begun to tell its story, and you're in it. Nothing of yours has changed. Your kith and your sigils count.", "From now on your kith grow as the story does. Follow the note in the corner, and I'll whisper when it matters."];
-        scenes.Enqueue(() => Play(w, "Tallow", null, null)); Changed();
+        Say(w); Changed();
     }
     static string Name(Chapter c) => c.Number <= 0 ? "Prologue" : $"Chapter {c.Number}";
     bool Active(StepKind k) => Save.Started && Journey.Active(Save).Any(q => Journey.At(Save, q).Do.Kind == k);
@@ -140,7 +140,9 @@ public sealed class Tale(KithGame g)
     static string[] Words(Quest q, int step) => Story.Lines(q.Id, step) ?? [];
     static bool Last(Quest q, int step) => step == q.Steps.Length - 1; bool Last(Quest q) => Last(q, Journey.StepOf(Save, q));
     string[] Fill(string[] pages) { string kith = Save.Team.Count > 0 ? KithFactory.DisplayName(Save.Team[0]) : "your kith"; return pages.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Replace("{name}", Host.Name.Split(' ')[0]).Replace("{kith}", kith)).ToArray(); }
-    void Whisper(string[] pages) { var w = Fill(pages); if (w.Length > 0) scenes.Enqueue(() => Play(w, "Tallow", null, null)); }
+    void Whisper(string[] pages) { var w = Fill(pages); if (w.Length > 0) Say(w); }
+    /// <summary>Tallow whispers as soon as there is a quiet moment. Cut short, by a zone line or a duel, it is said again.</summary>
+    void Say(string[] pages) => scenes.Enqueue(() => Play(pages, "Tallow", null, () => speaking = null));
     static readonly string[] names = [.. Story.People.Select(p => p.Name), .. Zones.Elders.Select(e => e.Name)];
     /// <summary>Who a page says it is from, and the page without that. "" when it doesn't say.</summary>
     public static (string Name, string Text) Speaker(string page) { foreach (var n in names) if (page.Length > n.Length + 2 && page.StartsWith(n, StringComparison.Ordinal) && page[n.Length] == ':') return (n, page[(n.Length + 2)..]); return ("", page); }
@@ -184,11 +186,11 @@ public sealed class Tale(KithGame g)
     void Look(Folk f) { if (Wants(f.P, out var at, out var q, out var next, out var offers, out var helps)) (f.At, f.For, f.Next, f.Offers, f.Helps) = (at, q, next, offers, helps); }
     void Gather()
     {
-        if (g.Battle is not null || g.Talk is not null) return; foreach (var p in Story.People)
+        if (g.Battle is not null || g.Talk is not null) return; turns++; int first = turns % 2 == 0 ? -1 : turns / 2; for (int i = 0; i < Story.People.Count; i++) // One try at a time: every other one is for whoever is next in the story, and the rest take turns.
         {
-            var f = folk.FirstOrDefault(x => x.P.Id == p.Id); bool here = Wants(p, out var at, out var q, out var next, out var offers, out var helps) && !(p.Id == "tallow" && g.Guide is { Hidden: false });
+            var p = Story.People[(i + Math.Max(0, first)) % Story.People.Count]; var f = folk.FirstOrDefault(x => x.P.Id == p.Id); bool here = Wants(p, out var at, out var q, out var next, out var offers, out var helps) && !(p.Id == "tallow" && g.Guide is { Hidden: false });
             if (f is not null) { if (here && f.At == at && Flat(f.A.Pos, Host.PlayerPos) < (at.Territory == 0 ? 60 : 95)) { (f.For, f.Next, f.Offers, f.Helps) = (q, next, offers, helps); continue; } g.Retire(f.A); folk.Remove(f); }
-            if (!here || g.Clock < nextPlace) continue; nextPlace = g.Clock + .3; string key = $"{p.Id}|{at.Territory}|{at.Place}"; var a = new Actor { Model = p.Model, Fade = 0, FadeRate = 3, Seed = (uint)p.Id.GetHashCode() % 50 / 10f }; if (!Stand(a, p, at, key)) continue;
+            if (!here || g.Clock < nextPlace || first < 0 && !next || at.Territory != 0 && Target(at, out _) is { } to && Flat(to, Host.PlayerPos) > 58) continue; nextPlace = g.Clock + .2; string key = $"{p.Id}|{at.Territory}|{at.Place}"; var a = new Actor { Model = p.Model, Fade = 0, FadeRate = 3, Seed = (uint)p.Id.GetHashCode() % 50 / 10f }; if (!Stand(a, p, at, key)) continue;
             stood[key] = a.Pos; tries.Remove(key); var turn = Host.PlayerPos - a.Pos; folk.Add(new Folk { P = p, A = a, At = at, For = q, Next = next, Offers = offers, Helps = helps, Home = a.Pos, Yaw = a.Yaw = MathF.Atan2(turn.X, turn.Z) });
         }
     }
@@ -202,11 +204,11 @@ public sealed class Tale(KithGame g)
         int i = t.Try, ring = i == 0 && !by ? 0 : 1 + (i - 1 & 31) / 8; float r = ring == 0 ? 0 : by ? 5 + ring * 2.2f : ring * 3.5f, turn = (uint)p.Id.Aggregate(7, (h, c) => h * 31 + c) % 628 / 100f + i * .785f + ring * .3f; tries[key] = (i + 1, t.From, t.Since);
         if (!g.Stage.Place(a, spot.X + MathF.Sin(turn) * r, spot.Z + MathF.Cos(turn) * r, spot.Y) || folk.Any(o => Flat(o.A.Pos, a.Pos) < 1.8f) || g.Elder is { } e && Flat(e.A.Pos, a.Pos) < e.A.Radius + 2 || !g.Stage.Roomy(a.Pos, .4f)) return false; return i > 32 || g.Stage.Reachable(you, a.Pos);
     }
-    MapPlace? Find(string place) { string key = Journey.Plain(place); MapPlace? best = null; float near = float.MaxValue; foreach (var p in Host.Places) if (Journey.Plain(p.Key) == key) { float d = Flat(new(p.X, 0, p.Z), Host.PlayerPos); if (d < near) (best, near) = (p, d); } return best; }
+    MapPlace? Find(string place) { string key = Journey.Plain(place); MapPlace? best = null; float near = float.MaxValue; foreach (var p in Host.Places) if (Journey.Plain(p.Key) == key) { float d = Flat(new(p.X, 0, p.Z), Host.PlayerPos) + (p.Aetheryte ? 0 : 1e6f); /* a village and its aetheryte may share a name */ if (d < near) (best, near) = (p, d); } return best; }
     /// <summary>Where a spot is in this zone. The height is only sure for an aetheryte you can see. Null while nobody knows.</summary>
     Vector3? Target(StorySpot at, out bool aetheryte)
     {
-        aetheryte = false; float y = Host.PlayerPos.Y; if (at.Place != "" && Find(at.Place) is { } p) return new(p.X, y, p.Z); aetheryte = true; if (Host.Aetheryte is { } seen) return seen;
+        aetheryte = false; float y = Host.PlayerPos.Y; if (at.Place != "" && Find(at.Place) is { } p) { aetheryte = p.Aetheryte; return p.Aetheryte && Host.Aetheryte is { } near0 && Flat(near0, new(p.X, 0, p.Z)) < 25 ? near0 : new(p.X, y, p.Z); } aetheryte = true; if (Host.Aetheryte is { } seen) return seen;
         MapPlace? best = null; float near = float.MaxValue; foreach (var q in Host.Places) if (q.Aetheryte) { float d = Flat(new(q.X, 0, q.Z), Host.PlayerPos); if (d < near) (best, near) = (q, d); } return best is { } b ? new(b.X, y, b.Z) : null;
     }
     void Point()
