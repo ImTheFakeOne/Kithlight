@@ -3,7 +3,7 @@
     "Author": "ImTheFakeOne",
     "Name": "Kithlight",
     "InternalName": "Kithlight",
-    "AssemblyVersion": "0.5.0.0",
+    "AssemblyVersion": "0.5.1.0",
     "Punchline": "Befriend, raise and battle original creatures in the FFXIV world.",
     "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith roam the real zones, rival Keepers wait on the roads, and eight Elders guard the old aetherytes. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
     "ApplicableVersion": "any",
@@ -17,7 +17,7 @@
     "CanUnloadAsync": false,
     "AcceptsFeedback": false,
     "RepoUrl": "https://github.com/ImTheFakeOne/Kithlight",
-    "Changelog": "- Kith are now drawn inside FFXIV's own picture. Walls, trees, furniture and people hide exactly the part that is behind them, and nothing more.\n- FFXIV's windows and menus now cover kith, instead of the other way round.\n- Shadows and rings lie on the real ground, on steps and slopes too. Kith lean with the slope they stand on, grow up out of the grass, and fade in the distance.\n- Many more wild kith, in every zone, by day and by night: usually a dozen or more within forty yalms. They live alone, in pairs, in families and in flocks. They graze, look around, sleep, circle in the air, come to look at you or run off together.\n- New setting, \"How many wild kith\": few for a calmer land, normal, or many for a lively one.\n- Bold kith only charge if you stop beside them, one at a time, and leave you in peace for a while after a battle.\n- The extra kith are ordinary ones. You meet about as many rare and prismatic kith in an hour as before, and can spot them from further away.\n- Names hide together with their kith. In battle, your plates always stay.\n- Battles make room for wide kith, so nobody starts hidden behind somebody else.\n- Kith are lit by the time of day and the weather, and no longer shine at night.\n- New setting, \"Kith in the world\", with a line below it saying how kith are being drawn. If FFXIV closes while kith first appear, Kithlight starts in a safer way next time.\n- For bug reports: /kith render writes down how kith are being drawn.\n- Everyone in a shared world needs this version.",
+    "Changelog": "- Fixed: kith were invisible with \"Kith in the world\" on. They were drawn too early in FFXIV's frame, and everything after that covered them.\n- Kithlight now checks that kith really appear on your screen. If they don't, it changes to another way of drawing by itself and says so in the settings.\n- Kith are drawn on the picture that is really shown, also when ReShade and its add-ons put another in its place.\n- For finding out: /kith render inside, top, simple or auto chooses the way of drawing until you restart.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot1.png",
@@ -26,11 +26,11 @@
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot4.png",
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot5.png"
     ],
-    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.5.0/Kithlight.zip",
-    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.5.0/Kithlight.zip",
-    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.5.0/Kithlight.zip",
+    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.5.1/Kithlight.zip",
+    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.5.1/Kithlight.zip",
+    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.5.1/Kithlight.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798653841
+    "LastUpdate": 1798662856
   }
 ]
