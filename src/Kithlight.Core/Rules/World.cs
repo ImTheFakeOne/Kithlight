@@ -66,6 +66,14 @@ public static class Zones
         new(6, "Stormwarden Keth", "Squall Sigil", 180, "Outer La Noscea", 11, 46, "You are late! Or early. The wind will not say."),
         new(7, "Moonhusk", "Dusk Sigil", 156, "Mor Dhona", 17, 50, "Your lantern is very bright. May I have some?"),
     ];
+    /// <summary>What each Elder says on giving up its sigil, in the same order.</summary>
+    public static readonly IReadOnlyList<string> Yields =
+    [
+        "There. You walked softly and hit hard. My thorns are quite impressed.", "Ah, that warmed me right through. I may not need the winter blanket.",
+        "The ruling is in your favour. I may sit down now. I won't, but I may.", "You carry each other. That is better than any cargo I have had.",
+        "Oh, well shone! I shall rise a little early tomorrow, just to tell someone.", "Beaten, and in my own snow. Please don't mention it to the snow.",
+        "Right on time after all! The wind owes me a fish.", "You kept your light, and I am not even hungry. How strange. How nice.",
+    ];
     public static ElderInfo? ElderIn(uint territory) => Elders.FirstOrDefault(e => e.Territory == territory);
 }
 
@@ -159,9 +167,37 @@ public static class Spawner
     }
 
     static readonly string[] First = ["Maren", "Odd", "Fenwick", "Ysolde", "Tamsin", "Corviner", "Bertrand", "Hesper", "Joss", "Linnet", "Orrin", "Petra", "Quill", "Rowan", "Sabine", "Tobin", "Una", "Wystan", "Isaura", "Dov"];
-    static readonly string[] Title = ["Kiln-tender", "Tidewalker", "Moss-reader", "Kite-flyer", "Cairn-stacker", "Snow-sweeper", "Dusk-lister", "Lamplighter", "Storm-counter", "Hinge-oiler", "Mushroom-taster", "Daydreamer"];
-    static readonly string[] Lines = ["Your lantern's crooked. Mine isn't. Shall we?", "I've been practising on this rock all week. The rock is winning.", "Two Keepers on one road? You know what that means.", "My kith like you. That won't stop them.", "Hold up! My team needs the exercise.", "I was about to go home, but one more won't hurt.", "Quiet out here. Let's fix that.", "Show me what you walk with."];
-    static readonly string[] Losses = ["Well walked. Take this, you've earned it.", "Ha! The rock was easier.", "I'll be thinking about that one all the way home.", "Your lantern can be as crooked as it likes.", "Good. Now I know what to practise."];
+    static readonly string[] Title = ["Kiln-tender", "Tidewalker", "Moss-reader", "Kite-flyer", "Cairn-stacker", "Snow-sweeper", "Dusk-lister", "Lamplighter", "Storm-counter", "Kettle-mender", "Mushroom-taster", "Daydreamer"];
+    // 37 greetings and 26 farewells, dealt out by place, so that nobody within five cells of a rival says the same thing. The numbers fit the pattern in Line: change them together.
+    static readonly string[] Lines =
+    [
+        "I've been practising on this rock all week. The rock is winning.", "My kith like you. That won't stop them.", "Hold up! My team needs the exercise. So do I, but one thing at a time.",
+        "I was about to go home, but one more won't hurt.", "Quiet out here. Let's fix that.", "Show me who you walk with.",
+        "You look like someone who packs spare socks. I respect that. Shall we?", "I told my kith we'd only battle someone nice. You'll do.", "I've got a plan. It's my first one, so be gentle.",
+        "Good timing. I've just finished my sandwich.", "My lot have been arguing all morning. Let them take it out on yours.", "I'm not lost. I'm waiting for a challenger. And directions.",
+        "Fair warning: I slept well and I've had breakfast.", "We came second in the village contest. Two of us entered.", "Your team looks rested. We can help with that.",
+        "If I win, I'm telling everyone. If I lose, this never happened.", "I've filled a whole notebook with tactics. It's at home.", "My grandmother taught me to battle. She still wins. You might not.",
+        "Hear that? That's my kith stretching. They're very dramatic.", "I could do with a good battle. A good sit-down, too, but battle first.", "I've been standing here looking mysterious for an hour. Thank you for coming.",
+        "Careful, mine hug after battles. Winners and losers.", "A friendly battle? I only know the friendly kind.", "We've walked a long way for this. Well, my kith walked. I complained.",
+        "I promised my team an adventure. You look like one.", "Ready when you are. Actually, give me a moment. Right. Ready.", "I said I'd have a biscuit when I next won a battle. That was in spring.",
+        "Don't let the yawning fool you. That's how mine warm up.", "I learned a new trick yesterday. Let's both find out if it works.", "You've got a good walk. You can tell a lot from a walk. Let's see the rest.",
+        "My kith picked you out from over there. They're usually right.", "I can count my wins on one hand. Help me reach the thumb.", "Nobody's here to see it, so let's make it a good one.",
+        "I've got nowhere to be until supper. Shall we?", "Are you the famous one? No? Never mind, neither am I.", "Everyone says patience wins battles. I can't wait to try it.",
+        "I had something clever to say, and then you actually walked over.",
+    ];
+    static readonly string[] Losses =
+    [
+        "Well walked. Take this, you've earned it.", "Ha! I've lost to worse. Not often, but I have.", "I'll be thinking about that one all the way home.",
+        "Good. Now I know what to practise.", "We lost, but did you see us? For a moment there we were magnificent.", "Right. New plan. Same as the old plan, but better.",
+        "My kith want to know if yours are free tomorrow.", "That was going so well until it wasn't.", "Fair and square. I'd like it in writing that it was close.",
+        "Look at them, they've made friends already. Here, for your trouble.", "Oh, well played. I'd clap, but I'm holding my hat.", "Nobody's hurt and everybody's tired. That's a good battle.",
+        "I blame the weather. And my boots. And, a little bit, me.", "Note to self: rest them before they're worn out, not after.", "Take the glimmer. I'd only spend it on snacks.",
+        "Second place again! I'm getting very good at it.", "Your lot move like they've known each other for years.", "I had you right where you wanted me.",
+        "Don't look so pleased. All right, look a bit pleased.", "My kith say thank you. One of them says other things, but mostly thank you.", "That's the best I've ever lost.",
+        "Go on ahead. I'm going to sit here and be proud of everyone.", "I learned three things today, and two of them were about falling over.", "If anyone asks, it took you ages.",
+        "Worth getting up for, that. Here, it's yours.", "They'll sleep well tonight. So will I. Safe travels, Keeper.",
+    ];
+    static string Line(string[] all, int step, long cx, long cz, long day) => all[(int)(((cx * step + cz + day * 7) % all.Length + all.Length) % all.Length)];
     static int Root(int no) { while (GameData.AllSpecies.FirstOrDefault(p => p.EvolvesTo == no) is { } p) no = p.No; return no; }
     /// <summary>The fewest and most kith a rival brings.</summary>
     public static (int Few, int Many) TeamSize(ZoneInfo z) => z.MaxLevel switch { < 10 => (2, 2), < 22 => (2, 3), < 38 => (3, 3), < 55 => (3, 4), < 78 => (4, 5), _ => (4, 6) };
@@ -188,7 +224,7 @@ public static class Spawner
             if (r.Percent(7))
             {
                 float px = (cx + .2f + r.Float() * .6f) * Cell, pz = (cz + .2f + r.Float() * .6f) * Cell; var el = zone.Elements[r.Int(zone.Elements.Length)].Element;
-                var s = new Sight { Id = $"r{territory}.{cx}.{cz}.{day}", Kind = SightKind.Rival, X = px, Z = pz, Facing = r.Float() * MathF.Tau, Element = el, Name = $"{First[r.Int(First.Length)]} the {Title[(int)el - 1]}", Line = Lines[r.Int(Lines.Length)], Defeat = Losses[r.Int(Losses.Length)] };
+                var s = new Sight { Id = $"r{territory}.{cx}.{cz}.{day}", Kind = SightKind.Rival, X = px, Z = pz, Facing = r.Float() * MathF.Tau, Element = el, Name = $"{First[r.Int(First.Length)]} the {Title[(int)el - 1]}", Line = Line(Lines, 6, cx, cz, day), Defeat = Line(Losses, 5, cx, cz, day) }; r.Int(2); r.Int(2); // the two draws that used to pick the lines, kept so that teams stay as they were
                 // Every kith on a team is a different family. The one saved for last is the strongest, and always of the rival's own element.
                 var (few, many) = TeamSize(zone); int n = r.Range(few, many); var table = Table(zone, false); var used = new HashSet<int>(); var pool = young.Where(q => (q.Primary == el || q.Secondary == el) && LivesIn(q, zone) && Form(q, zone) is not null).ToList();
                 for (int i = 0; i < n; i++)

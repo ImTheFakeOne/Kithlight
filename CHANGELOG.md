@@ -1,11 +1,13 @@
 # Changelog
 
 ## 0.4.0
-- New battles, two against two. Moves cost stamina, strong ones need time to get ready, and some are stronger beside the right partner.
-- No more missing, critical hits or random damage. What the move card says is what happens.
-- Lanterns replace kindling. Buy them at an aetheryte and toss one to a wild kith. It flickers up to three times, and then your new friend stays or breaks free.
-- Nine kinds of lantern, for night, first turns, long fights, young kith and more.
+- New battles, two against two. Moves cost stamina, strong ones need time to get ready, and a few are stronger beside the right partner.
+- No more random misses, critical hits or random damage.
+- Tallow gives you five short tips in your first battles, each only once.
+- You now throw lanterns to befriend wild kith. Buy them at an aetheryte and toss one to a tired kith. It flickers up to three times, and then your new friend stays or breaks free.
+- Nine kinds of lantern, for night, first turns, long fights, young kith and more. Elders give you some along with their sigil.
 - Some wild kith now travel in pairs, once you are past the first zones.
+- Rivals bring at least two kith, and have a lot more to say.
 - Every zone has its own mix of common, uncommon and rare kith, different by day and by night.
 - Levelling, xp and training have been rebuilt, so your team keeps pace with FFXIV's zones.
 - Your kith keep their species, level, moves and names. Leftover lantern oil becomes paper lanterns.
