@@ -3,7 +3,7 @@
     "Author": "ImTheFakeOne",
     "Name": "Kithlight",
     "InternalName": "Kithlight",
-    "AssemblyVersion": "0.1.2.0",
+    "AssemblyVersion": "0.2.0.0",
     "Punchline": "Befriend, raise and battle original creatures in the FFXIV world.",
     "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith roam the real zones, rival Keepers wait on the roads, and eight Elders guard the old aetherytes. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
     "ApplicableVersion": "any",
@@ -17,7 +17,7 @@
     "CanUnloadAsync": false,
     "AcceptsFeedback": false,
     "RepoUrl": "https://github.com/ImTheFakeOne/Kithlight",
-    "Changelog": "- Kith no longer vanish when a character stands near them. Only the part truly behind somebody is hidden, following their actual pose.\n- Kith and their shadows now also pass behind other players and NPCs.\n- The first Elder is fairer to a young team, and later Elders put up more of a fight.",
+    "Changelog": "- New battle system. Moves have limited uses instead of focus points, with critical hits, statuses that matter, a trait and a signature move for every family, and smarter rivals that swap.\n- When a kith is ready to learn a move, you choose which old one it forgets.\n- Twelve plain elements: Fire, Water, Plant, Wind, Earth, Ice, Shadow, Light, Storm, Metal, Venom and Mind.\n- Levels now go to 100 and follow FFXIV's own zones, expansion by expansion.\n- Early zones hold only simple, one-element kith. Stronger and two-element kith begin around level 20.\n- Twelve new kith, making 36.\n- Hits, health bars and messages now move together, and battles look for open ground where you can see both sides.\n- You see the xp and glimmer you earn. Key presses made a moment early are no longer lost.\n- Everyone in a shared world needs this version.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot1.png",
@@ -26,11 +26,11 @@
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot4.png",
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot5.png"
     ],
-    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.1.2/Kithlight.zip",
-    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.1.2/Kithlight.zip",
-    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.1.2/Kithlight.zip",
+    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.2.0/Kithlight.zip",
+    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.2.0/Kithlight.zip",
+    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.2.0/Kithlight.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798632694
+    "LastUpdate": 1798634149
   }
 ]
