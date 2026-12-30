@@ -85,7 +85,7 @@ public sealed class KithGame : IDisposable
     static float Flat(Vector3 a, Vector3 b) { a -= b; return MathF.Sqrt(a.X * a.X + a.Z * a.Z); }
     void NewZone()
     {
-        Abandon(2); zone = Host.Territory; ClearWorld(); Talk = null; Zone = Zones.Get(zone, Host.FieldZone); idleUntil = clock + 4; heel.Reset(); if (Companion is not null) { Companion.Pos = Host.PlayerPos; Companion.Fade = 0; } string n = Zone is { Name.Length: > 0 } ? Zone.Name : Host.ZoneName;
+        Abandon(Battle?.Kind == BattleKind.Rival ? 1 : 2); zone = Host.Territory; ClearWorld(); Talk = null; Zone = Zones.Get(zone, Host.FieldZone); idleUntil = clock + 4; heel.Reset(); if (Companion is not null) { Companion.Pos = Host.PlayerPos; Companion.Fade = 0; } string n = Zone is { Name.Length: > 0 } ? Zone.Name : Host.ZoneName;
         if (Save.Started) Announce(n, Zone is null ? "No wild kith here. A good place to rest." : $"Wild kith, levels {Zone.MinLevel}-{Zone.MaxLevel}");
     }
     void Scan()
@@ -328,7 +328,7 @@ public sealed class KithGame : IDisposable
     /// <summary>Moves: 1-4 moves, 5 rest, 6 lanterns, 7 swap, 8 items, 9 leave, or back to the first kith. Team, Items, Lanterns and Aim: a place in the list, 9 goes back.</summary>
     public void Choose(int n)
     {
-        if (Battle is not { Choosing: true } b || n is < 0 or > 8) return; bool duel = b.Kind == BattleKind.Duel; void Open(BattleMenu m) { b.Menu = m; b.Pending = null; Host.Play(Sfx.Open); } bool First() { if (b.Slot != 1 || b.Plan[0] is null) return false; b.Plan[0] = null; b.Slot = 0; Open(b.MustSwap ? BattleMenu.Team : BattleMenu.Moves); return true; }
+        if (Battle is not { Choosing: true } b || n is < 0 or > 8) return; bool duel = b.Kind == BattleKind.Duel; void Open(BattleMenu m) { b.Menu = m; b.Pending = null; Host.Play(Sfx.Open); } bool First() { if (b.Slot != 1 || b.Plan[0] is null) return false; b.Plan[0] = null; b.Slot = 0; if (b.Engine is { } en) en.NextIn = -1; Open(b.MustSwap ? BattleMenu.Team : BattleMenu.Moves); return true; }
         switch (b.Menu)
         {
             case BattleMenu.Moves:
@@ -349,7 +349,7 @@ public sealed class KithGame : IDisposable
     /// <summary>Lanterns you have at least one of, in shop order.</summary>
     public List<Lantern> Carried => Lanterns.All.Where(l => Save.Items.GetValueOrDefault(l.Key) > 0).ToList();
     /// <summary>Target numbers offered while aiming, in the order the keys pick them.</summary>
-    public List<int> AimSpots(Battle b) => b.Pending switch { { Type: ActionType.Lantern } => new[] { 2, 3 }.Where(t => b.Target(t).On).ToList(), { Type: ActionType.Item } i => new[] { 0, 1 }.Where(t => b.Target(t).On && (b.Engine?.IsLegal(0, b.Slot, new() { Type = i.Type, Item = i.Item, Target = t }, out _) ?? false) && Enough(b, i.Item, t) == "").ToList(), { Type: ActionType.Move } a when b.KithAt(b.Slot) is { } k && a.Index < k.Moves.Count => b.Aims(b.Slot, GameData.GetMove(k.Moves[a.Index])), _ => [] };
+    public List<int> AimSpots(Battle b) => b.Pending switch { { Type: ActionType.Lantern } => new[] { 2, 3 }.Where(t => b.Target(t).On).ToList(), { Type: ActionType.Item } i => new[] { 0, 1 }.Where(t => b.Target(t).On && b.Plan[t]?.Type != ActionType.Swap && (b.Engine?.IsLegal(0, b.Slot, new() { Type = i.Type, Item = i.Item, Target = t }, out _) ?? false) && Enough(b, i.Item, t) == "").ToList(), { Type: ActionType.Move } a when b.KithAt(b.Slot) is { } k && a.Index < k.Moves.Count => b.Aims(b.Slot, GameData.GetMove(k.Moves[a.Index])), _ => [] };
     /// <summary>Checks what was picked, and asks who it is for if that isn't clear.</summary>
     void Give(Battle b, BattleAction a)
     {
@@ -359,6 +359,7 @@ public sealed class KithGame : IDisposable
         if (a.Type == ActionType.Swap && b.Plan[1 - slot] is { Type: ActionType.Swap } o && o.Index == a.Index) { Toast("Your other kith is already making way for that one."); return; }
         b.Pending = a; if (a.Type == ActionType.Move && b.KithAt(slot) is { } k && a.Index < k.Moves.Count) { var m = GameData.GetMove(k.Moves[a.Index]); if (Refused(b, slot, a)) return; if (!BattleEngine.Picks(m)) { a.Target = b.Aims(slot, m).FirstOrDefault(); Settle(b, a); return; } }
         if (a.Type is ActionType.Move or ActionType.Lantern || a is { Type: ActionType.Item, Item: not "starbell" }) { var at = AimSpots(b); if (at.Count > 1) { b.Menu = BattleMenu.Aim; Host.Play(Sfx.Open); return; } a.Target = at.Count > 0 ? at[0] : a.Type != ActionType.Item ? 2 : b.Plan[1 - slot] is { Type: ActionType.Item } same && same.Item == a.Item ? same.Target : slot; }
+        if (a.Type == ActionType.Swap && b.Plan[1 - slot] is { Type: ActionType.Item, Item: not "starbell" } help && help.Target == slot) { Toast("Your other kith is about to help this one. Change that first."); b.Pending = null; return; }
         Settle(b, a);
     }
     /// <summary>Why a second of the same item would be wasted, when your other kith is already using one. Nothing if it would help.</summary>
@@ -377,22 +378,22 @@ public sealed class KithGame : IDisposable
     {
         int slot = b.Slot; void Again() { b.Pending = null; if (b.Menu == BattleMenu.Aim) b.Menu = a.Type switch { ActionType.Item => BattleMenu.Items, ActionType.Lantern => BattleMenu.Lanterns, _ => BattleMenu.Moves }; }
         if (a.Type == ActionType.Lantern && b.Target(a.Target).V.Level > Save.LevelCap + 4) { Toast("It's too strong to follow you yet. Earn another sigil first.", Ui.Red); Again(); return; } if (a.Type != ActionType.Move && Refused(b, slot, a)) { Again(); return; } if (a.Type == ActionType.Item && Enough(b, a.Item, a.Target) is { Length: > 0 } enough) { Toast(enough); Again(); return; }
-        Host.Play(Sfx.Click); b.Pending = null; b.Plan[slot] = a; if (a.Type != ActionType.Flee && slot == 0 && b.Wants(1)) { b.Slot = 1; b.Menu = b.MustSwap ? BattleMenu.Team : BattleMenu.Moves; return; } Submit(b);
+        Host.Play(Sfx.Click); b.Pending = null; b.Plan[slot] = a; if (b.Engine is { } en) en.NextIn = slot == 0 && a.Type == ActionType.Swap ? a.Index : -1; if (a.Type != ActionType.Flee && slot == 0 && b.Wants(1)) { b.Slot = 1; b.Menu = b.MustSwap ? BattleMenu.Team : BattleMenu.Moves; return; } Submit(b);
     }
     /// <summary>Sends off what was chosen. Anyone who had nothing to choose takes a rest.</summary>
     internal void Submit(Battle b)
     {
         if (!b.MustSwap) for (int i = 0; i < 2; i++) if (b.At(0, i).On) { b.Plan[i] ??= new() { Type = ActionType.Rest }; b.Fought.Add(b.At(0, i).V.TeamIndex); } BattleAction?[] act = [b.Plan[0], b.Plan[1]]; b.Choosing = false; b.Menu = BattleMenu.Moves; b.Pending = null; if (b.Engine is not { } e) { b.Waiting = true; b.Line = $"Waiting for {b.FoeName}..."; b.LineAge = 0; Net.SendDuelAction(act); return; }
-        var ev = e.Resolve(act, e.NeedsSwap(0) && !e.NeedsSwap(1) ? null : e.ChooseAi(1)); bool ran = act.Any(a => a?.Type == ActionType.Flee); void Spend(string key) { Save.Items[key] = Math.Max(0, Save.Items.GetValueOrDefault(key) - 1); dirty = true; }
-        // A lantern only leaves your bag if it was thrown: whoever was to throw it may have been worn out first.
-        foreach (var t in ev) if (t.Kind == EventKind.Throw) Spend(t.MoveKey); if (!ran) foreach (var a in act) if (a is { Type: ActionType.Item }) Spend(a.Item); b.Push(ev);
+        var ev = e.Resolve(act, e.NeedsSwap(0) && !e.NeedsSwap(1) ? null : e.ChooseAi(1)); void Spend(string key) { Save.Items[key] = Math.Max(0, Save.Items.GetValueOrDefault(key) - 1); dirty = true; }
+        // A lantern or an item only leaves your bag if it was used: whoever was to throw it may have been worn out first.
+        foreach (var t in ev) if (t.Kind == EventKind.Throw || Items.Contains(t.MoveKey)) Spend(t.MoveKey); b.Push(ev);
     }
     public static readonly string[] Items = ["salve", "tonic", "starbell"];
 
     /// <summary>Ends whatever battle is going on, at once. If the rules have already decided it, that stands. Kith that said yes and xp that was earned are always kept.</summary>
     void Abandon(int result)
     {
-        if (Battle is not { } b) return; if (b.Kind == BattleKind.Duel) { if (b.Result < 0) { Battle = null; Net.ForfeitDuel(); Battle = b; b.Result = 1; } } else { b.Result = b.Engine is { Over: true } e ? e.Result : result; if (!b.Paid) { b.Paid = true; Reward(b); } } EndBattle();
+        if (Battle is not { } b) return; if (b.Kind == BattleKind.Duel) { if (b.Result < 0) { /* The last moments may still be playing, but it has been decided. */ if (b.Queue.LastOrDefault(e => e.Kind == EventKind.End) is { } end) b.Result = end.Result; else { Battle = null; Net.ForfeitDuel(); Battle = b; b.Result = 1; } } } else { b.Result = b.Engine is { Over: true } e ? e.Result : result; if (!b.Paid) { b.Paid = true; Reward(b); } } EndBattle();
     }
     /// <summary>Lets a fighter leave the field. Your companion is only out of sight; it comes back to you afterwards.</summary>
     internal void Depart(Actor a) { a.Lean = default; if (a == Companion) a.Hidden = true; else Retire(a); }

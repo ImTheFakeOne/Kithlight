@@ -25,7 +25,7 @@ public sealed class WorldServer : IDisposable
     readonly object gate = new(); readonly int port, max; readonly byte[] pass; readonly Dictionary<int, Client> clients = new(); readonly Dictionary<int, Invite> invites = new(); readonly List<Duel> duels = new(); readonly List<Trade> settling = new();
     readonly Dictionary<Guid, (int Result, string Why, long Until)> ended = new(); readonly Dictionary<string, (int N, long Until)> guesses = new(); int refusing; bool countChanged;
     TcpListener? listener; CancellationTokenSource? cts; Timer? timer; TradeLedger? ledger; Task accepting = Task.CompletedTask; int next = 1, nextInvite = 1;
-    public int TurnSeconds { get; init; } = 45; public int IdleSeconds { get; init; } = 45; /// <summary>How long a new connection may take to introduce itself.</summary>
+    public int TurnSeconds { get; init; } = 60; public int IdleSeconds { get; init; } = 45; /// <summary>How long a new connection may take to introduce itself.</summary>
     public double HelloSeconds { get; init; } = 8; public int PerIp { get; init; } = 8; public double MessagesPerSecond { get; init; } = 20;
     /// <summary>How long a duel waits for someone whose connection dropped, each time and in all.</summary>
     public double GraceSeconds { get; init; } = 20; public double GraceInAll { get; init; } = 60;
@@ -170,7 +170,7 @@ public sealed class WorldServer : IDisposable
             case "answer":
                 {
                     if (!invites.TryGetValue(m.Id, out var i) || i.To != c) return; if (!m.Ok) { CloseInvite(i, $"{c.P.Name} declined."); return; } invites.Remove(i.Id);
-                    if (i.From.Duel is not null || i.From.Trade is not null || c.Duel is not null || c.Trade is not null) { i.From.Send(new Msg { T = "uninvite", Id = i.Id, S = "Too late, someone is busy." }); c.Send(new Msg { T = "uninvite", Id = i.Id, S = "Too late, someone is busy." }); return; }
+                    if (!Free(i.From) || c.Duel is not null || c.Trade is not null) { i.From.Send(new Msg { T = "uninvite", Id = i.Id, S = "Too late, someone is busy." }); c.Send(new Msg { T = "uninvite", Id = i.Id, S = "Too late, someone is busy." }); return; }
                     if (i.Kind == InviteKind.Duel) { Seat Sit(Client x) => new() { C = x, P = x.P, Tok = x.Tok, Patience = (long)(GraceInAll * 1000) }; var d = new Duel { S = [Sit(i.From), Sit(c)], Until = Now + 20000 }; i.From.Duel = c.Duel = d; duels.Add(d); foreach (var x in d.S) x.C!.Send(new Msg { T = "team?" }); }
                     else { var t = new Trade { C = [i.From, c] }; i.From.Trade = c.Trade = t; i.From.Send(new Msg { T = "trade", Who = c.P }); c.Send(new Msg { T = "trade", Who = i.From.P }); }
                     return;

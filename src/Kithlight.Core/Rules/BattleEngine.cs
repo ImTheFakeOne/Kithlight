@@ -65,8 +65,10 @@ public sealed class BattleEngine
     public static int StrainPerPoint(int level) => 1 + (level + 24) / 25;
     public int Strain(int side, int slot, int move) => At(side, slot) is { } f ? Math.Max(0, Cost(side, slot, move) - f.Sta) * StrainPerPoint(f.K.Level) : 0;
     Fighter? Partner(Fighter f) => Slot(f) is >= 0 and var i ? At(Side(f), 1 - i) : null;
+    /// <summary>The team place your other kith was told to make way for, or -1. Swaps come before most moves, so the cards count on whoever is coming.</summary>
+    public int NextIn { get; set; } = -1; Fighter? Beside(Fighter f, Move m) => !acting && Side(f) == 0 && Slot(f) == 1 && m.Pace != Pace.First && NextIn >= 0 && NextIn < teams[0].Length ? teams[0][NextIn] : Partner(f);
     /// <summary>The bonus a move gets from the kith beside its user, if any.</summary>
-    TeamUp? Joined(Fighter f, Move m) => m.TeamUp is { } t && !NoTeamUps[Side(f)] && !f.Has(Status.Alone) && Partner(f) is { } p && !p.Has(Status.Alone) && p.Is(t.With) ? t : null; public bool TeamsUp(int side, int slot, int move) => At(side, slot) is { } f && move >= 0 && move < f.K.Moves.Count && Joined(f, GameData.GetMove(f.K.Moves[move])) is not null;
+    TeamUp? Joined(Fighter f, Move m) => m.TeamUp is { } t && !NoTeamUps[Side(f)] && !f.Has(Status.Alone) && Beside(f, m) is { } p && !p.Has(Status.Alone) && p.Is(t.With) ? t : null; public bool TeamsUp(int side, int slot, int move) => At(side, slot) is { } f && move >= 0 && move < f.K.Moves.Count && Joined(f, GameData.GetMove(f.K.Moves[move])) is not null;
     float Suit(Fighter f, Fighter d, Move m) { if (d.Trait == "emberheart" && m.Element == Element.Fire) return 0; if (d.Has(Status.Unmoored)) return 1; float x = GameData.Multiplier(m.Element, d.Sp); return f.Trait == "threshold" ? MathF.Max(1, x) : x; }
     /// <summary>What a move would do, exactly. Used by the screen and by the opponents to think ahead.</summary>
     public int Forecast(int side, int slot, int move, int target) => At(side, slot) is { } f && move >= 0 && move < f.K.Moves.Count && Spot(side, target) is { } d ? Hit(f, d, GameData.GetMove(f.K.Moves[move])) : 0; public float Suits(int side, int slot, int move, int target) => At(side, slot) is { } f && move >= 0 && move < f.K.Moves.Count && Spot(side, target) is { } d ? Suit(f, d, GameData.GetMove(f.K.Moves[move])) : 1;
@@ -137,7 +139,7 @@ public sealed class BattleEngine
             var came = new List<Fighter>(); for (int s = 0; s < 2; s++) for (int i = 0; i < 2; i++) if (At(s, i) is null && Bench(s) > 0) { int to = act[s][i] is { Type: ActionType.Swap } x && IsLegal(s, i, x, out _) ? x.Index : NextUp(s); if (to < 0) continue; var f = teams[s][to]; Enter(f, i, s == 0 ? $"Your turn, {KithFactory.DisplayName(f.K)}!" : $"{KithFactory.DisplayName(f.K)} steps in."); came.Add(f); }
             foreach (var f in came.OrderByDescending(Speed)) Arrive(f); return Finish();
         }
-        Turn++; acting = true; var plan = new List<(Fighter F, BattleAction A)>();
+        Turn++; acting = true; NextIn = -1; var plan = new List<(Fighter F, BattleAction A)>();
         for (int s = 0; s < 2; s++) { int going = -1; for (int i = 0; i < 2; i++) if (At(s, i) is { } f) { var x = act[s][i]; if (!IsLegal(s, i, x, out _) || x!.Type == ActionType.Swap && x.Index == going) x = new BattleAction { Type = ActionType.Rest }; if (x.Type == ActionType.Swap) going = x.Index; if (x.Type == ActionType.Lantern) x = new BattleAction { Type = x.Type, Item = x.Item, Target = 2 + Slot(Foe(s, x.Target)!) }; plan.Add((f, x)); } }
         if (plan.Any(p => p.A.Type == ActionType.Flee) && Flee()) return Finish();
         foreach (var (f, x) in plan) if (x.Type != ActionType.Move) f.Streak = 0;
