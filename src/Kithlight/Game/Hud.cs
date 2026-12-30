@@ -116,7 +116,7 @@ public sealed partial class Hud(KithGame g)
     /// <summary>How long is left in a duel, and what it is waiting for.</summary>
     void DuelClock(Battle b)
     {
-        if (b.Kind != BattleKind.Duel || b.Result >= 0) return; var n = g.Net; string t = n.Reconnecting ? "Connection lost. Finding the way back..." : n.Clock is not { } c ? "" : c.FoeAway ? $"{c.Text} {c.SecondsLeft}" : c.YourMove ? b.Choosing ? $"{c.SecondsLeft} seconds to choose" : "" : $"Waiting for {b.FoeName}, {c.SecondsLeft}"; if (t == "") return;
+        if (b.Kind != BattleKind.Duel || b.Result >= 0) return; var n = g.Net; string t = n.Reconnecting ? "Connection lost. Finding the way back..." : n.Clock is not { } c ? "" : c.FoeAway ? $"{c.Text} {c.SecondsLeft}" : c.YourMove ? b.Choosing ? $"{(c.FoeChosen ? $"{b.FoeName} is ready. " : "")}{c.SecondsLeft} seconds to choose" : "" : $"Waiting for {b.FoeName}, {c.SecondsLeft}"; if (t == "") return;
         float w = ui.Measure(t, 18).X / ui.S + 36; var r = ui.At(ui.Wide / 2 - w / 2, 26, w, 36); ui.Rect(r, Ui.Ink, battle * .85f, 10); ui.Text(t, new(r.Mid.X, r.Y + 9 * ui.S), 18, n.Reconnecting || n.Clock is { FoeAway: true } or { YourMove: true, SecondsLeft: <= 10 } ? Ui.Red : Ui.Cream, battle, .5f);
     }
     /// <summary>A kith has grown enough to learn something new.</summary>
