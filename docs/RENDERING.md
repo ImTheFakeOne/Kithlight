@@ -48,3 +48,9 @@ public sealed unsafe class WorldRenderer : IDisposable
   In a WorldFrame a mote's Size is its radius, Turn is clockwise on screen with a petal or star pointing up at 0, SunDir points towards the sun, and shadows and rings lie at the height of the ground. Streaks, bolts, crescents and slashes are strings of soft dots; rocks, ice and folded paper are small meshes. `Stage.Words(actor)` says how strongly words over a head may show, and is the only thing that still costs rays. A battle's own plates never ask.
 - `tests/common/SoftLayer.cs`: a stand-in for the renderer. PlayTest uses it (`LAYER=0` for the old painter, `ONLY=world` for just the wall checks), FxSheet with `LAYER=1`.
 - `Rules/World.cs`, `Game/KithGame.cs` (world engineer, population): who lives where, and how many.
+
+## ReShade and RenoDX (found in the director's game, 0.5.0: kith were drawn, but invisible)
+- ReShade stands in front of Direct3D: the game's device, context and swapchain are its stand-ins. Textures and views are the real ones. A stand-in gives up the real object when asked (QueryInterface) for ReShade's "unwrapped object" id.
+- RenoDX, a ReShade add-on many people use for HDR, replaces the game's 8-bit pictures (R8G8B8A8 and B8G8R8A8, screen-sized) with 16-bit float copies. The game never learns of it: right after each OMSetRenderTargets that goes through the stand-in, RenoDX binds its copy instead. Whoever makes a view of the game's own texture draws on something nobody will see. Our own screen-sized pictures get the same treatment if they are made through the stand-in.
+- So: everything of ours is made with, and drawn through, the real device and context. The picture to draw on is never a view of our own: it is whatever is really bound, asked of the real context, while the game's picture is the current target.
+- "The call succeeded" proves nothing. Drawing has to be seen to arrive.
