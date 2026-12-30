@@ -1,0 +1,77 @@
+using System.Diagnostics; using System.Numerics; using Kithlight.Core; using Kithlight.Render; using TerraFX.Interop.DirectX; using TerraFX.Interop.Windows;
+/// <summary>Thickets: pictures of all eight kinds to look at, and checks by numbers.</summary>
+static unsafe partial class Program
+{
+    /// <summary>A thicket in the made-up corner. Its ground follows the steps and the slope, and has holes where the wall and the pillar stand.</summary>
+    static ThicketDraw Patch(Scene s, ThicketKind kind, float x, float z, float radius, uint seed = 11, float alpha = 1, Func<float, float, float>? ground = null, int side = 33)
+    {
+        ground ??= static (x, z) => x is > -1.6f and < 3.6f && z is > -4.9f and < -3.6f || x is > 4.3f and < 5.4f && z is > -1.6f and < -.5f ? float.NaN : Scene.Floor(x, z);
+        var g = new float[side * side]; for (int j = 0; j < side; j++) for (int i = 0; i < side; i++) g[j * side + i] = s.Home.Y + ground(x - radius + i * 2 * radius / (side - 1), z - radius + j * 2 * radius / (side - 1)); return new ThicketDraw { Shape = new Thicket($"t{(int)kind}_{seed}", 1, s.Home.X + x, s.Home.Z + z, radius, kind, seed * 7919 + 77), Ground = g, Side = side, Alpha = alpha };
+    }
+    static Vector4[] Shoot(WorldRenderer r, Shot shot, ID3D11Texture2D* z, WorldFrame f, string? what = null) { var pic = shot.Picture(); bool ok = Paint(r, shot, pic, z, 1, f); if (what != null) Ok(ok && r.Problem is null && r.ThicketTrouble is null, $"{what} draws ({r.Thickets?.Shown} thickets, {r.Thickets?.Plants} plants, {r.Thickets?.Triangles} triangles){r.Problem}{r.ThicketTrouble}"); var px = rig.Read(pic); Free((nint)pic); return px; }
+    static int Diff(Vector4[] a, Vector4[] b, float by = .02f) { int n = 0; for (int i = 0; i < a.Length; i++) if (Vector4.Distance(a[i], b[i]) > by) n++; return n; }
+    static void Sheet(string name, List<Vector4[]> all, int w, int h, int across) { var o = new Vector4[w * across * h * ((all.Count + across - 1) / across)]; for (int k = 0; k < all.Count; k++) for (int y = 0; y < h; y++) Array.Copy(all[k], y * w, o, ((k / across * h + y) * across + k % across) * w, w); Save(name, o, w * across); }
+
+    static void Thicket(WorldRenderer r)
+    {
+        if (r.Thickets is not { } grow) { Ok(false, "thickets can be drawn: " + r.ThicketTrouble); return; }
+        var kinds = Enum.GetValues<ThicketKind>(); int w = 640, h = 400;
+        foreach (var s in new[] { day, night })
+        {   // As a player sees them: somebody in the growth, a kith beside, a wall behind
+            string tag = s.Night ? "night" : "day"; var shot = new Shot(s, new(1.2f, 2.9f, 8.2f), new(.9f, .55f, .4f), w, h); var z = shot.Depth(tw: w, th: h); var near = new Shot(s, new(-.6f, .95f, 5.4f), new(-.3f, .52f, 2.4f), w, h); var nz = near.Depth(tw: w, th: h); List<Vector4[]> all = new(), close = new();
+            foreach (var k in kinds) { var f = Frame(s); f.Time = 5 + (int)k; f.Thickets.Add(Patch(s, k, .4f, .6f, 5, (uint)k + 3)); f.Walkers.Add(new(s.Home + new Vector3(1.1f, 0, 1.6f), .3f)); f.Walkers.Add(new(s.Home + new Vector3(-1.4f, 0, 1.2f), .3f)); Add(f, s, 8, -1.4f, 1.2f, .5f); all.Add(Shoot(r, shot, z, f, $"{tag}: {k}")); close.Add(Shoot(r, near, nz, f)); } Sheet($"thicket_{tag}.png", all, w, h, 2); Sheet($"thicket_{tag}_near.png", close, w, h, 2); Free((nint)z, (nint)nz);
+        }
+        foreach (var s in new[] { day, night })
+        {   // All eight from thirty yalms away, on open ground
+            var shot = new Shot(s, new(0, 7.5f, 60), new(0, 1, 31), 1600, 700); var z = shot.Depth(tw: 1600, th: 700); var f = Frame(s); for (int i = 0; i < 8; i++) f.Thickets.Add(Patch(s, kinds[i], -16.5f + i % 4 * 11 + i / 4 * 4, 34.5f - i / 4 * 13, 5.4f, (uint)i + 20, ground: (_, _) => 0)); var px = Shoot(r, shot, z, f, "all eight, thirty yalms off"); Save($"thicket_far_{(s.Night ? "night" : "day")}.png", px, 1600); Free((nint)z);
+        }
+        Hides(r, grow); Moves(r); Odd(r, grow);
+    }
+    static void Hides(WorldRenderer r, ThicketPainter grow)
+    {
+        {   // Behind the wall nothing may show
+            var shot = new Shot(day, new(1, 1.5f, 6), new(1, 1.1f, -4), ss: 1); foreach (float scale in new[] { 1, .6f }) { var z = shot.Depth(scale); var pic = shot.Picture(); var before = rig.Bytes(pic, out _); var f = Frame(day); f.Thickets.Add(Patch(day, ThicketKind.LanternGrass, 1, -7.4f, 2.1f, ground: (_, _) => 0)); bool ok = Paint(r, shot, pic, z, scale, f); int n = Changed(before, rig.Bytes(pic, out _)); Ok(ok && n == 0 && grow.Plants > 50, $"depth at {scale:P0}: a thicket right behind a wall ({grow.Plants} plants) changes {n} pixels"); Free((nint)pic, (nint)z); }
+        }
+        {   // Somebody of the game's stands in it: head free, legs hidden. The scene knows them as 5 and 6.
+            var shot = new Shot(day, new(1.2f, 2.9f, 8.2f), new(.9f, .55f, .4f), ss: 1); var z = shot.Depth(); var none = Shoot(r, shot, z, new WorldFrame { Light = Frame(day).Light }); var e = shot.Cam.Eye - Home; string said = ""; bool fine = true;
+            foreach (var k in Enum.GetValues<ThicketKind>())
+            {
+                var f = Frame(day); f.Thickets.Add(Patch(day, k, .4f, .6f, 5)); f.Walkers.Add(new(Home + new Vector3(1.1f, 0, 1.6f), .3f)); var px = Shoot(r, shot, z, f); int legs = 0, hid = 0, top = 0, gone = 0; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { var ray = shot.Cam.Ray((x + .5f) / W, (y + .5f) / H); var hit = Scene.Trace(e, ray); if (hit.What < 5) continue; float up = (e + ray * hit.T).Y; bool c = Vector4.Distance(px[y * W + x], none[y * W + x]) > .03f; if (up < .45f) { legs++; if (c) hid++; } else if (up > 1.15f) { top++; if (c) gone++; } }
+                fine &= hid > legs * .55f && gone < top * .03f; said += $" {k} {100 * hid / Math.Max(1, legs)}%/{100 * gone / Math.Max(1, top)}%";
+            }
+            Ok(fine, "of somebody standing in it, legs and head hidden:" + said);
+            // The same for a kith, against itself on open ground
+            var g = Frame(day); Add(g, day, 8, -1.4f, 1.2f, shadow: false); var alone = Shoot(r, shot, z, g); g.Thickets.Add(Patch(day, ThicketKind.SeaHolly, .4f, .6f, 5)); g.Walkers.Add(new(Home + new Vector3(-1.4f, 0, 1.2f), .3f)); var both = Shoot(r, shot, z, g); int low = 0, lowHid = 0, high = 0, highHid = 0, y0 = H, y1 = 0; for (int i = 0; i < alone.Length; i++) if (Vector4.Distance(alone[i], none[i]) > .05f) { y0 = Math.Min(y0, i / W); y1 = Math.Max(y1, i / W); } for (int i = 0; i < alone.Length; i++) { if (Vector4.Distance(alone[i], none[i]) <= .05f) continue; bool c = Vector4.Distance(alone[i], both[i]) > .03f; float at = (i / W - y0) / (float)Math.Max(1, y1 - y0); if (at > .75f) { low++; if (c) lowHid++; } else if (at < .3f) { high++; if (c) highHid++; } } Ok(low > 100 && lowHid > low * .6f && highHid < high * .35f, $"of a kith in it, {100 * lowHid / Math.Max(1, low)}% of the lower quarter is hidden and {100 * highHid / Math.Max(1, high)}% of the top"); Free((nint)z);
+        }
+    }
+    static void Moves(WorldRenderer r)
+    {
+        var shot = new Shot(day, new(0, 3.2f, 7.5f), new(0, .5f, 1.2f), 640, 400); var z = shot.Depth(tw: 640, th: 400); var t = Patch(day, ThicketKind.Reeds, 0, 1, 3.4f, ground: (_, _) => 0); var f = Frame(day); f.Thickets.Add(t); List<Vector4[]> all = new(); all.Add(Shoot(r, shot, z, f)); f.Walkers.Add(new(Home + new Vector3(0, 0, 1.6f), .5f)); all.Add(Shoot(r, shot, z, f)); f.Walkers.Clear(); t.Stir = 1; t.At = Home + new Vector3(0, 0, 1.6f); f.Thickets[0] = t; all.Add(Shoot(r, shot, z, f)); t.Stir = 0; f.Thickets[0] = t; f.Time += .5f; all.Add(Shoot(r, shot, z, f)); f.Time -= .5f;
+        foreach (float a in new[] { .55f, .25f }) { t.Alpha = a; f.Thickets[0] = t; all.Add(Shoot(r, shot, z, f)); } Sheet("thicket_moves.png", all, 640, 400, 2);
+        // Close to the walker much changes, over by the rim nothing does
+        int In(Vector4[] a, Vector4[] b, float x) { var c = shot.Screen(new(x, .5f, 1.6f)); int n = 0; for (int y = -30; y < 30; y++) for (int q = -30; q < 30; q++) if (Vector4.Distance(a[((int)c.Y + y) * 640 + (int)c.X + q], b[((int)c.Y + y) * 640 + (int)c.X + q]) > .04f) n++; return n; }
+        int here = In(all[0], all[1], 0), far = In(all[0], all[1], -2.3f), shook = In(all[0], all[2], 0), wind = In(all[0], all[3], -2.3f); Ok(here > 900 && far == 0 && shook > 900 && wind > 300, $"a walker moves the growth where they stand ({here} of 3600 pixels) and not two yalms off ({far}); stirring moves {shook}, half a second of wind {wind}"); int full = Diff(all[0], all[0].Select((c, i) => new Vector4(shot.Px[i], .5f)).ToArray(), .05f), half = Diff(all[4], all[0].Select((c, i) => new Vector4(shot.Px[i], .5f)).ToArray(), .05f), least = Diff(all[5], all[0].Select((c, i) => new Vector4(shot.Px[i], .5f)).ToArray(), .05f); Ok(full > half && half > least && least > 0, $"it comes up with Alpha: {least} pixels at a quarter, {half} at half, {full} in full"); Free((nint)z);
+    }
+    static void Odd(WorldRenderer r, ThicketPainter grow)
+    {
+        var shot = new Shot(day, new(0, 3.2f, 9), new(0, .5f, 0), 640, 400, ss: 1); var z = shot.Depth(tw: 640, th: 400); var clean = Shoot(r, shot, z, new WorldFrame { Light = Frame(day).Light });
+        {   // Nothing where the ground is not a number
+            var f = Frame(day); var t = Patch(day, ThicketKind.EmberBrush, 0, 1.5f, 4, ground: (x, _) => x < 0 ? float.NaN : 0); f.Thickets.Add(t); var px = Shoot(r, shot, z, f); int left = 0, right = 0; float mid = shot.Screen(new(0, 0, 1.5f)).X; for (int i = 0; i < px.Length; i++) if (Vector4.Distance(px[i], clean[i]) > .03f) { if (i % 640 < mid - 60) left++; else if (i % 640 > mid + 20) right++; } Ok(left == 0 && right > 8000, $"where the ground is not a number nothing grows: {left} pixels there, {right} on the other side");
+            f.Thickets.Clear(); f.Thickets.Add(Patch(day, ThicketKind.Reeds, 0, 0, 5, ground: (_, _) => float.NaN)); f.Thickets.Add(default); f.Thickets.Add(new ThicketDraw { Shape = t.Shape, Ground = new float[3], Side = 9, Alpha = 1 }); f.Thickets.Add(t with { Alpha = float.NaN }); f.Walkers.Add(new(float.NaN)); px = Shoot(r, shot, z, f, "thickets that make no sense"); Ok(Diff(px, clean) == 0, "and leave the picture alone");
+        }
+        {   // The rim: outside it nothing, inside it plenty
+            var top = new Shot(day, new(0, 26, 8), new(0, 0, 7.99f), 640, 640, ss: 1); var tz = top.Depth(tw: 640, th: 640); var was = Shoot(r, top, tz, new WorldFrame { Light = Frame(day).Light }); var t = Patch(day, ThicketKind.GlowFern, 0, 8, 6, ground: (_, _) => 0); var f = Frame(day); f.Thickets.Add(t); var px = Shoot(r, top, tz, f); int inside = 0, on = 0, outside = 0, stray = 0; for (int i = 0; i < px.Length; i++) { var ray = top.Cam.Ray((i % 640 + .5f) / 640, (i / 640 + .5f) / 640); var e = top.Cam.Eye - Home; var p = e + ray * (-e.Y / ray.Y); float dx = p.X, dz = p.Z - 8, edge = t.Shape.Edge(MathF.Atan2(dz, dx)), d = MathF.Sqrt(dx * dx + dz * dz); bool c = Vector4.Distance(px[i], was[i]) > .03f; if (d < edge - .3f) { inside++; if (c) on++; } else if (d > edge + .8f) { outside++; if (c) stray++; } } Ok(on > inside * .9f && stray < outside * .002f, $"from above {100 * on / Math.Max(1, inside)}% of the inside is overgrown and {stray} pixels outside"); Save("thicket_rim.png", px, 640); Free((nint)tz);
+        }
+        {   // Twelve at once, then none: what was kept is let go
+            var f = Frame(day); for (int i = 0; i < 12; i++) f.Thickets.Add(Patch(day, (ThicketKind)(i % 8), -20 + i % 4 * 13, -i / 4 * 14, 6 + i % 5, (uint)i + 40, ground: (_, _) => 0)); r.Ready(f); int kept = grow.Kept; Shoot(r, shot, z, f, "twelve thickets"); bool many = grow.Shown > 4 && kept >= 12; f.Thickets.Clear(); for (int i = 0; i < 300; i++) grow.Idle(); int still = grow.Kept; for (int i = 0; i < 400; i++) grow.Idle(); int left = grow.Kept; var px = Shoot(r, shot, z, f); Ok(many && still >= 12 && left == 0 && Diff(px, clean) == 0, $"twelve are kept ({kept}), still there after 300 frames without them ({still}), and gone after 700 ({left})");
+            for (int turn = 0; turn < 4; turn++) { f.Thickets.Clear(); for (int i = 0; i < 12; i++) f.Thickets.Add(Patch(day, (ThicketKind)(i % 8), -20 + i % 4 * 13, -i / 4 * 14, 6, (uint)(i + turn * 100), ground: (_, _) => 0, side: 9)); for (int i = 0; i < 3; i++) Shoot(r, shot, z, f); } Ok(grow.Kept <= 32 && r.ThicketTrouble is null, $"walking past 48 of them keeps no more than there is room for ({grow.Kept})");
+        }
+        Free((nint)z);
+    }
+    static void ThicketSpeed(WorldRenderer r)
+    {
+        int w = 3440, h = 1440; var shot = new Shot(day, new(0, 4, 13), new(0, .5f, -4), w, h, ss: 1); var z = shot.Depth(tw: w, th: h); var pic = shot.Picture(); var f = Frame(day); rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f); for (int i = 0; i < 12; i++) f.Thickets.Add(Patch(day, (ThicketKind)(i % 8), i == 0 ? 0 : -39 + i % 4 * 26 + i / 4 * 5, i == 0 ? 3 : -8 - i / 4 * 24, 5 + i % 4 * 2, (uint)i + 40, ground: (_, _) => 0)); f.Walkers.Add(new(Home, .4f)); var times = new List<string>(); int n = 0;
+        do { long t = Stopwatch.GetTimestamp(); rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f); times.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds.ToString("F1")); n++; } while (r.Thickets!.Waiting > 0 && n < 50); Ok(r.Thickets.Waiting == 0, $"twelve new thickets are planted over {n} frames, of {string.Join(", ", times)} ms"); rig.Finish(); const int N = 6; double cpu = 0; long was = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < N; i++) { f.Time += .02f; long t = Stopwatch.GetTimestamp(); rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f); cpu += Stopwatch.GetElapsedTime(t).TotalMilliseconds; } long made = GC.GetAllocatedBytesForCurrentThread() - was; rig.Finish();
+        Console.WriteLine($"       {w}x{h}: {r.Thickets.Shown} thickets, {r.Thickets.Plants:N0} plants, {r.Thickets.Triangles:N0} triangles: {cpu / N:F2} ms of ours a frame"); Ok(made == 0, $"{made} bytes of garbage in {N} frames of thickets"); Ok(r.Thickets.Triangles < 700_000, $"no more triangles than a card shrugs off ({r.Thickets.Triangles:N0})"); Save("thicket_wide.png", rig.Read(pic), w); Free((nint)pic, (nint)z);
+    }
+}
