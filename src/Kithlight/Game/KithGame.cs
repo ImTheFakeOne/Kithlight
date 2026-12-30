@@ -118,7 +118,7 @@ public sealed class KithGame : IDisposable
     void Do(WildOne w, Doing d) { w.Doing = d; w.Since = 0; w.Lost = 0; if (d == Doing.Idle) { w.Yaw = w.A.Yaw; w.Think = 2 + whim.NextSingle() * 6; } }
     void TickWild(float dt)
     {
-        foreach (var w in Wild) w.A.Hidden = Battle is not null && Battle.Foe != w.A && Flat(w.A.Pos, Battle.Centre) < 11; int strolling = Wild.Count(w => w.Doing == Doing.Stroll); var you = Host.PlayerPos; bool peace = !Free || clock < idleUntil || Host.Mounted;
+        foreach (var w in Wild) w.A.Hidden = Battle is not null && Battle.Foe != w.A && Flat(w.A.Pos, Battle.Centre) < 11; int strolling = Wild.Count(w => w.Doing == Doing.Stroll); var you = Host.PlayerPos; bool peace = !Free || Invitation is not null || clock < idleUntil || Host.Mounted;
         foreach (var w in Wild)
         {
             if (Battle?.Wild == w.Spawn) continue; var a = w.A; float d = Flat(a.Pos, you), near = d - a.Radius; bool level = MathF.Abs(a.Pos.Y - you.Y) < 4; w.Since += dt; w.Cool -= dt;
