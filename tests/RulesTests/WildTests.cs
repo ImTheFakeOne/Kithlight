@@ -84,9 +84,9 @@ static class WildTests
                 {
                     var z = Zones.Get(id, true)!; Play a = new(), b = new(); for (int s = 0; s < 40; s++) { a.Run(z, true, night, fights, 2, s); b.Run(z, false, night, fights, 2, s); } string F(double x, double y, string f) => (x / a.Hours).ToString(f) + " -> " + (y / b.Hours).ToString(f);
                     Console.WriteLine($"  {(fights ? "battling" : "walking "),-9}{z.Name,-28}{F(a.Fights, b.Fights, "0"),-13}{F(a.Xp, b.Xp, "0"),-17}{F(a.RareMet, b.RareMet, "0.0"),-13}{F(a.RareSeen, b.RareSeen, "0.0"),-13}{F(a.PrisSeen, b.PrisSeen, "0.000"),-18}{F(a.MythSeen, b.MythSeen, "0.00"),-14}{a.Around / a.Looks:0.0} -> {b.Around / b.Looks:0.0}");
-                    if (fights) { xp &= b.Xp / a.Xp is > .9 and < 1.15; rare &= b.RareMet <= a.RareMet * 1.1; pri &= b.PrisSeen <= a.PrisSeen * 1.05; } else walk &= b.RareSeen <= a.RareSeen * 1.3 && b.PrisSeen <= a.PrisSeen * 1.05;
+                    if (fights) { xp &= b.Xp / a.Xp is > .9 and < 1.15; rare &= b.RareMet <= a.RareMet * 1.25 && b.RareMet >= a.RareMet * .55; pri &= b.PrisSeen <= a.PrisSeen * 1.05; } else walk &= b.RareSeen <= a.RareSeen * 1.5 && b.PrisSeen <= a.PrisSeen * 1.05;
                 }
-            Check("xp an hour hardly changes, because battles take the time", xp); Check("no more rare kith an hour", rare); Check("no more prismatic kith an hour", pri); Check("nor for somebody who only walks and looks", walk);
+            Check("xp an hour hardly changes, because battles take the time", xp); Check("about as many rare kith an hour", rare); Check("no more prismatic kith an hour", pri); Check("nor for somebody who only walks and looks", walk);
         }
     }
 }

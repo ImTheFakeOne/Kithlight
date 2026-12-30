@@ -8,7 +8,7 @@ public static partial class Spawner
     public const float Crowd = 2.25f, PerCell = .38f * Crowd;
     /// <summary>With more kith about, somebody who only walks and looks would find that many times more rare ones. So those are noticed from less far away: a zone's rare find and the mythic keep out of sight
     /// until you are this near (it was 48), and prismatic colours only catch the light up close, `Crowd` times closer than before. An hour of play turns up as many as it always did.</summary>
-    public const float RareFrom = 27, PrismaticFrom = 48 / Crowd;
+    public const float RareFrom = 30, PrismaticFrom = 48 / Crowd;
 
     /// <summary>One way for a group to be made up. Lead is met Weight times in a million, alone or with Least-1 to Most-1 more: of its own kind, or of Rest when that is set.</summary>
     readonly record struct Pack(SpawnEntry Lead, SpawnEntry Rest, int Least, int Most, int Upto, bool Mixed, bool Rare);
