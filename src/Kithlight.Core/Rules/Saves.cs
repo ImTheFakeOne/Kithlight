@@ -39,7 +39,7 @@ public sealed class SaveData
 {
     /// <summary>Version is the format this was last written in. Needs is the oldest format that can read it safely: raise it only when an older
     /// Kithlight would do harm by opening the save. New fields and new kith don't need that, since older versions carry along what they don't know.</summary>
-    public const int Current = 3, CurrentNeeds = 3;
+    public const int Current = 4, CurrentNeeds = 3;
     public int Version { get; set; } = 1; public int Needs { get; set; } = 1; public string Keeper { get; set; } = "";
     [JsonConverter(typeof(KithListConverter))] public List<Kith> Team { get; set; } = new(); [JsonConverter(typeof(KithListConverter))] public List<Kith> Den { get; set; } = new();
     /// <summary>From before 0.4. Turned into paper lanterns when a save is opened.</summary>
@@ -59,7 +59,8 @@ public sealed class SaveData
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
     /// <summary>Something the player should be told about how this save was opened, or empty.</summary>
     [JsonIgnore] public string Note { get; set; } = "";
-    [JsonIgnore] public int SigilCount => System.Numerics.BitOperations.PopCount((uint)Sigils); [JsonIgnore] public int LevelCap => Caps[Math.Min(SigilCount, 8)]; static readonly int[] Caps = [16, 23, 32, 37, 40, 45, 49, 53, BattleRules.MaxLevel];
+    [JsonIgnore] public int SigilCount => System.Numerics.BitOperations.PopCount((uint)Sigils); /// <summary>How far kith can grow. The story sets it.</summary>
+    [JsonIgnore] public int LevelCap => Kithlight.Core.Journey.LevelCap(this);
     public bool HasSigil(int i) => (Sigils & (1 << i)) != 0;
     public bool Add(Kith k) { Befriended.Add(k.Species); Seen.Add(k.Species); if (k.Prismatic) PrismaticSeen.Add(k.Species); if (Team.Count < BattleRules.MaxTeam) { Team.Add(k); return true; } KithFactory.Heal(k); Den.Add(k); return false; }
 }
@@ -157,6 +158,8 @@ public static class SaveStore
         foreach (var key in d.Items.Keys.ToList()) d.Items[key] = Math.Clamp(d.Items[key], 0, Shop.MaxStack); if (old) d.Items["paper"] = Math.Min(Shop.MaxStack, d.Items.GetValueOrDefault("paper") + Math.Clamp(d.Oil, 10, 20)); d.Oil = 0; /* resting used to fill the lantern to 10 for nothing, so that is the least anyone brings along */ d.Glimmer = Math.Clamp(d.Glimmer, 0, 9_999_999); d.Sigils &= 0xFF; if (d.Team.Count == 0 && d.Den.Count > 0) { d.Team.Add(d.Den[0]); d.Den.RemoveAt(0); }
         // Vigor was counted differently before 0.4, so let everyone who could still stand start fresh. Sigils keep their places in the list, whatever each is called now.
         if (old) foreach (var k in d.Team.Concat(d.Den)) if (k.Hp > 0) KithFactory.Heal(k);
+        // Before 0.6 there was no story, and sigils alone set how far kith could grow.
+        d.Journey ??= new(); if (d.Version < 4) Journey.Credit(d); Journey.Repair(d);
         d.Version = Math.Max(d.Version, SaveData.Current); d.Needs = Math.Max(d.Needs, SaveData.CurrentNeeds); return d;
     }
 

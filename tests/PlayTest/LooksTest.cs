@@ -6,7 +6,7 @@ static class LooksTest
     static readonly FakeHost h = new() { World = new SoftLayer() }; static KithGame? g; static double t; static readonly List<WildSpawn> land = new();
     static KithGame Game()
     {
-        if (g is not null) return g; g = new KithGame(h, new Settings { AutoJoin = false, BoldKith = false }, Directory.CreateTempSubdirectory().FullName, 5) { TimeSource = () => 1790000000 + (long)t }; g.Life.Unlimited = true; h.Territory = 148; g.Enter(); g.Save.Started = true; g.Save.Add(KithFactory.Create(1, 40, 3)); g.RefreshCompanion(); return g;
+        if (g is not null) return g; g = new KithGame(h, new Settings { AutoJoin = false, BoldKith = false }, Directory.CreateTempSubdirectory().FullName, 5) { TimeSource = () => 1790000000 + (long)t }; g.Life.Unlimited = true; h.Territory = 148; g.Enter(); g.Save.Started = true; g.Save.Journey.Chapters.UnionWith([0, 1, 2, 3, 4, 5, 6, 7, 8]); /* the story is told already */ g.Save.Add(KithFactory.Create(1, 40, 3)); g.RefreshCompanion(); return g;
     }
     /// <summary>Goes to `spots` places far apart and looks round. How: 0 few, 1 normal, 2 many.</summary>
     public static Seen Measure(uint zone, bool night, int spots, int how, int seed = 1)
