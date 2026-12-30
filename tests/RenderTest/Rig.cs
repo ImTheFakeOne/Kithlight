@@ -7,10 +7,17 @@ sealed unsafe class Rig : IDisposable
     {
         if (OperatingSystem.IsWindows()) return; var d3d = Environment.GetEnvironmentVariable("D3D11_LIB") ?? "libdxvk_d3d11.so"; var hlsl = Environment.GetEnvironmentVariable("HLSL_LIB") ?? "libvkd3d-utils.so.1"; NativeLibrary.SetDllImportResolver(typeof(ID3D11Device).Assembly, (n, _, _) => n.StartsWith("d3d11") ? NativeLibrary.Load(d3d) : n.StartsWith("d3dcompiler") ? NativeLibrary.Load(hlsl) : 0);
     }
+    /// <summary>On a device somebody else made. It is let go with this.</summary>
+    public Rig(ID3D11Device* d, ID3D11DeviceContext* c) { D = d; C = c; Kind = "given"; d->AddRef(); c->AddRef(); Tools(); }
     public Rig(bool ask = true)
     {
         ID3D11Device* d = null; ID3D11DeviceContext* c = null; var type = OperatingSystem.IsWindows() ? D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE; HRESULT Make(uint flags) { ID3D11Device* dd = null; ID3D11DeviceContext* cc = null; var hr = DirectX.D3D11CreateDevice(null, type, default, flags, null, 0, 7, &dd, null, &cc); D = dd; C = cc; return hr; }
         var debug = ask && OperatingSystem.IsWindows() && Make(2).SUCCEEDED; if (!debug) Gpu.Check(Make(0), "D3D11CreateDevice"); d = D; c = C; if (debug) { var id = IID.IID_ID3D11InfoQueue; ID3D11InfoQueue* q = null; if (d->QueryInterface(&id, (void**)&q).SUCCEEDED) { talk = q; q->SetMessageCountLimit(4096); } } Kind = $"{type}, feature level {(int)d->GetFeatureLevel():X}, debug layer {(debug ? "on" : "off")}";
+        Tools();
+    }
+    void Tools()
+    {
+        var d = D;
         const string code = "Texture2D<float> T : register(t0); float4 VS(uint v : SV_VertexID) : SV_Position { return float4(v & 1 ? 3 : -1, v & 2 ? -3 : 1, .5, 1); } float PS(float4 p : SV_Position) : SV_Depth { return T.Load(int3(p.xy, 0)); }";
         var b = Gpu.Compile(code, "VS", "vs_5_0"); ID3D11VertexShader* v = null; Gpu.Check(d->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), null, &v), "vs"); vs = v; b->Release(); b = Gpu.Compile(code, "PS", "ps_5_0"); ID3D11PixelShader* p = null; Gpu.Check(d->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), null, &p), "ps"); ps = p; b->Release();
         var ds = new D3D11_DEPTH_STENCIL_DESC { DepthEnable = true, DepthWriteMask = D3D11_DEPTH_WRITE_MASK.D3D11_DEPTH_WRITE_MASK_ALL, DepthFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_ALWAYS }; ID3D11DepthStencilState* s = null; Gpu.Check(d->CreateDepthStencilState(&ds, &s), "ds"); always = s;
