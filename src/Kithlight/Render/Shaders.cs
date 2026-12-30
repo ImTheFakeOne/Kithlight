@@ -127,11 +127,11 @@ static class Shaders
     float4 PS(Mid i) : SV_Target
     {
         Dot d = Dots[i.K]; float2 q = i.Q; float r = length(q), a, light = 0, soft = max(fwidth(r), .02); int s = (int)d.Shape;
-        if (s == 1) { float2 z = abs(q); float arm = sqrt(z.x + .0005) + sqrt(z.y + .0005) - 1; a = saturate(-arm / max(fwidth(arm), .05)) * (1 - smoothstep(.75, 1, r) * .6) + .30 * pow(saturate(1 - r), 2); light = saturate(1 - r * 2.4) * .6; }
+        if (s == 1) { float2 z = abs(q); float arm = sqrt(z.x + .0005) + sqrt(z.y + .0005) - 1; a = saturate(-arm / max(fwidth(arm), .05)) * (1 - smoothstep(.75, 1, r) * .6) + .30 * pow(saturate(1 - r), 2); light = saturate(1 - r * 3.2) * .30; } // a touch of white at the heart, or the colour of the move is lost
         else if (s == 2) { float y = q.y * .5 + .5, half_ = .62 * sqrt(saturate(y)) * saturate(1 - y * y) * 1.45, x = abs(q.x); a = saturate((half_ - x) / max(fwidth(x) * 1.3, .03)) * step(0, y); light = (.5 - y) * .28 - saturate(1 - x * 14) * .10; }
         else if (s == 3) { float band = abs(r - .92); a = (1 - smoothstep(.05, .05 + soft * 1.5 + .03, band)) * .85 + (1 - smoothstep(.9, .95, r)) * (.08 + .20 * r * r * r); float g = length(q - float2(-.38, .42)); a = max(a, 1 - smoothstep(.10, .20, g)); light = 1 - smoothstep(.10, .22, g); }
         else if (s == 4) { float t = atan2(q.y, q.x), l = r * (1 + .10 * sin(t * 3 + d.Turn * 2) + .07 * sin(t * 5 + 1.7)); a = pow(saturate(1 - l * .95), 1.25) * 1.15; light = q.y * .10; }
-        else { float z = saturate(1 - r * r); a = z * z * (1.6 - .6 * z); light = saturate(1 - r * 2.2) * .35; }
+        else { float z = saturate(1 - r * r); a = z * z * (1.6 - .6 * z); light = saturate(1 - r * 2.6) * .15; }
         // Fades where it meets the scene, instead of being cut by it.
         float seen = 1; if (Lin.z != 0) { float4 k; float2 f; float4 g = Around(i.Pos.xy, k, f); seen = dot(k, saturate((1 / g - i.W.x) / (d.R * .7 + .02) + .25)); }
         a = saturate(a) * d.C.a * i.W.y * seen; if (a < .002) discard; float fog = saturate((i.W.x - FogD.x) * FogD.y) * FogC.w; float3 c = saturate(d.C.rgb + light);
