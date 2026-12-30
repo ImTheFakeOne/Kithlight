@@ -26,7 +26,7 @@ public sealed class KithGame : IDisposable
         rng = seed is { } sd ? new Random(sd) : new Random(); Host = host; Cfg = cfg; dir = dataDir; Stage = new Stage(host); Hud = new Hud(this); Satchel = new Satchel(this);
         Net.AutoReconnect = true; Net.CanSettle = () => Battle is null && Learning.Count == 0; Net.TradeSaved += TradeDone; Net.Notice += s => Toast(s); Net.Disconnected += () => { Toast("The shared world went quiet. " + Net.LastError, Ui.Red); Trade = null; Invitation = null; nextJoin = clock + 20; };
         Net.InviteReceived += (id, p, k) => { if (!Active || Occupied || Invitation is not null || !Save.Started || Host.Suspended) { Net.Answer(id, false); return; } Invitation = (id, p, k); Host.Play(Sfx.Alert); }; Net.InviteClosed += (id, why) => { if (Invitation?.Id == id) Invitation = null; if (why != "") Toast(why); };
-        Net.DuelTeamRequested += () => { Satchel.Open = false; Net.SendDuelTeam(Save.Team); }; Net.DuelStarted += StartDuel; Net.DuelTurn += e => Battle?.Push(e); Net.DuelAwaitingAction += swap => { if (Battle is { Kind: BattleKind.Duel } b) pendingTurn = swap ? 2 : 1; };
+        Net.DuelTeamRequested += () => { Satchel.Open = false; Net.SendDuelTeam(Save.Team); }; Net.DuelStarted += StartDuel; Net.DuelTurn += e => Battle?.Push(e); Net.DuelAwaitingAction += swap => { if (Battle is { Kind: BattleKind.Duel }) pendingTurn = swap ? 2 : 1; };
         Net.DuelEnded += (r, why) => { pendingTurn = 0; if (Battle is { Kind: BattleKind.Duel } b) { if (b.Result < 0) { b.Push([new BattleEvent { Kind = EventKind.End, Result = r, Text = why }]); } } else if (why != "") Toast(why); };
         Net.TradeOpened += p => { Trade = new TradeState { With = p }; Satchel.Show(Page.Trade); }; Net.TradeUpdated += (m, t, r1, r2) => { if (Trade is not null) { if (t is not null && Trade.Theirs?.Id != t.Id) Host.Play(Sfx.Open); Trade.Mine = m; Trade.Theirs = t; Trade.IReady = r1; Trade.TheyReady = r2; } }; Net.TradeClosed += w => { if (Trade is not null) { Trade = null; if (Satchel.Page == Page.Trade) Satchel.Show(Page.Keepers); } Toast(w); };
     }
@@ -69,7 +69,7 @@ public sealed class KithGame : IDisposable
         Host.WantKeys(!Host.Suspended && (Battle is not null || Invitation is not null || Learning.Count > 0), !Host.Suspended && (Satchel.Open || Battle is not null)); if (Host.Suspended) { Prompt = ""; if (Satchel.Open) Satchel.Open = false; if (clock > nextSave) Flush(); return; }
         Intro += dt; BannerAge += dt; if (BannerAge > 2.8f && banners.TryDequeue(out var nb)) { Banner = nb.T; BannerSub = nb.S; BannerAge = 0; } for (int i = Toasts.Count - 1; i >= 0; i--) { var t = Toasts[i]; t.Age += dt; if (t.Age > 5) Toasts.RemoveAt(i); else Toasts[i] = t; }
         if (Host.Territory != zone) NewZone(); if (clock > nextSave) Flush(); if (clock > nextScan) { nextScan = clock + .8; Scan(); }
-        if (Host.Pressed(GameKey.Satchel) && Battle is null && Talk is null && Learning.Count == 0 && Save.Started) { if (Satchel.Open) Satchel.Close(); else Satchel.Show(Trade is not null ? Page.Trade : Page.Team); } if (Host.Pressed(GameKey.Back)) { if (Satchel.Open) Satchel.Back(); else if (Battle is { Menu: > 0, MustSwap: false } b) b.Menu = 0; }
+        if (Host.Pressed(GameKey.Satchel) && Battle is null && Talk is null && Learning.Count == 0 && Save.Started) { if (Satchel.Open) Satchel.Close(); else Satchel.Show(Trade is not null ? Page.Trade : Page.Team); } if (Host.Pressed(GameKey.Back)) { if (Satchel.Open) Satchel.Back(); else if (Battle is { Choosing: true }) Choose(8); }
         var stepped = Host.PlayerPos - lastPos; stepped.Y = 0; lastPos = Host.PlayerPos; if (dt > 0) pace += (MathF.Min(12, stepped.Length() / dt) - pace) * MathF.Min(1, dt * 6); Stage.Gather(all, Host.PlayerPos);
         TickWild(dt); TickCompanion(dt); TickFellows(dt); foreach (var s in Sights) TickSight(s, dt);
         if (Guide is not null) { Guide.Face(Host.PlayerPos, dt, 4); Stage.Settle(Guide, dt); } if (Elder is { } el) { if (Battle?.Foe != el.A) { el.A.Face(Host.PlayerPos, dt, 1.5f); Stage.Settle(el.A, dt); } } foreach (var s in Starters) { s.A.Face(Host.PlayerPos, dt, 4); Stage.Settle(s.A, dt); }
@@ -98,7 +98,7 @@ public sealed class KithGame : IDisposable
             if (!Stage.Place(a, s.X, s.Z, p.Y) || Stage.Crowded(a, a.Pos, .8f, out _) || !Stage.Roomy(a.Pos, a.Radius) || !Stage.Reachable(a.Pos, p)) { later[s.Id] = clock + 20; continue; } Wild.Add(new WildOne { Spawn = s, A = a, Goal = a.Pos, Yaw = a.Yaw, Think = whim.NextSingle() * 6, Nature = NatureOf(s.Kith, Save.Team.Count > 0 ? Save.Team[0].Level : 5) });
         }
         Spawner.SightsNear(zone, Host.Instance, p.X, p.Z, now, 44, sightBuf); Sights.RemoveAll(s => { bool out_ = Battle?.Rival != s.S && Talk?.Who != s.A && (Save.Done.ContainsKey(s.S.Id) || Vector3.Distance(s.A.Pos, p) > 70); if (out_) Retire(s.A); return out_; }); tries = 2;
-        foreach (var s in sightBuf) { if (tries == 0) break; if (Sights.Count >= 8 || Save.Done.ContainsKey(s.Id) || later.GetValueOrDefault(s.Id) > clock || Sights.Any(x => x.S.Id == s.Id)) continue; tries--; var a = new Actor { Model = s.Kind == SightKind.Rival ? KithModels.Rival + (int)s.Element : KithModels.Pickup + s.Item switch { "oil" => 0, "glimmer" => 1, "salve" => 2, "tonic" => 3, _ => 4 }, Yaw = s.Facing, Seed = s.X % 5, Fade = 0, FadeRate = 3 }; if (!Stage.Place(a, s.X, s.Z, p.Y) || !Stage.Roomy(a.Pos, .5f) || !Stage.Reachable(a.Pos, p)) { later[s.Id] = clock + 20; continue; } Sights.Add(new SightActor { S = s, A = a, Yaw = s.Facing }); }
+        foreach (var s in sightBuf) { if (tries == 0) break; if (Sights.Count >= 8 || Save.Done.ContainsKey(s.Id) || later.GetValueOrDefault(s.Id) > clock || Sights.Any(x => x.S.Id == s.Id)) continue; tries--; var a = new Actor { Model = s.Kind == SightKind.Rival ? KithModels.Rival + (int)s.Element : KithModels.Pickup + s.Item switch { "paper" => 0, "glimmer" => 1, "salve" => 2, "tonic" => 3, _ => 4 }, Yaw = s.Facing, Seed = s.X % 5, Fade = 0, FadeRate = 3 }; if (!Stage.Place(a, s.X, s.Z, p.Y) || !Stage.Roomy(a.Pos, .5f) || !Stage.Reachable(a.Pos, p)) { later[s.Id] = clock + 20; continue; } Sights.Add(new SightActor { S = s, A = a, Yaw = s.Facing }); }
         if (Zones.ElderIn(zone) is { } el && !Save.HasSigil(el.Index)) { if (Elder is null && Host.Aetheryte is { } at && later.GetValueOrDefault("elder") <= clock) { later["elder"] = clock + 6; var a = new Actor { Model = el.Species, Elder = true, Scale = 2.1f, Fade = 0 }; for (int i = 0; i < 12 && Elder is null; i++) { float ang = .8f + i * 1.6f; if (Stage.Place(a, at.X + MathF.Cos(ang) * 17, at.Z + MathF.Sin(ang) * 17, at.Y) && (i > 7 || Stage.Roomy(a.Pos, 1.5f) && Stage.Reachable(a.Pos, at))) Elder = (a, el); } } } else if (Battle?.Elder is null && (Elder is not { } last || Talk?.Who != last.A)) Elder = null;
     }
 
@@ -108,7 +108,7 @@ public sealed class KithGame : IDisposable
     public void Learn(int slot)
     {
         if (Learning.Count == 0) return; var (k, key) = Learning[0]; Learning.RemoveAt(0); string n = KithFactory.DisplayName(k), m = GameData.GetMove(key).Name;
-        if (slot is >= 0 and < 4 && slot < k.Moves.Count) { string old = GameData.GetMove(k.Moves[slot]).Name; k.Spent.Remove(k.Moves[slot]); k.Moves[slot] = key; Toast($"{n} forgot {old} and learned {m}!", Ui.Gold); Host.Play(Sfx.LevelUp); } else { Toast($"{n} did not learn {m}. You can still teach it from the satchel."); Host.Play(Sfx.Click); } dirty = true;
+        if (slot is >= 0 and < 4 && slot < k.Moves.Count) { string old = GameData.GetMove(k.Moves[slot]).Name; k.Moves[slot] = key; Toast($"{n} forgot {old} and learned {m}!", Ui.Gold); Host.Play(Sfx.LevelUp); } else { Toast($"{n} did not learn {m}. You can still teach it from the satchel."); Host.Play(Sfx.Click); } dirty = true;
     }
     /// <summary>How a wild kith behaves around people: its temperament first, coloured by its element and by how it measures up to yours.</summary>
     public static Nature NatureOf(Kith k, int lead)
@@ -120,7 +120,7 @@ public sealed class KithGame : IDisposable
     void Do(WildOne w, Doing d) { w.Doing = d; w.Since = 0; w.Lost = 0; if (d == Doing.Idle) { w.Yaw = w.A.Yaw; w.Think = 2 + whim.NextSingle() * 6; } }
     void TickWild(float dt)
     {
-        foreach (var w in Wild) w.A.Hidden = Battle is not null && Battle.Foe != w.A && Flat(w.A.Pos, Battle.Centre) < 11; int strolling = Wild.Count(w => w.Doing == Doing.Stroll); var you = Host.PlayerPos; bool peace = !Free || Invitation is not null || clock < idleUntil || Host.Mounted;
+        foreach (var w in Wild) w.A.Hidden = Battle is not null && !Battle.All.Any(x => x.A == w.A) && Flat(w.A.Pos, Battle.Centre) < 11; int strolling = Wild.Count(w => w.Doing == Doing.Stroll); var you = Host.PlayerPos; bool peace = !Free || Invitation is not null || clock < idleUntil || Host.Mounted;
         foreach (var w in Wild)
         {
             if (Battle?.Wild == w.Spawn) continue; var a = w.A; float d = Flat(a.Pos, you), near = d - a.Radius; bool level = MathF.Abs(a.Pos.Y - you.Y) < 4; w.Since += dt; w.Cool -= dt;
@@ -200,7 +200,7 @@ public sealed class KithGame : IDisposable
         bool Go(float ang, float dist) { var to = lead + new Vector3(MathF.Sin(ang), 0, MathF.Cos(ang)) * dist; if (mine && InView(a, to, lead) || Stage.Crowded(a, to, .1f, out _) || !Stage.Stroll(a, to, out f.Goal)) return false; f.Stepping = true; f.Step = 3; return true; }
         if (f.WatchLead) a.Face(lead, dt, 3); else a.Turn(f.Yaw, dt, 2.5f); Stage.Settle(a, dt); if ((f.Wait -= dt) > 0) return; f.Wait = 2.5f + whim.NextSingle() * 4.5f; int pick = whim.Next(11); f.WatchLead = pick < 4; if (pick is >= 4 and < 6) f.Yaw = rot; else if (pick is 6 or 7) f.Yaw = a.Yaw + (whim.NextSingle() - .5f) * 2.6f; else if (pick > 7) { float ang = MathF.Atan2(a.Pos.X - lead.X, a.Pos.Z - lead.Z) + (whim.NextSingle() - .5f) * 1.1f; Go(ang, Math.Clamp(flat + (whim.NextSingle() - .5f) * 1.2f, r + 1, gap + 1)); }
     }
-    void TickCompanion(float dt) { if (Companion is null) return; if (Battle is not null) { heel.Trail.Lay(Host.PlayerPos); heel.Last = Host.PlayerPos; heel.Going = heel.Stepping = false; if (Battle.Ally == Companion) return; } Follow(Companion, heel, Host.PlayerPos, Host.PlayerRot, Host.Mounted || Battle is not null || Save.Team.All(k => k.Hp <= 0), true, dt); }
+    void TickCompanion(float dt) { if (Companion is null) return; if (Battle is not null) { heel.Trail.Lay(Host.PlayerPos); heel.Last = Host.PlayerPos; heel.Going = heel.Stepping = false; if (Battle.Spots[0].Any(x => x.A == Companion)) return; } Follow(Companion, heel, Host.PlayerPos, Host.PlayerRot, Host.Mounted || Battle is not null || Save.Team.All(k => k.Hp <= 0), true, dt); }
     void TickFellows(float dt)
     {
         foreach (var f in Fellows.Values) f.Seen = false; if (Net.State == NetState.Online && Net.Nearby.Count > 0) foreach (var o in Host.Others) foreach (var p in Net.Nearby.Values) if (p.Name == o.Name && p.HomeWorld == o.World) { string k = p.Name + "@" + p.HomeWorld; if (!Fellows.TryGetValue(k, out var f)) Fellows[k] = f = new FellowKeeper { A = new Actor { Pos = o.Pos, Fade = 0, Seed = p.Id % 9 } }; f.Body = o; f.P = p; f.Seen = true; f.A.Model = Math.Max(1, p.CompanionSpecies); f.A.Prismatic = p.CompanionPrismatic; Follow(f.A, f.F, o.Pos, o.Rot, p.CompanionSpecies == 0 || Battle is { Kind: BattleKind.Duel } && (p.Busy || p.Id == duelFoe?.Id), false, dt); }
@@ -224,9 +224,9 @@ public sealed class KithGame : IDisposable
     public void ClickPrompt() { var a = promptDo; promptDo = null; Prompt = ""; a?.Invoke(); }
     void PickUp(SightActor s)
     {
-        var it = s.S.Item; int n = it switch { "oil" => 3, "glimmer" => 25 + rng.Next(30), _ => 1 }; if (!Shop.Give(Save, it, n)) { Save.Glimmer += 30; Toast("Full up. You sell it on for 30 glimmer."); } else Toast(it switch { "oil" => "Found 3 lantern oil", "glimmer" => $"Found {n} glimmer", "salve" => "Found a salve", "tonic" => "Found a bright tonic", _ => "Found a starbell" }, Ui.Gold); Save.Done[s.S.Id] = Unix + 7200; Host.Play(Sfx.Pickup); Stage.Burst(s.A.Mid, 0xFFE08A, 18, 1.8f, .06f, .8f, 1, 1); dirty = true;
+        var it = s.S.Item; int n = it switch { "paper" => 3, "glimmer" => 25 + rng.Next(30), _ => 1 }; if (!Shop.Give(Save, it, n)) { Save.Glimmer += 30; Toast("Full up. You sell it on for 30 glimmer."); } else Toast(it switch { "paper" => "Found 3 paper lanterns", "glimmer" => $"Found {n} glimmer", "salve" => "Found a salve", "tonic" => "Found a bright tonic", _ => "Found a starbell" }, Ui.Gold); Save.Done[s.S.Id] = Unix + 7200; Host.Play(Sfx.Pickup); Stage.Burst(s.A.Mid, 0xFFE08A, 18, 1.8f, .06f, .8f, 1, 1); dirty = true;
     }
-    void Rest() { Shop.Rest(Save); dirty = true; Host.Play(Sfx.Rest); Stage.Burst(Host.PlayerPos + new Vector3(0, 1, 0), 0x9BD3F0, 30, 2, .07f, 1.2f, 1, -1); Toast("Everyone is rested. Your lantern is topped up.", Ui.Green); Satchel.Show(Page.Shop); }
+    void Rest() { Shop.Rest(Save); dirty = true; Host.Play(Sfx.Rest); Stage.Burst(Host.PlayerPos + new Vector3(0, 1, 0), 0x9BD3F0, 30, 2, .07f, 1.2f, 1, -1); Toast("Everyone is rested.", Ui.Green); Satchel.Show(Page.Shop); }
 
     // --- Dialogue and the opening ---
     public void Say(string who, Actor? a, Action? done, params string[] pages) { Talk = new Dialogue { Speaker = who, Who = a, Pages = pages.ToList(), Done = done }; Prompt = ""; Host.Play(Sfx.Open); }
@@ -258,12 +258,12 @@ public sealed class KithGame : IDisposable
     bool CanFight() { if (Save.Team.Any(k => k.Hp > 0)) return true; Toast("Your team is worn out. Rest at an aetheryte.", Ui.Red); return false; }
     void Begin(Battle b, IList<Kith> foes, Actor foe, bool wild, Vector3 foePos)
     {
-        Satchel.Open = false; int lead = Save.Team.FindIndex(k => k.Hp > 0); b.Foes = foes.ToList(); b.Engine = new BattleEngine(Save.Team, foes, wild, rng.Next()); b.Foe = foe; Setup(b, foePos, lead); b.Push(b.Engine.Start()); b.You = b.Engine.View(0); b.Them = b.Engine.View(1); Host.Music(b.Kind == BattleKind.Elder ? Track.Elder : Track.Battle); Host.Play(Sfx.Alert);
+        Satchel.Open = false; int lead = Save.Team.FindIndex(k => k.Hp > 0); b.Foes = foes.ToList(); b.Engine = new BattleEngine(Save.Team, foes, wild, rng.Next()) { Night = Host.EorzeaHour is < 6 or >= 18, Known = Save.Befriended }; b.Spots[1][0].A = foe; Setup(b, foePos, lead); b.Push(b.Engine.Start()); Host.Music(b.Kind == BattleKind.Elder ? Track.Elder : Track.Battle); Host.Play(Sfx.Alert);
     }
     void Setup(Battle b, Vector3 foePos, int lead)
     {
-        var p = Host.PlayerPos; if (Vector3.DistanceSquared(b.Foe.Pos, foePos) > .01f) Stage.Warp(b.Foe, foePos); b.Foe.Hidden = false; var dir = p - foePos; dir.Y = 0; dir = dir.LengthSquared() < .1f ? new(0, 0, 1) : Vector3.Normalize(dir); var k = Save.Team[Math.Max(0, lead)]; bool walks = lead == 0 && Companion is { Hidden: false, Fade: > .3f }; b.Ally = walks ? Companion! : NewActor(k); b.Ally.Elder = false; float gap = 2.2f + b.Foe.Radius + b.Ally.Radius, have = Flat(p, foePos); bool mayMove = b.Kind is BattleKind.Wild or BattleKind.Rival, found = false, some = false;
-        b.FoeSpot = foePos; b.AllySpot = walks ? b.Ally.Pos : p + dir * .1f; Vector3 eye = p + new Vector3(0, 1.4f, 0), up = new(0, .8f, 0);
+        var p = Host.PlayerPos; if (Vector3.DistanceSquared(b.Foe.Pos, foePos) > .01f) Stage.Warp(b.Foe, foePos); b.Foe.Hidden = false; var dir = p - foePos; dir.Y = 0; dir = dir.LengthSquared() < .1f ? new(0, 0, 1) : Vector3.Normalize(dir); var k = Save.Team[Math.Max(0, lead)]; bool walks = lead == 0 && Companion is { Hidden: false, Fade: > .3f }; b.Spots[0][0].A = walks ? Companion! : NewActor(k); b.Ally.Elder = false; float gap = 2.2f + b.Foe.Radius + b.Ally.Radius, have = Flat(p, foePos); bool mayMove = b.Kind is BattleKind.Wild or BattleKind.Rival, found = false, some = false; Vector3 FoeSpot, AllySpot;
+        FoeSpot = foePos; AllySpot = walks ? b.Ally.Pos : p + dir * .1f; Vector3 eye = p + new Vector3(0, 1.4f, 0), up = new(0, .8f, 0);
         // Look around you for open, fairly level ground where both can be seen. In tight places they line up along the way instead.
         foreach (bool tight in new[] { false, true })
         {
@@ -272,23 +272,26 @@ public sealed class KithGame : IDisposable
             {
                 var q = Vector3.Transform(dir, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)); var f0 = mayMove && (have < room || turn != 0 || tight) ? p - q * MathF.Max(room, MathF.Min(have, room + 3)) : foePos; var a0 = f0 + q * between + new Vector3(q.Z, 0, -q.X) * (turn >= 0 ? -aside : aside);
                 if (!Stage.Floor(f0.X, f0.Z, (mayMove ? p.Y : foePos.Y) + .9f, out var fy, 3.6f) || !Stage.Floor(a0.X, a0.Z, p.Y + .9f, out var ay, 3.6f) || MathF.Abs(fy - ay) > 1.6f || MathF.Abs(ay - p.Y) > 2.4f || Flat(a0, p) < .6f + b.Ally.Radius) continue; Vector3 gf = new(f0.X, fy, f0.Z), ga = new(a0.X, ay, a0.Z), mid = (gf + ga) / 2;
-                if (!Stage.Floor(mid.X, mid.Z, mid.Y + .5f, out var my, 3) || MathF.Abs(my - mid.Y) > .8f) continue; if (!some) { some = true; b.FoeSpot = gf; b.AllySpot = ga; } if (!Stage.Clear(gf + up, ga + up) || !Stage.Clear(eye, gf + up) || !Stage.Clear(eye, ga + up)) continue; b.FoeSpot = gf; b.AllySpot = ga; found = true; break;
+                if (!Stage.Floor(mid.X, mid.Z, mid.Y + .5f, out var my, 3) || MathF.Abs(my - mid.Y) > .8f) continue; if (!some) { some = true; FoeSpot = gf; AllySpot = ga; } if (!Stage.Clear(gf + up, ga + up) || !Stage.Clear(eye, gf + up) || !Stage.Clear(eye, ga + up)) continue; FoeSpot = gf; AllySpot = ga; found = true; break;
             }
             if (found) break;
         }
-        if (!walks) Stage.Warp(b.Ally, b.AllySpot); else if (Flat(b.Ally.Pos, b.AllySpot) > 12) { Stage.Warp(b.Ally, b.AllySpot); b.Ally.Fade = 0; } b.Centre = (b.AllySpot + b.FoeSpot) / 2; Battle = b; Prompt = "";
+        if (!walks) Stage.Warp(b.Ally, AllySpot); else if (Flat(b.Ally.Pos, AllySpot) > 12) { Stage.Warp(b.Ally, AllySpot); b.Ally.Fade = 0; } b.Spots[0][0].Place = AllySpot; b.Spots[1][0].Place = FoeSpot; b.Centre = (AllySpot + FoeSpot) / 2;
+        // The second of each pair stands beside the first, on whichever side has floor.
+        foreach (int side in new[] { 0, 1 }) { var one = b.Spots[side][0].Place; var line = b.Centre - one; line.Y = 0; line = line.LengthSquared() < .01f ? new(0, 0, 1) : Vector3.Normalize(line); var across = new Vector3(line.Z, 0, -line.X); float wide = 1.5f + b.Spots[side][0].A.Radius; b.Spots[side][1].Place = one + across * wide; foreach (float w in new[] { wide, -wide, wide * .7f, -wide * .7f }) { var q = one + across * w; if (Stage.Floor(q.X, q.Z, one.Y + .9f, out var y, 3) && MathF.Abs(y - one.Y) < 1.2f && Flat(q, p) > .7f) { b.Spots[side][1].Place = new(q.X, y, q.Z); break; } } }
+         Battle = b; Prompt = "";
     }
     void StartWild(WildOne w) { if (Battle is not null || !CanFight()) { idleUntil = clock + 8; return; } Begin(new Battle(this) { Kind = BattleKind.Wild, Wild = w.Spawn, FoeName = GameData.GetSpecies(w.Spawn.Kith.Species).Name }, [w.Spawn.Kith], w.A, true, w.A.Pos); }
     void MeetRival(SightActor s) { if (!CanFight()) return; Say(s.S.Name, s.A, () => { var team = s.S.Team; foreach (var k in team) KithFactory.Heal(k); var d = Vector3.Normalize(Host.PlayerPos - s.A.Pos + new Vector3(.001f, 0, 0)); Begin(new Battle(this) { Kind = BattleKind.Rival, Rival = s.S, FoeName = s.S.Name }, team, NewActor(team[0]), false, s.A.Pos + d * 1.7f); }, s.S.Line); Talk!.Leash = true; }
     void MeetElder(Actor a, ElderInfo e) { if (!CanFight()) return; Say(e.Name, a, () => { var k = KithFactory.Create(e.Species, e.Level, 4242 + e.Index); k.Elder = true; k.Nickname = e.Name; k.Hp = KithFactory.MaxHp(k); Begin(new Battle(this) { Kind = BattleKind.Elder, Elder = e, FoeName = e.Name }, [k], a, true, a.Pos); }, e.Greeting); Talk!.Leash = true; }
-    void StartDuel(NetPlayer foe, List<BattleEvent> open, FighterView you, FighterView them)
+    void StartDuel(NetPlayer foe, List<BattleEvent> open)
     {
-        Conclude(); Battle = null; Talk = null; duelFoe = foe; pendingTurn = 0; var b = new Battle(this) { Kind = BattleKind.Duel, FoeName = foe.Name, You = you, Them = them, Foe = new Actor { Model = them.Species, Fade = 0 } }; var body = Fellows.Values.FirstOrDefault(f => f.P?.Id == foe.Id); var p = Host.PlayerPos; var there = body is not null && Flat(body.Body.Pos, p) is > 2 and < 25 ? body.Body.Pos : p + new Vector3(MathF.Sin(Host.PlayerRot), 0, MathF.Cos(Host.PlayerRot)) * 7; var d = there - p; d.Y = 0; float len = d.Length(); d /= len;
+        Conclude(); Battle = null; Talk = null; duelFoe = foe; pendingTurn = 0; var b = new Battle(this) { Kind = BattleKind.Duel, FoeName = foe.Name }; b.Spots[1][0].A = new Actor { Model = open.FirstOrDefault(e => e.Kind == EventKind.Switch && e.Side == 1)?.View?.Species ?? 1, Fade = 0 }; var body = Fellows.Values.FirstOrDefault(f => f.P?.Id == foe.Id); var p = Host.PlayerPos; var there = body is not null && Flat(body.Body.Pos, p) is > 2 and < 25 ? body.Body.Pos : p + new Vector3(MathF.Sin(Host.PlayerRot), 0, MathF.Cos(Host.PlayerRot)) * 7; var d = there - p; d.Y = 0; float len = d.Length(); d /= len;
         var fp = p + d * MathF.Max(4.6f, len - 1.8f); fp.Y = there.Y; Setup(b, fp, 0); b.Push(open); Satchel.Open = false; Host.Music(Track.Battle); Host.Play(Sfx.Alert);
     }
     void TickBattle(float dt)
     {
-        var b = Battle!; Hurry = !b.Choosing && Host.Pressed(GameKey.Interact) || Hurry && (b.Queue.Count > 0 || b.Wait > 0); int n = -1; for (int i = 0; i < 9; i++) if (Host.Pressed(GameKey.D1 + i)) { n = i; break; } if (n >= 0 && !b.Choosing) early = (n, clock); b.Tick(dt); if (b.Kind == BattleKind.Duel && pendingTurn > 0 && b.Queue.Count == 0 && b.Wait <= 0 && b.Result < 0) { b.MustSwap = pendingTurn == 2; b.Choosing = true; b.Menu = b.MustSwap ? 1 : 0; pendingTurn = 0; }
+        var b = Battle!; Hurry = !b.Choosing && Host.Pressed(GameKey.Interact) || Hurry && (b.Queue.Count > 0 || b.Wait > 0); int n = -1; for (int i = 0; i < 9; i++) if (Host.Pressed(GameKey.D1 + i)) { n = i; break; } if (n >= 0 && !b.Choosing) early = (n, clock); b.Tick(dt); if (b.Kind == BattleKind.Duel && pendingTurn > 0 && b.Queue.Count == 0 && b.Wait <= 0 && b.Result < 0) { b.Ask(pendingTurn == 2); pendingTurn = 0; }
         if (b.Finished)
         {
             if (!b.Paid) { b.Paid = true; b.Outro = .25f; if (b.Result is 0 or 3 && b.Kind != BattleKind.Duel) { if (b.Result == 0 && b.Kind != BattleKind.Elder) b.Foe.Hidden = true; b.Line = Reward(b); b.LineAge = 0; b.Outro = 1.7f; } } if ((b.Outro -= dt) > 0 && !Host.Pressed(GameKey.Interact)) return; EndBattle(); return;
@@ -297,15 +300,53 @@ public sealed class KithGame : IDisposable
         if (Host.Mounted && b.Kind != BattleKind.Duel || Host.PlayerPos.Y - b.Centre.Y > 25) { if (b.Kind == BattleKind.Duel) Net.ForfeitDuel(); Toast("You ride away from the battle."); b.Result = b.Kind == BattleKind.Rival ? 1 : 2; EndBattle(); return; }
         if (!b.Warned && Flat(b.Centre, Host.PlayerPos) > 20) { b.Warned = true; Toast("Go any further and you'll leave the battle.", Ui.Red); } if (Flat(b.Centre, Host.PlayerPos) < 15) b.Warned = false;
         if (Flat(b.Centre, Host.PlayerPos) > 32) { if (b.Kind == BattleKind.Duel) { Net.ForfeitDuel(); Toast("You walked away from the duel."); } else Toast("You leave the battle behind."); b.Result = b.Kind == BattleKind.Rival ? 1 : 2; EndBattle(); return; } if (!b.Choosing) return;
-        if (n < 0 && early.Key >= 0 && clock - early.At < .4 && b.Menu == 0) n = early.Key; early = (-1, -9); if (n >= 0) Choose(n);
+        if (n < 0 && early.Key >= 0 && clock - early.At < .4 && b.Menu == BattleMenu.Moves) n = early.Key; early = (-1, -9); if (n >= 0) Choose(n);
     }
-    /// <summary>Menu 0: 1-4 moves, 5 guard, 6 kindle, 7 team, 8 items, 9 leave. Menu 1: team. Menu 2: items. 9 goes back.</summary>
+    /// <summary>Moves: 1-4 moves, 5 rest, 6 lanterns, 7 swap, 8 items, 9 leave, or back to the first kith. Team, Items, Lanterns and Aim: a place in the list, 9 goes back.</summary>
     public void Choose(int n)
     {
-        if (Battle is not { Choosing: true } b) return; BattleAction? a = null; if (b.Menu == 0) { if (n < 4) a = new() { Type = ActionType.Move, Index = n }; else if (n == 4) a = new() { Type = ActionType.Guard }; else if (n == 5) a = new() { Type = ActionType.Kindle }; else if (n is 6 or 7) { b.Menu = n - 5; Host.Play(Sfx.Open); return; } else if (n == 8) { if (b.Kind == BattleKind.Duel) { Net.ForfeitDuel(); return; } a = new() { Type = ActionType.Flee }; } } else if (n == 8 && !b.MustSwap) { b.Menu = 0; return; } else if (b.Menu == 1) a = new() { Type = ActionType.Swap, Index = n }; else if (n < 3) a = new() { Type = ActionType.Item, Item = Items[n] }; if (a is null) return;
-        if (b.Kind == BattleKind.Duel) { if (a.Type is ActionType.Item or ActionType.Kindle) { Toast(a.Type == ActionType.Item ? "No items in a duel." : "That kith already has a Keeper."); return; } if (a.Type == ActionType.Swap && (n >= Save.Team.Count || n == b.You.TeamIndex || b.Down.Contains(n))) { Toast(b.Down.Contains(n) ? "Too tired to battle." : "Choose someone else."); return; } if (a.Type == ActionType.Move) { var mv = Save.Team[Math.Clamp(b.You.TeamIndex, 0, Save.Team.Count - 1)].Moves; if (b.You.Uses is { } us && us.Any(u => u > 0) && (n >= mv.Count || n >= us.Count || us[n] <= 0)) { Toast("That move is spent."); return; } } b.Choosing = false; b.Menu = 0; b.Line = $"Waiting for {b.FoeName}..."; Net.SendDuelAction(a); Host.Play(Sfx.Click); return; }
-        if (a.Type == ActionType.Kindle && b.Them.Level > Save.LevelCap + 4) { Toast("It's too strong to trust you yet. Earn another sigil first.", Ui.Red); return; } if (a.Type == ActionType.Kindle && Save.Oil <= 0) { Toast("Your lantern is out of oil.", Ui.Red); return; } if (a.Type == ActionType.Item && Save.Items.GetValueOrDefault(a.Item) <= 0) { Toast("You don't have one of those."); return; } if (!b.Engine!.IsLegal(0, a, out var why)) { Toast(why); return; }
-        if (a.Type == ActionType.Kindle) Save.Oil--; if (a.Type == ActionType.Item) Save.Items[a.Item]--; dirty = true; Host.Play(Sfx.Click); b.Fought.Add(b.Engine.ActiveIndex(0)); b.Push(b.Engine.Resolve(a, b.Engine.NeedsSwap(0) && !b.Engine.NeedsSwap(1) ? null : b.Engine.ChooseAi(1)));
+        if (Battle is not { Choosing: true } b) return; bool duel = b.Kind == BattleKind.Duel; void Open(BattleMenu m) { b.Menu = m; Host.Play(Sfx.Open); }
+        switch (b.Menu)
+        {
+            case BattleMenu.Moves:
+                if (n < 4) Give(b, new() { Type = ActionType.Move, Index = n }); else if (n == 4) Give(b, new() { Type = ActionType.Rest }); else if (n == 5) Open(BattleMenu.Lanterns); else if (n == 6) Open(BattleMenu.Team); else if (n == 7) { if (duel) Toast("No items in a duel."); else Open(BattleMenu.Items); }
+                else if (b.Slot == 1 && b.Plan[0] is not null) { b.Plan[0] = null; b.Slot = 0; Host.Play(Sfx.Open); } else if (duel) Net.ForfeitDuel(); else Give(b, new() { Type = ActionType.Flee }); return;
+            case BattleMenu.Team: if (n == 8) { if (!b.MustSwap) Open(BattleMenu.Moves); else if (b.Slot == 1 && b.Plan[0] is not null) { b.Plan[0] = null; b.Slot = 0; } return; } if (n < Save.Team.Count) Give(b, new() { Type = ActionType.Swap, Index = n }); return;
+            case BattleMenu.Items: if (n == 8) Open(BattleMenu.Moves); else if (n < Items.Length) Give(b, new() { Type = ActionType.Item, Item = Items[n], Target = -1 }); return;
+            case BattleMenu.Lanterns: if (n == 8) Open(BattleMenu.Moves); else if (n < Carried.Count) Give(b, new() { Type = ActionType.Lantern, Item = Carried[n].Key, Target = -1 }); return;
+            case BattleMenu.Aim: if (n == 8 || b.Pending is null) { b.Pending = null; Open(BattleMenu.Moves); return; } var at = AimSpots(b); if (n < at.Count) { b.Pending.Target = at[n]; Settle(b, b.Pending); } return;
+        }
+    }
+    /// <summary>Lanterns you have at least one of, in shop order.</summary>
+    public List<Lantern> Carried => Lanterns.All.Where(l => Save.Items.GetValueOrDefault(l.Key) > 0).ToList();
+    /// <summary>Target numbers offered while aiming, in the order the keys pick them.</summary>
+    public List<int> AimSpots(Battle b) => b.Pending switch { { Type: ActionType.Lantern } => new[] { 2, 3 }.Where(t => b.Target(t).On).ToList(), { Type: ActionType.Item } => new[] { 0, 1 }.Where(t => b.Target(t).On).ToList(), { Type: ActionType.Move } a when b.KithAt(b.Slot) is { } k && a.Index < k.Moves.Count => b.Aims(b.Slot, GameData.GetMove(k.Moves[a.Index])), _ => [] };
+    /// <summary>Checks what was picked, and asks who it is for if that isn't clear.</summary>
+    void Give(Battle b, BattleAction a)
+    {
+        int slot = b.Slot; bool duel = b.Kind == BattleKind.Duel;
+        if (a.Type == ActionType.Lantern) { if (Save.Items.GetValueOrDefault(a.Item) - b.Plan.Count(p => p?.Type == ActionType.Lantern && p.Item == a.Item) <= 0) { Toast("You have none left."); return; } }
+        if (a.Type == ActionType.Item && Save.Items.GetValueOrDefault(a.Item) - b.Plan.Count(p => p?.Type == ActionType.Item && p.Item == a.Item) <= 0) { Toast("You don't have one of those."); return; }
+        if (a.Type == ActionType.Swap && b.Plan[1 - slot] is { Type: ActionType.Swap } o && o.Index == a.Index) { Toast("Your other kith is already making way for that one."); return; }
+        b.Pending = a; if (a.Type == ActionType.Move && b.KithAt(slot) is { } k && a.Index < k.Moves.Count) { var m = GameData.GetMove(k.Moves[a.Index]); if (Refused(b, slot, a)) return; if (!BattleEngine.Picks(m)) { a.Target = b.Aims(slot, m).FirstOrDefault(); Settle(b, a); return; } }
+        if (a.Type is ActionType.Move or ActionType.Lantern || a is { Type: ActionType.Item, Item: not "starbell" }) { var at = AimSpots(b); if (at.Count > 1) { b.Menu = BattleMenu.Aim; Host.Play(Sfx.Open); return; } a.Target = at.Count > 0 ? at[0] : 2; }
+        Settle(b, a);
+    }
+    bool Refused(Battle b, int slot, BattleAction a)
+    {
+        string why = ""; if (b.Engine is { } e) { if (e.IsLegal(0, slot, a, out why)) return false; }
+        else { var v = b.At(0, slot).V; if (a.Type == ActionType.Move) why = b.KithAt(slot) is not { } k || a.Index >= k.Moves.Count ? "No move there." : v.Spent ? "It pushed too hard, and has to rest this turn." : v.Holds?.ElementAtOrDefault(a.Index) is > 0 and var h ? h == 1 ? "Ready next turn." : $"Ready in {h} turns." : ""; else if (a.Type == ActionType.Swap) why = b.HpOf(a.Index).Hp <= 0 ? "Too tired to battle." : !b.Bench().Contains(a.Index) ? "Already out here." : v.Conditions.Any(c => c.Status == Status.Rooted) && !b.MustSwap ? "It's Rooted, and can't leave." : ""; else if (a.Type is ActionType.Lantern) why = "That kith already has a Keeper."; else if (a.Type == ActionType.Item) why = "No items in a duel."; if (why == "") return false; }
+        Toast(why); b.Pending = null; return true;
+    }
+    void Settle(Battle b, BattleAction a)
+    {
+        int slot = b.Slot; if (a.Type == ActionType.Lantern && b.Target(a.Target).V.Level > Save.LevelCap + 4) { Toast("It's too strong to trust you yet. Earn another sigil first.", Ui.Red); b.Pending = null; b.Menu = BattleMenu.Moves; return; } if (a.Type != ActionType.Move && Refused(b, slot, a)) { if (b.Menu == BattleMenu.Aim) b.Menu = BattleMenu.Moves; return; }
+        Host.Play(Sfx.Click); b.Pending = null; b.Plan[slot] = a; if (a.Type == ActionType.Flee) { Submit(b); return; } if (slot == 0 && b.Wants(1)) { b.Slot = 1; b.Menu = b.MustSwap ? BattleMenu.Team : BattleMenu.Moves; return; } Submit(b);
+    }
+    void Submit(Battle b)
+    {
+        BattleAction?[] act = [b.Plan[0], b.Plan[1]]; b.Choosing = false; b.Menu = BattleMenu.Moves; if (b.Kind == BattleKind.Duel) { b.Line = $"Waiting for {b.FoeName}..."; Net.SendDuelAction(act); return; }
+        foreach (var a in act) if (a is { Type: ActionType.Lantern or ActionType.Item } && !act.Any(q => q?.Type == ActionType.Flee)) { Save.Items[a.Item] = Math.Max(0, Save.Items.GetValueOrDefault(a.Item) - 1); dirty = true; } for (int i = 0; i < 2; i++) if (b.At(0, i).On) b.Fought.Add(b.At(0, i).V.TeamIndex); var e = b.Engine!; b.Push(e.Resolve(act, e.NeedsSwap(0) && !e.NeedsSwap(1) ? null : e.ChooseAi(1)));
     }
     public static readonly string[] Items = ["salve", "tonic", "starbell"];
 
@@ -313,9 +354,9 @@ public sealed class KithGame : IDisposable
     bool Conclude() { if (Battle is not { Kind: not BattleKind.Duel, Engine: { Over: true } e } b) return false; b.Result = e.Result; if (!b.Paid) { b.Paid = true; if (b.Result is 0 or 3) Reward(b); } EndBattle(); return true; }
     void EndBattle()
     {
-        if (Battle is not { } b) return; Battle = null; if (b.Kind is BattleKind.Rival or BattleKind.Duel) Retire(b.Foe); if (b.Ally != Companion && b.Kind == BattleKind.Duel) Retire(b.Ally); Hurry = false; idleUntil = clock + 5; Host.Music(Track.Road); dirty = true; if (b.Kind == BattleKind.Duel) { if (b.Result == 0) { Save.DuelsWon++; Announce("Duel won", $"against {b.FoeName}"); Host.Play(Sfx.Win); } else Announce(b.Result == 1 ? "Duel lost" : "A draw", $"{b.FoeName} was a worthy Keeper"); if (Companion is not null) { Companion.Fainting = false; Companion.Faint = 0; if (Save.Team.Count > 0) { Companion.Model = Save.Team[0].Species; Companion.Prismatic = Save.Team[0].Prismatic; } } return; }
-        if (b.Wild is { } w) { if (b.Result is 0 or 3) { gone.Add(w.Id); Wild.RemoveAll(x => x.Spawn == w); Retire(b.Foe); } else { KithFactory.Heal(w.Kith); if (Wild.FirstOrDefault(x => x.Spawn == w) is { } back) { back.A.Fainting = false; back.Doing = Doing.Idle; back.Think = 2; back.Cool = 12; back.A.Home = back.A.Pos; } } }
-        if (b.Result == 3 && b.Wild is { } j) { var k = j.Kith; k.BondedAt = Zone is { Name.Length: > 0 } ? Zone.Name : Host.ZoneName; k.BondedBy = Save.Keeper; bool first = !Save.Befriended.Contains(k.Species), team = Save.Add(k); Announce(k.Prismatic ? $"Prismatic {GameData.GetSpecies(k.Species).Name}!" : GameData.GetSpecies(k.Species).Name, team ? first ? "A new friend for your field book" : "joins your team" : "is waiting in your den"); }
+        if (Battle is not { } b) return; Battle = null; if (b.Kind is BattleKind.Rival or BattleKind.Duel) Retire(b.Foe); if (b.Spots[1][1].V.Species > 0) Retire(b.Spots[1][1].A); if (b.Spots[0][1].V.Species > 0) Retire(b.Spots[0][1].A); if (b.Ally != Companion && b.Kind == BattleKind.Duel) Retire(b.Ally); Hurry = false; idleUntil = clock + 5; Host.Music(Track.Road); dirty = true; if (b.Kind == BattleKind.Duel) { if (b.Result == 0) { Save.DuelsWon++; Announce("Duel won", $"against {b.FoeName}"); Host.Play(Sfx.Win); } else Announce(b.Result == 1 ? "Duel lost" : "A draw", $"{b.FoeName} was a worthy Keeper"); if (Companion is not null) { Companion.Fainting = false; Companion.Faint = 0; if (Save.Team.Count > 0) { Companion.Model = Save.Team[0].Species; Companion.Prismatic = Save.Team[0].Prismatic; } } return; }
+        if (b.Wild is { } w) { if (b.Result is 0 or 3 || b.Engine?.Caught.Count > 0) { gone.Add(w.Id); Wild.RemoveAll(x => x.Spawn == w); Retire(b.Foe); } else { KithFactory.Heal(w.Kith); if (Wild.FirstOrDefault(x => x.Spawn == w) is { } back) { back.A.Fainting = false; back.Doing = Doing.Idle; back.Think = 2; back.Cool = 12; back.A.Home = back.A.Pos; } } }
+        foreach (var k in b.Engine?.Caught ?? []) { k.BondedAt = Zone is { Name.Length: > 0 } ? Zone.Name : Host.ZoneName; k.BondedBy = Save.Keeper; bool first = !Save.Befriended.Contains(k.Species), team = Save.Add(k); Announce(k.Prismatic ? $"Prismatic {GameData.GetSpecies(k.Species).Name}!" : GameData.GetSpecies(k.Species).Name, team ? first ? "A new friend for your field book" : "joins your team" : "is waiting in your den"); }
         if (b.Rival is { } r && b.Result == 0) { Save.RivalsBeaten++; Save.Done[r.Id] = Unix + 86400; int g = 30 + r.Team.Sum(k => k.Level) * 4; Save.Glimmer += g; var a = Sights.FirstOrDefault(s => s.S == r)?.A; Say(r.Name, a, () => { if (a is not null) a.Hidden = true; }, r.Defeat); Toast($"{r.Name} gives you {g} glimmer.", Ui.Gold); }
         if (b.Elder is { } e) { if (b.Result == 0) { Save.Sigils |= 1 << e.Index; Save.Glimmer += 400; Host.Play(Sfx.Evolve); Announce(e.SigilName, $"Your kith can now reach level {Save.LevelCap}"); b.Foe.Fainting = false; var a = b.Foe; Say(e.Name, a, () => { a.Hidden = true; Elder = null; }, "Yes. That will do nicely.", Save.SigilCount >= 8 ? "That was the last of us. The whole road is lit now, Keeper. Walk it as slowly as you like." : $"The next to seek is {Zones.Elders.First(x => !Save.HasSigil(x.Index)).Name}, in {Zones.Elders.First(x => !Save.HasSigil(x.Index)).ZoneName}."); } else { b.Foe.Fainting = false; } }
         if (b.Result == 1) { int lost = Save.Glimmer * 6 / 100; Save.Glimmer -= lost; foreach (var k in Save.Team) { k.Status = Status.None; k.Hp = Math.Max(k.Hp, KithFactory.MaxHp(k) / 5); } Host.Play(Sfx.Lose); Announce("Your team needs a rest", lost > 0 ? $"You dropped {lost} glimmer on the way" : "Find an aetheryte"); }
@@ -324,13 +365,13 @@ public sealed class KithGame : IDisposable
     /// <summary>Shares out xp and glimmer, and returns the line that says so.</summary>
     string Reward(Battle b)
     {
-        int found = 0, last = b.Engine?.ActiveIndex(0) ?? 0;
-        int xp = b.Foes.Sum(f => KithFactory.XpReward(f, b.Kind == BattleKind.Rival)); if (b.Result == 0) { Save.BattlesWon++; if (b.Kind == BattleKind.Wild) Save.Glimmer += found = 4 + b.Foes[0].Level * 2; Host.Play(Sfx.Win); } else xp = xp * 2 / 3; bool capped = false;
+        int found = 0; if (b.Result == 0) { Save.BattlesWon++; if (b.Kind == BattleKind.Wild) Save.Glimmer += found = b.Foes.Sum(f => 4 + f.Level * 2); Host.Play(Sfx.Win); } bool capped = false; string said = "";
         for (int i = 0; i < Save.Team.Count; i++)
         {
-            var k = Save.Team[i]; bool fought = b.Fought.Contains(i), down = k.Hp <= 0; if (down && i != last) continue; if (k.Level >= Save.LevelCap && k.Level < BattleRules.MaxLevel) { capped |= fought; continue; } string name = KithFactory.DisplayName(k); var g = KithFactory.AddXp(k, i == last ? xp : fought ? xp * 3 / 5 : xp * 2 / 5, Save.LevelCap); if (down) k.Hp = 0; if (g.LevelsGained == 0) continue; if (g.EvolvedTo != 0) { Seen(g.EvolvedTo); Save.Befriended.Add(g.EvolvedTo); Host.Play(Sfx.Evolve); Announce($"{name} has grown", $"into {GameData.GetSpecies(g.EvolvedTo).Name}"); Stage.Burst(b.Ally.Mid, 0xFFE9A8, 60, 3.2f, .09f, 1.6f, 1, 0); } else { Host.Play(Sfx.LevelUp); Toast($"{name} reached level {k.Level}", Ui.Gold); } foreach (var m in g.LearnedMoves) Toast($"{name} learned {GameData.GetMove(m).Name}", Ui.Blue); foreach (var m in g.PendingMoves) Learning.Add((k, m));
+            var k = Save.Team[i]; bool fought = b.Fought.Contains(i), down = k.Hp <= 0; if (down && !fought || (b.Engine?.Caught.Contains(k) ?? false)) continue; if (fought) foreach (var f in b.Foes) KithFactory.Train(k, f); if (k.Level >= Save.LevelCap && k.Level < BattleRules.MaxLevel) { capped |= fought; continue; } int xp = b.Foes.Sum(f => KithFactory.XpReward(f, k.Level, fought)); if (fought && said == "") said = $"{KithFactory.DisplayName(k)} gains {xp:N0} xp.";
+            string name = KithFactory.DisplayName(k); var g = KithFactory.AddXp(k, xp, Save.LevelCap); if (down) k.Hp = 0; if (g.LevelsGained == 0) continue; if (g.EvolvedTo != 0) { Seen(g.EvolvedTo); Save.Befriended.Add(g.EvolvedTo); Host.Play(Sfx.Evolve); Announce($"{name} has grown", $"into {GameData.GetSpecies(g.EvolvedTo).Name}"); Stage.Burst(b.Ally.Mid, 0xFFE9A8, 60, 3.2f, .09f, 1.6f, 1, 0); } else { Host.Play(Sfx.LevelUp); Toast($"{name} reached level {k.Level}", Ui.Gold); } foreach (var m in g.LearnedMoves) Toast($"{name} learned {GameData.GetMove(m).Name}", Ui.Blue); foreach (var m in g.PendingMoves) Learning.Add((k, m));
         }
-        if (capped) Toast($"Level {Save.LevelCap} is the limit until your next sigil."); return b.Result == 3 ? $"Your team gains {xp:N0} xp." : $"{KithFactory.DisplayName(Save.Team[Math.Clamp(last, 0, Save.Team.Count - 1)])} gains {xp:N0} xp.{(found > 0 ? $" You find {found} glimmer." : "")}";
+        if (capped) Toast($"Level {Save.LevelCap} is the limit until your next sigil."); return $"{(b.Fought.Count > 1 || said == "" ? "Your team gains xp." : said)}{(found > 0 ? $" You find {found} glimmer." : "")}";
     }
     /// <summary>The trade is already in the save by now. This is only the welcome.</summary>
     void TradeDone(Kith got, int slot) { Trade = null; dirty = true; if (slot == 0) RefreshCompanion(); Host.Play(Sfx.Bond); Announce(KithFactory.DisplayName(got), "has come to travel with you"); if (Satchel.Open && Satchel.Page == Page.Trade) Satchel.Show(slot >= 0 ? Page.Team : Page.Den); }

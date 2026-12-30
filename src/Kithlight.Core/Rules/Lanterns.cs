@@ -14,7 +14,7 @@ public static class Lanterns
         new("silver", "Silver Lantern", 120, 3, 0xDCE6F2, "Twice as good as paper."), new("dusk", "Dusk Lantern", 100, 1, 0x9A7BE0, "Three times as good at night."),
         new("dawn", "Dawn Lantern", 100, 1, 0xFF9E7A, "Five times as good on the first turn, and no better after."), new("patient", "Patient Lantern", 100, 2, 0x8CD08A, "Grows better every turn, up to four times."),
         new("kindred", "Kindred Lantern", 100, 2, 0xF08FB4, "Three and a half times as good for kith already in your field book."), new("nest", "Nest Lantern", 80, 1, 0xC9A06A, "The lower the kith's level, the better it works."),
-        new("everlight", "Everlight", 0, 9, 0xFFF3C4, "No kith has ever turned away from it."),
+        new("everlight", "Everlight", 0, 9, 0xFFF3C4, "No kith has ever turned away from it. There is only one."),
     ];
     public static Lantern Get(string key) => All.FirstOrDefault(l => l.Key == key) ?? All[0];
     public static bool Is(string key) => All.Any(l => l.Key == key);
