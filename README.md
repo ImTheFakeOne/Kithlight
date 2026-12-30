@@ -27,10 +27,23 @@ Built for Dalamud 15 (API level 15). After a major FFXIV patch it may need rebui
 | Your normal FFXIV controls | Walk, jump, mount, teleport |
 | F | Approach, talk, continue |
 | Tab | Satchel: team, den, field book, other Keepers, shop, settings |
-| 1-4, 5, 6 | Moves, guard, kindle |
-| 7, 8, 9 | Team, items, leave |
+| 1-4, 5, 6 | Moves, rest, lanterns |
+| 7, 8, 9 | Swap, items, leave or go back |
 
 If real combat, a duty, a cutscene or an NPC conversation begins, Kithlight steps aside and FFXIV's interface returns.
+
+## How battles work
+
+- Two of yours stand against up to two of theirs. You give both their orders, then everyone acts, the swiftest first.
+- **Stamina.** Every move costs some. A little comes back each turn, and more if a kith rests.
+- **Overexerting.** A kith can use a move it can't afford, but it gets hurt and has to rest the next turn.
+- **Hold.** Strong moves need a turn or two to get ready.
+- **Teaming up.** Some moves are stronger next to a partner of the right element.
+- **No luck.** Moves never miss and always do the same damage. Only lanterns and running away are a gamble.
+
+## Finding new friends
+
+Tire out a wild kith, then toss it a lantern. The light flickers up to three times. If it holds, the kith stays with you. Low Vigor, bad conditions and the right lantern all help, and rare kith are harder to win over. Buy lanterns at any aetheryte.
 
 ## Playing with other people
 
