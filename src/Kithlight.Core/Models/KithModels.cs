@@ -3,7 +3,7 @@ using static Kithlight.Core.Models.MeshBuilder;
 namespace Kithlight.Core.Models;
 
 /// <summary>Every sculpt in the game. Add a case here for each new species.</summary>
-public static class KithModels
+public static partial class KithModels
 {
     public const int Guide = 100, Rival = 110, Pickup = 130; // Rival + element, Pickup + kind
     static readonly Dictionary<int, KithMesh> cache = new();
@@ -16,7 +16,7 @@ public static class KithModels
         switch (id)
         {
             case <= 3: Kiln(b, id - 1); break; case <= 6: Ray(b, id - 4); break; case <= 9: Stag(b, id - 7); break; case 10: Puffinch(b); break; case 11: Squallard(b); break; case 12: Cobblet(b); break; case 13: Menhirn(b); break;
-            case 14: Cat(b, 0); break; case 15: Cat(b, 1); break; case 16: Moth(b, 0); break; case 17: Moth(b, 1); break; case 18: Halo(b, 0); break; case 19: Halo(b, 1); break; case 20: Mirehop(b); break; case 21: Crageram(b); break; case 22: Ashwyrm(b); break; case 23: Auroreel(b); break; case 24: Vesperine(b); break; case <= 26: Snail(b, id - 25); break; case <= 28: Cricket(b, id - 27); break; case <= 30: Quill(b, id - 29); break; case <= 32: Pangolin(b, id - 31); break; case <= 34: Fungus(b, id - 33); break; default: Owl(b, id - 35); break;
+            case 14: Cat(b, 0); break; case 15: Cat(b, 1); break; case 16: Moth(b, 0); break; case 17: Moth(b, 1); break; case 18: Halo(b, 0); break; case 19: Halo(b, 1); break; case 20: Mirehop(b); break; case 21: Crageram(b); break; case 22: Ashwyrm(b); break; case 23: Auroreel(b); break; case 24: Vesperine(b); break; case <= 26: Snail(b, id - 25); break; case <= 28: Cricket(b, id - 27); break; case <= 30: Quill(b, id - 29); break; case <= 32: Pangolin(b, id - 31); break; case <= 34: Fungus(b, id - 33); break; case <= 36: Owl(b, id - 35); break; default: Far(b, id); break;
         }
         return b.Build(GameData.GetSpecies(id).HeightYalms);
     }

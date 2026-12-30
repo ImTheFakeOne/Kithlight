@@ -3,10 +3,13 @@ namespace Kithlight.Core;
 /// <summary>All creatures, moves, elements and temperaments. Add new content here.</summary>
 public static class GameData
 {
+    static readonly Dictionary<int, Expansion> homes = new();
     public static readonly IReadOnlyDictionary<string, Move> Moves = BuildMoves();
     public static readonly IReadOnlyList<Species> AllSpecies = BuildSpecies();
     public static Species GetSpecies(int no) => AllSpecies[Math.Clamp(no, 1, AllSpecies.Count) - 1];
     public static bool SpeciesExists(int no) => no >= 1 && no <= AllSpecies.Count;
+    /// <summary>The far land whose zones are the only place this kith is ever met. Realm means anywhere its elements suit.</summary>
+    public static Expansion HomeOf(int species) => homes.GetValueOrDefault(species);
     public static Move GetMove(string key) => Moves.TryGetValue(key ?? "", out var m) ? m : Moves["bump"];
     public static (string Name, string Text) GetTrait(Species s) => Traits[s.Trait];
 
@@ -85,6 +88,10 @@ public static class GameData
         Add("x10", "Settle the Matter", Element.Earth, P, 70, 10, "Half as strong again if the foe is below half Vigor.", MoveEffect.Finisher); Add("x11", "Campfire Coil", Element.Fire, M, 75, 10, "Heals the user by half the damage.", MoveEffect.Drain); Add("x12", "Long Night Green", Element.Ice, M, 80, 10, "Lowers the foe's Ward every time.", MoveEffect.LowerWard, 100, 1); Add("x13", "Between Two Lights", Element.Light, M, 85, 8, "30% chance to raise every stat.", MoveEffect.RaiseAll, 30, 1);
         Add("x14", "Harbour Roll", Element.Water, P, 75, 10, "Raises Ward every time.", MoveEffect.RaiseWard, 100, 1); Add("x15", "Matchstick Leap", Element.Fire, P, 60, 12, "Nearly always strikes first.", prio: 1); Add("x16", "Needle Weather", Element.Storm, M, 80, 10, "30% chance to Daze.", MoveEffect.Daze, 30);
         Add("x17", "Shut the Gate", Element.Metal, P, 80, 10, "30% chance to lower the foe's Ward.", MoveEffect.LowerWard, 30, 1); Add("x18", "Midnight Supper", Element.Venom, M, 70, 10, "Half as strong again if the foe has a status.", MoveEffect.Ambush); Add("x19", "Knowing Look", Element.Mind, M, 80, 10, "Lowers the foe's Might and Spirit every time.", MoveEffect.LowerOffence, 100, 1);
+        // Signatures of the far lands
+        Add("x20", "Early Spring", Element.Plant, P, 75, 10, "Heals the user by half the damage.", MoveEffect.Drain); Add("x21", "Noon Through Glass", Element.Light, M, 80, 10, "30% chance to Scorch.", MoveEffect.Scorch, 30); Add("x22", "Sky on the Horns", Element.Storm, P, 80, 10, "30% chance to raise Might and Spirit.", MoveEffect.RaiseOffence, 30, 1);
+        Add("x23", "Eight Handshakes", Element.Water, P, 42, 12, "Hits twice.", MoveEffect.HitsTwice); Add("x24", "Look Both Ways", Element.Mind, M, 78, 10, "50% chance to lower the foe's Ward and Swift.", MoveEffect.LowerWardSwift, 50, 1); Add("x25", "Ivy Over Iron", Element.Metal, M, 78, 10, "30% chance to leave the foe Slowed.", MoveEffect.Slow, 30);
+        Add("x26", "Read the Small Print", Element.Venom, M, 75, 10, "50% chance to Blight.", MoveEffect.Blight, 50); Add("x27", "One Slow Step", Element.Light, P, 95, 8, "Always strikes last.", prio: -1); Add("x28", "The Cold Below", Element.Water, M, 80, 10, "30% chance to Chill.", MoveEffect.Chill, 30); Add("x29", "Well Met", Element.Ice, M, 78, 10, "Often lands a critical hit.", MoveEffect.SureCritical, 30);
         return d;
     }
 
@@ -137,7 +144,28 @@ public static class GameData
         Add("Gillcap", V, N, 1, 34, 26, 55, 37, 51, 61, 45, C, 24, .60f, M, "sporecoat", "x18", "It isn't rude. That is just how it smells when it likes you.");
         Add("Mirecap", V, N, 2, 0, 0, 91, 55, 83, 105, 71, C, 12, 1.40f, M, "sporecoat", "x18", "Whole marshes are its garden. It weeds them by glaring.");
         Add("Musette", Y, N, 1, 36, 28, 52, 40, 50, 69, 61, U, 22, .55f, L, "foresight", "x19", "It tilts its head before you ask the question.");
-        Add("Reverowl", Y, N, 2, 0, 0, 79, 55, 79, 109, 85, U, 11, 1.40f, L, "foresight", "x19", "It remembers tomorrow quite clearly, but finds yesterday vague.");
+        Add("Reverowl", Y, N, 2, 0, 0, 82, 55, 80, 111, 86, U, 11, 1.40f, L, "foresight", "x19", "It remembers tomorrow quite clearly, but finds yesterday vague.");
+        // The far lands: three for each expansion, met nowhere else. Their young are already half grown, and finish growing three levels in.
+        void Far(Expansion home, string name, Element a, Element b, int stage, int evo, int vig, int mig, int war, int spi, int swi, Rarity r, int trust, float h, Element cover, string trait, string sig, string lore)
+        {
+            int first = 40 + 10 * (int)home; Add(name, a, b, stage, evo, evo == 0 ? 0 : first + 3, vig, mig, war, spi, swi, r, trust, h, cover, trait, sig, lore); l[^1] = l[^1] with { WildFrom = first }; homes[l.Count] = home;
+        }
+        const Expansion HW = Expansion.Heavensward, SB = Expansion.Stormblood, SH = Expansion.Shadowbringers, EW = Expansion.Endwalker, DT = Expansion.Dawntrail;
+        Far(HW, "Snowpip", I, M, 1, 38, 74, 84, 66, 54, 94, C, 20, .60f, F, "springy", "x20", "It naps through the winter under a single snowdrop, and takes it very personally if you pick it.");
+        Far(HW, "Edelhare", I, M, 2, 0, 84, 103, 73, 58, 106, C, 12, 1.45f, F, "springy", "x20", "Climbers risk their necks for the flower at its throat. It would have let them smell it, had they asked.");
+        Far(HW, "Orielight", K, L, 1, 0, 78, 54, 86, 104, 98, U, 12, 1.10f, G, "steadylight", "x21", "Someone built a chapel on an island that floated away. The windows learned to fly home without it.");
+        Far(SB, "Tussle", M, Z, 1, 41, 78, 82, 70, 56, 68, C, 20, .65f, F, "momentum", "x22", "It goes wherever the wind goes, and argues with it the whole way.");
+        Far(SB, "Haybellow", M, Z, 2, 0, 96, 104, 86, 60, 72, C, 11, 2.00f, F, "momentum", "x22", "Herders shelter behind it from the storm, then notice where the storm is coming from.");
+        Far(SB, "Bathyscamp", T, K, 1, 0, 87, 101, 104, 62, 66, U, 13, 1.35f, V, "plated", "x23", "The diver came up without the helmet. Both sides agree it was a fair trade.");
+        Far(SH, "Peerling", L, Y, 1, 44, 68, 50, 66, 88, 82, C, 20, .55f, I, "shimmer", "x24", "One eye watches you. The other is keeping a lookout for you.");
+        Far(SH, "Parallizard", L, Y, 2, 0, 82, 56, 78, 106, 92, C, 11, 1.50f, I, "shimmer", "x24", "It stands exactly where you see it, and also slightly to the left.");
+        Far(SH, "Verdigrove", K, M, 1, 0, 92, 58, 91, 88, 48, U, 12, 1.95f, F, "snailpace", "x25", "It was built to keep the garden in. The garden had other ideas, and now they travel.");
+        Far(EW, "Footnote", Y, V, 1, 47, 70, 48, 68, 88, 80, C, 20, .50f, D, "lampeater", "x26", "Found at the bottom of old pages, where it is usually the most interesting part.");
+        Far(EW, "Arachnotate", Y, V, 2, 0, 87, 54, 82, 111, 90, C, 11, 1.45f, D, "lampeater", "x26", "It has read every book in its web, and left remarks in all of them.");
+        Far(EW, "Moonlumber", L, I, 1, 0, 118, 113, 104, 62, 48, U, 12, 1.30f, F, "immovable", "x27", "It has been boiled, frozen, dropped from the sky and left on the moon. It would quite like a biscuit.");
+        Far(DT, "Wellsprig", M, T, 1, 50, 82, 52, 74, 82, 58, C, 21, .85f, F, "deeproots", "x28", "Toss a coin down the right well and it comes back up, wearing the coin.");
+        Far(DT, "Lilypaddle", M, T, 2, 0, 104, 60, 90, 98, 62, C, 12, 1.60f, F, "deeproots", "x28", "Frogs hold elections on its back. It has been mayor of four ponds, and never once noticed.");
+        Far(DT, "Hailfellow", Z, I, 1, 0, 85, 60, 82, 103, 82, U, 12, 2.10f, L, "chillair", "x29", "It greets everyone it passes as warmly as it can, which is to say, with hail.");
         return l;
     }
 }
