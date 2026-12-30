@@ -1,6 +1,6 @@
 using Action = System.Action; using System.Numerics; using System.Runtime.InteropServices;
 using Dalamud.Game.Addon.Lifecycle; using Dalamud.Game.ClientState.Conditions; using Dalamud.Game.ClientState.Keys; using Dalamud.Game.ClientState.Objects.Enums; using Dalamud.Game.ClientState.Objects.SubKinds; using Dalamud.Game.Config; using Dalamud.Interface.ManagedFontAtlas; using Dalamud.IoC; using Dalamud.Plugin; using Dalamud.Plugin.Services;
-using FFXIVClientStructs.FFXIV.Client.Game.Control; using FFXIVClientStructs.FFXIV.Client.UI; using FFXIVClientStructs.FFXIV.Common.Component.BGCollision; using Lumina.Excel.Sheets; using Kithlight.Core.Models; using Kithlight.Game; using Kithlight.Render;
+using FFXIVClientStructs.FFXIV.Client.Game.Control; using FFXIVClientStructs.FFXIV.Client.UI; using FFXIVClientStructs.FFXIV.Common.Component.BGCollision; using Lumina.Excel.Sheets; using Kithlight.Core; using Kithlight.Core.Models; using Kithlight.Game; using Kithlight.Render;
 
 namespace Kithlight;
 
@@ -22,12 +22,24 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
     /// <summary>Draws kith inside FFXIV's own frame.</summary>
     public WorldLayer Layer { get; } public IWorldLayer? World => Layer; public string Drawing => Layer.Status;
 
+    // Travelling on foot, and what the zone's own map says.
+    readonly Lands lands = new(Warn); readonly OnFoot? onFoot; bool active; long heardAt = long.MinValue / 2;
+    static void Warn(string m, Exception? e) { if (e is null) Svc.Log.Warning(m); else Svc.Log.Warning(e, m); }
+    /// <summary>Null, and FFXIV as it always is, if even the types we need are gone.</summary>
+    static OnFoot? Watch(DalamudHost h) { try { return new(Svc.Interop, Lands.Travelling(), h.Standing, h.lands.Ticket, Warn); } catch (Exception e) { Warn("Travelling on foot isn't possible with this version of FFXIV, so it is left out.", e); return null; } }
+    /// <summary>How things stand for the travel rules. Kithlight has to have been heard from lately, so a stopped plugin never holds anyone.</summary>
+    TravelState Standing() => new() { Playing = active && Environment.TickCount64 - heardAt < 5000, Setting = cfg.OnFoot, OrdinaryPlace = lands.Ordinary && Svc.Client.TerritoryType == terr, Suspended = Suspended, Duty = lands.Duty || Svc.Cond.Any(ConditionFlag.BoundByDuty, ConditionFlag.BoundByDuty56, ConditionFlag.BoundByDuty95, ConditionFlag.InDeepDungeon), Combat = Svc.Cond[ConditionFlag.InCombat], Cutscene = Svc.Cond.Any(ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene, ConditionFlag.WatchingCutscene78), Down = Svc.Cond[ConditionFlag.Unconscious] || Svc.Objects.LocalPlayer is { CurrentHp: 0 }, Mounted = Svc.Cond[ConditionFlag.Mounted], Carried = Svc.Cond.Any(ConditionFlag.RidingPillion, ConditionFlag.UsingChocoboTaxi), Flying = Svc.Cond[ConditionFlag.InFlight] };
+    public Travel Allowed { get => onFoot?.Allowed ?? Travel.All; set { if (onFoot is not null) onFoot.Allowed = value; } } public Travel Refused() => onFoot?.Refused() ?? Travel.None;
+    public IReadOnlyList<MapPlace> Places => lands.Places; public (string Key, string Name) Area => lands.Area; public bool City => lands.City;
+    /// <summary>For /kith travel.</summary>
+    public IEnumerable<string> TravelReport() => (onFoot?.Report() ?? ["Travelling on foot isn't possible here, so nothing is refused. /xllog says why."]).Append(lands.Report());
+
     public DalamudHost(Settings cfg, Action saveCfg)
     {
         this.cfg = cfg; this.saveCfg = saveCfg; mixer = new Mixer(m => Svc.Log.Warning(m)); atlas = Svc.Pi.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, false, "Kithlight"); IFontHandle F(float px) => atlas.NewDelegateFontHandle(e => e.OnPreBuild(t => t.AddDalamudDefaultFont(px))); small = F(20); mid = F(32); big = F(54);
-        Svc.Addons.RegisterListener(AddonEvent.PreDraw, Hud, OnHudDraw); if (cfg.MusicMutedByUs) MuteGame(false); Layer = new WorldLayer(() => cfg.InWorld, new FirstSteps(typeof(DalamudHost).Assembly.GetName().Version?.ToString() ?? "", cfg.DrawMark, m => { cfg.DrawMark = m; saveCfg(); }));
+        Svc.Addons.RegisterListener(AddonEvent.PreDraw, Hud, OnHudDraw); if (cfg.MusicMutedByUs) MuteGame(false); Layer = new WorldLayer(() => cfg.InWorld, new FirstSteps(typeof(DalamudHost).Assembly.GetName().Version?.ToString() ?? "", cfg.DrawMark, m => { cfg.DrawMark = m; saveCfg(); })); onFoot = Watch(this);
     }
-    public void Dispose() { Layer.Dispose(); Svc.Addons.UnregisterListener(OnHudDraw); ShowNativeHud(true); MuteGame(false); mixer.Dispose(); small.Dispose(); mid.Dispose(); big.Dispose(); atlas.Dispose(); }
+    public void Dispose() { try { onFoot?.Dispose(); } catch (Exception e) { Warn("Letting go of the travel hooks failed", e); } Layer.Dispose(); Svc.Addons.UnregisterListener(OnHudDraw); ShowNativeHud(true); MuteGame(false); mixer.Dispose(); small.Dispose(); mid.Dispose(); big.Dispose(); atlas.Dispose(); }
 
     public bool Ready => Svc.Client.IsLoggedIn && Svc.Objects.LocalPlayer is not null || Svc.Client.IsLoggedIn && Svc.Cond.Any(ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51) && home != "";
     public string Name { get; private set; } = ""; public string HomeWorld => home; public string CurrentWorld => world; public uint Territory => Svc.Client.TerritoryType; public uint Instance => Svc.Client.Instance; public bool FieldZone => isField; public string ZoneName => zoneName;
@@ -37,8 +49,10 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
     /// <summary>Called once per game tick, before Kithlight thinks.</summary>
     public void Refresh(bool active)
     {
+        this.active = active; heardAt = Environment.TickCount64;
         if (Svc.Objects.LocalPlayer is { } me) { PlayerPos = me.Position; PlayerRot = me.Rotation; Name = me.Name.TextValue; home = me.HomeWorld.ValueNullable?.Name.ExtractText() ?? ""; world = me.CurrentWorld.ValueNullable?.Name.ExtractText() ?? ""; }
-        if (Svc.Client.TerritoryType != terr) { terr = Svc.Client.TerritoryType; var t = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr); isField = t?.TerritoryIntendedUse.RowId == 1; zoneName = t?.PlaceName.ValueNullable?.Name.ExtractText() ?? ""; Aetheryte = null; scan = 0; bones.Clear(); }
+        if (Svc.Client.TerritoryType != terr) { terr = Svc.Client.TerritoryType; var t = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr); isField = t?.TerritoryIntendedUse.RowId == 1; zoneName = t?.PlaceName.ValueNullable?.Name.ExtractText() ?? ""; Aetheryte = null; scan = 0; bones.Clear(); lands.Enter(terr); }
+        onFoot?.Tick(active, Svc.Cond.Any(ConditionFlag.Jumping, ConditionFlag.Jumping61), m => Svc.Chat.Print("Kithlight: " + m));
         if (!active) { pressed.Clear(); return; }
         var fw = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance(); if (fw != null) EorzeaHour = fw->ClientTime.EorzeaTime / 3600f % 24; double now = Environment.TickCount64 / 1000.0;
         if (now > scan) { scan = now + .5; Vector3? best = null; foreach (var o in Svc.Objects) if (o.ObjectKind == ObjectKind.Aetheryte && (best is null || Vector3.DistanceSquared(o.Position, PlayerPos) < Vector3.DistanceSquared(best.Value, PlayerPos))) best = o.Position; Aetheryte = best; var c = RaptureAtkUnitManager.Instance()->GetAddonByName("ChatLog"); ChatRect = c != null && c->IsVisible ? new(c->X, c->Y, c->X + c->GetScaledWidth(true), c->Y + c->GetScaledHeight(true)) : default; }

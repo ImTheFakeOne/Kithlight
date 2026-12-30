@@ -10,10 +10,10 @@ public sealed class Plugin : IDalamudPlugin
         foreach (var c in new[] { "/kith", "/kithlight" }) Svc.Commands.AddHandler(c, new CommandInfo((_, a) => Command(a)) { HelpMessage = "Turn Kithlight on or off. \"/kith render\" tells how kith are being drawn, for bug reports", ShowInHelp = c == "/kith" });
         Svc.Framework.Update += Tick; pi.UiBuilder.Draw += Draw; pi.UiBuilder.OpenMainUi += Toggle; pi.UiBuilder.OpenConfigUi += Config;
     }
-    /// <summary>"render" tells how kith are drawn. "render frame" also logs one whole frame. "render camera 0", "1", "2" or "auto" picks the camera by hand. "render inside", "top", "simple" or "auto" sets the way of drawing until the plugin is loaded again.</summary>
+    /// <summary>"render" tells how kith are drawn. "render frame" also logs one whole frame. "render camera 0", "1", "2" or "auto" picks the camera by hand. "render inside", "top", "simple" or "auto" sets the way of drawing until the plugin is loaded again. "travel" tells what is open, what was refused last and whether each travel hook listens.</summary>
     void Command(string args)
     {
-        var a = args.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries); if (a.Length == 0) { Toggle(); return; } if (a[0] != "render") { Svc.Chat.Print("Kithlight: /kith turns it on or off, /kith render tells how kith are drawn."); return; }
+        var a = args.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries); if (a.Length == 0) { Toggle(); return; } if (a[0] == "travel") { foreach (var line in host.TravelReport()) { Svc.Chat.Print("Kithlight: " + line); Svc.Log.Information(line); } return; } if (a[0] != "render") { Svc.Chat.Print("Kithlight: /kith turns it on or off, /kith render tells how kith are drawn."); return; }
         if (a.Length > 1 && a[1] == "frame") { host.Layer.TapeFrame(); Svc.Chat.Print("Kithlight: one frame will be written to /xllog."); return; } if (a.Length > 2 && a[1] == "camera") host.Layer.ForceCamera(int.TryParse(a[2], out int n) ? n : -1);
         if (a.Length > 1 && Array.IndexOf(["auto", "inside", "top", "simple"], a[1]) is >= 0 and var way) { host.Layer.Force(way); Svc.Chat.Print($"Kithlight: {(way == 0 ? "it picks the way of drawing by itself again" : $"kith are drawn the \"{a[1]}\" way until the plugin is loaded again. /kith render auto ends that")}. Wait some seconds, then /kith render tells what became of it."); return; }
         foreach (var line in host.Layer.Report()) { Svc.Chat.Print("Kithlight: " + line); Svc.Log.Information(line); }
