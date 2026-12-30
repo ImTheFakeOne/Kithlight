@@ -92,4 +92,4 @@ GitHub builds and tests it, publishes a release, and updates `repo.json`. Dalamu
 - `src/Kithlight/Game/KithGame.cs`: story, encounters, rewards
 - `src/Kithlight/DalamudHost.cs`: everything that touches FFXIV
 
-FFXIV's terms don't allow third-party tools. Kithlight only draws over the game and reads from it, and never sends anything to Square Enix's servers, but the usual plugin caution applies: don't talk about it in game chat.
+FFXIV's terms don't allow third-party tools. Kithlight reads from the game and draws into its picture on your own PC. It never sends anything to Square Enix's servers, but the usual plugin caution applies: don't talk about it in game chat.
