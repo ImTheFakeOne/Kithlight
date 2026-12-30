@@ -74,7 +74,7 @@ public static class KithFactory
         return Math.Max(1, (int)(v * mod * (k.Elder ? ElderBoost(k.Species, k.Level, s) : 1f)));
     }
     /// <summary>Elders start gentle, since the first is met by a team that has barely grown, and end formidable. Those with less natural staying power hit a little harder.</summary>
-    static float ElderBoost(int species, int level, Stat s) { float t = Math.Clamp((level - 14) / 42f, 0, 1); return s == Stat.Vigor ? 2.1f + .3f * t : s == Stat.Stamina ? 1.8f : 1.14f + .12f * t + species switch { 9 => .26f, 13 => .3f, 15 => .24f, 11 => .13f, _ => 0 }; }
+    static float ElderBoost(int species, int level, Stat s) { float t = Math.Clamp((level - 14) / 42f, 0, 1); return s == Stat.Vigor ? 2.1f + .3f * t : s == Stat.Stamina ? 1.8f : 1.14f + .12f * t + species switch { 9 => .43f, 13 => .38f, 15 => .38f, 11 => .27f, 17 => .2f, 19 => .1f, 3 => .06f, _ => 0 }; }
     public static int MaxHp(Kith k) => GetStat(k, Stat.Vigor);
     /// <summary>All the xp a species needs to reach a level. The curves rise with the cube of the level, some families faster than others.</summary>
     public static int XpForLevel(int species, int level)
