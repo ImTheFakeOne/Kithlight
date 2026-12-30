@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0
+- Fifteen new kith, making 51. Three live in each expansion's lands, from Heavensward to Dawntrail, and nowhere else.
+- Your kith now walks the path you took, so it uses the same stairs, doorways and bridges. It walks beside you where there is room.
+- Wild kith have tempers. Some are calm, some curious, some shy. Bold ones give a warning, then chase you, slower than you can run.
+- Battles choose flatter, clearer ground, and line up properly in tight places.
+- Every screen has been redrawn to be easier to read, including on ultrawide monitors. Interface size can be changed in the settings.
+- New satchel page, "Where to go": every zone by level, with the ones that suit your team marked.
+- Move cards show power, how well the move works on this foe, uses left and what it does.
+- The den can be sorted, and every move a kith can relearn is now listed.
+- Esc goes back one step at a time. "Leave Kithlight" asks you to press twice.
+
 ## 0.2.0
 - New battle system. Moves have limited uses instead of focus points, with critical hits, statuses that matter, a trait and a signature move for every family, and smarter rivals that swap.
 - When a kith is ready to learn a move, you choose which old one it forgets.
