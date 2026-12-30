@@ -7,7 +7,7 @@ static class CrowdTest
     static long T0 => 1790000000;
     sealed class Eye
     {
-        public readonly FakeHost H; public readonly KithGame G; public double T; public Action? Each; readonly HashSet<string> known = new(); public int Frames, Popped, Walls, Roofs, Sunk, Touch, OnYou, InRing, Fights, New, OnMost; public float Tightest = 9, Worst, Total; public int WorstWild; public string Said = ""; public readonly HashSet<Doing> Seen = new(); public double Ms, WorstMs;
+        public readonly FakeHost H; public readonly KithGame G; public double T; public Action? Each; readonly HashSet<string> known = new(); public int Frames, Popped, Walls, Roofs, Sunk, Touch, OnYou, InRing, Fights, New, OnMost; public float Tightest = 9, Worst, Total; public int WorstWild; public string Said = ""; public readonly HashSet<Doing> Seen = new(); public double Ms, WorstMs; public readonly List<double> Times = new();
         public Eye(uint zone, float x, float z, int level = 60, bool bold = true)
         {
             H = new FakeHost { World = Environment.GetEnvironmentVariable("LAYER") != "0" ? new SoftLayer() : null, Territory = zone, PlayerPos = new(x, FakeHost.H(x, z), z) }; G = new KithGame(H, new Settings { AutoJoin = false, BoldKith = bold, WildKith = 2 }, Directory.CreateTempSubdirectory().FullName, 5) { TimeSource = () => T0 + (long)T }; G.Life.Unlimited = true; G.Enter(); G.Save.Started = true; G.Save.Add(KithFactory.Create(1, level, 3)); G.Save.Add(KithFactory.Create(4, level, 4)); G.RefreshCompanion();
@@ -17,7 +17,7 @@ static class CrowdTest
         bool InView(Vector3 p) => G.Stage.Project(p + new Vector3(0, .6f, 0), out var s) && s.X is > 0 and < 1920 && s.Y is > 0 and < 1080;
         public void Frame(float dt = 1 / 60f)
         {
-            T += dt; Frames++; H.PlayerPos = H.PlayerPos with { Y = FakeHost.H(H.PlayerPos.X, H.PlayerPos.Z) }; int was = H.Rays; bool calm = G.Battle is null; var sw = System.Diagnostics.Stopwatch.StartNew(); G.Update(dt); Ms += sw.Elapsed.TotalMilliseconds; WorstMs = Math.Max(WorstMs, sw.Elapsed.TotalMilliseconds); H.Down.Clear(); Total += H.Rays - was; Worst = MathF.Max(Worst, H.Rays - was); WorstWild = Math.Max(WorstWild, T > 7 ? G.Life.Rays : 0); if (calm && G.Battle is not null) Fights++; Look(); Each?.Invoke();
+            T += dt; Frames++; H.PlayerPos = H.PlayerPos with { Y = FakeHost.H(H.PlayerPos.X, H.PlayerPos.Z) }; int was = H.Rays; bool calm = G.Battle is null; var sw = System.Diagnostics.Stopwatch.StartNew(); G.Update(dt); double took = sw.Elapsed.TotalMilliseconds; Ms += took; WorstMs = Math.Max(WorstMs, took); if (Times.Count < 200000) Times.Add(took); if (Environment.GetEnvironmentVariable("SLOW") is not null && took > 2) Console.WriteLine($"  slow: {took:0.0} ms at {T:0.0}, wild {G.Wild.Count}, collections {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}, rays {G.Life.Rays}"); H.Down.Clear(); Total += H.Rays - was; Worst = MathF.Max(Worst, H.Rays - was); WorstWild = Math.Max(WorstWild, T > 7 ? G.Life.Rays : 0); if (calm && G.Battle is not null) Fights++; Look(); Each?.Invoke();
         }
         void Look()
         {
