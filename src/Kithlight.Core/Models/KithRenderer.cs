@@ -1,7 +1,7 @@
 using System.Numerics;
 namespace Kithlight.Core.Models;
 
-public struct KithPose { public float Time, WalkSpeed, Attack, Hurt, Faint, Seed; }
+public struct KithPose { public float Time, WalkSpeed, Attack, Hurt, Faint, Seed, Stride; }
 public struct RenderView { public Matrix4x4 ViewProj; public Vector3 CameraPos; public Vector2 Origin, Size; }
 public struct RenderStyle { public Vector3 LightDir, LightColor, Ambient; public float Alpha, Flash; public Vector3 FlashColor; public bool Prismatic, Elder; /// <summary>Limbs of nearby characters. Whatever stands behind them is left undrawn, so people appear in front.</summary>
     public IReadOnlyList<Limb>? Bodies; }
@@ -22,7 +22,7 @@ public static class KithRenderer
         if (o.W.Length < n) { o.W = new Vector3[n]; o.N = new Vector3[n]; o.Depth = new float[n * 2 + Extra]; o.Pos = new Vector2[n * 2 + Extra]; o.Color = new uint[n * 2 + Extra]; o.Vis = new float[n * 2 + Extra]; }
         int tris = m.I.Length / 3; if (o.Key.Length < tris) { o.Key = new float[tris]; o.Order = new int[tris]; o.Indices = new ushort[m.I.Length * 2 + Extra * 6]; }
         if (o.M.Length < m.Parts.Length) o.M = new Matrix4x4[m.Parts.Length];
-        float t = p.Time + p.Seed * 7.3f, walk = Math.Clamp(p.WalkSpeed / 4f, 0, 1), stride = t * (5 + 6 * walk), h = m.Height;
+        float t = p.Time + p.Seed * 7.3f, walk = Math.Clamp(p.WalkSpeed / 4f, 0, 1), stride = p.Stride != 0 ? p.Stride : t * (5 + 6 * walk), h = m.Height;
         // Whole body: hover, hop, lunge, recoil, topple
         float bob = m.Hover > 0 ? S(t * 1.7f) * .04f * h + .02f * h : MathF.Abs(S(stride)) * .035f * h * walk, lunge = S(p.Attack * MathF.PI);
         var root = Matrix4x4.CreateScale(1 + .012f * S(t * 2.2f), 1 - .012f * S(t * 2.2f) + p.Hurt * -.10f, 1 + .012f * S(t * 2.2f)) * Matrix4x4.CreateRotationX(lunge * .22f - p.Hurt * .20f) * Matrix4x4.CreateRotationZ(p.Faint * 1.35f + p.Hurt * S(t * 55) * .06f)

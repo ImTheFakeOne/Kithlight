@@ -153,7 +153,7 @@ public sealed class Stage(IGameHost host)
         return new RenderStyle { LightDir = new Vector3(-MathF.Sin(ang) * .8f, .9f, .45f), LightColor = Vector3.Lerp(new(.46f, .52f, .74f), new(1f, .95f, .86f), day) + new Vector3(.16f, .02f, -.08f) * MathF.Min(1, dusk), Ambient = Vector3.Lerp(new(.40f, .43f, .58f), new(.60f, .62f, .70f), day), Alpha = 1 };
     }
     static float Ease(float t) => t * t * (3 - 2 * t);
-    KithPose Pose(Actor a) => new() { Time = (float)(Time % 3600), WalkSpeed = a.Gait switch { 0 => 0, 1 => 1.3f, _ => 4 }, Attack = a.Attack < 0 ? 0 : a.Attack, Hurt = a.Hurt, Faint = Ease(a.Faint), Seed = a.Seed };
+    KithPose Pose(Actor a) => new() { Time = (float)(Time % 3600), WalkSpeed = a.Pace, Stride = a.Stride + .001f, Attack = a.Attack < 0 ? 0 : a.Attack, Hurt = a.Hurt, Faint = Ease(a.Faint), Seed = a.Seed };
 
     public void Tick(IEnumerable<Actor> actors, float dt)
     {
