@@ -3,7 +3,7 @@
     "Author": "ImTheFakeOne",
     "Name": "Kithlight",
     "InternalName": "Kithlight",
-    "AssemblyVersion": "0.3.0.0",
+    "AssemblyVersion": "0.4.0.0",
     "Punchline": "Befriend, raise and battle original creatures in the FFXIV world.",
     "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith roam the real zones, rival Keepers wait on the roads, and eight Elders guard the old aetherytes. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
     "ApplicableVersion": "any",
@@ -17,7 +17,7 @@
     "CanUnloadAsync": false,
     "AcceptsFeedback": false,
     "RepoUrl": "https://github.com/ImTheFakeOne/Kithlight",
-    "Changelog": "- Fifteen new kith, making 51. Three live in each expansion's lands, from Heavensward to Dawntrail, and nowhere else.\n- Your kith now walks the path you took, so it uses the same stairs, doorways and bridges. It walks beside you where there is room.\n- Wild kith have tempers. Some are calm, some curious, some shy. Bold ones give a warning, then chase you, slower than you can run.\n- Battles choose flatter, clearer ground, and line up properly in tight places.\n- Every screen has been redrawn to be easier to read, including on ultrawide monitors. Interface size can be changed in the settings.\n- New satchel page, \"Where to go\": every zone by level, with the ones that suit your team marked.\n- Move cards show power, how well the move works on this foe, uses left and what it does.\n- The den can be sorted, and every move a kith can relearn is now listed.\n- Esc goes back one step at a time. \"Leave Kithlight\" asks you to press twice.\n- Trades are settled in two steps and written to your save first, so a crash or lost connection can't lose or copy a kith.\n- If you drop out of a duel you have 20 seconds to come back. Duels now show how long is left to choose.\n- Saves keep backups, and a save that can't be read is never written over.\n- Fixed: a kith or sigil you had just won could be lost if you mounted, changed zone or walked off straight away.\n- Fixed: a save file in use by another program could be replaced by an empty one.\n- Fixed: walking away while a rival was greeting you could cost you the battle.\n- Fixed: items you had no room for now really are sold for 30 glimmer, and a kith that falls while winning gets its xp.\n- Mirehop has been redesigned and is now Bitterush. Any you have keep their level and stats.\n- Everyone in a shared world needs this version.",
+    "Changelog": "- New battles, two against two. Moves cost stamina, strong ones need time to get ready, and a few are stronger beside the right partner.\n- No more random misses, critical hits or random damage.\n- Tallow gives you five short tips in your first battles, each only once.\n- You now throw lanterns to befriend wild kith. Buy them at an aetheryte and toss one to a tired kith. It flickers up to three times, and then your new friend stays or breaks free.\n- Nine kinds of lantern, for night, first turns, long fights, young kith and more. Elders give you some along with their sigil.\n- Some wild kith now travel in pairs, once you are past the first zones.\n- Rivals bring at least two kith, and have a lot more to say.\n- Every zone has its own mix of common, uncommon and rare kith, different by day and by night.\n- Levelling, xp and training have been rebuilt, so your team keeps pace with FFXIV's zones.\n- Your kith keep their species, level, moves and names. Leftover lantern oil becomes paper lanterns.\n- Everyone in a shared world needs this version.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot1.png",
@@ -26,11 +26,11 @@
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot4.png",
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot5.png"
     ],
-    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.3.0/Kithlight.zip",
-    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.3.0/Kithlight.zip",
-    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.3.0/Kithlight.zip",
+    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.4.0/Kithlight.zip",
+    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.4.0/Kithlight.zip",
+    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.4.0/Kithlight.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798637092
+    "LastUpdate": 1798644685
   }
 ]
