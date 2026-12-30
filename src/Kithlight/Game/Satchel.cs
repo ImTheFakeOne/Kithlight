@@ -189,7 +189,7 @@ public sealed class Satchel(KithGame g)
     [
         ("Two at a time", ["Two kith a side. Tell both of yours what to do, then everyone acts, quickest first.", "Swaps, items, lanterns and rests come before most moves.", "Hits never miss and never vary: what the screen shows is what happens."]),
         ("Stamina and resting", ["Moves cost stamina, the blue bar. A little comes back every turn, on the bench too, and resting gives much more.", "Short on it? The move still works, but the rest is taken from Vigor, and your kith must rest next turn."]),
-        ("Hold", ["Strong moves need time. Hold 2 means two full turns after stepping in, and again after each use.", "The card counts down for you. Swapping out starts the wait again."]),
+        ("Hold", ["Strong moves need time. Hold 2 means a wait of two turns after stepping in, and again after each use.", "The card counts down for you. Swapping out starts the wait again."]),
         ("Choosing a target", ["2x and 4x strike a weak spot, and 0.5x barely gets through. Each move shows this for both foes.", "Point at a move or a foe to see how much Vigor it would take. Wearing one foe out early is often better than hurting two."]),
         ("Lanterns", ["Throw one to invite a wild kith along. It is used up, and so is that turn.", "Tire the kith out first. Little Vigor and bad conditions raise your chance a lot.", "Each kind has its moment, so read them in the shop."]),
         ("Now and then, a team-up", ["A few moves grow stronger beside a kith of a certain element. The card lights up when that is so.", "It's a small bonus when it happens, and nothing to build every turn around."]),
