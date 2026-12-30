@@ -35,7 +35,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     // sceneSize: the part of the depth texture in use, in texels. depth may be null: then nothing hides and it returns false.
     // viewProj/eye override the frame's, because the picture may be of a newer camera.
     public bool Draw(ID3D11DeviceContext* c, ID3D11Texture2D* picture, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
-    // The same into a see-through picture of our own (premultiplied), for the ImGui fallback.
+    // The same into a see-through picture of our own (straight alpha, as ImGui wants it), for the fallback.
     public ID3D11ShaderResourceView* DrawApart(ID3D11DeviceContext* c, uint width, uint height, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
     public void ReleaseTargets();                        // before ResizeBuffers
 }
