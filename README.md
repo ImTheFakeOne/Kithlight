@@ -2,7 +2,12 @@
 
 An original creature-collecting game that runs inside FFXIV as a Dalamud plugin. You play as your own character, in the real zones. The creatures, characters, rules, art, sound and music were all made for Kithlight.
 
-![A wild kith steps into the lantern light](images/shot2.png)
+![A battle between two pairs of kith](images/shot1.png)
+
+| | |
+| --- | --- |
+| ![The lantern shop](images/shot2.png)<br>Buying lanterns at an aetheryte | ![A lantern thrown to a wild kith](images/shot3.png)<br>Will the light hold? |
+| ![An Elder by its aetheryte](images/shot4.png)<br>An Elder, waiting for a good challenge | ![The field book](images/shot5.png)<br>The field book, filling up |
 
 *Pictures come from the test harness: the grey figure and plain field stand in for your character and the real zone.*
 

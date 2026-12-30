@@ -11,9 +11,9 @@ public static class Lanterns
     public static readonly IReadOnlyList<Lantern> All =
     [
         new("paper", "Paper Lantern", 20, 0, 0xFFC65A, "A folded paper light. It does the job."), new("glass", "Glass Lantern", 60, 1, 0x7FD0E8, "Burns steadier than paper. Half as good again."),
-        new("silver", "Silver Lantern", 120, 3, 0xDCE6F2, "Twice as good as paper."), new("moonlit", "Moonlit Lantern", 100, 1, 0x9A7BE0, "Three times as good at night."),
-        new("dawn", "Dawn Lantern", 100, 1, 0xFF9E7A, "Five times as good on the first turn, and no better after."), new("patient", "Patient Lantern", 100, 2, 0x8CD08A, "Grows better every turn, up to four times."),
-        new("kindred", "Kindred Lantern", 100, 2, 0xF08FB4, "Three and a half times as good for kith already in your field book."), new("cradle", "Cradle Lantern", 80, 1, 0xC9A06A, "The lower the kith's level, the better it works."),
+        new("silver", "Silver Lantern", 120, 3, 0xDCE6F2, "Twice as good as paper."), new("moonlit", "Moonlit Lantern", 100, 1, 0x9A7BE0, "Three times as good at night. By day, the same as paper."),
+        new("dawn", "Dawn Lantern", 100, 1, 0xFF9E7A, "Five times as good on the first turn, and no better after."), new("patient", "Patient Lantern", 100, 2, 0x8CD08A, "Gets better every turn, until it is four times as good."),
+        new("kindred", "Kindred Lantern", 100, 2, 0xF08FB4, "Three and a half times as good for kinds you have befriended before."), new("cradle", "Cradle Lantern", 80, 1, 0xC9A06A, "Best for the very young. From level 31, no better than paper."),
         new("everlight", "Everlight", 0, 9, 0xFFF3C4, "No kith has ever turned away from it. There is only one."),
     ];
     public static Lantern Get(string key) => All.FirstOrDefault(l => l.Key == key) ?? All[0];
