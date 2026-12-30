@@ -73,6 +73,11 @@ unsafe
         ("battleaim", () => { Travel(6, true, 30); Fight(BattleKind.Wild, 34, 30); g.Choose(0); Run(.3f); Check(name, g.Battle!.Menu == BattleMenu.Aim, "a move at one of two asks who"); }),
         ("battleaimhover", () => { Travel(6, true, 60); Fight(BattleKind.Wild, 34, 13); g.Choose(0); Run(.3f); Over("aim 2"); }),
         ("battleoverexert", () => { Travel(6, false, 40); Moves(0, "em1p", "em2p", "em1m", "ems"); var b = Fight(BattleKind.Wild, 34, 30); Ready(b); Drain(b, 5); Over("move 2"); }),
+        ("battleteamup", () =>
+        {
+            Travel(6, false, 40); var lit = GameData.Moves.Values.First(m => m.TeamUp is not null && m.Power > 0); var idle = GameData.Moves.Values.First(m => m.TeamUp is { } t && t.With != lit.TeamUp!.With); g.Save.Team[1] = KithFactory.Create(GameData.AllSpecies.First(s => s.Primary == lit.TeamUp!.With && s.Secondary == Element.None).No, 40, 3); Moves(0, lit.Key, idle.Key, "bump", "hum"); Ready(Fight(BattleKind.Wild, 34, 30)); Run(.3f);
+            Check(name, trace.Items.Count(i => i.Kind == "text" && i.Name.Contains(" joins in, +")) == 1 && trace.Items.Count(i => i.Kind == "text" && Regex.IsMatch(i.Name, @"^\+\d+ beside ")) == 1, "a team-up is lit when it counts, quiet when it doesn't, and missing where there is none");
+        }),
         ("battlespent", () => { Travel(6, true, 40); var b = Fight(BattleKind.Rival, 2, 13, bench: 1); b.Spots[0][0].V.Spent = true; b.Spots[0][0].V.Stamina = 3; Run(.6f); }),
         ("battlelocked", () => { Travel(6, true, 60); Moves(0, "x19", "gl4m", "gls", "x26"); var b = Fight(BattleKind.Rival, 2, 13); b.Spots[0][0].V.Holds = [0, 2, 1, 1]; Run(.3f); }),
         ("battleteam", () => { Travel(6, true); Fight(BattleKind.Wild, 9, 13); g.Choose(6); Run(.3f); }),
