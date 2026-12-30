@@ -6,6 +6,19 @@ static class Bench
     public static bool Wait(Func<bool> f, IEnumerable<WorldClient> c, int ms = 8000) { var t = Environment.TickCount64 + ms; while (Environment.TickCount64 < t) { foreach (var x in c.ToList()) x.Poll(); if (f()) return true; Thread.Sleep(1); } return false; }
     public static string Folder() => Directory.CreateTempSubdirectory("kithtest").FullName;
 }
+/// <summary>Chooses for both spots knowing only what a player is told. Its first choice for a turn may be refused; asked again about the same turn, it rests.</summary>
+sealed class Chooser
+{
+    readonly FighterView?[] mine = new FighterView?[2]; readonly HashSet<int> down = new(); int seen, told = -1, n;
+    public BattleAction?[] Choose(List<BattleEvent> story, bool swap, int team)
+    {
+        for (; seen < story.Count; seen++) if (story[seen] is { Side: 0, View: { } v } e) { mine[e.Slot] = v; if (e.Kind == EventKind.Faint) down.Add(v.TeamIndex); }
+        bool again = told == story.Count; told = story.Count; n++; bool Up(int i) => mine[i] is { Hp: > 0 }; var bench = Enumerable.Range(0, team).Where(i => !down.Contains(i) && !mine.Any(m => m is { Hp: > 0 } && m.TeamIndex == i)).ToList();
+        BattleAction? Next() { if (bench.Count == 0) return null; int i = bench[^1]; bench.RemoveAt(bench.Count - 1); return new BattleAction { Type = ActionType.Swap, Index = i }; }
+        var r = new BattleAction?[2]; for (int i = 0; i < 2; i++) r[i] = swap ? Up(i) ? null : Next() : !Up(i) ? null : again || mine[i]!.Spent ? new BattleAction { Type = ActionType.Rest } : (n + i) % 5 == 4 && Next() is { } s ? s : Move(mine[i]!, i); return r;
+    }
+    BattleAction Move(FighterView v, int i) { var ready = Enumerable.Range(0, v.Holds!.Count).Where(m => v.Holds[m] == 0).ToList(); return ready.Count == 0 ? new BattleAction { Type = ActionType.Rest } : new BattleAction { Type = ActionType.Move, Index = ready[(n + i) % ready.Count], Target = 2 + (n / 2 + i) % 2 }; }
+}
 enum Fault { None, Before, After }
 /// <summary>Stands between a player and a world, reads along, and breaks the connection on request.</summary>
 sealed class Relay : IDisposable
@@ -44,9 +57,11 @@ sealed class Raw : IDisposable
 {
     readonly TcpClient t = new(); readonly StreamReader r; public readonly NetworkStream S; public Raw(int port) { t.Connect(IPAddress.Loopback, port); S = t.GetStream(); S.ReadTimeout = 6000; r = new StreamReader(S); }
     public void Say(string json) { try { S.Write(Encoding.UTF8.GetBytes(json + "\n")); } catch (IOException) { } }
-    public void Hello(string name, string pw = "x", int v = 3, string more = "") => Say($"{{\"T\":\"hello\",\"V\":{v},\"S\":\"{name}\",\"W\":\"Lich\",\"P\":\"{pw}\"{more}}}");
+    public void Hello(string name, string pw = "x", int v = 4, string more = "") => Say($"{{\"T\":\"hello\",\"V\":{v},\"S\":\"{name}\",\"W\":\"Lich\",\"P\":\"{pw}\"{more}}}");
     /// <summary>The next line of this kind, or null when the connection ends or nothing comes.</summary>
     public JsonElement? Next(string kind) { try { while (r.ReadLine() is { } s) { var e = JsonDocument.Parse(s).RootElement; if (e.GetProperty("T").GetString() == kind) return e; } } catch (Exception e) when (e is IOException or ObjectDisposedException) { } return null; }
+    /// <summary>The next line, whatever it is.</summary>
+    public JsonElement? Any() { try { return r.ReadLine() is { } s ? JsonDocument.Parse(s).RootElement : null; } catch (Exception e) when (e is IOException or ObjectDisposedException) { return null; } }
     public bool Closed() { try { while (r.ReadLine() is not null) { } return true; } catch (IOException e) { return e.InnerException is SocketException { SocketErrorCode: not (SocketError.TimedOut or SocketError.WouldBlock) }; } }
     public void Dispose() => t.Dispose();
 }

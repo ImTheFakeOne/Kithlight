@@ -9,7 +9,7 @@ static class TradeTests
         public readonly string Name, Path, Gives; public SaveData Save = null!; public WorldClient Net = null!; public Relay Way; public int Writes, DieAt = -1; public bool DieAfter, FullDisk, Dead; public Guid Offer; public int Saved, Closed;
         public Player(string name, string gives, int species, string dir, Relay way)
         {
-            Name = name; Gives = gives; Way = way; Path = System.IO.Path.Combine(dir, name.Replace(' ', '_') + ".json"); var d = new SaveData { Started = true, Keeper = name }; for (int i = 0; i < 3; i++) { var k = KithFactory.Create(i == 1 ? species : 1 + i, 10 + i, i); k.Nickname = i == 1 ? gives : $"{name[..2]}{i}"; if (i < 2) d.Team.Add(k); else d.Den.Add(k); } SaveStore.Save(Path, d); Boot();
+            Name = name; Gives = gives; Way = way; Path = System.IO.Path.Combine(dir, name.Replace(' ', '_') + ".json"); var d = new SaveData { Started = true, Keeper = name }; for (int i = 0; i < 3; i++) { var k = KithFactory.Create(i == 1 ? species : 1 + i, 10 + i, i); k.Nickname = i == 1 ? gives : $"{name[..2]}{i}"; if (i == 1) { k.Training = [10, 20, 30, 40, 50, 60, 70 + species]; k.Lantern = "paper"; } if (i < 2) d.Team.Add(k); else d.Den.Add(k); } SaveStore.Save(Path, d); Boot();
         }
         public void Boot()
         {
@@ -54,7 +54,7 @@ static class TradeTests
 
     public static void Run()
     {
-        using (var s = new Stage(true)) { s.Deal(); string w = s.Outcome(out bool sw); Check("trade: swap written to both saves", w == "" && sw && s.A.Saved == 1 && s.B.Saved == 1 && s.A.Save.Befriended.Contains(12), w); Check("trade: log says who, and nothing else", s.Said.Contains("Ana Reed and Bo Marsh traded.") && s.Said.All(l => !l.Contains("127.0.0.1") && !l.Contains("::1")), string.Join(" | ", s.Said)); }
+        using (var s = new Stage(true)) { s.Deal(); string w = s.Outcome(out bool sw); Check("trade: swap written to both saves", w == "" && sw && s.A.Saved == 1 && s.B.Saved == 1 && s.A.Save.Befriended.Contains(12), w); bool Kept(Player p, string kin, int sp) => SaveStore.Load(p.Path).Team.Single(k => k.Nickname == kin) is { Lantern: "paper", Talents.Length: 7 } k && k.Training.SequenceEqual([10, 20, 30, 40, 50, 60, 70 + sp]); Check("trade: training and lantern come along", Kept(s.A, "Yb", 12) && Kept(s.B, "Xa", 10)); Check("trade: log says who, and nothing else", s.Said.Contains("Ana Reed and Bo Marsh traded.") && s.Said.All(l => !l.Contains("127.0.0.1") && !l.Contains("::1")), string.Join(" | ", s.Said)); }
         // Break the line at every message, on either side, just before and just after it; then the same with the game killed
         foreach (bool kill in new[] { false, true }) foreach (bool left in new[] { true, false })
         {

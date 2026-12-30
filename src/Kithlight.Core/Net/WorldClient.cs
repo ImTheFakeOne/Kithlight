@@ -1,8 +1,8 @@
 using System.Collections.Concurrent; using System.Net; using System.Net.Sockets; using System.Threading.Channels;
 namespace Kithlight.Core.Net;
 
-/// <summary>What a duel is waiting for. YourMove: you still have to choose. FoeAway: the other Keeper's connection dropped, and the time is how long they have to come back.</summary>
-public sealed record DuelClock(bool YourMove, bool FoeAway, long EndsAt, string Text) { public int SecondsLeft => (int)Math.Max(0, (EndsAt - Environment.TickCount64 + 999) / 1000); }
+/// <summary>What a duel is waiting for. YourMove: you still have to choose. FoeAway: the other Keeper's connection dropped, and the time is how long they have to come back. FoeChosen: the other Keeper has made their choice, though not what it is.</summary>
+public sealed record DuelClock(bool YourMove, bool FoeAway, long EndsAt, string Text, bool FoeChosen = false) { public int SecondsLeft => (int)Math.Max(0, (EndsAt - Environment.TickCount64 + 999) / 1000); }
 
 /// <summary>Connects to a world. Everything is raised from Poll, on the game thread.</summary>
 public sealed class WorldClient : IDisposable
@@ -126,7 +126,12 @@ public sealed class WorldClient : IDisposable
         if (key != lastAt) { lastAt = key; Send(new Msg { T = "at", Key = loc, Who = new NetPlayer { CompanionSpecies = c?.Species ?? 0, CompanionLevel = c?.Level ?? 1, CompanionName = c?.Nickname ?? "", CompanionPrismatic = c?.Prismatic ?? false, Busy = busy } }); }
     }
     public void Invite(int id, InviteKind k) => Send(new Msg { T = "invite", Id = id, Kind = k }); public void Answer(int id, bool ok) => Send(new Msg { T = "answer", Id = id, Ok = ok }); public void CancelInvite() => Send(new Msg { T = "uninvite" });
-    public void SendDuelTeam(IList<Kith> team) => Send(new Msg { T = "team", Team = team.Take(BattleRules.MaxTeam).ToList() }); public void SendDuelAction(BattleAction?[] a) => Send(new Msg { T = "act", Acts = a, N = goTurn });
+    public void SendDuelTeam(IList<Kith> team) => Send(new Msg { T = "team", Team = team.Take(BattleRules.MaxTeam).ToList() }); 
+    /// <summary>What your kith do this turn, one for each of your two spots, null for a spot that has nothing to choose. Can be sent again to change your mind, for as long as the other side hasn't chosen and your own time isn't up.
+    /// If it isn't allowed, Notice says why, and DuelAwaitingAction is raised again unless an earlier choice still stands.</summary>
+    public void SendDuelAction(BattleAction?[] a) => Send(new Msg { T = "act", Acts = a, N = goTurn });
+    /// <summary>Takes your choice back. DuelAwaitingAction is raised again if there was still time; if the turn has already been played, nothing happens.</summary>
+    public void TakeBackDuelAction() => Send(new Msg { T = "rethink", N = goTurn });
     /// <summary>Gives up, also while the connection is down.</summary>
     public void ForfeitDuel() { if (State == NetState.Online) Send(new Msg { T = "forfeit" }); else if (inDuel) { StopDuel(); DuelEnded?.Invoke(1, "You gave up the duel."); } }
     public void OfferTrade(Kith? k) { if (k is not null && book.Holds(k.Id)) { Notice?.Invoke($"{KithFactory.DisplayName(k)} is still part of an earlier trade."); return; } offered = k?.Id ?? Guid.Empty; Send(new Msg { T = "offer", K = k }); }
@@ -135,8 +140,8 @@ public sealed class WorldClient : IDisposable
     public bool Holds(Kith k) => book.Holds(k.Id);
 
     static NetPlayer Clean(NetPlayer? p) => p is null ? new() { Name = "Keeper" } : new() { Id = p.Id, Name = KithFactory.CleanName(p.Name, 32), HomeWorld = KithFactory.CleanName(p.HomeWorld, 24), CompanionSpecies = GameData.SpeciesExists(p.CompanionSpecies) ? p.CompanionSpecies : 0, CompanionLevel = Math.Clamp(p.CompanionLevel, 1, BattleRules.MaxLevel), CompanionName = KithFactory.CleanName(p.CompanionName), CompanionPrismatic = p.CompanionPrismatic, Busy = p.Busy };
-    static FighterView Clean(FighterView? v) { v ??= new(); if (!GameData.SpeciesExists(v.Species)) v.Species = 1; v.Name = KithFactory.CleanName(v.Name, 20); v.MaxHp = Math.Clamp(v.MaxHp, 1, 99999); v.Hp = Math.Clamp(v.Hp, 0, v.MaxHp); v.Level = Math.Clamp(v.Level, 1, BattleRules.MaxLevel); v.Holds = v.Holds?.Take(4).Select(u => Math.Clamp(u, 0, 99)).ToList(); v.Slot = Math.Clamp(v.Slot, 0, 1); v.MaxStamina = Math.Clamp(v.MaxStamina, 1, 9999); v.Stamina = Math.Clamp(v.Stamina, 0, v.MaxStamina); v.Steps = Enumerable.Range(0, 7).Select(i => Math.Clamp(v.Steps?.ElementAtOrDefault(i) ?? 0, -BattleRules.MaxStep, BattleRules.MaxStep)).ToArray(); v.Conditions = (v.Conditions ?? new()).Where(c => c is not null && Enum.IsDefined(c.Status)).Take(BattleRules.MaxConditions).ToList(); v.TeamSize = Math.Clamp(v.TeamSize, 0, 6); v.TeamAlive = Math.Clamp(v.TeamAlive, 0, 6); v.TeamIndex = Math.Clamp(v.TeamIndex, 0, 5); return v; }
-    static List<BattleEvent> Clean(List<BattleEvent>? l) => (l ?? new()).Where(e => e is not null).Take(100).Select(e => { e.Side = Math.Clamp(e.Side, 0, 1); e.Slot = Math.Clamp(e.Slot, 0, 1); e.TargetSide = Math.Clamp(e.TargetSide, -1, 1); e.TargetSlot = Math.Clamp(e.TargetSlot, -1, 1); e.Text = KithFactory.CleanName(e.Text, 140); e.MoveKey ??= ""; if (e.View is not null) e.View = Clean(e.View); return e; }).ToList();
+    static FighterView Clean(FighterView? v) { v ??= new(); if (!GameData.SpeciesExists(v.Species)) v.Species = 1; v.Name = KithFactory.CleanName(v.Name, 20); v.MaxHp = Math.Clamp(v.MaxHp, 1, 99999); v.Hp = Math.Clamp(v.Hp, 0, v.MaxHp); v.Level = Math.Clamp(v.Level, 1, BattleRules.MaxLevel); v.Holds = v.Holds?.Take(4).Select(u => Math.Clamp(u, 0, 99)).ToList(); v.Slot = Math.Clamp(v.Slot, 0, 1); v.MaxStamina = Math.Clamp(v.MaxStamina, 1, 9999); v.Stamina = Math.Clamp(v.Stamina, 0, v.MaxStamina); v.Steps = Enumerable.Range(0, 7).Select(i => Math.Clamp(v.Steps?.ElementAtOrDefault(i) ?? 0, -BattleRules.MaxStep, BattleRules.MaxStep)).ToArray(); v.Conditions = (v.Conditions ?? new()).Where(c => c is not null && Enum.IsDefined(c.Status)).Take(BattleRules.MaxConditions).ToList(); foreach (var c in v.Conditions) c.Turns = Math.Clamp(c.Turns, 0, 99); v.TeamSize = Math.Clamp(v.TeamSize, 0, 6); v.TeamAlive = Math.Clamp(v.TeamAlive, 0, 6); v.TeamIndex = Math.Clamp(v.TeamIndex, 0, 5); return v; }
+    static List<BattleEvent> Clean(List<BattleEvent>? l) => (l ?? new()).Where(e => e is not null && Enum.IsDefined(e.Kind)).Take(600).Select(e => { e.Side = Math.Clamp(e.Side, 0, 1); e.Slot = Math.Clamp(e.Slot, 0, 1); e.TargetSide = Math.Clamp(e.TargetSide, -1, 1); e.TargetSlot = Math.Clamp(e.TargetSlot, -1, 1); e.Text = KithFactory.CleanName(e.Text, 140); e.MoveKey ??= ""; if (!Enum.IsDefined(e.Status)) e.Status = Status.None; if (!Enum.IsDefined(e.Stat)) e.Stat = Stat.Vigor; if (e.View is not null) e.View = Clean(e.View); return e; }).ToList();
     public void Poll()
     {
         if (link is null && target is not null && retryAt > 0 && Now >= retryAt) Open();
@@ -173,7 +178,7 @@ public sealed class WorldClient : IDisposable
             case "invite": if (Enum.IsDefined(m.Kind)) InviteReceived?.Invoke(m.Id, Clean(m.Who), m.Kind); break; case "uninvite": InviteClosed?.Invoke(m.Id, KithFactory.CleanName(m.S, 120)); break;
             case "team?": StopDuel(); inDuel = true; if (link is { } l) l.Hurry = true; DuelTeamRequested?.Invoke(); break;
             case "duel": if (!inDuel || m.N <= duelTurn) break; duelTurn = m.N; DuelStarted?.Invoke(Clean(m.Who), Clean(m.Ev)); break; case "turn": if (!inDuel || m.N <= duelTurn) break; duelTurn = m.N; DuelTurn?.Invoke(Clean(m.Ev)); break;
-            case "go": if (!inDuel) { Send(new Msg { T = "forfeit" }); break; } goTurn = m.N; DuelAwaitingAction?.Invoke(m.Ok); break; case "clock": if (inDuel) Clock = new DuelClock(m.Ok, m.R1, Now + Math.Clamp(m.V, 0, 600000), KithFactory.CleanName(m.S, 120)); break;
+            case "go": if (!inDuel) { Send(new Msg { T = "forfeit" }); break; } goTurn = m.N; DuelAwaitingAction?.Invoke(m.Ok); break; case "clock": if (inDuel) Clock = new DuelClock(m.Ok, m.R1, Now + Math.Clamp(m.V, 0, 600000), KithFactory.CleanName(m.S, 120), m.R2); break;
             case "over": if (!inDuel) break; StopDuel(); DuelEnded?.Invoke(m.N is 0 or 1 ? m.N : 2, KithFactory.CleanName(m.S, 120)); break;
             case "trade": revTheirs = revMine = 0; offered = Guid.Empty; TradeOpened?.Invoke(Clean(m.Who)); break; case "offers": revTheirs = m.N; revMine = m.V; TradeUpdated?.Invoke(KithFactory.Sanitize(m.K) ? m.K : null, KithFactory.Sanitize(m.K2) ? m.K2 : null, m.R1, m.R2); break;
             case "untrade": offered = Guid.Empty; TradeClosed?.Invoke(KithFactory.CleanName(m.S, 120)); break;
