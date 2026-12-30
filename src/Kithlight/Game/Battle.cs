@@ -94,7 +94,9 @@ public sealed class Battle
         var a = s.A; if (a.Fainting || a.Hidden) { g.Stage.Settle(a, dt); return; } var goal = s.Place; var you = g.Host.PlayerPos; static Vector3 Level(Vector3 v) => v with { Y = 0 };
         // Left alone, it comes to the middle. Yours stops short of standing right in front of you.
         if (alone[side]) { var to = Level(Field.Mid[side] - s.Place); float l = to.Length(), go = side == 1 ? l : l - a.Radius - .55f; if (go > .1f) goal += to / l * go; } var off = Level(goal - you); float need = a.Radius + .45f; if (off.Length() < need) goal = you + (off.LengthSquared() < .01f ? side == 0 ? Field.Axis : -Field.Axis : Vector3.Normalize(off)) * need;
-        bool there = Level(goal - a.Pos).Length() < .3f; g.Stage.Move(a, there && a.Speed < .5f ? a.Pos : goal, 5.5f, dt); if (!there) return; bool busy = s.Toward is { } && s.ActAge < 1; a.Face(busy ? s.Toward!.Pos : a.Pos + Field.Axis * (side == 0 ? 5 : -5), dt, busy ? 12 : 6);
+        // If you are in the way it goes round you, wide enough not to brush past.
+        var path = Level(goal - a.Pos); bool there = path.Length() < .3f; if (!there) { var to = Level(you - a.Pos); float t = Math.Clamp(Vector3.Dot(to, path) / path.LengthSquared(), 0, 1); var miss = path * t - to; if (miss.Length() < a.Radius + .5f && (t > 0 || to.Length() < need)) { var aside = Vector3.Normalize(new Vector3(path.Z, 0, -path.X)); goal = you + aside * (Vector3.Dot(miss, aside) < 0 ? -1 : 1) * (a.Radius + .9f); } }
+        g.Stage.Move(a, there && a.Speed < .5f ? a.Pos : goal, 5.5f, dt); if (!there) return; bool busy = s.Toward is { } && s.ActAge < 1; a.Face(busy ? s.Toward!.Pos : a.Pos + Field.Axis * (side == 0 ? 5 : -5), dt, busy ? 12 : 6);
     }
     /// <summary>Remembers what the places were measured for, so that a bigger kith stepping in can be given more room.</summary>
     public void Measured(float own, float foe) { sized[0] = own; sized[1] = foe; }
