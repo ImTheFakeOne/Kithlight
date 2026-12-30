@@ -34,7 +34,7 @@ public sealed partial class Hud(KithGame g)
     }
     /// <summary>In battle, news stops above the message line, and the plates keep to the left of it.</summary>
     float NewsLow() { float s = MathF.Min(ui.S, MathF.Min(ui.Screen.X / 1180, ui.Screen.Y / 700)); return ui.Tall - (PanelH + StripH + 40) * s / ui.S; }
-    float NewsLeft() => g.Toasts.Count == 0 || g.Satchel.Open ? ui.Origin.X + ui.Screen.X : ui.Origin.X + (ui.Wide - ui.Edge - 354) * ui.S;
+    Box NewsBox() { if (g.Toasts.Count == 0 || g.Satchel.Open) return default; float s = ui.S, all = 0; foreach (var n in g.Toasts) all += ui.Wrap(n.Text, 17, 316 * s).Count * 22 + 24; return ui.At(ui.Wide - ui.Edge - 354, 20, 360, MathF.Min(NewsLow() - 20, all + 6)); }
     /// <summary>News, newest last. Older lines give way when there isn't room for all of them.</summary>
     void Toasts()
     {
