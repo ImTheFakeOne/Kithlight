@@ -1,14 +1,14 @@
 using System.Numerics; using System.Runtime.InteropServices; using Kithlight.Core.Models; using Kithlight.Render; using TerraFX.Interop.DirectX; using TerraFX.Interop.Windows; using static TerraFX.Interop.DirectX.DXGI_FORMAT;
 /// <summary>
-/// A frame like FFXIV's, shown in a hidden window, with the real ReShade and the real RenoDX add-on for FFXIV standing in front of Direct3D (the job downloads both, they are never kept here).
+/// A frame like FFXIV's, shown in a hidden window, with the real ReShade standing in front of Direct3D (the job downloads it, it is never kept here), and if its file lies beside it any add-on.
 /// It draws kith the way 0.5.0 did and the way we do now, and counts what arrives in the picture that is really shown.
 /// ShadeTest [folder for pictures] [plain | dxgi | d3d11 | early | swap]. dxgi and d3d11 say which file ReShade takes the place of; it has to lie beside this program already.
 /// early: ReShade as dxgi, but the game makes its picture before RenoDX knows how large the screen is, so it stays as it is. swap: no ReShade, but a few lines of our own that bind a 16 bit copy whenever the game binds its picture.
 /// ReShade leaves devices without a graphics card alone, so here the card gives a different number when asked.
 /// </summary>
-static unsafe class Program
+static unsafe partial class Program
 {
-    const int W = 960, H = 540; static int bad; static bool Shade => kind is "dxgi" or "d3d11" or "early"; static string dir = "../out", kind = "plain"; static readonly Vector3 Home = new(1873.4f, 42.7f, -2961.8f);
+    const int W = 1032, H = 432; /* three tenths of 3440 by 1440 */ static int bad; static bool Shade => kind is "dxgi" or "d3d11" or "early"; static string dir = "../out", kind = "plain"; static readonly Vector3 Home = new(1873.4f, 42.7f, -2961.8f);
     static void Ok(bool ok, string what) { if (!ok) bad++; Console.WriteLine($"{(ok ? "  ok  " : " FAIL ")} {kind}: {what}"); } static void Say(string s) => Console.WriteLine($"       {kind}: {s}");
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern nint CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint p);
     [DllImport("kernel32")] static extern int VirtualProtect(void* at, nuint n, uint how, uint* was);
@@ -55,7 +55,7 @@ static unsafe class Program
     }
 
     static void Pass(ID3D11PixelShader* ps, ID3D11ShaderResourceView* from, int x = 0, int y = 0, int w = W, int h = H) { var vp = new D3D11_VIEWPORT { TopLeftX = x, TopLeftY = y, Width = w, Height = h, MaxDepth = 1 }; c->RSSetViewports(1, &vp); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->IASetInputLayout(null); c->VSSetShader(vs, null, 0); c->PSSetShader(ps, null, 0); c->PSSetShaderResources(0, 1, &from); c->Draw(3, 0); ID3D11ShaderResourceView* none = null; c->PSSetShaderResources(0, 1, &none); }
-    const int PanelX = 24, PanelY = H - 150, PanelW = 300, PanelH = 126;
+    const int PanelX = 150, PanelY = H - 150, PanelW = 240, PanelH = 126; // over the feet of one kith and its ring, which must not show on it
     /// <summary>One frame, scene to Present. `moment` runs where kith are drawn, before the depth copy. `late` runs when all is done, with the backbuffer bound, as ImGui does.</summary>
     static void Frame(Action? moment, Action? late = null)
     {
@@ -87,7 +87,7 @@ static unsafe class Program
     static int Main(string[] args)
     {
         if (args.Length > 0) dir = args[0]; if (args.Length > 1) kind = args[1]; Directory.CreateDirectory(dir); if (!OperatingSystem.IsWindows()) { Console.WriteLine("Only on Windows"); return 0; }
-        try { Start(); Try(); } catch (Exception e) { Ok(false, e.ToString()); }
+        try { Start(); Try(); Taped(); } catch (Exception e) { Ok(false, e.ToString()); }
         Console.WriteLine($"{kind}: {frames} frames, {bad} failed"); Console.Out.Flush(); Environment.Exit(bad > 0 ? 1 : 0); return 0; // straight out: nobody has to be taken down in order
     }
     static void Try()
