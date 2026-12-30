@@ -1,0 +1,55 @@
+name: Build and release
+
+# Every push is built and tested. When the version in Kithlight.csproj is new, it is also released
+# and repo.json is updated, so Dalamud offers the update to everyone.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DALAMUD_HOME: ${{ github.workspace }}/../dalamud
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Get Dalamud
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/dalamud.zip" https://raw.githubusercontent.com/goatcorp/dalamud-distrib/main/latest.zip
+          mkdir -p "$DALAMUD_HOME"
+          unzip -q "$RUNNER_TEMP/dalamud.zip" -d "$DALAMUD_HOME"
+      - name: Build
+        run: |
+          dotnet build src/Kithlight -c Release
+          dotnet build src/Kithlight.Server -c Release
+      - name: Test
+        run: |
+          dotnet run --project tests/RulesTests -c Release
+          dotnet run --project tests/NetTests -c Release
+      - name: Release if the version is new
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          VERSION=$(python3 scripts/package.py version)
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION is already out. Nothing to release."
+            exit 0
+          fi
+          python3 scripts/package.py pack
+          gh release create "v$VERSION" dist/Kithlight.zip dist/Kithlight-Server.zip --title "Kithlight $VERSION" --notes-file dist/notes.md --target "$GITHUB_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add repo.json
+          git commit -m "List $VERSION in the plugin repository"
+          git push
