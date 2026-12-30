@@ -89,9 +89,11 @@ public sealed partial class Hud
     }
     /// <summary>The arrow over the head of whoever is waiting for an order.</summary>
     void Pointer(Box o) { float s = ui.S; if (o.W <= 0 || o.Y < ui.Origin.Y) return; var tip = new Vector2(o.Mid.X, o.Y - (7 + 4 * MathF.Sin((float)g.Clock * 5)) * s); void One(float z, float up, uint c) => ui.D.AddTriangleFilled(tip + new Vector2(-z, -up) * s, tip + new Vector2(z, -up) * s, tip + new Vector2(0, (z - 15) * .8f) * s, Ui.C(c, battle)); One(19, 21, 0x05060C); One(15, 18.5f, Ui.Gold); }
+    /// <summary>A wild kith in a lantern's light. Its plate steps aside, so nothing covers the moment.</summary>
+    bool Lit(Battle b, int i) => i > 1 && g.Lamp.Holds(b.At(1, i - 2).A);
     void Plate(Battle b, int i, int most, List<int>? aims)
     {
-        if (spotFor[i].W <= 0) return; int side = i / 2, slot = i % 2, target = side == 0 ? slot : 2 + slot; var p = b.At(side, slot); var v = p.V; float s = ui.S, w = PlateW * s, al = battle; var r = new Box(plateAt[i].X, plateAt[i].Y, w, spotFor[i].H); bool turn = side == 0 && b.Choosing && b.Slot == slot; int key = aims?.IndexOf(target) ?? -1; bool lit = false;
+        if (spotFor[i].W <= 0 || Lit(b, i)) return; int side = i / 2, slot = i % 2, target = side == 0 ? slot : 2 + slot; var p = b.At(side, slot); var v = p.V; float s = ui.S, w = PlateW * s, al = battle; var r = new Box(plateAt[i].X, plateAt[i].Y, w, spotFor[i].H); bool turn = side == 0 && b.Choosing && b.Slot == slot; int key = aims?.IndexOf(target) ?? -1; bool lit = false;
         if (key >= 0) { ui.Solid(r, $"target {key + 1}"); if (ui.Hover(r)) overAim = target; lit = wasAim == target; }
         uint edge = side == 0 ? Mine : v.Elder ? Ui.Gold : Ui.Red; float beat = .72f + .28f * MathF.Sin((float)g.Clock * 5); ui.Panel(r, al, edge, 12, $"plate {side}{slot}"); ui.Rect(new Box(r.X + 3 * s, r.Y + 12 * s, 4 * s, r.H - 24 * s), edge, al, 2); if (lit) ui.Rect(r, Ui.Gold, al * .16f, 12); if (turn) ui.Frame(r, Ui.Gold, al * beat, 12, 4); else if (key >= 0) ui.Frame(r, lit ? Ui.Gold : Ui.Cream, al * (lit ? 1 : .55f), 12, lit ? 4 : 2); else if (p.ActAge < .7f) ui.Frame(r, Ui.Cream, al * (1 - p.ActAge / .7f), 12, 3);
         var sp = GameData.GetSpecies(v.Species); float nx = 13; if (key >= 0) nx += ui.Key($"{key + 1}", new(r.X + nx * s, r.Y + 8 * s), al) / s + 6; ui.Element(sp.Primary, new(r.X + (nx + 10) * s, r.Y + 20 * s), 10.5f, al); nx += 26; if (sp.Secondary != Element.None) { ui.Element(sp.Secondary, new(r.X + (nx + 9) * s, r.Y + 20 * s), 10.5f, al); nx += 24; }
@@ -108,7 +110,7 @@ public sealed partial class Hud
     void DrawBattle(Battle b)
     {
         var news = NewsBox(); float was = ui.Fit(1180, 700), s = ui.S, al = battle, w = BarW, x = (ui.Wide - w) / 2, y = ui.Tall - PanelH - 18; var line = ui.At(x, y - StripH - 8, w, StripH); wasMove = overMove; wasAim = overAim; overMove = overAim = -1; wasAbout = about; about = "";
-        PlacePlates(b, line, news); var aims = b is { Choosing: true, Menu: BattleMenu.Aim } ? g.AimSpots(b) : null; int most = line.Y - ui.Origin.Y > (b.Kind == BattleKind.Duel ? 472 : 420) * s ? 3 : 2; for (int i = 0; i < 4; i++) if (spotFor[i].W > 0) { bool turn = b.Choosing && i == b.Slot, lit = aims is not null && wasAim == i; Tie(i, turn || lit ? Ui.Gold : i < 2 ? Mine : Ui.Red, al * (turn || lit ? .95f : .5f), turn || lit ? 3 : 1.8f); if (turn) Pointer(body[i]); } foreach (int i in stackalloc[] { 2, 3, 0, 1 }) Plate(b, i, most, aims); if (g.Battle != b || b.Finished && !b.Paid) { ui.S = was; return; }
+        PlacePlates(b, line, news); var aims = b is { Choosing: true, Menu: BattleMenu.Aim } ? g.AimSpots(b) : null; int most = line.Y - ui.Origin.Y > (b.Kind == BattleKind.Duel ? 472 : 420) * s ? 3 : 2; for (int i = 0; i < 4; i++) if (spotFor[i].W > 0 && !Lit(b, i)) { bool turn = b.Choosing && i == b.Slot, lit = aims is not null && wasAim == i; Tie(i, turn || lit ? Ui.Gold : i < 2 ? Mine : Ui.Red, al * (turn || lit ? .95f : .5f), turn || lit ? 3 : 1.8f); if (turn) Pointer(body[i]); } foreach (int i in stackalloc[] { 2, 3, 0, 1 }) Plate(b, i, most, aims); if (g.Battle != b || b.Finished && !b.Paid) { ui.S = was; return; }
         Strip(b, line, al); if (cmd > .03f && b.Choosing)
         {
             float on = al * cmd; var p = ui.At(x, y, w, PanelH); ui.Solid(p, "commands"); ui.Panel(p, on, Ui.Gold, 16, "commands");

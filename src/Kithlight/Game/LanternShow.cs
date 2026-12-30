@@ -45,6 +45,8 @@ public sealed class LanternShow
     /// <summary>Lets out a mote each time `t` passes another of `n` even steps of `over` seconds.</summary>
     bool Due(float over, int n) { if (sent >= n || t < over * (sent + .5f) / n) return false; sent++; return true; }
 
+    /// <summary>While this kith is in the light, its plate steps aside so the lantern can be seen.</summary>
+    public bool Holds(Actor a) => Prop is not null && kith == a;
     public void Tick(float dt)
     {
         clock += dt; fx.Tick(dt); if (act == Act.None || Prop is not { } p) return; t += dt; float calm = MathF.Sin(clock * 2.1f) * .05f; var at = Heart;
