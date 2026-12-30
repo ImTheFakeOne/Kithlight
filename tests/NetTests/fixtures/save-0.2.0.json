@@ -1,0 +1,749 @@
+{
+  "Version": 1,
+  "Keeper": "Old Friend",
+  "Team": [
+    {
+      "Id": "00000001-0000-0000-0000-000000000000",
+      "Species": 1,
+      "Nickname": "Kin 1",
+      "Level": 9,
+      "Xp": 947,
+      "Hp": 38,
+      "Status": "None",
+      "Talents": [
+        3,
+        5,
+        5,
+        13,
+        11
+      ],
+      "Temperament": 0,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "bump",
+        "em1p",
+        "glower",
+        "ems"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000002-0000-0000-0000-000000000000",
+      "Species": 2,
+      "Nickname": "Kin 2",
+      "Level": 10,
+      "Xp": 1200,
+      "Hp": 0,
+      "Status": "None",
+      "Talents": [
+        13,
+        6,
+        0,
+        14,
+        11
+      ],
+      "Temperament": 8,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "bump",
+        "em1p",
+        "trip",
+        "ems"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000003-0000-0000-0000-000000000000",
+      "Species": 3,
+      "Nickname": "Kin 3",
+      "Level": 11,
+      "Xp": 1488,
+      "Hp": 46,
+      "Status": "Scorched",
+      "Talents": [
+        5,
+        0,
+        14,
+        5,
+        7
+      ],
+      "Temperament": 10,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "bump",
+        "em1p",
+        "trip",
+        "ems"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000004-0000-0000-0000-000000000000",
+      "Species": 4,
+      "Nickname": "Kin 4",
+      "Level": 12,
+      "Xp": 1814,
+      "Hp": 42,
+      "Status": "None",
+      "Talents": [
+        5,
+        14,
+        8,
+        12,
+        3
+      ],
+      "Temperament": 11,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "hum",
+        "ti1m",
+        "trip",
+        "tis"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000005-0000-0000-0000-000000000000",
+      "Species": 5,
+      "Nickname": "Kin 5",
+      "Level": 13,
+      "Xp": 2180,
+      "Hp": 49,
+      "Status": "None",
+      "Talents": [
+        11,
+        6,
+        9,
+        11,
+        14
+      ],
+      "Temperament": 19,
+      "Prismatic": true,
+      "Elder": false,
+      "Moves": [
+        "ti1m",
+        "tis",
+        "dart",
+        "hum"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000006-0000-0000-0000-000000000000",
+      "Species": 6,
+      "Nickname": "Kin 6",
+      "Level": 14,
+      "Xp": 2587,
+      "Hp": 53,
+      "Status": "None",
+      "Talents": [
+        3,
+        10,
+        11,
+        3,
+        10
+      ],
+      "Temperament": 5,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "ti1m",
+        "tis",
+        "dart",
+        "hum"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    }
+  ],
+  "Den": [
+    {
+      "Id": "00000007-0000-0000-0000-000000000000",
+      "Species": 7,
+      "Nickname": "Kin 7",
+      "Level": 15,
+      "Xp": 3037,
+      "Hp": 55,
+      "Status": "None",
+      "Talents": [
+        8,
+        4,
+        10,
+        0,
+        1
+      ],
+      "Temperament": 0,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "mo1p",
+        "mos",
+        "dart",
+        "bump"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000008-0000-0000-0000-000000000000",
+      "Species": 8,
+      "Nickname": "Kin 8",
+      "Level": 16,
+      "Xp": 3532,
+      "Hp": 60,
+      "Status": "None",
+      "Talents": [
+        6,
+        4,
+        4,
+        13,
+        11
+      ],
+      "Temperament": 7,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "mo1p",
+        "mos",
+        "dart",
+        "bump"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000009-0000-0000-0000-000000000000",
+      "Species": 9,
+      "Nickname": "Kin 9",
+      "Level": 17,
+      "Xp": 4074,
+      "Hp": 69,
+      "Status": "None",
+      "Talents": [
+        2,
+        0,
+        8,
+        4,
+        11
+      ],
+      "Temperament": 19,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "mo1p",
+        "mos",
+        "dart",
+        "bump"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "0000000a-0000-0000-0000-000000000000",
+      "Species": 10,
+      "Nickname": "Kin 10",
+      "Level": 18,
+      "Xp": 4665,
+      "Hp": 48,
+      "Status": "None",
+      "Talents": [
+        0,
+        0,
+        14,
+        12,
+        8
+      ],
+      "Temperament": 4,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "ga2p",
+        "gas",
+        "dart",
+        "ga1p"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "0000000b-0000-0000-0000-000000000000",
+      "Species": 11,
+      "Nickname": "Kin 11",
+      "Level": 19,
+      "Xp": 5306,
+      "Hp": 73,
+      "Status": "None",
+      "Talents": [
+        15,
+        4,
+        7,
+        6,
+        15
+      ],
+      "Temperament": 15,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "ga2p",
+        "gas",
+        "dart",
+        "ga1p"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "0000000c-0000-0000-0000-000000000000",
+      "Species": 12,
+      "Nickname": "Kin 12",
+      "Level": 20,
+      "Xp": 6000,
+      "Hp": 61,
+      "Status": "None",
+      "Talents": [
+        7,
+        14,
+        4,
+        5,
+        6
+      ],
+      "Temperament": 6,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "fl2p",
+        "fls",
+        "dart",
+        "fl1p"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "0000000d-0000-0000-0000-000000000000",
+      "Species": 13,
+      "Nickname": "Kin 13",
+      "Level": 21,
+      "Xp": 6747,
+      "Hp": 81,
+      "Status": "None",
+      "Talents": [
+        4,
+        10,
+        2,
+        0,
+        0
+      ],
+      "Temperament": 9,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "fl2p",
+        "fls",
+        "dart",
+        "fl1p"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "0000000e-0000-0000-0000-000000000000",
+      "Species": 14,
+      "Nickname": "Kin 14",
+      "Level": 22,
+      "Xp": 7550,
+      "Hp": 65,
+      "Status": "None",
+      "Talents": [
+        11,
+        1,
+        8,
+        13,
+        15
+      ],
+      "Temperament": 18,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "fr2m",
+        "frs",
+        "dart",
+        "fr1m"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "0000000f-0000-0000-0000-000000000000",
+      "Species": 15,
+      "Nickname": "Kin 15",
+      "Level": 23,
+      "Xp": 8411,
+      "Hp": 81,
+      "Status": "None",
+      "Talents": [
+        7,
+        1,
+        7,
+        8,
+        9
+      ],
+      "Temperament": 10,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "fr2m",
+        "frs",
+        "dart",
+        "fr1m"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000010-0000-0000-0000-000000000000",
+      "Species": 16,
+      "Nickname": "Kin 16",
+      "Level": 24,
+      "Xp": 9331,
+      "Hp": 70,
+      "Status": "None",
+      "Talents": [
+        7,
+        14,
+        3,
+        5,
+        7
+      ],
+      "Temperament": 17,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "gl2m",
+        "ga1m",
+        "gls",
+        "dart"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000011-0000-0000-0000-000000000000",
+      "Species": 17,
+      "Nickname": "Kin 17",
+      "Level": 25,
+      "Xp": 10312,
+      "Hp": 96,
+      "Status": "None",
+      "Talents": [
+        9,
+        5,
+        9,
+        13,
+        6
+      ],
+      "Temperament": 2,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "gl2m",
+        "ga1m",
+        "gls",
+        "dart"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000012-0000-0000-0000-000000000000",
+      "Species": 18,
+      "Nickname": "Kin 18",
+      "Level": 26,
+      "Xp": 11356,
+      "Hp": 76,
+      "Status": "None",
+      "Talents": [
+        0,
+        6,
+        4,
+        4,
+        14
+      ],
+      "Temperament": 10,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "lu2m",
+        "ti1m",
+        "lus",
+        "dart"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000013-0000-0000-0000-000000000000",
+      "Species": 19,
+      "Nickname": "Kin 19",
+      "Level": 27,
+      "Xp": 12465,
+      "Hp": 105,
+      "Status": "None",
+      "Talents": [
+        8,
+        12,
+        9,
+        0,
+        10
+      ],
+      "Temperament": 2,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "lu2m",
+        "ti1m",
+        "lus",
+        "dart"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000014-0000-0000-0000-000000000000",
+      "Species": 20,
+      "Nickname": "Kin 20",
+      "Level": 28,
+      "Xp": 13641,
+      "Hp": 117,
+      "Status": "None",
+      "Talents": [
+        1,
+        15,
+        4,
+        3,
+        8
+      ],
+      "Temperament": 1,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "ti2p",
+        "tis",
+        "mo1p",
+        "ti1p"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000015-0000-0000-0000-000000000000",
+      "Species": 21,
+      "Nickname": "Kin 21",
+      "Level": 29,
+      "Xp": 14885,
+      "Hp": 92,
+      "Status": "None",
+      "Talents": [
+        12,
+        6,
+        13,
+        2,
+        2
+      ],
+      "Temperament": 12,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "fl2p",
+        "fls",
+        "ga1p",
+        "fl1p"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000016-0000-0000-0000-000000000000",
+      "Species": 22,
+      "Nickname": "Kin 22",
+      "Level": 30,
+      "Xp": 16200,
+      "Hp": 115,
+      "Status": "None",
+      "Talents": [
+        9,
+        7,
+        1,
+        12,
+        10
+      ],
+      "Temperament": 1,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "x11",
+        "ems",
+        "gl1m",
+        "em2m"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000017-0000-0000-0000-000000000000",
+      "Species": 23,
+      "Nickname": "Kin 23",
+      "Level": 31,
+      "Xp": 17586,
+      "Hp": 109,
+      "Status": "None",
+      "Talents": [
+        11,
+        15,
+        5,
+        14,
+        0
+      ],
+      "Temperament": 6,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "x12",
+        "frs",
+        "lu1m",
+        "fr2m"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    },
+    {
+      "Id": "00000018-0000-0000-0000-000000000000",
+      "Species": 24,
+      "Nickname": "Kin 24",
+      "Level": 32,
+      "Xp": 19046,
+      "Hp": 122,
+      "Status": "None",
+      "Talents": [
+        8,
+        8,
+        12,
+        5,
+        3
+      ],
+      "Temperament": 11,
+      "Prismatic": false,
+      "Elder": false,
+      "Moves": [
+        "x13",
+        "lus",
+        "gl1m",
+        "lu2m"
+      ],
+      "Spent": {},
+      "BondedAt": "Central Shroud",
+      "BondedBy": "Old Friend"
+    }
+  ],
+  "Oil": 7,
+  "Glimmer": 1234,
+  "Items": {
+    "salve": 3,
+    "tonic": 4
+  },
+  "Sigils": 11,
+  "Seen": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24
+  ],
+  "Befriended": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24
+  ],
+  "PrismaticSeen": [
+    5
+  ],
+  "BattlesWon": 41,
+  "RivalsBeaten": 9,
+  "DuelsWon": 2,
+  "Started": true,
+  "Done": {
+    "rival:148:3": 4102444800
+  }
+}

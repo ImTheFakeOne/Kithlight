@@ -1,6 +1,4 @@
-using System.Net.Sockets; using System.Text; using Kithlight.Core; using Kithlight.Core.Net;
-int fail = 0; void Check(string n, bool ok, string i = "") { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {n} {i}"); if (!ok) fail++; }
-bool Wait(Func<bool> f, IEnumerable<WorldClient> c, int ms = 5000) { var t = Environment.TickCount64 + ms; while (Environment.TickCount64 < t) { foreach (var x in c) x.Poll(); if (f()) return true; Thread.Sleep(2); } return false; }
+using System.Net.Sockets; using System.Text; using Kithlight.Core; using Kithlight.Core.Net; using static Bench;
 WorldClient Join(WorldServer s, string n, string pw = "x") { var c = new WorldClient(); c.Connect("127.0.0.1", s.Port, pw, n, "Lich"); return c; }
 List<Kith> Team(int s) => [KithFactory.Create(3, 40, s), KithFactory.Create(6, 40, s + 1), KithFactory.Create(9, 40, s + 2)];
 using var srv = new WorldServer(0, "x", 100) { PerIp = 200, TurnSeconds = 2, MessagesPerSecond = 2000 }; srv.Start();
@@ -28,4 +26,6 @@ Check("survives garbage", Wait(() => srv.PlayerCount <= 2 && a.State == NetState
 // crowd
 var crowd = Enumerable.Range(0, 50).Select(i => Join(srv, "Crowd " + i)).ToList(); Check("50 more join", Wait(() => crowd.All(c => c.State == NetState.Online), crowd, 10000)); foreach (var c in crowd) c.SetPresence(156, "Lich", 0, KithFactory.Create(2, 20, 1), false); Check("everyone sees everyone", Wait(() => crowd.All(c => c.Nearby.Count == 49), crowd, 10000)); foreach (var c in crowd) c.Dispose(); Check("crowd leaves", Wait(() => srv.PlayerCount <= 2, [a, z], 8000));
 srv.Stop(); Check("server stop is noticed", Wait(() => a.State == NetState.Offline, [a])); int fixedPort = 0; bool cyc = true; for (int i = 0; i < 20; i++) { using var s = new WorldServer(fixedPort, "", 10); s.Start(); fixedPort = s.Port; using var c = Join(s, "Re Load", ""); cyc &= Wait(() => c.State == NetState.Online, [c]); } Check("20 restarts on one port", cyc);
-Console.WriteLine(fail == 0 ? "ALL PASS" : $"{fail} FAILED"); return fail;
+// Everything else, one part at a time if a name is given: saves, address, refusals, back, company, trades, duels, tidy, privacy
+foreach (var (name, run) in new (string, Action)[] { ("saves", SaveTests.Run), ("address", LineTests.Addresses), ("refusals", LineTests.Refusals), ("back", LineTests.Coming_back), ("company", LineTests.Bad_company), ("trades", TradeTests.Run), ("duels", DuelTests.Run), ("tidy", LineTests.Tidy), ("privacy", LineTests.Privacy) }) if (args.Length == 0 || args.Contains(name)) { long t0 = Environment.TickCount64; try { run(); } catch (Exception e) { Bench.Check(name, false, e.ToString()); } Console.WriteLine($"  {name}: {(Environment.TickCount64 - t0) / 1000.0:0.0} s"); }
+Console.WriteLine(Failed == 0 ? "ALL PASS" : $"{Failed} FAILED"); return Failed;
