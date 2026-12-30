@@ -36,6 +36,7 @@ When work needs a skill nobody here has, the producer writes a new role in `.cla
 - Say what is proven and what is a guess. Nobody on the team except the director can see the real game.
 - Core mechanics before new systems, and fixes the director reports before both.
 - Keep updates small enough to understand.
+- While work is running, the producer posts a short progress update to the director about every three minutes.
 
 ## Working here
 
