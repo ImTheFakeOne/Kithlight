@@ -16,13 +16,13 @@ sealed unsafe class ThicketPainter : IDisposable
     readonly record struct Look(float Fill, float Tall, float Height, float Sway, Vector3 Soil, float SoilA, float Rime, Vector4 Halo, float HaloY, float HaloK, Vector4 Spore, float SporeA, float SporeChance, bool Adds, float Rise, float Drift);
     static readonly Look[] looks =
     [
-        new(9.5f, 3.6f, 1.00f, 1.00f, new(.07f, .13f, .06f), .66f, 0, new(1, .60f, .20f, .28f), .84f, .30f, new(1, .82f, .42f, .020f), .9f, .16f, true, .9f, .30f), // lantern grass: seeds that drift up like sparks
+        new(9.5f, 3.6f, 1.00f, 1.00f, new(.07f, .13f, .06f), .66f, 0, new(1, .60f, .20f, .28f), .84f, .20f, new(1, .82f, .42f, .020f), .9f, .16f, true, .9f, .30f), // lantern grass: seeds that drift up like sparks
         new(9.0f, 3.8f, 1.08f, .55f, new(.09f, .12f, .10f), .66f, 0, new(.40f, .90f, .84f, .24f), .55f, .16f, new(1, .94f, .88f, .022f), .75f, .10f, false, .7f, .60f), // reeds: silk off the plumes
-        new(5.4f, 2.8f, .72f, .60f, new(.03f, .10f, .11f), .74f, 0, new(.24f, .92f, .80f, .36f), .52f, .20f, new(.50f, 1, .86f, .018f), .9f, .22f, true, .55f, .35f), // glowing fern: spores
-        new(9.0f, 3.1f, .82f, .35f, new(.12f, .06f, .05f), .74f, .3f, new(1, .38f, .10f, .34f), .66f, .28f, new(1, .56f, .16f, .017f), 1, .30f, true, 1.1f, .25f), // ember brush: sparks
-        new(9.0f, 4.0f, .66f, .40f, new(.62f, .74f, .86f), .50f, 1, new(.56f, .84f, 1, .30f), .55f, .20f, new(.92f, .98f, 1, .018f), .9f, .22f, false, .5f, .45f), // frost bloom: rime
-        new(10f, 3.0f, .74f, .20f, new(.17f, .13f, .21f), .72f, .2f, new(.68f, .46f, 1, .36f), .46f, .26f, new(.86f, .78f, 1, .015f), .9f, .16f, true, .4f, .20f), // crystal scrub: glints
-        new(7.0f, 2.6f, .92f, .70f, new(.07f, .13f, .11f), .68f, 0, new(.66f, .64f, 1, .32f), .74f, .20f, new(.88f, .92f, 1, .70f), .20f, .40f, false, .35f, .50f), // mist bells: mist
+        new(5.4f, 2.8f, .72f, .60f, new(.03f, .10f, .11f), .74f, 0, new(.24f, .92f, .80f, .36f), .52f, .13f, new(.50f, 1, .86f, .018f), .9f, .22f, true, .55f, .35f), // glowing fern: spores
+        new(9.0f, 3.1f, .82f, .35f, new(.12f, .06f, .05f), .74f, .3f, new(1, .38f, .10f, .34f), .66f, .17f, new(1, .56f, .16f, .017f), 1, .30f, true, 1.1f, .25f), // ember brush: sparks
+        new(9.0f, 4.0f, .66f, .40f, new(.62f, .74f, .86f), .50f, 1, new(.56f, .84f, 1, .30f), .55f, .13f, new(.92f, .98f, 1, .018f), .9f, .22f, false, .5f, .45f), // frost bloom: rime
+        new(10f, 3.0f, .74f, .13f, new(.17f, .13f, .21f), .72f, .2f, new(.68f, .46f, 1, .36f), .46f, .16f, new(.86f, .78f, 1, .015f), .9f, .16f, true, .4f, .20f), // crystal scrub: glints
+        new(7.0f, 2.6f, .92f, .70f, new(.07f, .13f, .11f), .68f, 0, new(.66f, .64f, 1, .32f), .74f, .13f, new(.88f, .92f, 1, .70f), .13f, .40f, false, .35f, .50f), // mist bells: mist
         new(8.0f, 3.3f, .78f, .40f, new(.20f, .24f, .25f), .60f, .3f, new(.42f, .60f, 1, .30f), .62f, .14f, new(.86f, .92f, 1, .016f), .7f, .08f, false, .5f, .50f), // sea holly
     ];
     const int Room = 32, WalkMost = 12; const float TileSize = 5;
@@ -123,7 +123,7 @@ sealed unsafe class ThicketPainter : IDisposable
 
     // --- Every frame ---
     /// <summary>How many of the plants are left where a yalm covers this many pixels. The shader's Keep says the same.</summary>
-    static float Keep(float pixels) => Math.Clamp(MathF.Pow(MathF.Min(1, pixels / 100), .7f), .2f, 1);
+    static float Keep(float pixels) => Math.Clamp(MathF.Pow(MathF.Min(1, pixels / 100), .55f), .25f, 1);
     /// <summary>Works out what to draw. Widens lo-hi by where it will show. `scale`: pixels a yalm covers at a distance of one.</summary>
     public void Fill(ID3D11DeviceContext* c, in Lens L, Vector3 eye, WorldFrame f, float scale, ref Vector2 lo, ref Vector2 hi)
     {
@@ -145,7 +145,7 @@ sealed unsafe class ThicketPainter : IDisposable
                 {
                     ref var q = ref p.Tiles[i]; var mid = at + q.Mid; Vector2 ta = new(9), tb = new(-9); L.Bound(mid, q.R, ref ta, ref tb); if (!(tb.X > -1 && tb.Y > -1 && ta.X < 1 && ta.Y < 1)) continue; float d = MathF.Max(.1f, mid.Length() - q.R), px = scale / d; int n = (int)MathF.Ceiling(q.N * MathF.Min(1, MathF.Min(Keep(px) * 1.1f, t.Alpha * 1.3f))); if (n == 0) continue; lo = Vector2.Min(lo, ta); hi = Vector2.Max(hi, tb);
                     if (tiles == order.Length) { int more = tiles * 2; Array.Resize(ref order, more); Array.Resize(ref first, more); Array.Resize(ref many, more); Array.Resize(ref keys, more); }
-                    float mean = scale / MathF.Max(.1f, mid.Length()); int level = mean > 105 ? 0 : mean > 42 ? 1 : 2; keys[tiles] = d; first[tiles] = slot << 16 | i; many[tiles] = n | level << 28; order[tiles] = tiles; tiles++; Plants += n; Triangles += pieces[ThicketShapes.At((int)shape.Kind, q.Layer, level)].Count / 3 * (long)n;
+                    float mean = scale / MathF.Max(.1f, mid.Length()); int level = mean > 140 ? 0 : mean > 44 ? 1 : 2; keys[tiles] = d; first[tiles] = slot << 16 | i; many[tiles] = n | level << 28; order[tiles] = tiles; tiles++; Plants += n; Triangles += pieces[ThicketShapes.At((int)shape.Kind, q.Layer, level)].Count / 3 * (long)n;
                 }
                 uint ea = shape.Seed % 628, eb = shape.Seed / 628 % 628; slots[shown++] = slot; bool stirs = t.Stir > 0 && float.IsFinite(t.Stir + t.At.X + t.At.Z); var how = MathF.Max(.05f, look.Height);
                 to[slot] = new Clump { At = at, Alpha = Math.Min(1, t.Alpha), StirAt = stirs ? t.At - eye : default, Stir = stirs ? Math.Min(1, t.Stir) : 0, WalkAt = (uint)from, WalkN = (uint)(walkers - from), Sway = look.Sway, Halo = look.Halo, HaloY = look.HaloY, HaloK = look.HaloK, Rise = look.Rise, Drift = look.Drift, Spore = look.Spore, SporeA = look.SporeA, SporeChance = look.SporeChance, SporeAdds = look.Adds ? 1 : 0, Phase = ea * .01f, Rect = L.Box(at, shape.Radius, half), Soil = look.Soil, SoilA = look.SoilA, R = shape.Radius, EdgeA = ea / 100f, EdgeB = eb / 100f, Side = t.Side, Tall = how, Rime = look.Rime };

@@ -51,6 +51,12 @@ public sealed unsafe class WorldRenderer : IDisposable
 - `tests/common/SoftLayer.cs`: a stand-in for the renderer. PlayTest uses it (`LAYER=0` for the old painter, `ONLY=world` for just the wall checks), FxSheet with `LAYER=1`.
 - `Rules/World.cs`, `Game/KithGame.cs` (world engineer, population): who lives where, and how many.
 
+## Thickets
+- `ThicketPainter` belongs to `WorldRenderer` and draws `WorldFrame.Thickets`: the soil onto the scene before shadows, the plants into our own picture and depth before the kith (so fading kith show plants behind them), the glow after them. If it fails it stays away, says why in `ThicketTrouble`, and kith go on.
+- A thicket is planted once, from its Seed and Ground, into a buffer that never changes. It is known by the Ground array itself: hand over the same array every frame, or it is planted anew each time. At most 32 are kept, and unused ones go after 600 frames.
+- Plants stand in tiles of five yalms. Each tile picks one of three levels of detail and thins out with distance, always leaving out the same plants first. `Keep` stands in the shader and in C#: change both. Alpha makes plants come up out of the ground, not turn see-through.
+- `ThicketShapes` grows the plants, `ThicketShaders` lights them. `ThicketSketch` gives the old painter a few strokes.
+
 ## Why kith were invisible in 0.5.0
 - They were drawn at the wrong pass. FFXIV has a second screen-sized depth of its own in the middle of its scene and also sets it alone, which looked just like the depth copy before the interface. We drew on a G-buffer there, and a hundred passes covered it. A recording of the real frame showed it: `tests/FrameTest` and `tests/ShadeTest` play it back.
 - The first suspect, an add-on that swaps the picture (below), was not it. The section stays because such tools exist.

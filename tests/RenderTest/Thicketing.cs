@@ -26,6 +26,9 @@ static unsafe partial class Program
             var shot = new Shot(s, new(-20, 7.5f, 60), new(-20, 1, 31), 1600, 700); var z = shot.Depth(tw: 1600, th: 700); var f = Frame(s); for (int i = 0; i < 8; i++) f.Thickets.Add(Patch(s, kinds[i], -37.5f + i % 4 * 11 + i / 4 * 4, 34.5f - i / 4 * 13, 5.4f, (uint)i + 20, ground: (_, _) => 0)); var px = Shoot(r, shot, z, f, "all eight, thirty yalms off"); Save($"thicket_far_{(s.Night ? "night" : "day")}.png", px, 1600); Free((nint)z);
         }
         Hides(r, grow); Moves(r); Odd(r, grow);
+        {   // The sketch for the old painter
+            var into = new Stroke[90]; var feet = new Vector4[] { new(Home + new Vector3(-1, 0, 0), .4f) }; bool fine = true; long was = 0; foreach (var k in kinds) { var t = Patch(day, k, 0, 0, 6, (uint)k, ground: (x, _) => x > 3 ? float.NaN : 0); if (k == kinds[1]) was = GC.GetAllocatedBytesForCurrentThread(); int n = ThicketSketch.Fill(t, 3, feet, into); long made = GC.GetAllocatedBytesForCurrentThread() - was; fine &= n is > 40 and < 90; for (int i = 0; i < n; i++) { var q = into[i]; fine &= t.Shape.Holds(q.Root.X, q.Root.Z) && q.Root.X - Home.X <= 3.01f && q.Tip.Y - q.Root.Y is > .2f and < 1.3f; } was = GC.GetAllocatedBytesForCurrentThread(); ThicketSketch.Fill(t, 3, feet, into); fine &= GC.GetAllocatedBytesForCurrentThread() == was; } Ok(fine && ThicketSketch.Fill(default, 0, feet, into) == 0, "the sketch for the old painter stays inside the rim, off missing ground, and makes no garbage");
+        }
     }
     static void Hides(WorldRenderer r, ThicketPainter grow)
     {

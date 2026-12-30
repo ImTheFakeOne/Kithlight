@@ -19,7 +19,7 @@ static class ThicketShaders
     const string Standing = """
     StructuredBuffer<float4> Walkers : register(t2);
     // How many of the plants are left at this size on screen. ThicketPainter.Keep says the same.
-    float Keep(float far) { return clamp(pow(saturate(FogD.w / max(far, .1) / 100), .7), .2, 1); }
+    float Keep(float far) { return clamp(pow(saturate(FogD.w / max(far, .1) / 100), .55), .25, 1); }
     // 0 is not there, 1 fully grown. The last ones to be thinned out, or to come up, are small for a moment, so nothing pops. Nothing grows into the camera.
     float Grown(Clump k, float3 root, float rank, out float keep)
     {
@@ -88,11 +88,11 @@ static class ThicketShaders
     {
         static const float2 corner[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
         Clump k = Clumps[(uint)i.Y.w]; Mid o = (Mid)0; float seed = i.X.w, keep, g = Grown(k, k.At + i.At, i.X.z, keep); if (g <= 0) return o; float2 q = corner[v % 6]; float3 p; float r, a, adds = 1; float3 c; float dark = Dark();
-        if (v < 6) { if (k.HaloK <= 0) return o; r = k.Halo.w * (.8 + .5 * Rnd(seed * 4)); a = k.HaloK * lerp(.03, 1, dark) * g * (.8 + .2 * sin(FogD.z * 1.7 + seed * 40)); c = k.Halo.rgb; p = Bent(float3(0, k.HaloY * i.X.y * g, 0), Lean(k, i.At, seed, .5)) + i.At + k.At; }
+        if (v < 6) { if (k.HaloK * dark < .004) return o; r = k.Halo.w * (.8 + .5 * Rnd(seed * 4)); a = k.HaloK * dark * g * (.8 + .2 * sin(FogD.z * 1.7 + seed * 40)); c = k.Halo.rgb; p = Bent(float3(0, k.HaloY * i.X.y * g, 0), Lean(k, i.At, seed, .5)) + i.At + k.At; }
         else
         {
             if (Rnd(seed * 23 + 5) >= k.SporeChance) return o; float life = 5 + 4 * Rnd(seed * 2 + 1), t = FogD.z / life + Rnd(seed * 11), n = floor(t), u = t - n, h = Rnd(seed * 3 + n * .37), w = Rnd(seed * 8 + n * .61) * 6.28;
-            p = i.At + k.At + float3(sin(w + u * 2.4) * k.Drift, k.HaloY * .55 + u * k.Rise * (.6 + .8 * h) + .05 * sin(u * 11 + w), cos(w * 1.7 + u * 1.9) * k.Drift); r = k.Spore.w * (.6 + .8 * h) * (k.SporeAdds > .5 ? 1 : .7 + .6 * u); a = k.SporeA * (k.SporeAdds > .5 ? lerp(.45, 1, dark) : 1) * smoothstep(0, .25, u) * smoothstep(1, .6, u) * g; c = k.Spore.rgb; adds = k.SporeAdds;
+            p = i.At + k.At + float3(sin(w + u * 2.4) * k.Drift, k.HaloY * (k.Spore.w > .3 ? .2 : .55) + u * k.Rise * (.6 + .8 * h) + .05 * sin(u * 11 + w), cos(w * 1.7 + u * 1.9) * k.Drift); r = k.Spore.w * (.6 + .8 * h) * (k.SporeAdds > .5 ? 1 : .7 + .6 * u); a = k.SporeA * (k.SporeAdds > .5 ? lerp(.45, 1, dark) : 1) * smoothstep(0, .25, u) * smoothstep(1, .6, u) * g; c = k.Spore.rgb; adds = k.SporeAdds;
             if (k.SporeAdds <= .5) c *= Amb.rgb + SunC.rgb * .45;
         }
         float w0 = mul(float4(p, 1), VP).w, least = .9 * w0 / FogD.w, big = max(r, least); a *= (r / big) * (r / big) * saturate((w0 - .8) * .8); if (a < .003 || w0 < .3) return o;
@@ -100,7 +100,7 @@ static class ThicketShaders
     }
     float4 PS(Mid i) : SV_Target
     {
-        float z = saturate(1 - dot(i.Q, i.Q)), a = i.C.a * z * z * (i.W.y > .5 && i.W.z < .06 ? 1.6 : 1); if (Lin.z != 0) { float4 k; float2 f; float4 g = Around(i.Pos.xy, k, f); a *= dot(k, saturate((1 / g - i.W.x) / (i.W.z * .7 + .02) + .25)); }
+        float z = saturate(1 - dot(i.Q, i.Q)), a = i.C.a * z * z * (i.W.y > .5 && i.W.z < .06 ? 1.6 : z); if (Lin.z != 0) { float4 k; float2 f; float4 g = Around(i.Pos.xy, k, f); a *= dot(k, saturate((1 / g - i.W.x) / (i.W.z * .7 + .02) + .25)); }
         if (a < .002) discard; a = saturate(a); float fog = saturate((i.W.x - FogD.x) * FogD.y) * FogC.w; if (i.W.y > .5) return float4(i.C.rgb * a * (1 - fog), 0); return float4(lerp(saturate(i.C.rgb), FogC.rgb, fog) * a, a);
     }
     """;
@@ -118,7 +118,7 @@ static class ThicketShaders
         float hi = max(max(z.x, z.y), max(z.z, z.w)), lo = min(min(z.x, z.y), min(z.z, z.w)), at = hi - lo < hi * .12 ? dot(weight, z) : f.y < .5 ? (f.x < .5 ? z.x : z.y) : f.x < .5 ? z.z : z.w;
         float3 p = ray / at + RayO.xyz, d = p - k.At; float r = length(d.xz); if (r > k.R) discard; float turn = atan2(d.z, d.x), edge = k.R * (.85 + .09 * sin(turn * 3 + k.EdgeA) + .06 * sin(turn * 5 + k.EdgeB)), in_ = edge - r; if (in_ < -.25) discard;
         float2 g = clamp((d.xz / k.R * .5 + .5) * (k.Side - 1), 0, k.Side - 1.001), e = floor(g); g -= e; uint n = 1 + (uint)e.y * (uint)k.Side + (uint)e.x, w = (uint)k.Side; float h = lerp(lerp(Ground[n], Ground[n + 1], g.x), lerp(Ground[n + w], Ground[n + w + 1], g.x), g.y), off = abs(d.y - h); if (off > .3) discard;
-        float lump = Lump(d.xz * 2.3 + k.EdgeA) * .6 + Lump(d.xz * 6.1) * .4, a = smoothstep(-.10, .42, in_ + (lump - .5) * .55) * (1 - smoothstep(.14, .3, off)) * k.SoilA * lerp(.82, 1.1, lump) * k.Alpha; if (a < .003) discard;
+        float lump = Lump(d.xz * 2.3 + k.EdgeA) * .6 + Lump(d.xz * 6.1) * .4, a = smoothstep(.0, 1.5, in_ + (lump - .5) * .5) * (1 - smoothstep(.14, .3, off)) * k.SoilA * lerp(.82, 1.1, lump) * k.Alpha; if (a < .003) discard;
         float fine = Lump(d.xz * 17); float3 c = k.Soil * (.75 + .5 * lump) * lerp(1, .8 + .4 * fine, .6) * (Amb.rgb + SunC.rgb * .45); if (k.Rime > 0) a *= lerp(1, smoothstep(.25, .75, fine * .5 + lump * .6), .55);
         c = saturate(Fogged(c, 1 / at)); a = saturate(a); if (Lin.w != 0) a = 1 - pow(1 - a, 1.6); return Out(c * a, a);
     }
