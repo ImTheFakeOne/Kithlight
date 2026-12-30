@@ -64,7 +64,7 @@ public sealed class KithGame : IDisposable
     // --- Every frame ---
     public void Update(float dt)
     {
-        dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; }
+        dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; } if (Astray) { Prompt = ""; return; }
         if (Net.State == NetState.Offline && Net.WorthRetrying && Cfg.AutoJoin && Cfg.Host != "" && Hosting is null && clock > nextJoin && Save.Started) { nextJoin = clock + Math.Min(300, 20 * Math.Pow(2, joinTries++)); Join(Cfg.Host, Cfg.Port, Cfg.Password); } if (Net.State == NetState.Online) joinTries = 0;
         Net.SetPresence(Host.Suspended ? 0 : Host.Territory, Host.CurrentWorld, Host.Instance, Save.Started ? Save.Team.FirstOrDefault() : null, Occupied || !Save.Started); Host.ShowNativeHud(Host.Suspended || !Cfg.HideHud);
         Host.WantKeys(!Host.Suspended && (Battle is not null || Invitation is not null || Learning.Count > 0), !Host.Suspended && (Satchel.Open || Battle is not null)); if (Host.Suspended) { Prompt = ""; if (Satchel.Open) Satchel.Open = false; if (clock > nextSave) Flush(); return; }
@@ -79,7 +79,9 @@ public sealed class KithGame : IDisposable
         all.Clear(); foreach (var w in Wild) { all.Add(w.A); if (w.Pal is { } pal) all.Add(pal); } foreach (var s in Sights) all.Add(s.A); foreach (var f in Fellows.Values) all.Add(f.A); foreach (var s in Starters) all.Add(s.A); if (Companion is not null) all.Add(Companion); if (Guide is not null) all.Add(Guide); if (Elder is { } e2) all.Add(e2.A); leaving.RemoveAll(a => !a.Hidden || a.Fade < .03f); all.AddRange(leaving); if (Battle is not null) { foreach (var s in Battle.All) if (s.V.Species > 0 && !all.Contains(s.A)) all.Add(s.A); } if (Lamp.Prop is { } lit) all.Add(lit); float quick = dt * (Hurry ? Battle.Haste : 1); Fx.Tick(quick); Lamp.Tick(quick); Stage.Tick(all, quick);
     }
     public void AnswerInvite(bool yes) { if (Invitation is not { } i) return; Net.Answer(i.Id, yes); Invitation = null; }
-    public void Draw() { if (!Active || !Host.Ready || Host.Suspended) return; Stage.Draw(all); Hud.Draw(); }
+    /// <summary>FFXIV gave a place or a camera that is no number at all. One frame of that would stay in everybody's steps for good, so it is sat out.</summary>
+    bool Astray { get { var p = Host.PlayerPos; var v = Host.View; var c = v.CameraPos; var m = v.ViewProj; return !float.IsFinite(p.X + p.Y + p.Z + Host.PlayerRot + c.X + c.Y + c.Z + m.M11 + m.M12 + m.M14 + m.M21 + m.M22 + m.M24 + m.M31 + m.M32 + m.M34 + m.M41 + m.M42 + m.M44); } }
+    public void Draw() { if (!Active || !Host.Ready || Host.Suspended || Astray) return; Stage.Draw(all); Hud.Draw(); }
 
     bool Near(Actor a, float r) { var d = a.Pos - Host.PlayerPos; return d.X * d.X + d.Z * d.Z < r * r && MathF.Abs(d.Y) < 6; }
     static float Flat(Vector3 a, Vector3 b) { a -= b; return MathF.Sqrt(a.X * a.X + a.Z * a.Z); }

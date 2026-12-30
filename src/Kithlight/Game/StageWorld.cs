@@ -65,12 +65,16 @@ public sealed partial class Stage
         solid.Clear(); foreach (var a in order) { a.Shown *= Math.Clamp((a.Far - a.Radius * .8f) / .5f, 0, 1); a.Key = a.Shown > .995f ? a.Far : 1000 - a.Far; if (a.Far < 26 && a.Model < KithModels.Pickup || a.Model >= KithModels.Lantern) solid.Add(a); } order.Sort(byKey);
         foreach (var (who, col, al) in Rings) { float r = who.Radius * 1.05f + .22f; f.Rings.Add(new RingDraw { Centre = new(who.Pos.X + who.Lean.X, who.GroundY, who.Pos.Z + who.Lean.Z), Inner = r, Outer = r + .11f, Alpha = al * who.Fade, Colour = MeshBuilder.Rgb(col) }); }
         foreach (var a in order) if (a.Shown > .01f) { Put(f, a); Shimmer(a); }
-        Filling = f; foreach (var s in sparks)
+        Filling = f; try { Glitter(f); foreach (var p in Painters) p?.Invoke(default, false); foreach (var p in Painters) p?.Invoke(default, true); } finally { Filling = null; } // Left open after a failure, it would swallow every effect the old painter should draw.
+        layer.Submit(f);
+    }
+    void Glitter(WorldFrame f)
+    {
+        foreach (var s in sparks)
         {
             float al = Math.Clamp(s.Life / s.Max * 1.6f, 0, 1), size = s.Size; var p = s.P; if (Vector3.DistanceSquared(p, Eye) > 60 * 60) continue; InFront(ref p, ref size); var c = MeshBuilder.Rgb(s.Col); float turn = s.Life * 3 + s.Size * 90;
             if (s.Kind == 1) { Mote(f, p, size * 1.7f, 0, al * .35f, c, 0, true); Mote(f, p, size * 1.4f, 0, al, c, 1, false); } else if (s.Kind == 2) Mote(f, p, size * 1.5f, turn, al, c, 2, false); else if (s.Kind == 4) Mote(f, p, size * (1.6f - .6f * al), turn * .3f, al * .3f, c, 4, false); else { Mote(f, p, size * 2.2f, 0, al * .3f, c, 0, true); Mote(f, p, size * 1.25f, 0, al, c, 0, false); }
         }
-        foreach (var p in Painters) p?.Invoke(default, false); foreach (var p in Painters) p?.Invoke(default, true); Filling = null; layer.Submit(f);
     }
     internal static void Mote(WorldFrame f, Vector3 p, float size, float turn, float alpha, Vector3 colour, int shape, bool glows) { if (alpha > .008f && size > .002f && f.Motes.Count < 4000) f.Motes.Add(new MoteDraw { Pos = p, Size = size, Turn = turn, Alpha = MathF.Min(1, alpha), Colour = colour, Shape = shape, Additive = glows }); }
     void Put(WorldFrame f, Actor a)

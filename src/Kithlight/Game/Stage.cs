@@ -75,7 +75,7 @@ public sealed partial class Stage(IGameHost host)
     // --- Rays: looking things up in the game's collision is what costs, so everything goes through here and is counted ---
     /// <summary>Rays Kithlight tries to stay under each second. Feet come first; whatever is left goes on checking what the camera can see.</summary>
     public const float RaysPerSecond = 50; public long Rays { get; private set; } float credit = 20, spare;
-    public bool Ground(Vector3 from, float down, out Vector3 p) { Rays++; credit--; return host.Ground(from, down, out p); }
+    public bool Ground(Vector3 from, float down, out Vector3 p) { Rays++; credit--; if (host.Ground(from, down, out p) && float.IsFinite(p.X + p.Y + p.Z)) return true; p = from; return false; }
     public bool Clear(Vector3 a, Vector3 b) { Rays++; credit--; return !host.Blocked(a, b); }
     /// <summary>The floor at a spot, looking from just above a height we already trust, so roofs and lower floors are never mistaken for it.</summary>
     public bool Floor(float x, float z, float near, out float y, float down = 6) { bool ok = Ground(new Vector3(x, near + 1.3f, z), 1.3f + down, out var g); y = ok ? g.Y : near; return ok; }
