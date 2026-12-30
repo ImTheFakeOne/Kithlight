@@ -9,7 +9,7 @@ public sealed class LanternShow
     Act act; float t, clock, length = 1, lean; int sent; int sway; bool bright, rang; Vector3 hand, hook; Actor? kith; string key = "paper"; uint c, d;
     /// <summary>The lantern itself while it is in the world, to be drawn with everyone else.</summary>
     public Actor? Prop { get; private set; } public int Alive => fx.Count; public int Peak => fx.Peak;
-    public LanternShow(Stage stage, IGameHost host) { this.stage = stage; this.host = host; fx = new(host, 120); stage.Painters[1] = Draw; }
+    public LanternShow(Stage stage, IGameHost host) { this.stage = stage; this.host = host; fx = new(stage, host, 120); stage.Painters[1] = Draw; }
 
     /// <summary>Each returns how many seconds to wait before the next event.</summary>
     public float Throw(string lantern, Vector3 hand, Actor to, bool bright)
@@ -91,7 +91,7 @@ public sealed class LanternShow
     void Draw(ImDrawListPtr dl, bool front)
     {
         if (fx.Count == 0 && Prop is null) return; fx.Begin(); fx.Draw(front);
-        if (Prop is { Alpha: > 0 } p) { float glow = Math.Clamp(1 - p.Dim, .12f, 1.9f), size = p.Scale * (act == Act.Fly ? .16f : .26f) * (bright ? 1.5f : 1); var o = act == Act.Fly ? p.Pos : Heart; Mote M(Vector3 at, float s, float a, uint q) => new() { S = Shape.Smoke, P = at, Size = s, Life = .9f, Max = 1, End = 1, C = q, D = q, Alpha = a }; if (!front) { fx.Paint(M(o, size * (1.2f + .35f * glow), .55f * MathF.Min(1, glow), bright ? 0xFFD24A : c)); } else fx.Paint(M(o, size * .75f, .16f * glow, d)); if (bright && front && act is Act.Fly or Act.Open) fx.Paint(new Mote { S = Shape.Star, P = o, Size = .42f + .06f * MathF.Sin(clock * 30), Life = .9f, Max = 1, End = 1, C = 0xFFD24A, D = 0xFFFFFF, Rot = clock * 2, Alpha = .85f }); }
+        if (Prop is { Alpha: > 0 } p) { float glow = Math.Clamp(1 - p.Dim, .12f, 1.9f), size = p.Scale * (act == Act.Fly ? .16f : .26f) * (bright ? 1.5f : 1); var o = act == Act.Fly ? p.Pos : Heart; Mote M(Vector3 at, float s, float a, uint q) => new() { S = Shape.Light, P = at, Size = s, Life = .9f, Max = 1, End = 1, C = q, D = q, Alpha = a }; if (!front) { fx.Paint(M(o, size * (1.2f + .35f * glow), .55f * MathF.Min(1, glow), bright ? 0xFFD24A : c)); } else fx.Paint(M(o, size * .75f, .16f * glow, d)); if (bright && front && act is Act.Fly or Act.Open) fx.Paint(new Mote { S = Shape.Star, P = o, Size = .42f + .06f * MathF.Sin(clock * 30), Life = .9f, Max = 1, End = 1, C = 0xFFD24A, D = 0xFFFFFF, Rot = clock * 2, Alpha = .85f }); }
         fx.End(dl);
     }
     /// <summary>Clears everything at once, when a battle ends early.</summary>

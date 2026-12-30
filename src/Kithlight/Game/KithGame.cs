@@ -126,7 +126,7 @@ public sealed class KithGame : IDisposable
         {
             if (Battle?.Wild == w.Spawn) continue; var a = w.A; float d = Flat(a.Pos, you), near = d - a.Radius; bool level = MathF.Abs(a.Pos.Y - you.Y) < 4; w.Since += dt; w.Cool -= dt;
             // Noticing you takes a clear line of sight, and only once it has finished with the last surprise.
-            if (w.Doing is Doing.Idle or Doing.Stroll && !peace && w.Cool <= 0 && near < 9 && level && a.Fade > .6f && clock >= w.NextEye) { w.NextEye = clock + .6; if (Stage.Clear(a.Mid, you + new Vector3(0, 1.3f, 0))) { Do(w, Doing.Look); if (w.Bold && Cfg.BoldKith) { Host.Play(Sfx.Alert); Stage.Float(a.Top, "!", Ui.Gold, 46); } } }
+            if (w.Doing is Doing.Idle or Doing.Stroll && !peace && w.Cool <= 0 && near < 9 && level && a.Fade > .6f && clock >= w.NextEye) { w.NextEye = clock + .6; if (Stage.Clear(a.Mid, you + new Vector3(0, 1.3f, 0))) { Do(w, Doing.Look); if (w.Bold && Cfg.BoldKith) { Host.Play(Sfx.Alert); Stage.Float(a.Top, "!", Ui.Gold, 46, a); } } }
             if (peace && w.Doing is Doing.Look or Doing.Approach or Doing.Retreat or Doing.Chase) { if (peace) { Do(w, Doing.Idle); w.Cool = MathF.Max(w.Cool, 2); } }
             switch (w.Doing)
             {
