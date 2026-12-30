@@ -1,10 +1,12 @@
 using System.Numerics;
-using Kithlight.Core.Models;
+using Kithlight.Core; using Kithlight.Core.Models;
 namespace Kithlight.Game;
 
 public enum GameKey { Interact, Satchel, Back, D1, D2, D3, D4, D5, D6, D7, D8, D9 }
 public enum Sfx { Click, Open, Hit, WeakSpot, Soft, Cast, Guard, Kindle, Bond, Faint, LevelUp, Evolve, Pickup, Rest, Alert, Win, Lose, Step, LanternThrow, LanternBright, LanternOpen, Flicker1, Flicker2, Flicker3, BreakFree, Stay }
 public enum Track { None, Road, Battle, Elder }
+/// <summary>A named place on FFXIV's map of this zone, in world coordinates.</summary>
+public readonly record struct MapPlace(string Name, float X, float Z, bool Aetheryte);
 public readonly record struct Passerby(string Name, string World, Vector3 Pos, float Rot);
 
 /// <summary>Everything Kithlight needs to know about FFXIV. The plugin implements it for the real game, the tests with a pretend one.</summary>
@@ -16,6 +18,16 @@ public interface IGameHost
     Kithlight.Render.SceneLight Light => Kithlight.Render.Daylight.At(EorzeaHour);
     /// <summary>In a few words, how kith are being drawn. Empty where there is only one way.</summary>
     string Drawing => "";
+    /// <summary>Ways of travelling FFXIV may use right now. Anything missing is refused on this PC, at the button.</summary>
+    Travel Allowed { get => Travel.All; set { } }
+    /// <summary>Something was refused since this was last asked, or None.</summary>
+    Travel Refused() => Travel.None;
+    /// <summary>The named places of this zone, for areas and quests. Empty while unknown.</summary>
+    IReadOnlyList<MapPlace> Places => [];
+    /// <summary>The name FFXIV gives the part of the zone you stand in, or "".</summary>
+    string AreaName => "";
+    /// <summary>A city: Kithlight's hubs.</summary>
+    bool City => false;
     bool Ready { get; } string Name { get; } string HomeWorld { get; } string CurrentWorld { get; }
     uint Territory { get; } uint Instance { get; } bool FieldZone { get; } string ZoneName { get; }
     Vector3 PlayerPos { get; } float PlayerRot { get; } /// <summary>The limbs of characters near you, as they are posed this frame.</summary>

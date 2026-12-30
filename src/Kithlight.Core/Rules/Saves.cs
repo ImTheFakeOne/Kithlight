@@ -50,6 +50,8 @@ public sealed class SaveData
     public Dictionary<string, long> Done { get; set; } = new();
     /// <summary>Tips already given, so that each is only ever given once.</summary>
     public HashSet<string> Tips { get; set; } = new();
+    /// <summary>The story: quests, chapters, checkpoints.</summary>
+    public JourneyState Journey { get; set; } = new();
     /// <summary>Trades waiting to be settled, and how recent ones ended.</summary>
     public TradeBook Trades { get; set; } = new();
     /// <summary>Kith this version doesn't understand, kept exactly as they were until one that does comes along.</summary>

@@ -18,6 +18,9 @@ Kithlight is made by a director and a team of AI specialists.
 | Effects artist | `effects-artist` | Lanterns and props, move effects, capture moments and their sounds |
 | Sound composer | `sound-composer` | Original music and sound effects, all synthesised in code |
 | Writer | `writer` | Dialogue, lore, names, rival lines, quests and the words on screen |
+| Narrative designer | `narrative-designer` | The story's shape: plot, chapters, characters and what each quest means |
+| Story engineer | `story-engineer` | How the journey works: quests, steps, level caps, unlocks and saved progress |
+| Area designer | `area-designer` | Thickets, areas, hubs and checkpoints: how a zone is laid out to walk through |
 | Progression and economy designer | `progression-designer` | Levels, xp, zones, prices, rewards, goals and what players do each day |
 | Production coordinator | `production-coordinator` | Checks every hand-in against its brief, and the merged game against the director's words |
 | Quality tester | `quality-tester` | Independent tester who tries to break each build before release |
