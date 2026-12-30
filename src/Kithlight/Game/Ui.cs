@@ -96,7 +96,7 @@ public sealed class Ui(IGameHost host)
     {
         uint col = KithModels.ElementColor(m.Element), tint = Mix(col, 0xFFFFFF, .45f); float s = S, x = c.X + 14 * s, r = c.Max.X - 13 * s, ma = on ? a : a * .5f; bool aid = m.Kind == MoveKind.Support;
         Rect(c, Mix(Ink2, col, hover ? .40f : .17f), a, 10); Rect(new Box(c.X, c.Y + 12 * s, 4 * s, c.H - 24 * s), col, ma); Frame(c, col, a * (hover ? 1 : on ? .5f : .2f), 10, hover ? 2.2f : 1.5f);
-        float la = uses == 0 ? a : ma; string kind = $"{(m.Element == Core.Element.None ? "Plain" : m.Element)}, {(aid ? "support" : m.Kind == MoveKind.Physical ? "physical" : "mystic")}", left = uses < 0 ? $"{m.Uses} uses" : uses == 0 ? "No uses left" : $"{uses} of {m.Uses} uses", sure = m.Accuracy < 100 ? $"hits {m.Accuracy}%" : ""; uint few = uses == 0 ? Red : uses >= 0 && uses * 4 <= m.Uses ? 0xF0B942 : Dim; float kw = key == "" ? 0 : Key(key, new(x, c.Y + 11 * s), ma) + 9 * s;
+        float la = uses > 0 ? a : ma; string kind = $"{(m.Element == Core.Element.None ? "Plain" : m.Element)}, {(aid ? "support" : m.Kind == MoveKind.Physical ? "physical" : "mystic")}", left = uses > 0 ? uses == 1 ? "Ready next turn" : $"Ready in {uses} turns" : $"{m.Stamina} stamina", sure = m.Hold > 0 ? $"hold {m.Hold}" : ""; uint few = uses > 0 ? 0xF0B942u : Dim; float kw = key == "" ? 0 : Key(key, new(x, c.Y + 11 * s), ma) + 9 * s;
         if (wide)
         {
             Element(m.Element, new(x + kw + 11 * s, c.Y + 22 * s), 12, ma); TextFit(m.Name, new(x + kw + 30 * s, c.Y + 11 * s), 19, (c.W - kw) / s - 160, Cream, ma); Text(aid ? "Support" : $"Power {m.Power}", new(r, c.Y + 12 * s), 17, aid ? Violet : Gold, ma, 1); Text(kind, new(x, c.Y + 38 * s), 15, tint, ma); Text(sure == "" ? left : $"{left}, {sure}", new(r, c.Y + 38 * s), 15, few, la, 1);
@@ -146,6 +146,6 @@ public sealed class Ui(IGameHost host)
             default: O(0, 0, .3f); break;
         }
     }
-    public static string StatusName(Status s) => s switch { Status.Scorched => "Scorched", Status.Blighted => "Blighted", Status.Slowed => "Slowed", Status.Chilled => "Chilled", Status.Dazed => "Dazed", _ => "" };
-    public static uint StatusColor(Status s) => s switch { Status.Scorched => 0xE8743C, Status.Blighted => 0x8FA83E, Status.Slowed => 0x4F8FC8, Status.Chilled => 0x9BD3F0, _ => 0xA98BE8 };
+    public static string StatusName(Status s) => s == Status.None ? "" : s.ToString();
+    public static uint StatusColor(Status s) => s switch { Status.Scorched => 0xE8743C, Status.Blighted => 0x8FA83E, Status.Chilled => 0x9BD3F0, Status.Frozen => 0x5FB8F0, Status.Weary => 0xB59A78, Status.Rooted => 0x7DB04A, Status.Fading => 0xD0506A, Status.Mending => 0x8CD08A, Status.Eager => 0xF5E04A, Status.Veiled => 0xC4BCAA, Status.Sheltered => 0xF2CF63, _ => 0xA98BE8 };
 }
