@@ -152,16 +152,22 @@ public sealed class Stage(IGameHost host)
     public Field Arrange(Vector3 you, Vector3 ahead, float[][] size, Vector3? foeAt, IReadOnlyList<(Vector3 P, float R)> avoid)
     {
         ahead.Y = 0; ahead = ahead.LengthSquared() < .01f ? new(0, 0, 1) : Vector3.Normalize(ahead); float a = size[0].Max(), b = size[1].Max(); bool twoOwn = size[0].Length > 1, twoFoe = size[1].Length > 1; Field? best = null; Vector3 up = new(0, .8f, 0), eye = you + new Vector3(0, 1.4f, 0); float own0 = size[0][0], own1 = size[0][^1], foe0 = size[1][0], foe1 = size[1][^1];
+        // The ways to try: towards them, straight away from the camera so that you hide nobody, then further and further round. On a steep slope, also along it.
+        var cam = host.View.CameraPos; var look = you - cam; look.Y = 0; float behind = look.Length(); static float Angle(Vector3 v) => MathF.Atan2(v.X, v.Z); float lens = behind > .8f ? Actor.Wrap(Angle(look) - Angle(ahead)) : 0; var ways = new List<float> { 0, lens }; foreach (float t in new[] { .2f, -.2f, .4f, -.4f }) ways.Add(lens + t); foreach (float t in new[] { .35f, .8f, 1.3f, 1.9f, 2.5f }) { ways.Add(t); ways.Add(-t); } ways.Add(MathF.PI);
+        float Slope(float x, float z) => Floor(you.X + x, you.Z + z, you.Y + 1.2f, out var y, 5) ? y - you.Y : 0; var tilt = new Vector3(Slope(1, 0) - Slope(-1, 0), 0, Slope(0, 1) - Slope(0, -1)) / 2; if (tilt.Length() > .6f) { float along = Angle(new(tilt.Z, 0, -tilt.X)) - Angle(ahead); ways.Insert(0, along); ways.Insert(0, along + MathF.PI); }
+        // How much of somebody standing there you would cover, as the camera sees it: 0 for nothing, 1 for all.
+        float Covered(Vector3 q, float r) { if (behind <= .8f) return 0; var dir = look / behind; var d = q - cam; float deep = d.X * dir.X + d.Z * dir.Z; if (deep <= behind) return 0; float k = behind / deep, off = (d.X * dir.Z - d.Z * dir.X) * k, half = r * k; if (cam.Y + (q.Y + r - cam.Y) * k > you.Y + 1.8f) return 0; return Math.Clamp((MathF.Min(off + half, .36f) - MathF.Max(off - half, -.36f)) / (2 * half), 0, 1); }
         for (int shape = 0; shape < 3; shape++)
         {
             // Sideways and forward from you, for each of the four. Alone, yours stands a step to the side so that you don't hide it.
             float room = shape == 0 ? 2.3f : 1.7f, side = shape == 0 ? .75f : .5f, shift = twoOwn || shape == 2 ? 0 : a + side, z0 = (shape == 0 ? 1.2f : .8f) + a, z1 = z0 + a + b + room; Vector2[] at;
-            if (shape < 2) at = [new(twoOwn ? -a - side : shift, z0), new(a + side, z0), new(shift - (twoFoe ? b + side - .2f : 0), z1), new(shift + b + side - .2f, z1)];
+            if (shape < 2) at = [new(twoOwn ? -a - side : shift, z0), new(a + side, z0), new(shift - (twoFoe ? b + side : 0), z1), new(shift + b + side, z1)];
             else { float back = .5f + own1, front = twoOwn ? back + own1 + own0 + .2f : .5f + own0, f = front + own0 + foe0 + room; at = [new(0, front), new(0, back), new(0, f), new(0, f + foe0 + foe1 + .2f)]; }
             var mid = new[] { twoOwn ? (at[0] + at[1]) / 2 : at[0], twoFoe ? (at[2] + at[3]) / 2 : at[2] };
-            foreach (float turn in new[] { 0, .35f, -.35f, .8f, -.8f, 1.3f, -1.3f, 1.9f, -1.9f, 2.5f, -2.5f, 3.14f })
+            foreach (float turn in ways)
             {
                 var f = Vector3.Transform(ahead, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)); var right = new Vector3(-f.Z, 0, f.X); var o = foeAt is { } pin ? pin - f * mid[1].Y - right * mid[1].X : you; Vector3 On(Vector2 q) => o + right * q.X + f * q.Y; var field = new Field { Axis = f }; float bad = shape * .1f, lo = 99999, hi = -99999; int lost = 0;
+                for (int i = 0; i < 4; i++) if (!(i == 1 && !twoOwn || i == 3 && !twoFoe)) { float cover = Covered(On(at[i]) with { Y = you.Y }, size[i / 2][i % 2 == 0 ? 0 : ^1]); bad += cover > .2f ? 1.5f + cover : cover * .5f; } if (best is not null && bad >= best.Trouble) continue;
                 for (int i = 0; i < 4; i++)
                 {
                     if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = On(at[i]); float near = foeAt is { } fp && i > 1 ? fp.Y : you.Y, r = size[i / 2][i % 2 == 0 ? 0 : ^1]; bool floor = Floor(q.X, q.Z, near + .9f, out var y, 3.8f) && MathF.Abs(y - near) < 2.4f; if (!floor) { bad += 10; lost++; y = near; if (lost > 1 && best is not null) break; } q.Y = y; field.Place[i / 2][i % 2] = q; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
@@ -174,8 +180,15 @@ public sealed class Stage(IGameHost host)
                 field.Trouble = bad; if (best is null || bad < best.Trouble) best = field; if (bad < 1) return best;
             }
         }
-        // Nowhere is good. Whoever has no floor is drawn in towards you until there is some.
-        foreach (var row in best!.Place) for (int i = 0; i < 2; i++) for (float t = 0; t < 1; t += .2f) { var q = Vector3.Lerp(row[i], you, t); if (Floor(q.X, q.Z, you.Y + .9f, out var y, 3.8f) && MathF.Abs(y - you.Y) < 2.4f) { row[i] = new(q.X, y, q.Z); break; } if (t > .75f) row[i] = you; } return best;
+        // Nowhere is good. Whoever has no floor takes the nearest there is around you, steep or not, clear of everyone placed before.
+        var taken = new List<(Vector3 P, float R)> { (you, .4f) }; for (int i = 0; i < 4; i++)
+        {
+            float r = size[i / 2][i % 2 == 0 ? 0 : ^1]; if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var want = best!.Place[i / 2][i % 2]; bool Free(Vector3 q) => taken.All(t => Vector2.Distance(Flat(q), Flat(t.P)) > r + t.R + .15f); float dist = MathF.Max(r + 1, Vector2.Distance(Flat(want), Flat(you))), from = MathF.Atan2(want.X - you.X, want.Z - you.Z); Vector3? spot = null, bare = null;
+            if (Free(want) && Floor(want.X, want.Z, want.Y + .5f, out var wy, 2)) spot = want with { Y = wy };
+            for (int ring = 0; ring < 4 && spot is null; ring++) for (int n = 0; n < 16 && spot is null; n++) { float t = from + (n + 1) / 2 * (n % 2 == 0 ? -1 : 1) * MathF.PI / 8, d = MathF.Max(r + .6f, dist * (1 - ring * .2f)) + (ring == 3 ? dist : 0); var q = you + new Vector3(MathF.Sin(t) * d, 0, MathF.Cos(t) * d); if (!Free(q)) continue; bare ??= q; if (Floor(q.X, q.Z, you.Y + d * 1.8f, out var y, d * 3.6f)) spot = q with { Y = y }; }
+            var at = spot ?? bare ?? want; best.Place[i / 2][i % 2] = at; taken.Add((at, r));
+        }
+        for (int s = 0; s < 2; s++) best!.Mid[s] = (s == 0 ? twoOwn : twoFoe) ? (best.Place[s][0] + best.Place[s][1]) / 2 : best.Place[s][0]; return best!;
     }
     /// <summary>Light on the ground under somebody, renewed every frame by whoever wants it there.</summary>
     public readonly List<(Actor A, uint Col, float Alpha)> Rings = new();

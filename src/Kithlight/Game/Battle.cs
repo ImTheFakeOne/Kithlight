@@ -26,7 +26,9 @@ public sealed class Battle
     public Queue<BattleEvent> Queue = new(); public string Line = ""; public float LineAge, Wait, Shake, Outro = -1; public bool Paid, Warned, Finished; public int Result = -1;
     public WildSpawn? Wild; public Sight? Rival; public ElderInfo? Elder; public string FoeName = ""; public Vector3 Centre; public List<Kith> Foes = new(); public HashSet<int> Fought = new(), Down = new();
     /// <summary>The ground it is fought on: rows, middles and the way across. KeeperPlace is where a rival stands and watches.</summary>
-    public Field Field = new(); public Vector3? KeeperPlace;
+    public Field Field = new(); /// <summary>In a duel, the team as the server knows it. Its moves can differ from those in your save.</summary>
+    public List<Kith>? Sent; public IReadOnlyList<Kith> Mine => Sent ?? g.Save.Team; /// <summary>Kith from this battle that are already in your save, and what to announce about them once it is over.</summary>
+    public readonly List<Kith> Kept = new(); public readonly List<(string, string)> News = new(); public Vector3? KeeperPlace;
     // --- Choosing ---
     public bool Choosing, MustSwap; /// <summary>Which of your two is being told what to do.</summary>
     public int Slot; public BattleMenu Menu; /// <summary>What you have chosen so far, one for each spot.</summary>
@@ -44,9 +46,9 @@ public sealed class Battle
     public bool Wants(int slot) => MustSwap ? Vacant(slot) : Spots[0][slot].On && !(Winded(slot) && (Kind != BattleKind.Wild || Spots[0][1 - slot].On && !Winded(1 - slot)));
     bool Winded(int slot) => Spots[0][slot] is { On: true, V.Spent: true } s && (s.V.Conditions.Any(c => c.Status == Status.Rooted) || !Bench().Any()) && !g.CanHelp(this, slot);
     /// <summary>Team places that could step in now.</summary>
-    public IEnumerable<int> Bench() { for (int i = 0; i < g.Save.Team.Count && i < 6; i++) if (HpOf(i).Hp > 0 && !Spots[0].Any(s => s.On && s.V.TeamIndex == i)) yield return i; }
-    public (int Hp, int Max) HpOf(int i) { if (Engine is not null) return i < Engine.TeamSize(0) ? Engine.MemberHp(0, i) : (0, 1); if (health.TryGetValue(i, out var h)) return Down.Contains(i) ? (0, h.Max) : h; var k = KithFactory.Clone(g.Save.Team[i]); k.Level = 50; int m = KithFactory.MaxHp(k); return (Down.Contains(i) ? 0 : m, m); }
-    public Kith? KithAt(int slot) => Spots[0][slot].V is { Species: > 0 } v && v.TeamIndex < g.Save.Team.Count ? g.Save.Team[v.TeamIndex] : null;
+    public IEnumerable<int> Bench() { for (int i = 0; i < Mine.Count && i < (Engine?.TeamSize(0) ?? 6); i++) if (HpOf(i).Hp > 0 && !Spots[0].Any(s => s.On && s.V.TeamIndex == i)) yield return i; }
+    public (int Hp, int Max) HpOf(int i) { if (Engine is not null) return i < Engine.TeamSize(0) ? Engine.MemberHp(0, i) : i < g.Save.Team.Count ? (g.Save.Team[i].Hp, KithFactory.MaxHp(g.Save.Team[i])) : (0, 1); if (i < 0 || i >= Mine.Count) return (0, 1); if (health.TryGetValue(i, out var h)) return Down.Contains(i) ? (0, h.Max) : h; var k = KithFactory.Clone(Mine[i]); k.Level = 50; int m = KithFactory.MaxHp(k); return (Down.Contains(i) ? 0 : m, m); }
+    public Kith? KithAt(int slot) => Spots[0][slot].V is { Species: > 0 } v && v.TeamIndex < Mine.Count ? Mine[v.TeamIndex] : null;
     /// <summary>Spots a move could go to, as target numbers.</summary>
     public List<int> Aims(int slot, Move m) { var l = new List<int>(); foreach (int t in new[] { 2, 3 }) if (Target(t).On && m.Aim is Aim.Foe or Aim.Any or Aim.BothFoes or Aim.AllOthers or Aim.Everyone) l.Add(t); if (Spots[0][1 - slot].On && m.Aim is Aim.Any or Aim.Ally or Aim.OwnSide or Aim.AllOthers or Aim.Everyone) l.Add(1 - slot); if (m.Aim is Aim.Self or Aim.OwnSide or Aim.Everyone) l.Add(slot); return l; }
 
@@ -165,7 +167,7 @@ public sealed class Battle
             case EventKind.Switch: Say(e.Text); if (e.View is not null) StepIn(e, s); x = e.Text == "" ? .25f : .8f; break;
             case EventKind.Throw: See(e); Say(e.Text); s.HitAge = 0; { float r = h.PlayerRot; x = g.Lamp.Throw(e.MoveKey, h.PlayerPos + new Vector3(MathF.Sin(r) * .35f - MathF.Cos(r) * .25f, 1.3f, MathF.Cos(r) * .35f + MathF.Sin(r) * .25f), a, e.Critical); } break;
             case EventKind.Flicker: Say(e.Text); x = g.Lamp.Flicker(e.Value); break; case EventKind.BreakFree: See(e); Say(e.Text); x = g.Lamp.BreakFree(); break;
-            case EventKind.Bonded: See(e); Say(e.Text); s.On = false; x = g.Lamp.Stay(); a.Hidden = true; break;
+            case EventKind.Bonded: See(e); Say(e.Text); s.On = false; x = g.Lamp.Stay(); a.Hidden = true; g.Keep(this, 1); break;
             case EventKind.Text: Say(e.Text); x = 1; break; case EventKind.TurnEnd: See(e); break; case EventKind.End: See(e); Say(e.Text); Result = e.Result; x = e.Text == "" ? .2f : .9f; break;
         }
         Wait = x;
