@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+- Fixed: kith were invisible with "Kith in the world" on. They were drawn too early in FFXIV's frame, and everything after that covered them.
+- Kithlight now checks that kith really appear on your screen. If they don't, it changes to another way of drawing by itself and says so in the settings.
+- Kith are drawn on the picture that is really shown, also when ReShade and its add-ons put another in its place.
+- For finding out: /kith render inside, top, simple or auto chooses the way of drawing until you restart.
+
 ## 0.5.0
 - Kith are now drawn inside FFXIV's own picture. Walls, trees, furniture and people hide exactly the part that is behind them, and nothing more.
 - FFXIV's windows and menus now cover kith, instead of the other way round.
