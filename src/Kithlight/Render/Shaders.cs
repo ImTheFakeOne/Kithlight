@@ -12,7 +12,7 @@ static class Shaders
         float4 Scene;   // the part of the depth texture in use, in texels
         float4 Lin;     // depth to 1/distance: subtract x, times y. z: there is depth. w: the picture wants linear colour
         float4 RayX, RayY, Ray0, RayO; // from a place on screen and a distance back into the world
-        float4 Sun, SunC, Amb, FogC, FogD; // FogC.w: most fog. FogD: start, 1/length, time, pixels a yalm covers at a distance of one
+        float4 Sun, SunC, Amb, FogC, FogD; // Amb.w: how much of full daylight there is. FogC.w: most fog. FogD: start, 1/length, time, pixels a yalm covers at a distance of one
     };
     Texture2D<float> SceneDepth : register(t0);
 
@@ -71,11 +71,12 @@ static class Shaders
     #else
         float lit = smoothstep(-.15, .42, dot(N, Sun.xyz)), rim = pow(1 - saturate(dot(N, V)), 3) * .30 * (.4 + .6 * lit) * low;
         float3 sky = Amb.rgb * (.80 + .20 * N.y) * low; c = b * (sky + SunC.rgb * lit * .62 * lerp(low, 1, .5)) + SunC.rgb * rim * .55;
-        if (k.Prismatic > 0) { float h = dot(N, V) * 4 + i.H.x * 3 + k.Time * .8; c += (.5 + .5 * cos(h + float3(0, 2.1, 4.2))) * (rim * .9 + .035); }
+        if (k.Prismatic > 0) { float h = dot(N, V) * 4 + i.H.x * 3 + k.Time * .8; c += (.5 + .5 * cos(h + float3(0, 2.1, 4.2))) * (rim * .9 + .035) * Amb.w; }
+        // Bright parts keep their form, and in the dark pale fur is held back sooner. What glows is added after this.
+        float knee = .72 * Amb.w; c = c < knee ? c : knee + .28 * Amb.w * (1 - exp((knee - c) / (.28 * Amb.w)));
         b *= 1 - k.Dim * .62 * glow; c = lerp(c, b * 1.12, glow) + b * glow * .08 * sin(k.Time * 3 + i.H.y * 5);
-        if (k.Elder > 0) c += float3(1, .8, .4) * rim * .6;
+        if (k.Elder > 0) c += float3(1, .8, .4) * rim * .6 * Amb.w;
     #endif
-        c = c < .72 ? c : .72 + .28 * (1 - exp((.72 - c) / .28)); // bright parts keep their form
         c = lerp(saturate(Fogged(c, i.P.w)), k.FlashC, saturate(k.Flash)); float a = k.Alpha * seen; return float4(c * a, a);
     }
     """;

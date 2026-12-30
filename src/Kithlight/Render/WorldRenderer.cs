@@ -93,9 +93,9 @@ public sealed unsafe class WorldRenderer : IDisposable
     // --- Working out what to draw. Nothing on the context changes here except our own buffers ---
     void Fill(ID3D11DeviceContext* c, uint w, uint h, bool hides, bool linear, Vector2 scene, bool reversed, in Matrix4x4 vp, Vector3 eye, WorldFrame f, out RECT rect)
     {
-        var L = Lens.Of(vp, eye, reversed); if (!L.Fine) throw new InvalidOperationException("The camera makes no sense"); ref var s = ref f.Light; var fd = new FrameData
+        var L = Lens.Of(vp, eye, reversed); if (!L.Fine) throw new InvalidOperationException("The camera makes no sense"); ref var s = ref f.Light; float dusk = Dusk(s); var fd = new FrameData
         {
-            VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene, 0, 0), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour, 0), Amb = new(s.Ambient, 0),
+            VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene, 0, 0), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour * dusk, 0), Amb = new(s.Ambient * dusk, dusk),
             FogC = new(s.FogColour, s.FogEnd > s.FogStart ? Math.Clamp(s.FogMost, 0, 1) : 0), FogD = new(s.FogStart, s.FogEnd > s.FogStart ? 1 / (s.FogEnd - s.FogStart) : 0, f.Time, L.Cy.Length() * h * .5f),
         };
         *(FrameData*)frame.Open(dev, c, 1) = fd; frame.Close(c); Vector2 lo = new(9), hi = new(-9); FillKith(c, L, eye, f, ref lo, ref hi); FillPatches(c, L, eye, f);
@@ -105,6 +105,8 @@ public sealed unsafe class WorldRenderer : IDisposable
         }
         lo = Vector2.Max(lo, new(-1)); hi = Vector2.Min(hi, new(1)); rect = default; if (hi.X <= lo.X || hi.Y <= lo.Y) return; rect.left = Math.Max(0, (int)((lo.X * .5f + .5f) * w) - 3); rect.right = Math.Min((int)w, (int)((hi.X * .5f + .5f) * w) + 4); rect.top = Math.Max(0, (int)((.5f - hi.Y * .5f) * h) - 3); rect.bottom = Math.Min((int)h, (int)((.5f - lo.Y * .5f) * h) + 4);
     }
+    /// <summary>1 by day, down to a little over half at night. A zone darkens more than the light we are told of, and pale kith would shine in it as if lit from inside.</summary>
+    static float Dusk(in SceneLight s) { var grey = new Vector3(.3f, .59f, .11f); float t = Math.Clamp((Vector3.Dot(s.Ambient + s.SunColour * .62f, grey) - .72f) / .42f, 0, 1); return .58f + .42f * t * t * (3 - 2 * t); }
     void FillKith(ID3D11DeviceContext* c, in Lens L, Vector3 eye, WorldFrame f, ref Vector2 lo, ref Vector2 hi)
     {
         var all = CollectionsMarshal.AsSpan(f.Kith); count = solid = 0; if (pick.Length < all.Length) { int n = Math.Max(all.Length, pick.Length * 2); pick = new Shape?[n]; order = new int[n]; keys = new float[n]; } int parts = 0; Waiting = 0; long late = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 3 / 1000;
