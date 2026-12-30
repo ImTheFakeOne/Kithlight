@@ -116,7 +116,7 @@ public sealed unsafe class WorldRenderer : IDisposable
             // Solid ones by shape, so that many are drawn at once. Fading ones after them, the furthest first.
             order[count] = i; keys[count++] = whole ? s.Id : 1e7f - Math.Min(1e6f, Vector3.Distance(k.Centre, eye)); if (whole) solid++; parts += k.Mesh.Parts.Length;
         }
-        if (count == 0) return; Array.Sort(keys, order, 0, count); Number(count); var to = (Creature*)kithF.Open(dev, c, count); var room = (Vector4*)partF.Open(dev, c, parts); uint at = 0;
+        if (count == 0) return; Array.Sort(keys, order, 0, count); Number(count); var to = (Creature*)kithF.Open(dev, c, count); Vector4* room; try { room = (Vector4*)partF.Open(dev, c, parts); } catch { kithF.Close(c); throw; } uint at = 0;
         for (int n = 0; n < count; n++)
         {
             ref var k = ref all[order[n]]; float h = MathF.Max(.05f, k.Mesh.Height); to[n] = new Creature { Alpha = n < solid ? 1 : Math.Min(1, k.Alpha), Flash = k.Flash, Dim = k.Dim, Time = (k.Time + k.Seed * 7.3f) % 3600, FlashC = k.FlashColor == default ? Vector3.One : k.FlashColor, InvH = 1 / h, Prismatic = k.Prismatic ? 1 : 0, Elder = k.Elder ? 1 : 0, Push = h * .16f, Parts = at };
