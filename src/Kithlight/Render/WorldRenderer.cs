@@ -101,7 +101,7 @@ public sealed unsafe class WorldRenderer : IDisposable
         *(FrameData*)frame.Open(dev, c, 1) = fd; frame.Close(c); Vector2 lo = new(9), hi = new(-9); FillKith(c, L, eye, f, ref lo, ref hi); FillPatches(c, L, eye, f);
         int n = dotCount = f.Motes.Count; patchCount = f.Shadows.Count + f.Rings.Count; if (n > 0)
         {
-            var to = (Dot*)dotF.Open(dev, c, n); float least = .8f / (L.Cy.Length() * h * .5f); foreach (ref var m in CollectionsMarshal.AsSpan(f.Motes)) { var at = m.Pos - eye; *to++ = new Dot { At = at, R = m.Size, C = new(m.Colour, Math.Clamp(m.Alpha, 0, 1)), Turn = m.Turn, Shape = m.Shape, Glows = m.Additive ? 1 : 0 }; L.Bound(at, MathF.Max(m.Size, least * MathF.Max(.1f, L.W(at))) * 1.6f, ref lo, ref hi); } dotF.Close(c);
+            var to = (Dot*)dotF.Open(dev, c, n); float least = .8f / (L.Cy.Length() * h * .5f); foreach (ref var m in CollectionsMarshal.AsSpan(f.Motes)) { var at = m.Pos - eye; if (!float.IsFinite(at.LengthSquared() + m.Size + m.Turn + m.Alpha)) { *to++ = default; continue; } *to++ = new Dot { At = at, R = m.Size, C = new(m.Colour, Math.Clamp(m.Alpha, 0, 1)), Turn = m.Turn, Shape = m.Shape, Glows = m.Additive ? 1 : 0 }; L.Bound(at, MathF.Max(m.Size, least * MathF.Max(.1f, L.W(at))) * 1.6f, ref lo, ref hi); } dotF.Close(c);
         }
         lo = Vector2.Max(lo, new(-1)); hi = Vector2.Min(hi, new(1)); rect = default; if (hi.X <= lo.X || hi.Y <= lo.Y) return; rect.left = Math.Max(0, (int)((lo.X * .5f + .5f) * w) - 3); rect.right = Math.Min((int)w, (int)((hi.X * .5f + .5f) * w) + 4); rect.top = Math.Max(0, (int)((.5f - hi.Y * .5f) * h) - 3); rect.bottom = Math.Min((int)h, (int)((.5f - lo.Y * .5f) * h) + 4);
     }
@@ -112,7 +112,7 @@ public sealed unsafe class WorldRenderer : IDisposable
         var all = CollectionsMarshal.AsSpan(f.Kith); count = solid = 0; if (pick.Length < all.Length) { int n = Math.Max(all.Length, pick.Length * 2); pick = new Shape?[n]; order = new int[n]; keys = new float[n]; } int parts = 0; Waiting = 0; long late = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 3 / 1000;
         for (int i = 0; i < all.Length; i++)
         {
-            ref var k = ref all[i]; if (k.Mesh is null || !(k.Alpha > .004f) || k.PartsAt < 0 || k.PartsAt + k.Mesh.Parts.Length > f.PartCount) continue; var s = Find(k.Mesh, ref late); if (s is null) { Waiting++; continue; } Vector2 a = new(9), b = new(-9);
+            ref var k = ref all[i]; if (k.Mesh is null || k.Mesh.Parts.Length == 0 || k.Mesh.I.Length == 0 || !float.IsFinite(k.Centre.LengthSquared() + k.Radius) || !(k.Alpha > .004f) || k.PartsAt < 0 || k.PartsAt + k.Mesh.Parts.Length > f.PartCount) continue; var s = Find(k.Mesh, ref late); if (s is null) { Waiting++; continue; } Vector2 a = new(9), b = new(-9);
             for (int p = 0; p < s.Balls.Length; p++) { var v = s.Balls[p]; if (v.W <= 0) continue; ref var m = ref f.Parts[k.PartsAt + p]; float big = MathF.Sqrt(MathF.Max(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13, MathF.Max(m.M21 * m.M21 + m.M22 * m.M22 + m.M23 * m.M23, m.M31 * m.M31 + m.M32 * m.M32 + m.M33 * m.M33))); L.Bound(Vector3.Transform(new Vector3(v.X, v.Y, v.Z), m) - eye, v.W * big + .03f, ref a, ref b); }
             if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue; lo = Vector2.Min(lo, a); hi = Vector2.Max(hi, b); pick[i] = s; bool whole = k.Alpha > .996f;
             // Solid ones by shape, so that many are drawn at once. Fading ones after them, the furthest first.

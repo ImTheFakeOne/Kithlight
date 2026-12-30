@@ -75,7 +75,7 @@ public sealed partial class Stage(IGameHost host)
     // --- Rays: looking things up in the game's collision is what costs, so everything goes through here and is counted ---
     /// <summary>Rays Kithlight tries to stay under each second. Feet come first; whatever is left goes on checking what the camera can see.</summary>
     public const float RaysPerSecond = 50; public long Rays { get; private set; } float credit = 20, spare;
-    public bool Ground(Vector3 from, float down, out Vector3 p) { Rays++; credit--; return host.Ground(from, down, out p); }
+    public bool Ground(Vector3 from, float down, out Vector3 p) { Rays++; credit--; if (host.Ground(from, down, out p) && float.IsFinite(p.X + p.Y + p.Z)) return true; p = from; return false; }
     public bool Clear(Vector3 a, Vector3 b) { Rays++; credit--; return !host.Blocked(a, b); }
     /// <summary>The floor at a spot, looking from just above a height we already trust, so roofs and lower floors are never mistaken for it.</summary>
     public bool Floor(float x, float z, float near, out float y, float down = 6) { bool ok = Ground(new Vector3(x, near + 1.3f, z), 1.3f + down, out var g); y = ok ? g.Y : near; return ok; }
@@ -217,7 +217,7 @@ public sealed partial class Stage(IGameHost host)
                 float guess = 0; for (int i = 0; i < 4; i++) if (!(i == 1 && !twoOwn || i == 3 && !twoFoe)) guess += Unseen(On(at[i]) with { Y = you.Y }, Who(i)); Span<Vector3> stand = [On(at[0]) with { Y = you.Y }, On(at[1]) with { Y = you.Y }, On(at[2]) with { Y = you.Y }, On(at[3]) with { Y = you.Y }]; guess += Hidden(stand, f, seen, here); bad += guess; if (best is not null && bad >= best.Trouble) continue;
                 for (int i = 0; i < 4; i++)
                 {
-                    if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = On(at[i]); float near = foeAt is { } fp && i > 1 ? fp.Y : you.Y, r = size[i / 2][i % 2 == 0 ? 0 : ^1]; bool floor = Floor(q.X, q.Z, near + .9f, out var y, 3.8f) && MathF.Abs(y - near) < 2.4f; if (!floor) { bad += 30; lost++; y = near; if (lost > 1 && best is not null) break; } q.Y = y; field.Place[i / 2][i % 2] = q; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
+                    if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = On(at[i]); float near = foeAt is { } fp && i > 1 ? fp.Y : you.Y, r = size[i / 2][i % 2 == 0 ? 0 : ^1]; bool floor = Floor(q.X, q.Z, near + .9f, out var y, 3.8f) && MathF.Abs(y - near) < 2.4f; if (!floor) { bad += 30; lost++; y = near; if (best is not null && bad >= best.Trouble) break; } q.Y = y; field.Place[i / 2][i % 2] = q; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
                     if (Vector2.Distance(Flat(q), Flat(you)) < r + .4f) bad += 5; foreach (var (p, w) in avoid) if (MathF.Abs(p.Y - y) < 2.5f && Vector2.Distance(Flat(q), Flat(p)) < r + w + .1f) bad += 4;
                 }
                 // Now that the real floor is known, look again.
