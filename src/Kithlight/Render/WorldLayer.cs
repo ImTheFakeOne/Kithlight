@@ -51,12 +51,13 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     {
         long now = Environment.TickCount64; bool fresh = now - swap.LastSubmit > FrameSwap.Lifetime; if (!Usable) return; Mark(now); if (!swap.Submit(f, now)) return; bool inFrame = Interlocked.Exchange(ref drew, 0) == 1, scene = Interlocked.Exchange(ref seen, 0) == 1;
         if (fresh) Warm(f); if (fresh || warming) { lastInFrame = lastSeen = now; return; } if (scene) lastSeen = now; bool blind = hook is null || momentOff || now - lastSeen > Patience;
-        if (inFrame) { steps.Drew(now); lastInFrame = now; streak++; if (step != Step.InFrame && (step == Step.Starting || streak >= 30)) Enter(Step.InFrame, "Kith are drawn inside FFXIV's own frame, before its interface."); return; }
+        if (inFrame) { steps.Drew(1, now); lastInFrame = now; streak++; if (step != Step.InFrame && (step == Step.Starting || streak >= 30)) Enter(Step.InFrame, "Kith are drawn inside FFXIV's own frame, before its interface."); return; }
         streak = 0; if (!scene && !blind) return; // No world was drawn: a menu, a loading screen.
         if (step != Step.OnTop && (blind || now - lastInFrame > Patience)) Enter(Step.OnTop, "The moment before FFXIV's interface wasn't found" + (momentOff ? " (" + trouble + ")" : blind ? ": the game's drawing calls aren't reaching us" : "") + ". Kith are drawn with the same depth, but on top of the interface."); Mark(now); DrawOnTop(now);
     }
     /// <summary>On disk before the way we draw now is used for the first time.</summary>
-    void Mark(long now) => steps.Begin(step == Step.OnTop || momentOff ? 2 : 1, now);
+    // While on top the moment is still looked for, and may be drawn at, so the way inside the frame stays marked until it is proven or given up.
+    void Mark(long now) => steps.Begin(momentOff || step == Step.OnTop && steps.Proven(1) ? 2 : 1, now);
     /// <summary>
     /// Makes the shapes of everybody in sight when kith appear. That takes some tens of milliseconds the first time, so a worker does it, holding the lock,
     /// and until it is done nothing is drawn and the main thread keeps off the lock. It gets a list of its own, because the frame will be filled again.
@@ -188,7 +189,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             if (renderer is null || closing) return; var dev = Device.Instance(); if (dev == null || dev->D3D11DeviceContext == null || dev->Width == 0 || dev->Height == 0 || dev->RequestResolutionChange != 0 || swap.Take(now) is not { } f || f.Empty) return;
             if (hook is null || momentOff || !haveCamera || now - lastSeen > Patience) { if (!ReadCamera(out var m) || !SceneCamera.From(m, out camera)) return; haveCamera = true; drawnSize = default; } if (!Prepare(out var depth, out var cam)) { if (++noDepth > 300) GiveUp("FFXIV's depth can't be found", null); return; } noDepth = 0;
             ID3D11ShaderResourceView* view = null; Exception? error = null; drawingThread = Environment.CurrentManagedThreadId; try { view = renderer.DrawApart((ID3D11DeviceContext*)dev->D3D11DeviceContext, dev->Width, dev->Height, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f); } catch (Exception e) { error = e; } finally { drawingThread = 0; }
-            if (view == null || renderer.Problem is not null) { if (++onTopFails >= Tries) GiveUp("Drawing on top kept failing: " + renderer.Problem, error); return; } onTopFails = 0; steps.Drew(now); var vp = ImGui.GetMainViewport(); ImGui.GetBackgroundDrawList().AddImage(new ImTextureID((nint)view), vp.Pos, vp.Pos + vp.Size);
+            if (view == null || renderer.Problem is not null) { if (++onTopFails >= Tries) GiveUp("Drawing on top kept failing: " + renderer.Problem, error); return; } onTopFails = 0; steps.Drew(2, now); var vp = ImGui.GetMainViewport(); ImGui.GetBackgroundDrawList().AddImage(new ImTextureID((nint)view), vp.Pos, vp.Pos + vp.Size);
         }
     }
 

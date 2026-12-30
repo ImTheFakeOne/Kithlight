@@ -217,7 +217,7 @@ public sealed partial class Stage(IGameHost host)
                 float guess = 0; for (int i = 0; i < 4; i++) if (!(i == 1 && !twoOwn || i == 3 && !twoFoe)) guess += Unseen(On(at[i]) with { Y = you.Y }, Who(i)); Span<Vector3> stand = [On(at[0]) with { Y = you.Y }, On(at[1]) with { Y = you.Y }, On(at[2]) with { Y = you.Y }, On(at[3]) with { Y = you.Y }]; guess += Hidden(stand, f, seen, here); bad += guess; if (best is not null && bad >= best.Trouble) continue;
                 for (int i = 0; i < 4; i++)
                 {
-                    if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = On(at[i]); float near = foeAt is { } fp && i > 1 ? fp.Y : you.Y, r = size[i / 2][i % 2 == 0 ? 0 : ^1]; bool floor = Floor(q.X, q.Z, near + .9f, out var y, 3.8f) && MathF.Abs(y - near) < 2.4f; if (!floor) { bad += 30; lost++; y = near; if (lost > 1 && best is not null) break; } q.Y = y; field.Place[i / 2][i % 2] = q; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
+                    if (i == 1 && !twoOwn || i == 3 && !twoFoe) continue; var q = On(at[i]); float near = foeAt is { } fp && i > 1 ? fp.Y : you.Y, r = size[i / 2][i % 2 == 0 ? 0 : ^1]; bool floor = Floor(q.X, q.Z, near + .9f, out var y, 3.8f) && MathF.Abs(y - near) < 2.4f; if (!floor) { bad += 30; lost++; y = near; if (best is not null && bad >= best.Trouble) break; } q.Y = y; field.Place[i / 2][i % 2] = q; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
                     if (Vector2.Distance(Flat(q), Flat(you)) < r + .4f) bad += 5; foreach (var (p, w) in avoid) if (MathF.Abs(p.Y - y) < 2.5f && Vector2.Distance(Flat(q), Flat(p)) < r + w + .1f) bad += 4;
                 }
                 // Now that the real floor is known, look again.

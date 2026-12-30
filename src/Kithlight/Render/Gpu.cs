@@ -53,7 +53,7 @@ unsafe struct Feed(uint stride, bool constant = false)
     {
         if (B == null || n > room)
         {
-            Free(); room = System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(n, constant ? 1 : 64)); B = Gpu.Buffer(d, room * stride, constant ? Gpu.Constant : Gpu.Shader, null, constant ? 0 : stride, true); if (!constant) { ID3D11ShaderResourceView* v = null; Gpu.Check(d->CreateShaderResourceView((ID3D11Resource*)B, null, &v), "CreateShaderResourceView"); V = v; }
+            Free(); room = System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(n, constant ? 1 : 64)); B = Gpu.Buffer(d, room * stride, constant ? Gpu.Constant : Gpu.Shader, null, constant ? 0 : stride, true); if (!constant) { ID3D11ShaderResourceView* v = null; int hr = d->CreateShaderResourceView((ID3D11Resource*)B, null, &v); if (hr < 0) Free(); Gpu.Check(hr, "CreateShaderResourceView"); V = v; }
         }
         D3D11_MAPPED_SUBRESOURCE m; Gpu.Check(c->Map((ID3D11Resource*)B, 0, D3D11_MAP.D3D11_MAP_WRITE_DISCARD, 0, &m), "Map"); return m.pData;
     }

@@ -10,7 +10,8 @@ public sealed class FirstSteps
 {
     public const long Long = 10000; public const int Enough = 120; readonly string version; readonly Action<string> save; readonly bool[] passed = new bool[3]; int trying, draws; long since;
     /// <summary>0: everything may be used. 1: not inside the frame. 2: not on top either.</summary>
-    public int Banned { get; private set; } public bool Trying => trying != 0;
+    public int Banned { get; private set; } public bool Trying => trying != 0; /// <summary>This way has drawn long enough in this session.</summary>
+    public bool Proven(int way) => way is 1 or 2 && passed[way];
 
     public FirstSteps(string version, string? mark, Action<string> save)
     {
@@ -20,8 +21,8 @@ public sealed class FirstSteps
     void Save() => save(Banned == 0 && trying == 0 ? "" : $"{version}|{Banned}|{trying}");
     /// <summary>Call before a way is used. The mark is on disk when this returns.</summary>
     public void Begin(int way, long now) { if (way is < 1 or > 2 || way <= Banned || trying == way || passed[way]) return; trying = way; since = now; draws = 0; Save(); }
-    /// <summary>Something was drawn, and we are still here.</summary>
-    public void Drew(long now) { if (trying == 0 || ++draws < Enough || now - since < Long) return; passed[trying] = true; trying = 0; Save(); }
+    /// <summary>Something was drawn this way, and we are still here. The other way working says nothing about the one on trial.</summary>
+    public void Drew(int way, long now) { if (trying == 0 || way != trying || ++draws < Enough || now - since < Long) return; passed[trying] = true; trying = 0; Save(); }
     /// <summary>Nothing is being drawn now, so a crash wouldn't be ours. The next Begin starts over.</summary>
     public void Rest() { if (trying == 0) return; trying = 0; Save(); }
     /// <summary>The player wants it tried again.</summary>
