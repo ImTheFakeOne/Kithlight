@@ -1,11 +1,11 @@
 using System.Numerics; using Kithlight.Core; using Kithlight.Core.Models;
 namespace Kithlight.Game;
-using Spot = Kithlight.Core.Spot;
+using StorySpot = Kithlight.Core.Spot;
 
 /// <summary>Somebody of the story who is near you. Next: the quest you follow leads to them. Offers: they have a side quest for you.</summary>
 public sealed class Folk
 {
-    public required StoryPerson P; public required Actor A; public bool Next, Offers; internal Quest? For; internal bool Helps; internal Spot At; internal Vector3 Home; internal float Yaw;
+    public required StoryPerson P; public required Actor A; public bool Next, Offers; internal Quest? For; internal bool Helps; internal StorySpot At; internal Vector3 Home; internal float Yaw;
 }
 /// <summary>Where the current step is, for a marker in the world and on the compass. Exact is false while only the spot on the map is known, and not its height.</summary>
 public readonly record struct TaleMark(Vector3 Pos, string Name, bool Exact, bool Person);
@@ -44,7 +44,7 @@ public sealed class Tale(KithGame g)
         // Whoever starts in the far lands may still teleport, until they have come to where the story is.
         Host.Allowed = free ? Travel.All : Save.Journey.Arrived ? Opened : Opened | Travel.Teleport; refused |= Host.Refused(); if (refused == Travel.None || free) { refused = Travel.None; return; } var what = refused; refused = Travel.None; if (g.Clock < nextRefusal) return; nextRefusal = g.Clock + 20;
         var way = (what & Travel.Fly) != 0 ? Travel.Fly : (what & Travel.Mount) != 0 ? Travel.Mount : Travel.Teleport; var c = Journey.OpenedBy(way); string name = way switch { Travel.Fly => "The sky", Travel.Mount => "Riding", _ => "Teleporting" };
-        g.Toast(c is null ? $"{name} isn't open to you yet." : $"{name} opens at the end of chapter {c.Number}, \"{c.Name}\". On foot for now, Keeper.", Ui.Gold);
+        string said = Fill(Story.Lines("closed", (int)way)).FirstOrDefault() ?? "On foot for now, Keeper."; g.Toast(c is null ? $"{said} {name} isn't open to you yet." : $"{said} {name} opens at the end of chapter {c.Number}, \"{c.Name}\".", Ui.Gold);
     }
 
     // --- Things that happen ---
@@ -57,18 +57,18 @@ public sealed class Tale(KithGame g)
     public void RivalBeaten(Sight r)
     {
         if (battle is not { } b || b.S != r) { Tell(StepKind.BeatRival); return; } battle = null; if (Journey.Active(Save).FirstOrDefault(x => Journey.Id(x) == b.Quest) is not { } q) return; string who = Journey.Person(Journey.At(Save, q).Do);
-        if (g.Talk is { } t && folk.FirstOrDefault(f => f.P.Id == who) is { } f) { t.Who = f.A; t.Done = null; if (Last(q)) t.Pages = Fill(Words(q, q.Steps.Length)).DefaultIfEmpty(t.Pages[0]).ToList(); } Show(Journey.Report(Save, new Deed(StepKind.BeatRival, Host.Territory, who), q), q);
+        if (g.Talk is { } t && folk.FirstOrDefault(f => f.P.Id == who) is { } f) { t.Who = f.A; t.Done = null; if (Last(q)) t.Pages = Fill(Words(q, q.Steps.Length)).Select(p => Speaker(p).Text).DefaultIfEmpty(t.Pages[0]).ToList(); } Show(Journey.Report(Save, new Deed(StepKind.BeatRival, Host.Territory, who), q), q);
     }
     /// <summary>The sigil is already in the save.</summary>
     public void ElderBeaten() => Show(Journey.Sync(Save));
     /// <summary>What the story adds to an Elder's greeting.</summary>
-    public string[] Greeting(ElderInfo e) => Journey.Active(Save).Select(q => Journey.At(Save, q)).FirstOrDefault(n => n.Do.Kind == StepKind.Elder && Journey.ElderOf(n.Quest, n.Do) == e) is { } n ? Fill(Words(n.Quest, n.Step)) : [];
+    public string[] Greeting(ElderInfo e) => Journey.Active(Save).Select(q => Journey.At(Save, q)).FirstOrDefault(n => n.Do.Kind == StepKind.Elder && Journey.ElderOf(n.Quest, n.Do) == e) is { } n ? Fill(Words(n.Quest, n.Step)).Select(p => Speaker(p).Text).ToArray() : [];
     /// <summary>An Elder who came to meet you, because the road to its own land seems to be closed. Null as long as you could go there.</summary>
     public ElderInfo? Visitor => Host.FieldZone && Save.Started && Journey.Active(Save).Select(q => Journey.At(Save, q)).FirstOrDefault(n => n.Do.Kind == StepKind.Elder && Journey.OutOfPatience(Save, n.Quest)) is { } n && Journey.ElderOf(n.Quest, n.Do) is { } e && !Save.HasSigil(e.Index) ? e : null;
     /// <summary>Kith at the limit learned nothing from a battle. Says so now and then, with what the story asks next.</summary>
     public void Held()
     {
-        if (g.Clock < nextHeld) return; nextHeld = g.Clock + 360; string next = Next is { } n ? $" Next: {Line(n)}." : ""; g.Toast($"Your kith can't grow past level {Save.LevelCap} until the story moves on.{next}", Ui.Gold);
+        if (g.Clock < nextHeld) return; nextHeld = g.Clock + 360; string next = Next is { } n ? $" Next: {Line(n)}." : ""; string said = Fill(Story.Lines("capped", 0)).FirstOrDefault() is { } l ? l + " " : ""; g.Toast($"{said}Your kith can't grow past level {Save.LevelCap} until the story moves on.{next}", Ui.Gold);
     }
 
     // --- The opening. KithGame plays it, these are the words. ---
@@ -116,7 +116,7 @@ public sealed class Tale(KithGame g)
             case NewsKind.Progress: { var s = n.Quest!.Steps[n.Step]; g.Toast($"{s.Tracker}, {Journey.At(Save, n.Quest).Done} of {s.Count}"); break; }
             case NewsKind.Step: walked.Clear(); watched.Clear(); if (!Save.Started) break; Host.Play(Sfx.Pickup); if (n.Quest != said && n.Quest!.Steps[n.Step] is var d && d.Kind != StepKind.Elder && Journey.Person(d) == "") Whisper(Words(n.Quest, n.Step)); break;
             case NewsKind.Finished: Host.Play(Sfx.LevelUp); g.Toast($"{n.Quest!.Name}: finished.{Reward(n)}", Ui.Gold); if (n.Quest != said) Whisper(Words(n.Quest, n.Quest.Steps.Length)); break;
-            case NewsKind.ChapterDone: { var c = n.Chapter!; Host.Play(Sfx.Evolve); g.Announce($"{Name(c)} finished", $"Your kith can now reach level {Save.LevelCap}"); foreach (var (way, what) in new[] { (Travel.Mount, "You may ride again"), (Travel.Teleport, "You may teleport again"), (Travel.Fly, "The sky is open to you") }) if ((c.Opens & way) != 0) g.Announce(what, $"The end of \"{c.Name}\""); break; }
+            case NewsKind.ChapterDone: { var c = n.Chapter!; Host.Play(Sfx.Evolve); g.Announce($"{Name(c)} finished", $"Your kith can now reach level {Save.LevelCap}"); foreach (var (way, what) in new[] { (Travel.Mount, "You may ride again"), (Travel.Teleport, "You may teleport again"), (Travel.Fly, "The sky is open to you") }) if ((c.Opens & way) != 0) { g.Announce(what, $"The end of \"{c.Name}\""); Whisper(Story.Lines("opens", (int)way)); } break; }
             case NewsKind.ChapterBegun: g.Announce(n.Chapter!.Name, Name(n.Chapter)); break;
         }
     }
@@ -134,17 +134,20 @@ public sealed class Tale(KithGame g)
         if (OtherWay) at = who == "" ? "Or ask Tallow, by any aetheryte" : $"{Story.People.FirstOrDefault(p => p.Id == who)?.Name ?? "They"} will meet you by any aetheryte"; else if (Visitor is { } v && elder == v) at = $"{v.Name} has come to meet you, by any aetheryte in the fields";
         return (Line(n), at == "" ? n.Quest.Name : at);
     }
-    string Where(Spot s) => s.Territory == 0 ? "" : s.Territory == Host.Territory ? s.Place == "" ? "By the aetheryte" : Find(s.Place) is { } p ? p.Name.Split('\n')[0].Trim() : s.Place : Journey.Where(s);
+    string Where(StorySpot s) => s.Territory == 0 ? "" : s.Territory == Host.Territory ? s.Place == "" ? "By the aetheryte" : Find(s.Place) is { } p ? p.Name.Split('\n')[0].Trim() : s.Place : Journey.Where(s);
 
     // --- Words ---
     static string[] Words(Quest q, int step) => Story.Lines(q.Id, step) ?? [];
     static bool Last(Quest q, int step) => step == q.Steps.Length - 1; bool Last(Quest q) => Last(q, Journey.StepOf(Save, q));
     string[] Fill(string[] pages) { string kith = Save.Team.Count > 0 ? KithFactory.DisplayName(Save.Team[0]) : "your kith"; return pages.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Replace("{name}", Host.Name.Split(' ')[0]).Replace("{kith}", kith)).ToArray(); }
     void Whisper(string[] pages) { var w = Fill(pages); if (w.Length > 0) scenes.Enqueue(() => Play(w, "Tallow", null, null)); }
+    static readonly string[] names = [.. Story.People.Select(p => p.Name), .. Zones.Elders.Select(e => e.Name)];
+    /// <summary>Who a page says it is from, and the page without that. "" when it doesn't say.</summary>
+    public static (string Name, string Text) Speaker(string page) { foreach (var n in names) if (page.Length > n.Length + 2 && page.StartsWith(n, StringComparison.Ordinal) && page[n.Length] == ':') return (n, page[(n.Length + 2)..]); return ("", page); }
     /// <summary>Lets pages be said one after another. "Name: " in front of one hands over to somebody else.</summary>
     void Play(string[] pages, string speaker, Actor? who, Action? done, int from = 0)
     {
-        if (from >= pages.Length) { done?.Invoke(); return; } (string Name, Actor? Who, string Text) Page(int i) { foreach (var p in Story.People) if (pages[i].StartsWith(p.Name + ": ", StringComparison.Ordinal)) return (p.Name, folk.FirstOrDefault(f => f.P.Id == p.Id)?.A ?? new Actor { Model = p.Model, Pos = who?.Pos ?? Host.PlayerPos }, pages[i][(p.Name.Length + 2)..]); return (speaker, who, pages[i]); }
+        if (from >= pages.Length) { done?.Invoke(); return; } (string Name, Actor? Who, string Text) Page(int i) { var (name, text) = Speaker(pages[i]); if (name == "" || name == speaker) return (speaker, who, text); Actor Face(int model) => new() { Model = model, Pos = Host.PlayerPos }; return (name, Story.People.FirstOrDefault(p => p.Name == name) is { } p ? folk.FirstOrDefault(f => f.P.Id == p.Id)?.A ?? Face(p.Model) : g.Elder is { } e && e.E.Name == name ? e.A : Face(Zones.Elders.First(x => x.Name == name).Species), text); }
         var a = Page(from); var said = new List<string> { a.Text }; int to = from + 1; while (to < pages.Length && Page(to) is var b && b.Name == a.Name) { said.Add(b.Text); to++; } g.Say(a.Name, a.Who, to < pages.Length || done is not null ? () => Play(pages, speaker, who, done, to) : null, [.. said]); if (who is not null) g.Talk!.Leash = true;
     }
 
@@ -153,7 +156,7 @@ public sealed class Tale(KithGame g)
     public void Prompts(Action<float, float, string, string, Action, float> offer) { foreach (var f in folk) if (!f.A.Hidden) offer(Flat(f.A.Pos, Host.PlayerPos), 4, f.For is { } q && !f.Helps && Journey.At(Save, q).Do.Kind == StepKind.BeatRival ? "Battle" : f.Helps ? "Ask for another way" : "Talk", f.P.Name, () => TalkTo(f), 3); }
     void TalkTo(Folk f)
     {
-        Look(f); string me = f.P.Name; string[] idle = f.P.Idle.Length > 0 ? [f.P.Idle[(int)(g.Clock / 7) % f.P.Idle.Length]] : ["Walk softly, Keeper."]; if (f.For is not { } q) { Play(Fill(idle), me, f.A, null); return; }
+        Look(f); string me = f.P.Name; var small = Story.Idle(f.P.Id, Journey.Current(Save)?.Number ?? 99) ?? []; string[] idle = small.Length > 0 ? [small[(int)(g.Clock / 7) % small.Length]] : ["Walk softly, Keeper."]; if (f.For is not { } q) { Play(Fill(idle), me, f.A, null); return; }
         if (f.Offers) { var hello = Fill([.. Words(q, -1), .. Words(q, 0), .. Last(q, 0) ? Words(q, 1) : []]); Play(hello.Length > 0 ? hello : Fill([q.Summary]), me, f.A, () => { var news = Journey.Start(Save, q); news.AddRange(Journey.Report(Save, new Deed(StepKind.Talk, Host.Territory, f.P.Id), q)); Show(news, q); }); return; }
         if (f.Helps) { var w = Fill(Story.Lines("otherway", 0) ?? []); Play(w.Length > 0 ? w : ["That one is being difficult, isn't it? Leave it with me. I know a way round, and nobody will mind."], me, f.A, () => Show(Journey.SeeTo(Save, q))); return; }
         var n = Journey.At(Save, q); var pages = Fill([.. n.Step == 0 ? Words(q, -1) : [], .. Words(q, n.Step)]); var thanks = Last(q, n.Step) ? Fill(Words(q, q.Steps.Length)) : [];
@@ -168,7 +171,7 @@ public sealed class Tale(KithGame g)
 
     // --- Who stands where ---
     /// <summary>What somebody is here for: the quest they are needed for, one they have to offer, or nothing. False if they aren't in this zone.</summary>
-    bool Wants(StoryPerson p, out Spot at, out Quest? q, out bool next, out bool offers, out bool helps)
+    bool Wants(StoryPerson p, out StorySpot at, out Quest? q, out bool next, out bool offers, out bool helps)
     {
         next = offers = helps = false; q = null; at = p.At; var first = Next?.Quest; foreach (var a in Journey.Active(Save).OrderBy(x => x != first))
         {
@@ -190,7 +193,7 @@ public sealed class Tale(KithGame g)
         }
     }
     /// <summary>Finds somebody a place on real ground: as near their spot as there is room, and beside you if there is none at all or nobody knows where it is.</summary>
-    bool Stand(Actor a, StoryPerson p, Spot at, string key)
+    bool Stand(Actor a, StoryPerson p, StorySpot at, string key)
     {
         var you = Host.PlayerPos; if (at.Territory == 0) { if (g.Pace > 1) return false; g.Beside(a, 3.4f, 1.2f); return true; } if (!tries.TryGetValue(key, out var t)) t = tries[key] = (0, you, g.Clock);
         if (Target(at, out bool by) is not { } spot) { if (inZone < 20 || g.Pace > 1) return false; g.Beside(a, 3.4f, 1.2f); return true; } float far = Flat(spot, you); if (far > 58) { tries.Remove(key); return false; }
@@ -201,7 +204,7 @@ public sealed class Tale(KithGame g)
     }
     MapPlace? Find(string place) { string key = Journey.Plain(place); MapPlace? best = null; float near = float.MaxValue; foreach (var p in Host.Places) if (Journey.Plain(p.Key) == key) { float d = Flat(new(p.X, 0, p.Z), Host.PlayerPos); if (d < near) (best, near) = (p, d); } return best; }
     /// <summary>Where a spot is in this zone. The height is only sure for an aetheryte you can see. Null while nobody knows.</summary>
-    Vector3? Target(Spot at, out bool aetheryte)
+    Vector3? Target(StorySpot at, out bool aetheryte)
     {
         aetheryte = false; float y = Host.PlayerPos.Y; if (at.Place != "" && Find(at.Place) is { } p) return new(p.X, y, p.Z); aetheryte = true; if (Host.Aetheryte is { } seen) return seen;
         MapPlace? best = null; float near = float.MaxValue; foreach (var q in Host.Places) if (q.Aetheryte) { float d = Flat(new(q.X, 0, q.Z), Host.PlayerPos); if (d < near) (best, near) = (q, d); } return best is { } b ? new(b.X, y, b.Z) : null;
