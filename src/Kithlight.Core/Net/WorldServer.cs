@@ -18,8 +18,8 @@ public sealed class WorldServer : IDisposable
     }
     sealed class Invite { public int Id; public required Client From, To; public InviteKind Kind; public long Until; }
     /// <summary>A place in a duel. It stays taken for a while when its Keeper's connection drops.</summary>
-    sealed class Seat { public Client? C; public required NetPlayer P; public required Guid Tok; public List<Kith>? Team; public BattleAction?[]? Act; public int MissedInARow, Missed; public long Until, Left, AwaySince, AwayUntil, Patience; public readonly List<(int N, byte[] Line)> Sent = new(); }
-    sealed class Duel { public required Seat[] S; public BattleEngine? E; public int Turn; public long Until; public bool Away => S[0].C is null || S[1].C is null; }
+    sealed class Seat { public Client? C; public required NetPlayer P; public required Guid Tok; public List<Kith>? Team; public BattleAction?[]? Act; /* chosen in time, rather than for them */ public bool Own; public int MissedInARow, Missed; public long Until, Left, AwaySince, AwayUntil, Patience; public readonly List<(int N, byte[] Line)> Sent = new(); }
+    sealed class Duel { public required Seat[] S; public BattleEngine? E; /* who was last seen on each spot */ public readonly FighterView?[,] Out = new FighterView?[2, 2]; public int Turn; public long Until; public bool Away => S[0].C is null || S[1].C is null; }
     sealed class Trade { public required Client[] C; public Kith?[] Offer = new Kith?[2]; public bool[] Ready = new bool[2], Held = new bool[2]; public int[] Rev = new int[2]; public Guid Id; public long Until; }
 
     readonly object gate = new(); readonly int port, max; readonly byte[] pass; readonly Dictionary<int, Client> clients = new(); readonly Dictionary<int, Invite> invites = new(); readonly List<Duel> duels = new(); readonly List<Trade> settling = new();
@@ -178,14 +178,22 @@ public sealed class WorldServer : IDisposable
             case "team":
                 {
                     if (c.Duel is not { E: null } d) return; int s = Side(d, c); if (d.S[s].Team is not null) return; var team = (m.Team ?? new()).Take(BattleRules.MaxTeam).Where(k => KithFactory.Sanitize(k)).ToList(); if (team.Count == 0) { EndDuel(d, 1 - s, "No kith to battle with."); return; } d.S[s].Team = team;
-                    if (d.S[0].Team is null || d.S[1].Team is null) return; d.E = new BattleEngine(d.S[0].Team!, d.S[1].Team!, false, RandomNumberGenerator.GetInt32(int.MaxValue), true) { Duel = true }; var open = d.E.Start(); d.Turn = 1; Say($"{d.S[0].P.Name} and {d.S[1].P.Name} begin a duel.");
-                    for (int k = 0; k < 2; k++) Tell(d, k, new Msg { T = "duel", Who = d.S[1 - k].P, Ev = For(open, k), N = d.Turn }); Await(d); return;
+                    if (d.S[0].Team is null || d.S[1].Team is null) return; List<BattleEvent>[] open; try { d.E = new BattleEngine(d.S[0].Team!, d.S[1].Team!, false, RandomNumberGenerator.GetInt32(int.MaxValue), true) { Duel = true }; open = Told(d, d.E.Start()); } catch (Exception e) when (e is not OutOfMemoryException) { CallOff(d, e); return; } d.Turn = 1; Say($"{d.S[0].P.Name} and {d.S[1].P.Name} begin a duel.");
+                    for (int k = 0; k < 2; k++) Tell(d, k, new Msg { T = "duel", Who = d.S[1 - k].P, Ev = open[k], N = d.Turn }); if (d.E.Over) EndDuel(d, d.E.Result, ""); else Await(d); return;
                 }
             case "act":
                 {
                     // The number says which turn they were looking at. Anything else came too late, and must not count for the next one.
-                    if (c.Duel is not { E: not null } d || m.Acts is null || m.N != d.Turn) return; int s = Side(d, c); if (!Wanted(d, s) || d.S[s].Act is not null) return;
-                    var acts = new[] { m.Acts.ElementAtOrDefault(0), m.Acts.ElementAtOrDefault(1) }; string why = ""; bool fine = true; for (int i = 0; i < 2 && fine; i++) if (d.E.NeedsSwap(s, i) || d.E.Standing(s, i) && !d.E.NeedsSwap(s)) fine = d.E.IsLegal(s, i, acts[i], out why); else acts[i] = null; if (fine && acts[0] is { Type: ActionType.Swap } x && acts[1] is { Type: ActionType.Swap } y && x.Index == y.Index) (fine, why) = (false, "They can't both be the same kith."); if (!fine) { c.Send(new Msg { T = "note", S = why }); c.Send(new Msg { T = "go", Ok = d.E.NeedsSwap(s), N = d.Turn }); return; } d.S[s].Act = acts; d.S[s].MissedInARow = 0; if (!TryTurn(d)) Clock(d); return;
+                    if (c.Duel is not { E: not null } d || m.Acts is null || m.N != d.Turn) return; int s = Side(d, c); var seat = d.S[s]; if (!Wanted(d, s)) return;
+                    // Until the other side is in too, a new choice takes the place of the old one, but only within their own time
+                    bool again = seat.Act is not null; if (again && !InTime(d, seat)) { c.Send(new Msg { T = "note", S = "Too late to change your mind." }); return; }
+                    if (!Legal(d.E, s, m.Acts, out var acts, out string why)) { c.Send(new Msg { T = "note", S = why }); if (!again) c.Send(new Msg { T = "go", Ok = d.E.NeedsSwap(s), N = d.Turn }); return; }
+                    seat.Act = acts; seat.Own = true; if (!TryTurn(d) && !again) Clock(d); return;
+                }
+            case "rethink":
+                {
+                    if (c.Duel is not { E: not null } d || m.N != d.Turn) return; int s = Side(d, c); var seat = d.S[s]; if (seat.Act is null) return; if (!InTime(d, seat)) { c.Send(new Msg { T = "note", S = "Too late to change your mind." }); return; }
+                    seat.Act = null; seat.Own = false; c.Send(new Msg { T = "go", Ok = d.E.NeedsSwap(s), N = d.Turn }); Clock(d); return;
                 }
             case "forfeit": if (c.Duel is { } fd) EndDuel(fd, 1 - Side(fd, c), $"{c.P.Name} gave up the duel."); return;
             case "offer":
@@ -231,24 +239,50 @@ public sealed class WorldServer : IDisposable
 
     // --- Duels ---
     static FighterView? Hide(FighterView? v) => v is null ? null : new FighterView { Slot = v.Slot, Species = v.Species, Name = v.Name, Level = v.Level, Prismatic = v.Prismatic, Hp = v.Hp, MaxHp = v.MaxHp, Stamina = v.Stamina, MaxStamina = v.MaxStamina, Spent = v.Spent, Steps = v.Steps, Conditions = v.Conditions, TeamIndex = v.TeamIndex, TeamAlive = v.TeamAlive, TeamSize = v.TeamSize };
-    static List<BattleEvent> For(List<BattleEvent> ev, int side) => ev.Select(e => new BattleEvent { Kind = e.Kind, Side = side == 0 ? e.Side : 1 - e.Side, Slot = e.Slot, TargetSide = e.TargetSide < 0 ? -1 : side == 0 ? e.TargetSide : 1 - e.TargetSide, TargetSlot = e.TargetSlot, Status = e.Status, Stat = e.Stat, Text = e.Text, MoveKey = e.MoveKey, Value = e.Value, Multiplier = e.Multiplier, Critical = e.Critical, View = e.Side == side ? e.View : Hide(e.View), Result = side == 1 && (e.Result is 0 or 1) && e.Kind == EventKind.End ? 1 - e.Result : e.Result }).ToList();
+    static BattleEvent Seen(BattleEvent e, int side, string text) => new() { Kind = e.Kind, Side = side == 0 ? e.Side : 1 - e.Side, Slot = e.Slot, TargetSide = e.TargetSide < 0 ? -1 : side == 0 ? e.TargetSide : 1 - e.TargetSide, TargetSlot = e.TargetSlot, Status = e.Status, Stat = e.Stat, Text = text, MoveKey = e.MoveKey, Value = e.Value, Multiplier = e.Multiplier, Critical = e.Critical, View = e.Side == side ? e.View : Hide(e.View), Result = side == 1 && (e.Result is 0 or 1) && e.Kind == EventKind.End ? 1 - e.Result : e.Result };
+    /// <summary>The same story as each side sees it. The engine words it for the first player, so whoever steps in is announced anew for the second.</summary>
+    static List<BattleEvent>[] Told(Duel d, List<BattleEvent> ev)
+    {
+        var l = new[] { new List<BattleEvent>(ev.Count), new List<BattleEvent>(ev.Count) }; foreach (var e in ev)
+        {
+            string text = e.Text; if (e.Kind == EventKind.Switch && text != "" && e.View is { } v)
+            {
+                bool own = e.Side == 1; if (d.Turn == 0) { var all = ev.Where(x => x.Kind == EventKind.Switch && x.Side == e.Side && x.View is not null).Select(x => x.View!.Name).ToList(); string who = string.Join(" and ", all); text = own ? $"Go on, {who}!" : $"{who} {(all.Count > 1 ? "step" : "steps")} forward!"; }
+                else if (d.Out[e.Side, e.Slot] is { Hp: > 0 } was) text = own ? $"Come back, {was.Name}. Your turn, {v.Name}!" : $"{was.Name} steps back, and {v.Name} steps in."; else text = own ? $"Your turn, {v.Name}!" : $"{v.Name} steps in.";
+            }
+            l[0].Add(Seen(e, 0, e.Text)); l[1].Add(Seen(e, 1, text)); if (e.View is not null) d.Out[e.Side, e.Slot] = e.View;
+        }
+        return l;
+    }
+    /// <summary>Checks what one side wants to do, both spots together. Spots that have nothing to choose come out empty, whatever was sent for them.</summary>
+    static bool Legal(BattleEngine e, int s, BattleAction?[] sent, out BattleAction?[] acts, out string why)
+    {
+        acts = new BattleAction?[BattleRules.Spots]; why = ""; bool filling = e.NeedsSwap(0) || e.NeedsSwap(1); for (int i = 0; i < acts.Length; i++)
+        {
+            if (!(filling ? e.NeedsSwap(s, i) : e.Standing(s, i))) continue; var a = i < sent.Length ? sent[i] : null; if (!e.IsLegal(s, i, a, out why)) return false; acts[i] = a;
+        }
+        if (acts[0] is { Type: ActionType.Swap } x && acts[1] is { Type: ActionType.Swap } y && x.Index == y.Index) { why = "They can't both be the same kith."; return false; } return true;
+    }
+    static bool InTime(Duel d, Seat s) => d.Away || s.Until > Now;
+    void CallOff(Duel d, Exception e) { Say($"A duel was called off: {e.GetType().Name}"); EndDuel(d, 2, "The duel was called off."); }
     /// <summary>Sends part of the story, and keeps it in case their connection drops before it arrives.</summary>
     static void Tell(Duel d, int k, Msg m) { var b = Wire.Pack(m); var s = d.S[k]; s.Sent.Add((m.N, b)); if (s.Sent.Count > 24) s.Sent.RemoveAt(0); s.C?.Send(b); }
     static bool Wanted(Duel d, int s) => d.E is not null && (!(d.E.NeedsSwap(0) || d.E.NeedsSwap(1)) || d.E.NeedsSwap(s));
     /// <summary>Everyone gets the full time for a turn, and half after letting one slip by, so nobody can be kept waiting on purpose for long.</summary>
     void Await(Duel d)
     {
-        foreach (var s in d.S) { s.Act = null; s.Left = TurnSeconds * 1000L / (s.MissedInARow > 0 ? 2 : 1); s.Until = Now + s.Left; } for (int k = 0; k < 2; k++) if (Wanted(d, k)) d.S[k].C?.Send(new Msg { T = "go", Ok = d.E!.NeedsSwap(k), N = d.Turn }); Clock(d);
+        foreach (var s in d.S) { s.Act = null; s.Own = false; s.Left = TurnSeconds * 1000L / (s.MissedInARow > 0 ? 2 : 1); s.Until = Now + s.Left; } for (int k = 0; k < 2; k++) if (Wanted(d, k)) d.S[k].C?.Send(new Msg { T = "go", Ok = d.E!.NeedsSwap(k), N = d.Turn }); Clock(d);
     }
-    /// <summary>Tells both sides how long is left, whose turn it is, and whether someone is being waited for.</summary>
+    /// <summary>Tells both sides how long is left, whose turn it is, whether the other has chosen (never what), and whether someone is being waited for.</summary>
     void Clock(Duel d)
     {
-        for (int k = 0; k < 2; k++) if (d.S[k].C is { } c) { var foe = d.S[1 - k]; bool away = foe.C is null, mine = Wanted(d, k) && d.S[k].Act is null; long ms = (away ? foe.AwayUntil : d.E is null ? d.Until : mine ? d.S[k].Until : foe.Until) - Now; c.Send(new Msg { T = "clock", V = (int)Math.Max(0, ms), Ok = mine, R1 = away, S = away ? $"{foe.P.Name} lost their connection. Waiting for them to come back." : null }); }
+        for (int k = 0; k < 2; k++) if (d.S[k].C is { } c) { var foe = d.S[1 - k]; bool away = foe.C is null, mine = Wanted(d, k) && d.S[k].Act is null; long ms = (away ? foe.AwayUntil : d.E is null ? d.Until : mine ? d.S[k].Until : foe.Until) - Now; c.Send(new Msg { T = "clock", V = (int)Math.Max(0, ms), Ok = mine, R1 = away, R2 = foe.Act is not null, S = away ? $"{foe.P.Name} lost their connection. Waiting for them to come back." : null }); }
     }
     bool TryTurn(Duel d)
     {
         for (int k = 0; k < 2; k++) if (d.S[k].Act is null && Wanted(d, k)) return false;
-        var ev = d.E!.Resolve(d.S[0].Act, d.S[1].Act); d.Turn++; for (int k = 0; k < 2; k++) Tell(d, k, new Msg { T = "turn", Ev = For(ev, k), N = d.Turn }); if (d.E.Over) EndDuel(d, d.E.Result, ""); else Await(d); return true;
+        foreach (var s in d.S) if (s.Own) s.MissedInARow = 0; List<BattleEvent>[] ev; try { ev = Told(d, d.E!.Resolve(d.S[0].Act, d.S[1].Act)); } catch (Exception e) when (e is not OutOfMemoryException) { CallOff(d, e); return true; }
+        d.Turn++; for (int k = 0; k < 2; k++) Tell(d, k, new Msg { T = "turn", Ev = ev[k], N = d.Turn }); if (d.E.Over) EndDuel(d, d.E.Result, ""); else Await(d); return true;
     }
     void WaitFor(Duel d, Seat s) { if (!d.S.Any(x => x != s && x.C is null)) foreach (var x in d.S) x.Left = Math.Max(0, x.Until - Now); s.AwaySince = Now; s.AwayUntil = Now + Math.Min((long)(GraceSeconds * 1000), s.Patience); Clock(d); }
     void Resume(Duel d, Seat s, Client c, int seen)
@@ -264,7 +298,7 @@ public sealed class WorldServer : IDisposable
     void TickDuel(Duel d, long now)
     {
         if (d.Away) { foreach (var s in d.S) if (s.C is null && s.AwayUntil < now) { int k = Array.IndexOf(d.S, s); EndDuel(d, d.S[1 - k].C is null ? 2 : 1 - k, d.S[1 - k].C is null ? "Both connections dropped." : $"{s.P.Name} didn't come back in time."); return; } return; }
-        if (d.E is null) { if (d.Until >= now) return; EndDuel(d, d.S[0].Team is null && d.S[1].Team is null ? 2 : d.S[0].Team is null ? 1 : 0, "The duel never got started."); return; }
+        if (d.E is null) { if (d.Until >= now) return; EndDuel(d, d.S[0].Team is null == d.S[1].Team is null ? 2 : d.S[0].Team is null ? 1 : 0, "The duel never got started."); return; }
         // Out of time: the kith rest. Three in a row, or six in all, and the duel is over.
         int quit = -1; bool late = false; for (int k = 0; k < 2; k++) if (d.S[k].Act is null && d.S[k].Until < now && Wanted(d, k)) { late = true; var s = d.S[k]; s.Missed++; if (++s.MissedInARow >= 3 || s.Missed >= 6) quit = quit == -1 ? k : 2; s.Act = d.E.NeedsSwap(k) ? d.E.ChooseAi(k) : [new BattleAction { Type = ActionType.Rest }, new BattleAction { Type = ActionType.Rest }]; }
         if (quit >= 0) EndDuel(d, quit == 2 ? 2 : 1 - quit, quit == 2 ? "You both ran out of time." : $"{d.S[quit].P.Name} ran out of time."); else if (late && !TryTurn(d)) Clock(d);
@@ -276,7 +310,7 @@ public sealed class WorldServer : IDisposable
         {
             if (!Running) return; long now = Now; foreach (var i in invites.Values.Where(i => i.Until < now).ToList()) CloseInvite(i, "No answer.");
             // Nothing that goes wrong in one duel may reach the others, or the game this may be running in
-            foreach (var d in duels.ToList()) try { TickDuel(d, now); } catch (Exception e) when (e is not OutOfMemoryException) { Say($"A duel was called off: {e.GetType().Name}"); EndDuel(d, 2, "The duel was called off."); }
+            foreach (var d in duels.ToList()) try { TickDuel(d, now); } catch (Exception e) when (e is not OutOfMemoryException) { CallOff(d, e); }
             foreach (var t in settling.Where(t => t.Until < now).ToList()) EndTrade(t, "That took too long, so nothing changed hands.");
             foreach (var c in clients.Values.Where(c => c.CloseAt < now || now - c.Last > (c.In ? IdleSeconds * 1000.0 : HelloSeconds * 1000)).ToList()) { Drop(c, false); c.Kill(); }
             foreach (var c in clients.Values.Where(c => c.Duel is not null && now - c.Last > 15000).ToList()) { Drop(c, false); c.Kill(); }

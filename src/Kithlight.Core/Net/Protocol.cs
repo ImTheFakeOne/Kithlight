@@ -29,11 +29,20 @@ public sealed class Msg
 [JsonSerializable(typeof(Msg))] sealed partial class WireJson : JsonSerializerContext;
 static class Wire
 {
-    /// <summary>3: trades are settled in two steps, duels survive a dropped connection.</summary>
+    /// <summary>3: trades are settled in two steps, duels survive a dropped connection. 4: two against two, with an action for each spot.</summary>
     public const int Version = 4;
     /// <summary>The longest line a world accepts before and after the greeting, and the longest a player accepts.</summary>
     public const int MaxHello = 4096, MaxLine = 65536, MaxFromWorld = 262144;
-    static readonly System.Text.Json.Serialization.Metadata.JsonTypeInfo<Msg> Shape = new WireJson(new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault, MaxDepth = 16, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Msg;
+    static readonly System.Text.Json.Serialization.Metadata.JsonTypeInfo<Msg> Shape = MakeShape();
+    static System.Text.Json.Serialization.Metadata.JsonTypeInfo<Msg> MakeShape()
+    {
+        // Zeroes are left out, and the reader fills in what a new object starts with. Where that isn't zero, a zero has to be sent: spot 0 is a real target.
+        var o = new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault, MaxDepth = 16, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, TypeInfoResolver = System.Text.Json.Serialization.Metadata.JsonTypeInfoResolver.WithAddedModifier(new WireJson(), t =>
+        {
+            if (t.Type == typeof(BattleAction) || t.Type == typeof(BattleEvent)) foreach (var p in t.Properties) if (p.Name is nameof(BattleAction.Target) or nameof(BattleEvent.TargetSide) or nameof(BattleEvent.TargetSlot) or nameof(BattleEvent.Multiplier)) p.ShouldSerialize = static (_, _) => true;
+        }) };
+        return (System.Text.Json.Serialization.Metadata.JsonTypeInfo<Msg>)o.GetTypeInfo(typeof(Msg));
+    }
     public static byte[] Pack(Msg m) { var b = JsonSerializer.SerializeToUtf8Bytes(m, Shape); var r = new byte[b.Length + 1]; b.CopyTo(r, 0); r[^1] = (byte)'\n'; return r; }
     public static bool IsNetworkTrouble(Exception e) => e is IOException or OperationCanceledException or ObjectDisposedException or System.Net.Sockets.SocketException;
     /// <summary>Reads lines, refusing any that grow past the limit. An unreadable line comes back as null; the end of the list means the other side is gone.</summary>
