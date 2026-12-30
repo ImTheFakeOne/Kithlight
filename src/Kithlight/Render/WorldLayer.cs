@@ -30,7 +30,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     readonly Func<bool> wanted; readonly object gate = new(); readonly FrameSwap swap = new(); readonly FrameWatch watch; readonly Dictionary<nint, Look> looks = new(256); readonly SceneCamera[] choices = new SceneCamera[CameraChoice.Choices];
     WorldRenderer? renderer; CameraProof? proof; Hook<SetTargets>? hook; Task? making; nint hookedAt; int rehooks, inside, drawingThread, hookThread, uiThread; volatile bool ready, closing, momentOff, gaveUp, wasOn;
     // Set by the hook, read and cleared by the main thread.
-    int drew, seen; Matrix4x4 last, before; bool haveLast, haveBefore; SceneCamera camera; bool haveCamera; Vector2 drawnSize, nudge; long lookNumber = -1, lastInFrame, lastSeen; int pass; bool sampled;
+    int drew, seen; Matrix4x4 last, before; bool haveLast, haveBefore; SceneCamera camera; bool haveCamera; Vector2 drawnSize, nudge; long lookNumber = -1, lastHeard, lastInFrame, lastSeen; int pass; bool sampled;
     int inFrameFails, onTopFails, noDepth, streak, notes; Step step; string trouble = "", sizeFrom = "", pictureText = "none yet", depthText = "none yet", lawFrom = ""; Vector2 size; DepthLaw law; nint depthNow; uint screenW, screenH; StringBuilder? tape; volatile bool wantTape; volatile string? taped;
 
     public WorldLayer(Func<bool> wanted) { this.wanted = wanted; watch = new(this); Svc.Pi.UiBuilder.Draw += OnUiDraw; Svc.Pi.UiBuilder.ResizeBuffers += OnResize; }
@@ -110,7 +110,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         long now = Environment.TickCount64; if (now - swap.LastSubmit > FrameSwap.Lifetime) return; var dev = Device.Instance(); if (dev == null || c != dev->D3D11DeviceContext || !Monitor.TryEnter(gate)) return;
         try
         {
-            if (closing || renderer is null) return; var rt = RenderTargetManager.Instance(); if (rt == null || rt->DepthStencil == null || dev->SwapChain == null) return; hookThread = Environment.CurrentManagedThreadId;
+            if (closing || renderer is null) return; if (now - lastHeard > FrameSwap.Lifetime) { looks.Clear(); watch.Forget(); } lastHeard = now; /* After a pause the old views may be gone and their addresses used again. */ var rt = RenderTargetManager.Instance(); if (rt == null || rt->DepthStencil == null || dev->SwapChain == null) return; hookThread = Environment.CurrentManagedThreadId;
             watch.SceneDepth = (nint)rt->DepthStencil->D3D11Texture2D; watch.BackBuffer = dev->SwapChain->BackBuffer == null ? 0 : (nint)dev->SwapChain->BackBuffer->D3D11Texture2D; watch.ScreenW = (int)dev->Width; watch.ScreenH = (int)dev->Height;
             if (watch.OnScene) LeavePass(c); nint colour = n > 0 && colours != null ? (nint)colours[0] : 0; bool draw = watch.Bind((int)n, colour, (nint)depth);
             if (watch.Number != lookNumber) { NewFrame(c); draw = false; } if (tape is not null) Write(n, colour, (nint)depth, draw); if (draw && dev->RequestResolutionChange == 0) DrawInFrame(c, (ID3D11Texture2D*)watch.Picture, now);
