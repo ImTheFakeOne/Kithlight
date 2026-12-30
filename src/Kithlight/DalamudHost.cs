@@ -25,7 +25,7 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
     public DalamudHost(Settings cfg, Action saveCfg)
     {
         this.cfg = cfg; this.saveCfg = saveCfg; mixer = new Mixer(m => Svc.Log.Warning(m)); atlas = Svc.Pi.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, false, "Kithlight"); IFontHandle F(float px) => atlas.NewDelegateFontHandle(e => e.OnPreBuild(t => t.AddDalamudDefaultFont(px))); small = F(20); mid = F(32); big = F(54);
-        Svc.Addons.RegisterListener(AddonEvent.PreDraw, Hud, OnHudDraw); if (cfg.MusicMutedByUs) MuteGame(false); Layer = new WorldLayer(() => cfg.InWorld);
+        Svc.Addons.RegisterListener(AddonEvent.PreDraw, Hud, OnHudDraw); if (cfg.MusicMutedByUs) MuteGame(false); Layer = new WorldLayer(() => cfg.InWorld, new FirstSteps(typeof(DalamudHost).Assembly.GetName().Version?.ToString() ?? "", cfg.DrawMark, m => { cfg.DrawMark = m; saveCfg(); }));
     }
     public void Dispose() { Layer.Dispose(); Svc.Addons.UnregisterListener(OnHudDraw); ShowNativeHud(true); MuteGame(false); mixer.Dispose(); small.Dispose(); mid.Dispose(); big.Dispose(); atlas.Dispose(); }
 

@@ -6,7 +6,7 @@ public sealed class Plugin : IDalamudPlugin
     readonly DalamudHost host; readonly KithGame game; readonly Settings cfg; int trouble; bool triedAuto;
     public Plugin(IDalamudPluginInterface pi)
     {
-        pi.Create<Svc>(); string dir = pi.ConfigDirectory.FullName, settings = Path.Combine(dir, "settings.json"); cfg = Settings.Load(settings, pi.AssemblyLocation.Directory is { } d ? Path.Combine(d.FullName, "world.json") : null); host = new DalamudHost(cfg, () => cfg.Save(settings)); game = new KithGame(host, cfg, dir);
+        pi.Create<Svc>(); string dir = pi.ConfigDirectory.FullName, settings = Path.Combine(dir, "settings.json"); cfg = Settings.Load(settings, pi.AssemblyLocation.Directory is { } d ? Path.Combine(d.FullName, "world.json") : null); host = new DalamudHost(cfg, () => cfg.Save(settings)); try { game = new KithGame(host, cfg, dir); } catch { host.Dispose(); throw; }
         foreach (var c in new[] { "/kith", "/kithlight" }) Svc.Commands.AddHandler(c, new CommandInfo((_, a) => Command(a)) { HelpMessage = "Turn Kithlight on or off. \"/kith render\" tells how kith are being drawn, for bug reports", ShowInHelp = c == "/kith" });
         Svc.Framework.Update += Tick; pi.UiBuilder.Draw += Draw; pi.UiBuilder.OpenMainUi += Toggle; pi.UiBuilder.OpenConfigUi += Config;
     }
@@ -30,6 +30,6 @@ public sealed class Plugin : IDalamudPlugin
     void Fault(Exception e) { Svc.Log.Error(e, "Kithlight had a problem"); if (++trouble < 5) return; trouble = 0; try { game.Leave(); } catch (Exception x) { Svc.Log.Error(x, "Leaving failed"); } host.ShowNativeHud(true); Svc.Chat.PrintError("Kithlight ran into a problem and switched itself off. Your progress is saved. /xllog has the details."); }
     public void Dispose()
     {
-        var pi = Svc.Pi; Svc.Framework.Update -= Tick; pi.UiBuilder.Draw -= Draw; pi.UiBuilder.OpenMainUi -= Toggle; pi.UiBuilder.OpenConfigUi -= Config; foreach (var c in new[] { "/kith", "/kithlight" }) Svc.Commands.RemoveHandler(c); game.Dispose(); host.Dispose();
+        var pi = Svc.Pi; Svc.Framework.Update -= Tick; pi.UiBuilder.Draw -= Draw; pi.UiBuilder.OpenMainUi -= Toggle; pi.UiBuilder.OpenConfigUi -= Config; foreach (var c in new[] { "/kith", "/kithlight" }) Svc.Commands.RemoveHandler(c); try { game.Dispose(); } finally { host.Dispose(); } // The host holds the hook, so it goes whatever happens.
     }
 }
