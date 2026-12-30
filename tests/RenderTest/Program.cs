@@ -30,8 +30,8 @@ static unsafe class Program
 
     static int Main(string[] args)
     {
-        if (args.Length > 0) dir = args[0]; Directory.CreateDirectory(dir); rig = new Rig(); Console.WriteLine($"Device: {rig.Kind}"); var sw = Stopwatch.StartNew(); day = new Scene(Home); night = new Scene(Home, true); WorldRenderer r; try { r = new WorldRenderer(rig.D); } catch (Exception e) { Console.WriteLine(e.Message); return 1; } Console.WriteLine($"Shaders compiled in {sw.ElapsedMilliseconds} ms");
-        Pictures(r); Hiding(r); Fading(r); Ground(r); Formats(r); Apart(r); Far(r); States(r); Sizes(r); Window(r); r.Dispose(); Leaks(); foreach (var m in rig.Complaints().Distinct().Take(20)) Ok(false, "Direct3D: " + m); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); Speed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
+        if (args is ["numbers"]) { Arriving.Numbers(Ok); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0; } if (args.Length > 0) dir = args[0]; Directory.CreateDirectory(dir); Arriving.Numbers(Ok); rig = new Rig(); Console.WriteLine($"Device: {rig.Kind}"); var sw = Stopwatch.StartNew(); day = new Scene(Home); night = new Scene(Home, true); WorldRenderer r; try { r = new WorldRenderer(rig.D); } catch (Exception e) { Console.WriteLine(e.Message); return 1; } Console.WriteLine($"Shaders compiled in {sw.ElapsedMilliseconds} ms");
+        Pictures(r); Hiding(r); Fading(r); Ground(r); Formats(r); Apart(r); Far(r); States(r); Sizes(r); Window(r); Arrives(r); r.Dispose(); Leaks(); foreach (var m in rig.Complaints().Distinct().Take(20)) Ok(false, "Direct3D: " + m); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); Speed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
     }
 
     static void Pictures(WorldRenderer r)
@@ -122,13 +122,18 @@ static unsafe class Program
     }
 
     [System.Runtime.InteropServices.DllImport("user32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern nint CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint p);
-    /// <summary>A real window: resizing fails while anybody still holds its picture.</summary>
+    /// <summary>A real window: resizing fails while anybody still holds its picture, and the renderer never does.</summary>
     static void Window(WorldRenderer r)
     {
         if (!OperatingSystem.IsWindows()) return; var wnd = CreateWindowExW(0, "STATIC", "kith", 0, 0, 0, 640, 360, 0, 0, 0, 0); IDXGIDevice* dx = null; var id = IID.IID_IDXGIDevice; Gpu.Check(rig.D->QueryInterface(&id, (void**)&dx), "IDXGIDevice"); IDXGIAdapter* ad = null; dx->GetAdapter(&ad); IDXGIFactory* fa = null; id = IID.IID_IDXGIFactory; Gpu.Check(ad->GetParent(&id, (void**)&fa), "IDXGIFactory");
-        var sd = new DXGI_SWAP_CHAIN_DESC { BufferCount = 2, BufferDesc = new() { Width = 640, Height = 360, Format = DXGI_FORMAT_R8G8B8A8_UNORM }, BufferUsage = 0x20, OutputWindow = (HWND)wnd, SampleDesc = new() { Count = 1 }, Windowed = true, SwapEffect = DXGI_SWAP_EFFECT.DXGI_SWAP_EFFECT_FLIP_DISCARD }; IDXGISwapChain* sc = null; Gpu.Check(fa->CreateSwapChain((IUnknown*)rig.D, &sd, &sc), "CreateSwapChain"); rig.C->ClearState(); bool drew = true, held = false, freed = true;
-        for (int i = 0; i < 3; i++) { uint w = 640 + (uint)i * 100, h = 360; var shot = new Shot(day, new(1.6f, 2.5f, 8.6f), new(.7f, .75f, -1.2f), (int)w, (int)h, ss: 1); var z = shot.Depth(tw: (int)w, th: (int)h); ID3D11Texture2D* bb = null; id = IID.IID_ID3D11Texture2D; Gpu.Check(sc->GetBuffer(0, &id, (void**)&bb), "GetBuffer"); drew &= Paint(r, shot, bb, z, 1, Few(day)); bb->Release(); rig.C->ClearState(); rig.C->Flush(); sc->Present(0, 0); if (i == 0) held = sc->ResizeBuffers(0, w + 100, h, DXGI_FORMAT_UNKNOWN, 0).FAILED; r.ReleaseTargets(); rig.C->ClearState(); rig.C->Flush(); freed &= sc->ResizeBuffers(0, w + 100, h, DXGI_FORMAT_UNKNOWN, 0).SUCCEEDED; Free((nint)z); }
-        Ok(drew && freed && held, $"a real window's picture: drawn on, and it can be resized after ReleaseTargets (before it, resizing {(held ? "fails, as it should" : "worked too")}){r.Problem}"); Free((nint)sc, (nint)fa, (nint)ad, (nint)dx);
+        var sd = new DXGI_SWAP_CHAIN_DESC { BufferCount = 2, BufferDesc = new() { Width = 640, Height = 360, Format = DXGI_FORMAT_R8G8B8A8_UNORM }, BufferUsage = 0x20, OutputWindow = (HWND)wnd, SampleDesc = new() { Count = 1 }, Windowed = true, SwapEffect = DXGI_SWAP_EFFECT.DXGI_SWAP_EFFECT_FLIP_DISCARD }; IDXGISwapChain* sc = null; Gpu.Check(fa->CreateSwapChain((IUnknown*)rig.D, &sd, &sc), "CreateSwapChain"); rig.C->ClearState(); bool drew = true, freed = true;
+        for (int i = 0; i < 3; i++) { uint w = 640 + (uint)i * 100, h = 360; var shot = new Shot(day, new(1.6f, 2.5f, 8.6f), new(.7f, .75f, -1.2f), (int)w, (int)h, ss: 1); var z = shot.Depth(tw: (int)w, th: (int)h); ID3D11Texture2D* bb = null; id = IID.IID_ID3D11Texture2D; Gpu.Check(sc->GetBuffer(0, &id, (void**)&bb), "GetBuffer"); drew &= Paint(r, shot, bb, z, 1, Few(day)); bb->Release(); rig.C->ClearState(); rig.C->Flush(); sc->Present(0, 0); freed &= sc->ResizeBuffers(0, w + 100, h, DXGI_FORMAT_UNKNOWN, 0).SUCCEEDED; Free((nint)z); }
+        Ok(drew && freed, $"a real window's picture: drawn on, and it can be resized at once, because nothing of it is kept{r.Problem}"); Free((nint)sc, (nint)fa, (nint)ad, (nint)dx);
+    }
+
+    static void Arrives(WorldRenderer r)
+    {
+        var shot = new Shot(day, new(1.6f, 2.5f, 8.6f), new(.7f, .75f, -1.2f), ss: 1); var z = shot.Depth(); var wall = rig.Depth((_, _) => .9f, W, H, W, H); var f = Few(day); f.Shadows.Clear(); f.Rings.Clear(); f.Motes.Clear(); Arriving.Device(rig, r, Ok, W, H, shot.Px, z, wall, shot.Size(1), shot.Cam.VP, shot.Cam.Eye, f); Free((nint)z, (nint)wall);
     }
 
     static void States(WorldRenderer r)

@@ -41,6 +41,42 @@ jobs:
         if: always()
         shell: bash
         run: dotnet run --project tests/WorldTest -c Release -- "$RUNNER_TEMP/render"
+      # What many people play with: the real ReShade and RenoDX's add-on for FFXIV. Fetched here, never kept in the repository.
+      - name: Get ReShade and RenoDX
+        if: always()
+        id: shade
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP/shade"; New-Item -ItemType Directory $d -Force | Out-Null
+          curl.exe -sSfL --retry 3 -A "Mozilla/5.0" -o "$d/setup.exe" https://reshade.me/downloads/ReShade_Setup_6.8.0_Addon.exe
+          if ($LASTEXITCODE) { throw "ReShade can't be fetched" }
+          curl.exe -sSfL --retry 3 -o "$d/renodx-ffxiv.addon64" https://github.com/clshortfuse/renodx/releases/download/snapshot/renodx-ffxiv.addon64
+          if ($LASTEXITCODE) { throw "RenoDX can't be fetched" }
+          Get-AuthenticodeSignature "$d/setup.exe" | Format-List Status, @{n='By';e={$_.SignerCertificate.Subject + ' ' + $_.SignerCertificate.Thumbprint}}
+          Get-FileHash "$d/setup.exe", "$d/renodx-ffxiv.addon64" | Format-List
+          # The setup program carries a zip behind itself.
+          $b = [IO.File]::ReadAllBytes("$d/setup.exe"); $l = [Text.Encoding]::Latin1.GetString($b); $at = -1
+          do { $at = $l.IndexOf("PK" + [char]3 + [char]4, $at + 1); if ($at -lt 0) { throw "no zip in the setup program" }; $ok = $false
+            try { $z = New-Object IO.Compression.ZipArchive (New-Object IO.MemoryStream (,$b[$at..($b.Length - 1)])); $e = $z.GetEntry("ReShade64.dll"); if ($e) { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, "$d/ReShade64.dll", $true); $ok = $true } } catch { }
+          } until ($ok)
+          (Get-Item "$d/ReShade64.dll").VersionInfo | Format-List FileVersion, ProductVersion, ProductName
+      - name: Draw behind ReShade and RenoDX
+        if: always()
+        shell: pwsh
+        run: |
+          dotnet build tests/ShadeTest -c Release -v q; if ($LASTEXITCODE) { exit 1 }
+          $o = "tests/ShadeTest/bin/Release/net10.0"; $d = "$env:RUNNER_TEMP/shade"; $bad = 0
+          & "$o/ShadeTest.exe" "$env:RUNNER_TEMP/render" plain; $bad += $LASTEXITCODE
+          & "$o/ShadeTest.exe" "$env:RUNNER_TEMP/render" swap; $bad += $LASTEXITCODE
+          foreach ($kind in "dxgi", "early", "d3d11") {
+            $as = $kind -eq "early" ? "dxgi" : $kind; Copy-Item "$d/ReShade64.dll" "$o/$as.dll"; Copy-Item "$d/renodx-ffxiv.addon64" $o; Remove-Item "$o/ReShade.log*", "$o/ReShade.ini" -ErrorAction Ignore
+            Set-Content "$o/ReShade.ini" "[GENERAL]`nEffectSearchPaths=`n[OVERLAY]`nTutorialProgress=4`n"
+            $p = Start-Process "$o/ShadeTest.exe" "`"$env:RUNNER_TEMP/render`" $kind" -NoNewWindow -PassThru; $null = $p.Handle; if (-not $p.WaitForExit(120000)) { $p.Kill(); "$kind hung" }; "$kind ended with $($p.ExitCode)"; if ($p.ExitCode) { $bad++ }
+            Get-Content "$o/ReShade.log" | Select-String -NotMatch "Registering hooks|Libraries loaded|Delayed|Registered (compile|runtime)" | ForEach-Object Line | Select-Object -Last 90 | ForEach-Object { "LOG $kind $($_.Substring(0, [Math]::Min(330, $_.Length)))" }
+            Remove-Item "$o/$as.dll"
+          }
+          exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
         with:
