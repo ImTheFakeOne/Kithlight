@@ -3,7 +3,7 @@ namespace Kithlight.Core.Models;
 
 public struct KithPose { public float Time, WalkSpeed, Attack, Hurt, Faint, Seed, Stride; }
 public struct RenderView { public Matrix4x4 ViewProj; public Vector3 CameraPos; public Vector2 Origin, Size; }
-public struct RenderStyle { public Vector3 LightDir, LightColor, Ambient; public float Alpha, Flash; public Vector3 FlashColor; public bool Prismatic, Elder; /// <summary>Limbs of nearby characters. Whatever stands behind them is left undrawn, so people appear in front.</summary>
+public struct RenderStyle { public Vector3 LightDir, LightColor, Ambient; public float Alpha, Flash, /*glowing parts: 1 is nearly out, below 0 is brighter*/ Dim; public Vector3 FlashColor; public bool Prismatic, Elder; /// <summary>Limbs of nearby characters. Whatever stands behind them is left undrawn, so people appear in front.</summary>
     public IReadOnlyList<Limb>? Bodies; }
 /// <summary>A rounded piece of somebody's body, in world space.</summary>
 public readonly record struct Limb(Vector3 A, Vector3 B, float Ra, float Rb);
@@ -50,7 +50,7 @@ public static class KithRenderer
             var c2 = Vector4.Transform(new Vector4(W + N * outline, 1), v.ViewProj); if (c2.W > .05f) o.Pos[i] = Screen(c2, v);
             var toCam = Vector3.Normalize(v.CameraPos - W); float d = Vector3.Dot(N, L), lit = Smooth(-.12f, .30f, d), rim = MathF.Pow(1 - MathF.Max(0, Vector3.Dot(N, toCam)), 3) * .30f * (0.4f + .6f * lit); var b = x.C;
             if (s.Prismatic) b = Shift(b); if (s.Elder) { float g = Vector3.Dot(b, new(.3f, .59f, .11f)); b = Vector3.Lerp(b, new Vector3(1.05f, .86f, .48f) * (g * .8f + .22f), .38f); }
-            float sky = .82f + .18f * N.Y; var col = b * (s.Ambient * sky + s.LightColor * lit * .62f) + s.LightColor * rim * .55f; float glow = x.Glow; col = Vector3.Lerp(col, b * 1.12f, glow); if (glow > 0) col += b * glow * .08f * S(t * 3 + x.P.Y * 5);
+            float sky = .82f + .18f * N.Y; var col = b * (s.Ambient * sky + s.LightColor * lit * .62f) + s.LightColor * rim * .55f; float glow = x.Glow; if (s.Dim != 0) b *= 1 - s.Dim * .62f * glow; col = Vector3.Lerp(col, b * 1.12f, glow); if (glow > 0) col += b * glow * .08f * S(t * 3 + x.P.Y * 5);
             if (s.Elder) col += new Vector3(1, .8f, .4f) * rim * .6f; col = Vector3.Lerp(col, s.FlashColor == default ? Vector3.One : s.FlashColor, s.Flash); o.Color[i + n] = Pack(col, alpha); var e = b * .20f * (s.Ambient + s.LightColor * .4f); o.Color[i] = Pack(Vector3.Lerp(e, s.FlashColor == default ? Vector3.One : s.FlashColor, s.Flash), alpha);
         }
         if (inFront == 0 || mx.X < v.Origin.X || mx.Y < v.Origin.Y || mn.X > v.Origin.X + v.Size.X || mn.Y > v.Origin.Y + v.Size.Y) return false;

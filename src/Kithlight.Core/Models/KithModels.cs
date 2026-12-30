@@ -12,6 +12,7 @@ public static partial class KithModels
     {
         var b = new MeshBuilder(); if (id == Guide) { Tallow(b); return b.Build(1.25f); }
         if (id is > Rival and <= Rival + 12) { Keeper(b, ElementColor((Element)(id - Rival)), ElementDark((Element)(id - Rival))); return b.Build(1.75f); }
+        if (id >= Lantern) { LanternItem(b, id - Lantern); return b.Build(LanternHeight(id - Lantern)); }
         if (id >= Pickup) { PickupItem(b, id - Pickup); return b.Build(.42f); }
         switch (id)
         {
@@ -294,7 +295,7 @@ public static partial class KithModels
         b.Hover = .12f; b.Part(0, V(0, .3f, 0), Anim.Orbit, .8f);
         switch (kind)
         {
-            case 0: b.Ball(V(0, .24f, 0), V(.17f, .19f, .17f), 0xFFC65A, 0xD98A2B, null, .35f, 11, 8); b.Limb(V(0, .42f, 0), V(0, .56f, 0), .065f, .055f, 0xF5E7C0); b.Limb(V(0, .56f, 0), V(0, .62f, 0), .07f, .06f, 0x7A5230); break;
+            case 0: LanternItem(b, 0, 1); break;
             case 1: for (int i = 0; i < 4; i++) { float a = i * 1.57f; b.Crystal(V(MathF.Sin(a) * .06f, .08f, MathF.Cos(a) * .06f), V(MathF.Sin(a) * .20f, .44f + i * .05f, MathF.Cos(a) * .20f), .075f, 0xF2C14E, 0xFFF6D0, .5f); } break;
             case 2: b.Cap = .15f; b.Limb(V(0, .10f, 0), V(0, .34f, 0), .20f, .20f, 0xE8E0CE, 0xF7F2E4, 0, 12); b.Limb(V(0, .36f, 0), V(0, .43f, 0), .215f, .19f, 0x6E9A4B, 0x8DB95F, 0, 12); b.Leaf(V(0, .45f, 0), V(.15f, .60f, 0), V(0, 0, 1), .06f, 0x8DB95F, 0xC5DD75); b.Cap = .7f; break;
             case 3: b.Ball(V(0, .24f, 0), V(.15f, .17f, .15f), 0x8FE3EA, 0x3F9FC8, null, .3f, 11, 8); b.Limb(V(0, .38f, 0), V(0, .56f, 0), .05f, .045f, 0xD8F5F8); b.Ball(V(0, .60f, 0), .06f, 0xB58CF0, null, .2f, 8, 6); break;

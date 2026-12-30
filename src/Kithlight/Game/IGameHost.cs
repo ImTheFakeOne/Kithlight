@@ -3,7 +3,7 @@ using Kithlight.Core.Models;
 namespace Kithlight.Game;
 
 public enum GameKey { Interact, Satchel, Back, D1, D2, D3, D4, D5, D6, D7, D8, D9 }
-public enum Sfx { Click, Open, Hit, WeakSpot, Soft, Cast, Guard, Kindle, Bond, Faint, LevelUp, Evolve, Pickup, Rest, Alert, Win, Lose, Step }
+public enum Sfx { Click, Open, Hit, WeakSpot, Soft, Cast, Guard, Kindle, Bond, Faint, LevelUp, Evolve, Pickup, Rest, Alert, Win, Lose, Step, LanternThrow, LanternBright, LanternOpen, Flicker1, Flicker2, Flicker3, BreakFree, Stay }
 public enum Track { None, Road, Battle, Elder }
 public readonly record struct Passerby(string Name, string World, Vector3 Pos, float Rot);
 
