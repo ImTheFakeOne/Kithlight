@@ -28,17 +28,17 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
 
     public bool Ready => Svc.Client.IsLoggedIn && Svc.Objects.LocalPlayer is not null || Svc.Client.IsLoggedIn && Svc.Cond.Any(ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51) && home != "";
     public string Name { get; private set; } = ""; public string HomeWorld => home; public string CurrentWorld => world; public uint Territory => Svc.Client.TerritoryType; public uint Instance => Svc.Client.Instance; public bool FieldZone => isField; public string ZoneName => zoneName;
-    public Vector3 PlayerPos { get; private set; } public float PlayerRot { get; private set; } public float PlayerHeight { get; private set; } = 1.75f; public bool Mounted => Svc.Cond.Any(ConditionFlag.Mounted, ConditionFlag.RidingPillion, ConditionFlag.InFlight); public bool Typing { get; private set; } public float EorzeaHour { get; private set; } = 12; public Vector3? Aetheryte { get; private set; } public Vector4 ChatRect { get; private set; } public IReadOnlyList<Passerby> Others => others;
+    public Vector3 PlayerPos { get; private set; } public float PlayerRot { get; private set; } public bool Mounted => Svc.Cond.Any(ConditionFlag.Mounted, ConditionFlag.RidingPillion, ConditionFlag.InFlight); public bool Typing { get; private set; } public float EorzeaHour { get; private set; } = 12; public Vector3? Aetheryte { get; private set; } public Vector4 ChatRect { get; private set; } public IReadOnlyList<Passerby> Others => others;
     public bool Suspended => Svc.Objects.LocalPlayer is null || Svc.Client.IsPvP || Svc.Client.IsGPosing || Svc.Cond.Any(ConditionFlag.InCombat, ConditionFlag.BoundByDuty, ConditionFlag.BoundByDuty56, ConditionFlag.BoundByDuty95, ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51, ConditionFlag.OccupiedInCutSceneEvent, ConditionFlag.WatchingCutscene, ConditionFlag.WatchingCutscene78, ConditionFlag.Occupied, ConditionFlag.OccupiedInEvent, ConditionFlag.OccupiedInQuestEvent, ConditionFlag.Occupied33, ConditionFlag.Occupied38, ConditionFlag.Occupied39, ConditionFlag.OccupiedSummoningBell, ConditionFlag.Crafting, ConditionFlag.PreparingToCraft, ConditionFlag.Gathering, ConditionFlag.Unconscious, ConditionFlag.Diving);
 
     /// <summary>Called once per game tick, before Kithlight thinks.</summary>
     public void Refresh(bool active)
     {
         if (Svc.Objects.LocalPlayer is { } me) { PlayerPos = me.Position; PlayerRot = me.Rotation; Name = me.Name.TextValue; home = me.HomeWorld.ValueNullable?.Name.ExtractText() ?? ""; world = me.CurrentWorld.ValueNullable?.Name.ExtractText() ?? ""; }
-        if (Svc.Client.TerritoryType != terr) { terr = Svc.Client.TerritoryType; var t = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr); isField = t?.TerritoryIntendedUse.RowId == 1; zoneName = t?.PlaceName.ValueNullable?.Name.ExtractText() ?? ""; Aetheryte = null; scan = 0; }
+        if (Svc.Client.TerritoryType != terr) { terr = Svc.Client.TerritoryType; var t = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr); isField = t?.TerritoryIntendedUse.RowId == 1; zoneName = t?.PlaceName.ValueNullable?.Name.ExtractText() ?? ""; Aetheryte = null; scan = 0; bones.Clear(); }
         if (!active) { pressed.Clear(); return; }
         var fw = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance(); if (fw != null) EorzeaHour = fw->ClientTime.EorzeaTime / 3600f % 24; double now = Environment.TickCount64 / 1000.0;
-        if (now > scan) { scan = now + .5; Vector3? best = null; foreach (var o in Svc.Objects) if (o.ObjectKind == ObjectKind.Aetheryte && (best is null || Vector3.DistanceSquared(o.Position, PlayerPos) < Vector3.DistanceSquared(best.Value, PlayerPos))) best = o.Position; Aetheryte = best; PlayerHeight = Svc.Me.Race.RowId switch { 2 => 2.0f, 3 => 1.0f, 4 => 1.65f, 5 => 2.15f, 6 => 1.8f, 7 => 2.05f, 8 => 1.95f, _ => 1.75f }; var c = RaptureAtkUnitManager.Instance()->GetAddonByName("ChatLog"); ChatRect = c != null && c->IsVisible ? new(c->X, c->Y, c->X + c->GetScaledWidth(true), c->Y + c->GetScaledHeight(true)) : default; }
+        if (now > scan) { scan = now + .5; Vector3? best = null; foreach (var o in Svc.Objects) if (o.ObjectKind == ObjectKind.Aetheryte && (best is null || Vector3.DistanceSquared(o.Position, PlayerPos) < Vector3.DistanceSquared(best.Value, PlayerPos))) best = o.Position; Aetheryte = best; var c = RaptureAtkUnitManager.Instance()->GetAddonByName("ChatLog"); ChatRect = c != null && c->IsVisible ? new(c->X, c->Y, c->X + c->GetScaledWidth(true), c->Y + c->GetScaledHeight(true)) : default; }
         others.Clear(); foreach (var o in Svc.Objects.PlayerObjects) if (o is IPlayerCharacter p && p.Address != Svc.Objects.LocalPlayer?.Address) others.Add(new(p.Name.TextValue, p.HomeWorld.ValueNullable?.Name.ExtractText() ?? "", p.Position, p.Rotation)); ReadKeys();
     }
     void ReadKeys()
@@ -56,6 +56,31 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
             // The eye is the one point that projects to x = y = w = 0.
             Vector3 a = new(m.M11, m.M21, m.M31), b = new(m.M12, m.M22, m.M32), c = new(m.M14, m.M24, m.M34); float det = Vector3.Dot(a, Vector3.Cross(b, c)); var eye = MathF.Abs(det) < 1e-9f ? PlayerPos + new Vector3(0, 3, 6) : (Vector3.Cross(b, c) * -m.M41 + Vector3.Cross(c, a) * -m.M42 + Vector3.Cross(a, b) * -m.M44) / det; return new RenderView { ViewProj = m, CameraPos = eye, Origin = vp.Pos, Size = new(d->Width, d->Height) };
         }
+    }
+    // Bones that outline a person: head, spine, arms, legs and tail.
+    static readonly string[] BoneNames = ["j_kao", "j_kubi", "j_sebo_c", "j_sebo_b", "j_kosi", "j_ude_a_l", "j_ude_b_l", "j_te_l", "j_ude_a_r", "j_ude_b_r", "j_te_r", "j_asi_a_l", "j_asi_b_l", "j_asi_d_l", "j_asi_e_l", "j_asi_a_r", "j_asi_b_r", "j_asi_d_r", "j_asi_e_r", "n_sippo_a", "n_sippo_b", "n_sippo_c", "n_sippo_d", "n_sippo_e"];
+    static readonly (int A, int B, float Ra, float Rb)[] Links = [(1, 2, .065f, .14f), (2, 3, .15f, .135f), (3, 4, .135f, .15f), (0, 2, .12f, .12f), (5, 8, .07f, .07f), (5, 6, .062f, .05f), (6, 7, .05f, .04f), (8, 9, .062f, .05f), (9, 10, .05f, .04f), (11, 15, .125f, .125f), (11, 12, .10f, .07f), (12, 13, .068f, .045f), (13, 14, .05f, .045f), (15, 16, .10f, .07f), (16, 17, .068f, .045f), (17, 18, .05f, .045f), (19, 20, .06f, .075f), (20, 21, .075f, .085f), (21, 22, .085f, .08f), (22, 23, .08f, .06f)];
+    readonly Dictionary<nint, (int Count, int[] Index)> bones = new(); readonly List<Limb> limbs = new(); readonly List<(float D, nint P)> people = new(); ulong bodyFrame = ulong.MaxValue;
+    public IReadOnlyList<Limb> Bodies
+    {
+        get
+        {
+            ulong now = Svc.Pi.UiBuilder.FrameCount; if (now == bodyFrame) return limbs; bodyFrame = now; limbs.Clear(); people.Clear();
+            foreach (var o in Svc.Objects) if (o.ObjectKind is ObjectKind.Pc or ObjectKind.EventNpc or ObjectKind.BattleNpc) { float d = Vector3.DistanceSquared(o.Position, PlayerPos); if (d < 15 * 15) people.Add((d, o.Address)); }
+            people.Sort((a, b) => a.D.CompareTo(b.D)); for (int i = 0; i < people.Count && i < 10; i++) AddBody(people[i].P); return limbs;
+        }
+    }
+    /// <summary>Reads one character's current pose. Anything unexpected is skipped.</summary>
+    void AddBody(nint address)
+    {
+        var obj = (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)address; if (obj == null || obj->DrawObject == null || !obj->DrawObject->IsVisible || obj->DrawObject->GetObjectType() != FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType.CharacterBase) return;
+        var sk = ((FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase*)obj->DrawObject)->Skeleton; if (sk == null || sk->PartialSkeletonCount == 0 || sk->PartialSkeletons == null) return; var pose = sk->PartialSkeletons[0].GetHavokPose(0); if (pose == null || pose->Skeleton == null || pose->ModelPose.Data == null || pose->Skeleton->Bones.Data == null) return;
+        int n = Math.Min(pose->ModelPose.Length, pose->Skeleton->Bones.Length); if (n is <= 0 or > 2000) return; nint key = (nint)pose->Skeleton;
+        if (!bones.TryGetValue(key, out var e) || e.Count != n) { if (bones.Count > 200) bones.Clear(); var ix = new int[BoneNames.Length]; Array.Fill(ix, -1); for (int i = 0; i < n; i++) if (pose->Skeleton->Bones.Data[i].Name.String is { } name && Array.IndexOf(BoneNames, name) is >= 0 and var at) ix[at] = i; bones[key] = e = (n, ix); }
+        if (e.Index[0] < 0 || e.Index[4] < 0) return; var t = sk->Transform; Vector3 tp = t.Position, ts = t.Scale; Quaternion tr = t.Rotation; bool Bone(int i, out Vector3 w) { w = default; int b = e.Index[i]; if (b < 0) return false; ref var q = ref pose->ModelPose.Data[b].Translation; w = tp + Vector3.Transform(new Vector3(q.X, q.Y, q.Z) * ts, tr); return float.IsFinite(w.X + w.Y + w.Z); }
+        if (!Bone(0, out var head)) return; float size = Math.Clamp(pose->ModelPose.Data[e.Index[0]].Translation.Y * ts.Y / 1.45f, .72f, 1.35f);
+        if (Bone(1, out var neck) && (head - neck).LengthSquared() > 1e-6f) { var up = Vector3.Normalize(head - neck); limbs.Add(new(head + up * .03f * size, head + up * .12f * size, .125f * size, .125f * size)); }
+        foreach (var (a, b, ra, rb) in Links) if (Bone(a, out var p) && Bone(b, out var q) && Vector3.DistanceSquared(p, q) < 4) limbs.Add(new(p, q, ra * size, rb * size)); foreach (var (elbow, hand) in new[] { (6, 7), (9, 10) }) if (Bone(elbow, out var p) && Bone(hand, out var q) && (q - p).LengthSquared() > 1e-6f) limbs.Add(new(q, q + Vector3.Normalize(q - p) * .11f * size, .045f * size, .035f * size));
     }
     public bool Ground(Vector3 from, float down, out Vector3 p) { p = default; if (!BGCollisionModule.RaycastMaterialFilter(from, -Vector3.UnitY, out var hit, down)) return false; p = hit.Point; return true; }
     public bool Blocked(Vector3 a, Vector3 b) { var d = b - a; float len = d.Length(); return len > .6f && BGCollisionModule.RaycastMaterialFilter(a, d / len, out _, len - .35f); }

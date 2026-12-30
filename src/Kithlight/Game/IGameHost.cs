@@ -12,7 +12,8 @@ public interface IGameHost
 {
     bool Ready { get; } string Name { get; } string HomeWorld { get; } string CurrentWorld { get; }
     uint Territory { get; } uint Instance { get; } bool FieldZone { get; } string ZoneName { get; }
-    Vector3 PlayerPos { get; } float PlayerRot { get; } float PlayerHeight { get; }
+    Vector3 PlayerPos { get; } float PlayerRot { get; } /// <summary>The limbs of characters near you, as they are posed this frame.</summary>
+    IReadOnlyList<Limb> Bodies { get; }
     /// <summary>Real FFXIV business (combat, duties, cutscenes, loading) that Kithlight must step aside for.</summary>
     bool Suspended { get; } bool Mounted { get; } bool Typing { get; }
     RenderView View { get; } float EorzeaHour { get; } Vector3? Aetheryte { get; } Vector4 ChatRect { get; }

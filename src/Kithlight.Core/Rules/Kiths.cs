@@ -44,8 +44,10 @@ public static class KithFactory
         int b = 2 * Base(GameData.GetSpecies(k.Species), s) + k.Talents[(int)s]; var (up, down) = GameData.TemperamentStats(k.Temperament);
         float mod = s == up ? 1.1f : s == down ? .9f : 1f;
         int v = s == Stat.Vigor ? b * k.Level / 100 + k.Level + 12 : b * k.Level / 100 + 6;
-        return Math.Max(1, (int)(v * mod * (k.Elder ? s == Stat.Vigor ? 1.45f : 1.06f : 1f)));
+        return Math.Max(1, (int)(v * mod * (k.Elder ? ElderBoost(k.Level, s) : 1f)));
     }
+    /// <summary>Elders start gentle, since the first is met by a team that has barely grown, and end formidable.</summary>
+    static float ElderBoost(int level, Stat s) { float t = Math.Clamp((level - 14) / 42f, 0, 1), first = Math.Clamp((level - 14) / 6f, 0, 1); return s == Stat.Vigor ? 1.42f + .38f * first + 1.0f * t : .87f + .08f * first + .24f * t; }
     public static int MaxHp(Kith k) => GetStat(k, Stat.Vigor);
     public static int XpForLevel(int level) => level <= 1 ? 0 : (int)(0.6 * level * level * level + 6 * level);
     public static int XpReward(Kith foe, bool trainer) => Math.Max(4, (int)(GameData.GetSpecies(foe.Species).XpYield * foe.Level / 5.5f * (trainer ? 1.5f : 1f) * (foe.Elder ? 2.5f : 1f)));

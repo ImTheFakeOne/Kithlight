@@ -3,19 +3,24 @@ namespace Kithlight.Core.Models;
 
 public struct KithPose { public float Time, WalkSpeed, Attack, Hurt, Faint, Seed; }
 public struct RenderView { public Matrix4x4 ViewProj; public Vector3 CameraPos; public Vector2 Origin, Size; }
-public struct RenderStyle { public Vector3 LightDir, LightColor, Ambient; public float Alpha, Flash; public Vector3 FlashColor; public bool Prismatic, Elder, HasMask; public Vector3 MaskFoot; public float MaskRadius, MaskHeight; }
-public sealed class MeshFrame { public Vector2[] Pos = []; public uint[] Color = []; public int VertexCount; public ushort[] Indices = []; public int IndexCount; public Vector2 Min, Max; public bool Visible; internal Vector3[] W = [], N = []; internal float[] Depth = [], Key = []; internal int[] Order = []; internal Matrix4x4[] M = []; }
+public struct RenderStyle { public Vector3 LightDir, LightColor, Ambient; public float Alpha, Flash; public Vector3 FlashColor; public bool Prismatic, Elder; /// <summary>Limbs of nearby characters. Whatever stands behind them is left undrawn, so people appear in front.</summary>
+    public IReadOnlyList<Limb>? Bodies; }
+/// <summary>A rounded piece of somebody's body, in world space.</summary>
+public readonly record struct Limb(Vector3 A, Vector3 B, float Ra, float Rb);
+struct FlatLimb { public Vector2 A, B; public float Ra, Rb, Da, Db; }
+public sealed class MeshFrame { public Vector2[] Pos = []; public uint[] Color = []; public int VertexCount; public ushort[] Indices = []; public int IndexCount; public Vector2 Min, Max; public bool Visible; internal Vector3[] W = [], N = []; internal float[] Depth = [], Key = []; internal int[] Order = []; internal Matrix4x4[] M = []; internal float[] Vis = []; internal FlatLimb[] Limbs = new FlatLimb[64]; internal int LimbCount; internal byte Alpha; internal int Rim; }
 
 /// <summary>Poses a model, lights it and turns it into sorted 2D triangles.</summary>
 public static class KithRenderer
 {
+    const int Extra = 9000;
     static Matrix4x4 About(Vector3 p, Matrix4x4 r) => Matrix4x4.CreateTranslation(-p) * r * Matrix4x4.CreateTranslation(p);
     static float S(float x) => MathF.Sin(x);
     public static bool Build(KithMesh m, in KithPose p, in Matrix4x4 world, in RenderView v, in RenderStyle s, MeshFrame o)
     {
         int n = m.V.Length; o.Visible = false; o.VertexCount = o.IndexCount = 0;
-        if (o.W.Length < n) { o.W = new Vector3[n]; o.N = new Vector3[n]; o.Depth = new float[n]; o.Pos = new Vector2[n * 2]; o.Color = new uint[n * 2]; }
-        int tris = m.I.Length / 3; if (o.Key.Length < tris) { o.Key = new float[tris]; o.Order = new int[tris]; o.Indices = new ushort[m.I.Length * 2]; }
+        if (o.W.Length < n) { o.W = new Vector3[n]; o.N = new Vector3[n]; o.Depth = new float[n * 2 + Extra]; o.Pos = new Vector2[n * 2 + Extra]; o.Color = new uint[n * 2 + Extra]; o.Vis = new float[n * 2 + Extra]; }
+        int tris = m.I.Length / 3; if (o.Key.Length < tris) { o.Key = new float[tris]; o.Order = new int[tris]; o.Indices = new ushort[m.I.Length * 2 + Extra * 6]; }
         if (o.M.Length < m.Parts.Length) o.M = new Matrix4x4[m.Parts.Length];
         float t = p.Time + p.Seed * 7.3f, walk = Math.Clamp(p.WalkSpeed / 4f, 0, 1), stride = t * (5 + 6 * walk), h = m.Height;
         // Whole body: hover, hop, lunge, recoil, topple
@@ -49,17 +54,61 @@ public static class KithRenderer
             if (s.Elder) col += new Vector3(1, .8f, .4f) * rim * .6f; col = Vector3.Lerp(col, s.FlashColor == default ? Vector3.One : s.FlashColor, s.Flash); o.Color[i + n] = Pack(col, alpha); var e = b * .20f * (s.Ambient + s.LightColor * .4f); o.Color[i] = Pack(Vector3.Lerp(e, s.FlashColor == default ? Vector3.One : s.FlashColor, s.Flash), alpha);
         }
         if (inFront == 0 || mx.X < v.Origin.X || mx.Y < v.Origin.Y || mn.X > v.Origin.X + v.Size.X || mn.Y > v.Origin.Y + v.Size.Y) return false;
+        // Who is standing in front of this creature?
+        o.LimbCount = 0; o.Alpha = alpha; float far = 0; for (int i = 0; i < n; i++) { far = MathF.Max(far, o.Depth[i]); o.Depth[i + n] = o.Depth[i]; }
+        if (s.Bodies is not null) for (int i = 0; i < s.Bodies.Count && o.LimbCount < o.Limbs.Length; i++) if (Flatten(s.Bodies[i], v, out var fl) && MathF.Min(fl.Da, fl.Db) < far && MathF.Max(fl.A.X + fl.Ra, fl.B.X + fl.Rb) > mn.X - 6 && MathF.Min(fl.A.X - fl.Ra, fl.B.X - fl.Rb) < mx.X + 6 && MathF.Max(fl.A.Y + fl.Ra, fl.B.Y + fl.Rb) > mn.Y - 6 && MathF.Min(fl.A.Y - fl.Ra, fl.B.Y - fl.Rb) < mx.Y + 6) o.Limbs[o.LimbCount++] = fl;
+        bool mask = o.LimbCount > 0; o.VertexCount = n * 2; if (mask) for (int i = 0; i < n * 2; i++) { float vis = o.Vis[i] = o.Depth[i] > .06f ? Seen(o, o.Pos[i], o.Depth[i]) : 1; if (vis < 1) o.Color[i] = o.Color[i] & 0xFFFFFF | (uint)(alpha * vis) << 24; }
         // Outline: the slightly swollen back faces, drawn first
         int k = 0, kept = 0; var I = m.I;
         for (int f = 0; f < tris; f++)
         {
-            int a = I[f * 3], b = I[f * 3 + 1], c = I[f * 3 + 2]; if (o.Depth[a] <= .06f || o.Depth[b] <= .06f || o.Depth[c] <= .06f) continue; bool masked = s.HasMask && Masked((o.W[a] + o.W[b] + o.W[c]) / 3, v.CameraPos, s); if (masked) continue;
-            if (Area(o.Pos[a], o.Pos[b], o.Pos[c]) < 0) { o.Indices[k++] = (ushort)a; o.Indices[k++] = (ushort)b; o.Indices[k++] = (ushort)c; }
+            int a = I[f * 3], b = I[f * 3 + 1], c = I[f * 3 + 2]; if (o.Depth[a] <= .06f || o.Depth[b] <= .06f || o.Depth[c] <= .06f) continue;
+            if (Area(o.Pos[a], o.Pos[b], o.Pos[c]) < 0) Put(o, ref k, a, b, c, mask, 0);
             if (Area(o.Pos[a + n], o.Pos[b + n], o.Pos[c + n]) > 0) { o.Key[kept] = m.V[a].Bias * 3 - (o.Depth[a] + o.Depth[b] + o.Depth[c]); o.Order[kept++] = f; }
         }
         Array.Sort(o.Key, o.Order, 0, kept);
-        for (int j = 0; j < kept; j++) { int f = o.Order[j] * 3; o.Indices[k++] = (ushort)(I[f] + n); o.Indices[k++] = (ushort)(I[f + 1] + n); o.Indices[k++] = (ushort)(I[f + 2] + n); }
-        o.VertexCount = n * 2; o.IndexCount = k; o.Min = mn - new Vector2(4); o.Max = mx + new Vector2(4); return o.Visible = k > 0;
+        for (int j = 0; j < kept; j++) { int f = o.Order[j] * 3; Put(o, ref k, I[f] + n, I[f + 1] + n, I[f + 2] + n, mask, 0); }
+        o.IndexCount = k; o.Min = mn - new Vector2(4); o.Max = mx + new Vector2(4); return o.Visible = k > 0;
+    }
+    /// <summary>A soft round shadow on the ground, also hidden behind whoever stands in front of it.</summary>
+    public static bool BuildShadow(Vector3 centre, float radius, float alpha, in RenderView v, IReadOnlyList<Limb>? bodies, MeshFrame o)
+    {
+        const int N = 18; o.Visible = false; o.VertexCount = o.IndexCount = 0; if (o.Pos.Length < 3000) { o.Pos = new Vector2[3000]; o.Color = new uint[3000]; o.Vis = new float[3000]; o.Depth = new float[3000]; o.Indices = new ushort[18000]; }
+        o.LimbCount = 0; o.Alpha = (byte)(Math.Clamp(alpha, 0, 1) * 255); Vector2 mn = new(float.MaxValue), mx = new(float.MinValue); float far = 0;
+        for (int i = 0; i <= N * 2; i++) { float a = i * MathF.Tau / N, q = i == 0 ? 0 : i <= N ? radius * .62f : radius; var c = Vector4.Transform(new Vector4(centre.X + MathF.Cos(a) * q, centre.Y, centre.Z + MathF.Sin(a) * q, 1), v.ViewProj); if (c.W < .1f) return false; o.Pos[i] = Screen(c, v); o.Depth[i] = c.W; far = MathF.Max(far, c.W); mn = Vector2.Min(mn, o.Pos[i]); mx = Vector2.Max(mx, o.Pos[i]); }
+        if (bodies is not null) for (int i = 0; i < bodies.Count && o.LimbCount < o.Limbs.Length; i++) if (Flatten(bodies[i], v, out var fl) && MathF.Min(fl.Da, fl.Db) < far && MathF.Max(fl.A.X + fl.Ra, fl.B.X + fl.Rb) > mn.X && MathF.Min(fl.A.X - fl.Ra, fl.B.X - fl.Rb) < mx.X && MathF.Max(fl.A.Y + fl.Ra, fl.B.Y + fl.Rb) > mn.Y && MathF.Min(fl.A.Y - fl.Ra, fl.B.Y - fl.Rb) < mx.Y) o.Limbs[o.LimbCount++] = fl;
+        for (int i = 0; i <= N * 2; i++) { o.Vis[i] = Seen(o, o.Pos[i], o.Depth[i]); o.Color[i] = (uint)(o.Alpha * o.Vis[i]) << 24; } int k = 0; bool mask = o.LimbCount > 0; o.VertexCount = N * 2 + 1;
+        for (int i = 0; i < N; i++) { int a = 1 + i, b = 1 + (i + 1) % N; Put(o, ref k, 0, a, b, mask, 0); } for (int i = N * 2 + 1 - N; i <= N * 2; i++) o.Color[i] = 0; o.Rim = N + 1; for (int i = 0; i < N; i++) { int a = 1 + i, b = 1 + (i + 1) % N; Put(o, ref k, a, a + N, b, mask, 0); Put(o, ref k, b, a + N, b + N, mask, 0); } o.Rim = 0;
+        o.IndexCount = k; o.Min = mn; o.Max = mx; return o.Visible = k > 0;
+    }
+    static bool Flatten(in Limb l, in RenderView v, out FlatLimb f)
+    {
+        f = default; var a = Vector4.Transform(new Vector4(l.A, 1), v.ViewProj); var b = Vector4.Transform(new Vector4(l.B, 1), v.ViewProj); if (a.W < .1f || b.W < .1f) return false; f.A = Screen(a, v); f.B = Screen(b, v); f.Da = a.W; f.Db = b.W;
+        var side = Vector3.Cross(l.A - v.CameraPos, Vector3.UnitY); if (side.LengthSquared() < 1e-6f) side = Vector3.UnitX; side = Vector3.Normalize(side); float R(Vector3 p, float r, Vector2 c, in RenderView w) { var q = Vector4.Transform(new Vector4(p + side * r, 1), w.ViewProj); return Vector2.Distance(Screen(q, w), c); } f.Ra = R(l.A, l.Ra, f.A, v); f.Rb = R(l.B, l.Rb, f.B, v); return true;
+    }
+    /// <summary>1 when a point is in plain view, 0 when a limb covers it, with a thin soft edge between.</summary>
+    static float Seen(MeshFrame o, Vector2 p, float depth)
+    {
+        float vis = 1; for (int i = 0; i < o.LimbCount; i++)
+        {
+            ref var l = ref o.Limbs[i]; var d = l.B - l.A; float q = d.LengthSquared(), t = q < 1e-3f ? 0 : Math.Clamp(Vector2.Dot(p - l.A, d) / q, 0, 1); if (depth < l.Da + (l.Db - l.Da) * t) continue; float gap = Vector2.Distance(p, l.A + d * t) - (l.Ra + (l.Rb - l.Ra) * t); vis = MathF.Min(vis, Math.Clamp(gap / 2.5f + .5f, 0, 1)); if (vis <= 0) return 0;
+        }
+        return vis;
+    }
+    /// <summary>Adds a triangle, cutting it finer where somebody's outline crosses it.</summary>
+    static void Put(MeshFrame o, ref int k, int a, int b, int c, bool mask, int level)
+    {
+        if (k + 3 > o.Indices.Length) return; if (mask)
+        {
+            Vector2 pa = o.Pos[a], pb = o.Pos[b], pc = o.Pos[c], ab = (pa + pb) / 2, bc = (pb + pc) / 2, ca = (pc + pa) / 2; float dab = (o.Depth[a] + o.Depth[b]) / 2, dbc = (o.Depth[b] + o.Depth[c]) / 2, dca = (o.Depth[c] + o.Depth[a]) / 2, va = o.Vis[a], vb = o.Vis[b], vc = o.Vis[c], x = Seen(o, ab, dab), y = Seen(o, bc, dbc), z = Seen(o, ca, dca); float lo = MathF.Min(MathF.Min(MathF.Min(va, vb), MathF.Min(vc, x)), MathF.Min(y, z)), hi = MathF.Max(MathF.Max(MathF.Max(va, vb), MathF.Max(vc, x)), MathF.Max(y, z)); if (hi <= 0) return;
+            float size = MathF.Max(Vector2.DistanceSquared(pa, pb), MathF.Max(Vector2.DistanceSquared(pb, pc), Vector2.DistanceSquared(pc, pa)));
+            if (lo < 1 && size > 9 && level < 6 && o.VertexCount + 3 < o.Pos.Length)
+            {
+                int Mid(int i, int j, Vector2 p, float d, float vis) { int n = o.VertexCount++; o.Pos[n] = p; o.Depth[n] = d; o.Vis[n] = vis; uint p0 = o.Color[i], p1 = o.Color[j]; o.Color[n] = ((p0 & 0xFEFEFE) >> 1) + ((p1 & 0xFEFEFE) >> 1) | (o.Rim > 0 ? (uint)(((p0 >> 24) + (p1 >> 24)) / 2 * vis) : (uint)(o.Alpha * vis)) << 24; return n; }
+                int m0 = Mid(a, b, ab, dab, x), m1 = Mid(b, c, bc, dbc, y), m2 = Mid(c, a, ca, dca, z); Put(o, ref k, a, m0, m2, true, level + 1); Put(o, ref k, m0, b, m1, true, level + 1); Put(o, ref k, m2, m1, c, true, level + 1); Put(o, ref k, m0, m1, m2, true, level + 1); return;
+            }
+        }
+        o.Indices[k++] = (ushort)a; o.Indices[k++] = (ushort)b; o.Indices[k++] = (ushort)c;
     }
     static Vector2 Screen(Vector4 c, in RenderView v) => v.Origin + new Vector2(.5f * (c.X / c.W + 1), .5f * (1 - c.Y / c.W)) * v.Size;
     /// <summary>Positive when the face points at the viewer.</summary>
@@ -67,10 +116,4 @@ public static class KithRenderer
     static float Smooth(float a, float b, float x) { x = Math.Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
     static uint Pack(Vector3 c, byte a) { c = Vector3.Clamp(c, Vector3.Zero, Vector3.One) * 255; return (uint)a << 24 | (uint)c.Z << 16 | (uint)c.Y << 8 | (uint)c.X; }
     static Vector3 Shift(Vector3 c) { float g = Vector3.Dot(c, new(.3f, .5f, .2f)); var q = new Vector3(c.Y * .35f + c.Z * .75f, c.X * .55f + c.Z * .45f, c.X * .75f + c.Y * .45f); return Vector3.Clamp(Vector3.Lerp(new(g), q, 1.35f) + new Vector3(.03f), Vector3.Zero, Vector3.One); }
-    /// <summary>True when the player's body stands between the camera and this point.</summary>
-    static bool Masked(Vector3 w, Vector3 cam, in RenderStyle s)
-    {
-        Vector2 c = new(cam.X, cam.Z), d = new Vector2(w.X, w.Z) - c, f = new Vector2(s.MaskFoot.X, s.MaskFoot.Z) - c; float l = d.LengthSquared(); if (l < 1e-4f) return false; float t = Vector2.Dot(f, d) / l; if (t <= 0 || t >= 1) return false;
-        if ((f - d * t).LengthSquared() > s.MaskRadius * s.MaskRadius) return false; float y = cam.Y + (w.Y - cam.Y) * t; return y > s.MaskFoot.Y && y < s.MaskFoot.Y + s.MaskHeight;
-    }
 }

@@ -16,7 +16,7 @@ struct Floating { public Vector3 P; public string Text; public float Life; publi
 /// <summary>Draws actors, shadows, sparks and floating numbers into the game view, and keeps feet on the real ground.</summary>
 public sealed class Stage(IGameHost host)
 {
-    readonly List<Spark> sparks = new(); readonly List<Floating> floats = new(); readonly List<Actor> order = new(); public double Time; Random rng = new(3);
+    readonly List<Spark> sparks = new(); readonly List<Floating> floats = new(); readonly List<Actor> order = new(); readonly MeshFrame shade = new(); public double Time; Random rng = new(3);
 
     public bool Project(Vector3 w, out Vector2 s)
     {
@@ -65,11 +65,11 @@ public sealed class Stage(IGameHost host)
 
     public void Draw(IEnumerable<Actor> actors)
     {
-        var dl = ImGui.GetBackgroundDrawList(); dl.PushTextureID(ImGui.GetFontTexIdWhitePixel()); var v = host.View; var style = Light(); order.Clear(); foreach (var a in actors) if (a.Alpha * a.Fade * a.Sight > .02f && Vector3.DistanceSquared(a.Pos, v.CameraPos) < 90 * 90) order.Add(a); order.Sort((p, q) => Vector3.DistanceSquared(q.Pos, v.CameraPos).CompareTo(Vector3.DistanceSquared(p.Pos, v.CameraPos)));
+        var dl = ImGui.GetBackgroundDrawList(); dl.PushTextureID(ImGui.GetFontTexIdWhitePixel()); var v = host.View; var style = Light(); var bodies = host.Bodies; order.Clear(); foreach (var a in actors) if (a.Alpha * a.Fade * a.Sight > .02f && Vector3.DistanceSquared(a.Pos, v.CameraPos) < 90 * 90) order.Add(a); order.Sort((p, q) => Vector3.DistanceSquared(q.Pos, v.CameraPos).CompareTo(Vector3.DistanceSquared(p.Pos, v.CameraPos)));
         foreach (var a in order)
         {
             float dist = Vector3.Distance(a.Pos, v.CameraPos), alpha = a.Alpha * a.Fade * Ease(Math.Clamp(a.Sight * 1.25f, 0, 1)) * Math.Clamp((90 - dist) / 15, 0, 1); var m = KithModels.Get(a.Model);
-            Shadow(dl, a, m.Height * a.Scale * .42f, alpha); var st = style; st.Alpha = alpha; st.Prismatic = a.Prismatic; st.Elder = a.Elder; st.Flash = a.Flash; st.FlashColor = a.FlashColor; if (!host.Mounted) { st.HasMask = true; st.MaskFoot = host.PlayerPos; st.MaskRadius = .27f; st.MaskHeight = host.PlayerHeight; }
+            if (KithRenderer.BuildShadow(new Vector3(a.Pos.X, a.GroundY + .03f, a.Pos.Z), m.Height * a.Scale * .44f * (1 - a.Faint * .3f), alpha * .42f, v, bodies, shade)) Emit(dl, shade, host.ChatRect); var st = style; st.Alpha = alpha; st.Prismatic = a.Prismatic; st.Elder = a.Elder; st.Flash = a.Flash; st.FlashColor = a.FlashColor; st.Bodies = bodies;
             if (KithRenderer.Build(m, Pose(a), Matrix4x4.CreateScale(a.Scale) * Matrix4x4.CreateRotationY(a.Yaw) * Matrix4x4.CreateTranslation(a.Pos), v, st, a.Frame)) Emit(dl, a.Frame, host.ChatRect);
             if (a.Prismatic && rng.Next(14) == 0) Burst(a.Mid + new Vector3(rng.NextSingle() - .5f, rng.NextSingle() - .3f, rng.NextSingle() - .5f) * a.Radius * 2, 0xFFF3B0, 1, .2f, .05f, .8f, 1, 0); if (a.Elder && rng.Next(9) == 0) Burst(a.Pos + new Vector3((rng.NextSingle() - .5f) * a.Radius * 3, .2f, (rng.NextSingle() - .5f) * a.Radius * 3), 0xFFD27A, 1, .5f, .05f, 1.6f, 0, -1);
         }
@@ -80,10 +80,6 @@ public sealed class Stage(IGameHost host)
             else { dl.AddCircleFilled(p, r * 1.9f, Ui.C(s.Col, al * .22f), 10); dl.AddCircleFilled(p, r, Ui.C(s.Col, al), 10); }
         }
         dl.PopTextureID();
-    }
-    void Shadow(ImDrawListPtr dl, Actor a, float r, float alpha)
-    {
-        const int N = 14; Span<Vector2> p = stackalloc Vector2[N]; float y = a.GroundY + .03f; for (int ring = 0; ring < 2; ring++) { float q = r * (ring == 0 ? 1 : .68f) * (1 - a.Faint * .3f); for (int i = 0; i < N; i++) if (!Project(new Vector3(a.Pos.X + MathF.Cos(i * MathF.Tau / N) * q, y, a.Pos.Z + MathF.Sin(i * MathF.Tau / N) * q), out p[i])) return; dl.AddConvexPolyFilled(ref p[0], N, Ui.C(0, alpha * .20f)); }
     }
     /// <summary>Hands a finished frame to ImGui, leaving `hole` (the chat window) clear.</summary>
     public static void Emit(ImDrawListPtr dl, MeshFrame f, Vector4 hole = default)
