@@ -31,6 +31,8 @@ public sealed class Tale(KithGame g)
 
     SaveData Save => g.Save; IGameHost Host => g.Host; List<JournalChapter>? journal; SaveData? journalOf; readonly List<Folk> folk = new(); readonly Queue<Action> scenes = new(); Action? speaking; int turns; double nextLook, nextPlace, nextSpeech, nextRefusal, nextHeld, nextWait, inZone; uint zone; Travel refused; readonly HashSet<string> walked = new(), watched = new(); string watching = ""; float watch; readonly Dictionary<string, (int Try, Vector3 From, double Since)> tries = new(); readonly Dictionary<string, Vector3> stood = new(); (string Quest, Sight S)? battle;
     void Changed() { journal = null; g.Touch(); }
+    /// <summary>The save was changed from outside: the journal is made anew.</summary>
+    public void Touch() => journal = null;
     /// <summary>Forgets everybody nearby. They are found again when they are wanted.</summary>
     public void Clear() { folk.Clear(); tries.Clear(); stood.Clear(); Mark = null; zone = 0; watching = ""; }
     /// <summary>A Keeper has just been let in or has left: nothing said to the last one matters any more.</summary>
@@ -130,7 +132,7 @@ public sealed class Tale(KithGame g)
     /// <summary>What to do next, for the corner of the screen. Null when the story has nothing to say.</summary>
     public (string Title, string Detail)? Goal()
     {
-        if (Next is not { } n) return null; string who = Journey.Person(n.Do), at = Where(n.Do.At); var elder = n.Do.Kind == StepKind.Elder ? Journey.ElderOf(n.Quest, n.Do) : null; if (elder is not null) at = $"{elder.ZoneName}, level {elder.Level}, by the aetheryte";
+        if (Next is not { } n) return null; string who = Journey.Person(n.Do), at = who == "" && n.Do.Kind is not (StepKind.Reach or StepKind.Rest) && n.Do.At.Territory == Host.Territory ? "" : Where(n.Do.At); var elder = n.Do.Kind == StepKind.Elder ? Journey.ElderOf(n.Quest, n.Do) : null; if (elder is not null) at = $"{elder.ZoneName}, level {elder.Level}, by the aetheryte";
         if (OtherWay) at = who == "" ? "Or ask Tallow, by any aetheryte" : $"{Story.People.FirstOrDefault(p => p.Id == who)?.Name ?? "They"} will meet you by any aetheryte"; else if (Visitor is { } v && elder == v) at = $"{v.Name} has come to meet you, by any aetheryte in the fields";
         return (Line(n), at == "" ? n.Quest.Name : at);
     }
