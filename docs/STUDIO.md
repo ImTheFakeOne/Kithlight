@@ -9,6 +9,8 @@ Kithlight is made by a director and a team of AI specialists.
 | Battle designer | `battle-designer` | Battle rules, moves, traits, elements, opponent AI, and balance |
 | Creature artist | `creature-artist` | Designs and sculpts new kith and characters, with their animation, names and lore |
 | World engineer | `world-engineer` | Movement, following, roaming, encounters, staging and everything that touches the real FFXIV world |
+| Graphics engineers | `graphics-engineer` | The Direct3D 11 renderer: meshes, shaders, depth, light and shadows, so kith are really in the world |
+| Render integrator | `render-integrator` | Joins the renderer to FFXIV's own frame: the right moment, its picture and depth, resizing, fallbacks |
 | Interface designer | `interface-designer` | HUD, satchel, prompts, readability and controls at every screen size |
 | Network and save engineer | `network-engineer` | Shared worlds, duels, trades, the server, saves and security |
 | Combat researchers | `combat-researcher` | Learn exactly how the battle systems the director points to work, and check ours against them |

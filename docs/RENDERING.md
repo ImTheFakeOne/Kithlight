@@ -24,3 +24,22 @@ Up to 0.4 kith were turned into flat triangles and painted over the finished pic
 - **Our own code.** Other plugins that draw in the world are copyleft (GPL and AGPL). Nobody writing our renderer copies or ports from them. This page holds the facts we need.
 - TerraFX.Interop.Windows comes with Dalamud: compile against it, never ship it.
 - A crash here crashes FFXIV. Every pointer is checked, every hook body is caught, and nothing is freed while the game may still use it.
+
+## The seams (so people can work side by side)
+- `Render/WorldFrame.cs`: the data. Changing it needs the producer's word.
+- `Render/WorldRenderer.cs` (graphics engineer): knows Direct3D and nothing about FFXIV or Dalamud.
+```csharp
+public sealed unsafe class WorldRenderer : IDisposable
+{
+    public WorldRenderer(ID3D11Device* device);          // slow, safe on a worker thread, throws on failure
+    // sceneSize: the part of the depth texture in use, in texels. depth may be null: then nothing hides and it returns false.
+    // viewProj/eye override the frame's, because the picture may be of a newer camera.
+    public bool Draw(ID3D11DeviceContext* c, ID3D11Texture2D* picture, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
+    // The same into a see-through picture of our own (premultiplied), for the ImGui fallback.
+    public ID3D11ShaderResourceView* DrawApart(ID3D11DeviceContext* c, uint width, uint height, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
+    public void ReleaseTargets();                        // before ResizeBuffers
+}
+```
+- `Render/WorldLayer.cs` (render integrator): `IWorldLayer` for the real game. Owns the hooks and the WorldRenderer.
+- `Game/Stage.cs` (world engineer): fills a `WorldFrame` when `Host.World is { Working: true }`, otherwise paints as before.
+- `Rules/World.cs`, `Game/KithGame.cs` (world engineer, population): who lives where, and how many.
