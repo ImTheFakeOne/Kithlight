@@ -117,8 +117,8 @@ public static class GameData
             var set = new List<(int, string)> { (1, mig >= spi ? "bump" : "hum"), (1, x + "1" + k), (4, swi >= 60 ? "trip" : "glower"), (9, x + "s"), (13, "dart"), (18, x + "2" + k),
                 (24, y + "1" + k), (30, sig), (37, y + "2" + k), (45, x + "4" + k), (53, vig + war >= 170 ? "breather" : "allin"), (62, y + "s"), (72, z + "4" + k) };
             int sum = vig + mig + war + spi + swi, sta = Math.Clamp(58 + (vig + war - swi) / 6 - Math.Max(0, Math.Max(mig, spi) - 90) / 3, 40, 95), poise = (int)(war * .55f + spi * .45f);
-            int rate = r == Rarity.Mythic ? 3 : r == Rarity.Rare ? 45 : Math.Clamp((int)(255 * MathF.Pow(trust / 26f, 2)), 30, 255), yield = (int)(sum * (evo != 0 ? stage == 1 ? .2f : .37f : stage == 3 ? .5f : .43f)); var grow = r switch { Rarity.Common => Growth.Steady, Rarity.Mythic => Growth.Slow, _ => Growth.Late };
-            l.Add(new Species(l.Count + 1, name, a, b, stage, evo, evoLv, vig, mig, war, spi, swi, sta, poise, r, Math.Max(b != Element.None ? 20 : 1, vig + mig + war + spi + swi >= 350 && evo == 0 && stage == 1 ? 24 : r == Rarity.Rare ? 5 : 1), rate, yield, grow, h, trait, lore, set.DistinctBy(s => s.Item2).ToArray()));
+            int rate = Upbringing.CatchRate(name, r), yield = Upbringing.XpYield(sum, stage, evo != 0), from = l.FirstOrDefault(p => p.EvolvesTo == l.Count + 1)?.EvolveLevel ?? 1; var grow = Upbringing.GrowthOf(name);
+            l.Add(new Species(l.Count + 1, name, a, b, stage, evo, evoLv, vig, mig, war, spi, swi, sta, poise, r, Math.Max(Math.Max(from, b != Element.None ? 20 : 1), vig + mig + war + spi + swi >= 350 && evo == 0 && stage == 1 ? 24 : r == Rarity.Rare ? 5 : 1), rate, yield, grow, h, trait, lore, set.DistinctBy(s => s.Item2).ToArray()));
         }
         const Element E = Element.Fire, T = Element.Water, M = Element.Plant, G = Element.Wind, F = Element.Earth, I = Element.Ice, D = Element.Shadow, L = Element.Light, N = Element.None, Z = Element.Storm, K = Element.Metal, V = Element.Venom, Y = Element.Mind;
         const Rarity C = Rarity.Common, U = Rarity.Uncommon, R = Rarity.Rare, X = Rarity.Mythic;
@@ -161,7 +161,7 @@ public static class GameData
         // The far lands: three for each expansion, met nowhere else. Their young are already half grown, and finish growing three levels in.
         void Far(Expansion home, string name, Element a, Element b, int stage, int evo, int vig, int mig, int war, int spi, int swi, Rarity r, int trust, float h, Element cover, string trait, string sig, string lore)
         {
-            int first = 40 + 10 * (int)home; Add(name, a, b, stage, evo, evo == 0 ? 0 : first + 3, vig, mig, war, spi, swi, r, trust, h, cover, trait, sig, lore); l[^1] = l[^1] with { WildFrom = first }; homes[l.Count] = home;
+            int first = 40 + 10 * (int)home; Add(name, a, b, stage, evo, evo == 0 ? 0 : first + 3, vig, mig, war, spi, swi, r, trust, h, cover, trait, sig, lore); l[^1] = l[^1] with { WildFrom = Math.Max(first, l[^1].WildFrom) }; homes[l.Count] = home;
         }
         const Expansion HW = Expansion.Heavensward, SB = Expansion.Stormblood, SH = Expansion.Shadowbringers, EW = Expansion.Endwalker, DT = Expansion.Dawntrail;
         Far(HW, "Snowpip", I, M, 1, 38, 74, 84, 66, 54, 94, C, 20, .60f, F, "springy", "x20", "It naps through the winter under a single snowdrop, and takes it very personally if you pick it.");

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0
+- New battles, two against two. Moves cost stamina, strong ones need time to get ready, and some are stronger beside the right partner.
+- No more missing, critical hits or random damage. What the move card says is what happens.
+- Lanterns replace kindling. Buy them at an aetheryte and toss one to a wild kith. It flickers up to three times, and then your new friend stays or breaks free.
+- Nine kinds of lantern, for night, first turns, long fights, young kith and more.
+- Some wild kith now travel in pairs, once you are past the first zones.
+- Every zone has its own mix of common, uncommon and rare kith, different by day and by night.
+- Levelling, xp and training have been rebuilt, so your team keeps pace with FFXIV's zones.
+- Your kith keep their species, level, moves and names. Leftover lantern oil becomes paper lanterns.
+- Everyone in a shared world needs this version.
+
 ## 0.3.0
 - Fifteen new kith, making 51. Three live in each expansion's lands, from Heavensward to Dawntrail, and nowhere else.
 - Your kith now walks the path you took, so it uses the same stairs, doorways and bridges. It walks beside you where there is room.
