@@ -55,7 +55,7 @@ static unsafe partial class Program
     }
 
     static void Pass(ID3D11PixelShader* ps, ID3D11ShaderResourceView* from, int x = 0, int y = 0, int w = W, int h = H) { var vp = new D3D11_VIEWPORT { TopLeftX = x, TopLeftY = y, Width = w, Height = h, MaxDepth = 1 }; c->RSSetViewports(1, &vp); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->IASetInputLayout(null); c->VSSetShader(vs, null, 0); c->PSSetShader(ps, null, 0); c->PSSetShaderResources(0, 1, &from); c->Draw(3, 0); ID3D11ShaderResourceView* none = null; c->PSSetShaderResources(0, 1, &none); }
-    const int PanelX = 24, PanelY = H - 150, PanelW = 300, PanelH = 126;
+    const int PanelX = 150, PanelY = H - 150, PanelW = 240, PanelH = 126; // over the feet of one kith and its ring, which must not show on it
     /// <summary>One frame, scene to Present. `moment` runs where kith are drawn, before the depth copy. `late` runs when all is done, with the backbuffer bound, as ImGui does.</summary>
     static void Frame(Action? moment, Action? late = null)
     {

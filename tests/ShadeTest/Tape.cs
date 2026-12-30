@@ -38,7 +38,7 @@ static unsafe partial class Program
             var l = tape[i]; for (int k = 0; k < 8; k++) v[k] = null; if (l.Colour == "BACK") v[0] = bbR; else if (l.Colour != "") for (int k = 0; k < l.N; k++) v[k] = (ID3D11RenderTargetView*)sheets[l.Colour].R[k]; var z = l.Depth == "" ? null : sheets[l.Depth].D;
             bool now = watch?.Invoke(l.N, (nint)v[0], (nint)z) ?? false, late = now && after!(); string where = $"{(late ? "after" : "before")} change {i + 1} ({l.N} colours {l.Colour}, depth {l.Depth})"; if (now && !late) draw!(where); c->OMSetRenderTargets((uint)l.N, v, z); if (late) draw!(where);
             if (l.N == 0 && l.Depth == interfaceDepth) { interfaceBegun = true; c->OMSetDepthStencilState(zAlways, 0); Pass(zPs, wallV); } c->OMSetDepthStencilState(zOff, 0); if (l.Colour == "") continue;
-            if (l.Colour == "BACK") Pass(copyPs, sheets[shownFrom].S); else if (interfaceBegun && l.Colour == shownFrom) { Pass(tintPs, null, PanelX + panels * 60, PanelY, 56, PanelH); panels = (panels + 1) % 5; } else Pass(copyPs, wallV, 0, 0, sheets[l.Colour].W, sheets[l.Colour].H);
+            if (l.Colour == "BACK") Pass(copyPs, sheets[shownFrom].S); else if (interfaceBegun && l.Colour == shownFrom) { Pass(tintPs, null, PanelX + panels * 60, PanelY, 60, PanelH); panels = (panels + 1) % 4; } else Pass(copyPs, wallV, 0, 0, sheets[l.Colour].W, sheets[l.Colour].H);
         }
         c->OMSetRenderTargets(0, null, null); if (final != null) { ID3D11Texture2D* rb = null; realChain->GetBuffer(0, &id, (void**)&rb); final((nint)rb); rb->Release(); } bbR->Release(); bb->Release(); Gpu.Check(chain->Present(0, 0), "Present"); frames++;
     }
