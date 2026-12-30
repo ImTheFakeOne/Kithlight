@@ -4,7 +4,7 @@ namespace Kithlight.Game;
 /// <summary>What you see while walking and battling.</summary>
 public sealed partial class Hud(KithGame g)
 {
-    readonly Ui ui = new(g.Host); public Ui Ui => ui; float open, battle, cmd, goalEnd; Box ownPlate;
+    readonly Ui ui = new(g.Host); public Ui Ui => ui; float open, battle, cmd, goalEnd;
     static float Fade(float age, float inT, float hold, float outT) => age < inT ? age / inT : age < inT + hold ? 1 : MathF.Max(0, 1 - (age - inT - hold) / outT);
     public void Draw()
     {
@@ -32,10 +32,13 @@ public sealed partial class Hud(KithGame g)
         float top = c.Y - 16 * s, end = c.Y + 112 * s; ui.D.AddRectFilledMultiColor(new(c.X - half - soft, top), new(c.X - half, end), z, m, m, z); ui.D.AddRectFilled(new(c.X - half, top), new(c.X + half, end), m); ui.D.AddRectFilledMultiColor(new(c.X + half, top), new(c.X + half + soft, end), m, z, z, m); ui.Mark(new Box(c.X - half, top, half * 2, end - top), "banner", a);
         ui.TextFit(g.Banner, c, 48, room, Ui.Cream, a, .5f); ui.D.AddLine(c + new Vector2(-130 * s * a, 64 * s), c + new Vector2(130 * s * a, 64 * s), Ui.C(Ui.Gold, a), 2 * s); ui.TextFit(g.BannerSub, c + new Vector2(0, 74 * s), 22, room, Ui.Gold, a, .5f);
     }
+    /// <summary>In battle, news stops above the message line, and the plates keep to the left of it.</summary>
+    float NewsLow() { float s = MathF.Min(ui.S, MathF.Min(ui.Screen.X / 1180, ui.Screen.Y / 700)); return ui.Tall - (PanelH + StripH + 40) * s / ui.S; }
+    float NewsLeft() => g.Toasts.Count == 0 || g.Satchel.Open ? ui.Origin.X + ui.Screen.X : ui.Origin.X + (ui.Wide - ui.Edge - 354) * ui.S;
     /// <summary>News, newest last. Older lines give way when there isn't room for all of them.</summary>
     void Toasts()
     {
-        if (g.Toasts.Count == 0) return; bool bag = g.Satchel.Open; float s = ui.S, w = bag ? 620 : 350, top = bag ? 12 : g.Battle is not null ? 26 : goalEnd, limit = bag ? 110 : g.Talk is not null ? ui.Tall - 300 : g.Battle is not null ? ui.Tall - 334 : g.Learning.Count > 0 ? ui.Tall - LearnTall - 44 : ui.Tall - 40; int first = g.Toasts.Count; float used = 0;
+        if (g.Toasts.Count == 0) return; bool bag = g.Satchel.Open; float s = ui.S, w = bag ? 620 : 350, top = bag ? 12 : g.Battle is not null ? 26 : goalEnd, limit = bag ? 110 : g.Talk is not null ? ui.Tall - 300 : g.Battle is not null ? NewsLow() : g.Learning.Count > 0 ? ui.Tall - LearnTall - 44 : ui.Tall - 40; int first = g.Toasts.Count; float used = 0;
         while (first > 0) { float h = High(g.Toasts[first - 1].Text); if (used > 0 && top + used + h > limit) break; used += h; first--; } float High(string t) => ui.Wrap(t, 17, (w - 34) * s).Count * 22 + 24;
         for (int i = first; i < g.Toasts.Count; i++) { var t = g.Toasts[i]; float a = Fade(t.Age, .2f, 4, .7f), slide = bag ? 0 : (1 - MathF.Min(1, t.Age * 6)) * 20, h = High(t.Text) - 8, tw = ui.Wrap(t.Text, 17, (w - 34) * s).Max(l => ui.Measure(l, 17).X) / s + 34; var b = ui.At(bag ? (ui.Wide - tw) / 2 : ui.Wide - ui.Edge - tw + slide, top, tw, h); ui.Mark(b, "toast", a); ui.Rect(b, Ui.Ink, a * .94f, 9); ui.Rect(new Box(b.X + 2 * s, b.Y + 7 * s, 3 * s, b.H - 14 * s), t.Col, a, 1.5f); ui.Para(t.Text, new(b.X + 18 * s, b.Y + 8 * s), 17, (w - 34) * s, t.Col, a, 3, 0, 22 / 17f); top += h + 8; }
     }
@@ -68,7 +71,7 @@ public sealed partial class Hud(KithGame g)
             else { bool ill = k.Status != Status.None && k.Hp > 0; ui.TextFit(KithFactory.DisplayName(k), new(b.X + 12 * s, b.Y + 6 * s), 16, ill ? 156 : 172, k.Hp > 0 ? Ui.Cream : Ui.Red, a); if (ill) ui.D.AddCircleFilled(new(b.X + 180 * s, b.Y + 16 * s), 5 * s, Ui.C(Ui.StatusColor(k.Status), a), 12); ui.Text($"Lv. {k.Level}", new(b.Max.X - 12 * s, b.Y + 7 * s), 15, Ui.Gold, a, 1); ui.Bar(new Box(b.X + 12 * s, b.Y + 29 * s, b.W - 24 * s, 6 * s), hp, Ui.HpColor(hp), a); }
         }
         if (a > .5f) { ui.Keep(ui.At(x, 26, 330, 104)); ui.Keep(ui.At(x, 26, 258, y + 56)); }
-        // Lantern oil, glimmer and the way into the satchel
+        // Lanterns, glimmer and the way into the satchel
         var c = ui.At(x, y + 3, 250, 34); ui.Mark(c, "purse", a); ui.Backing(c, a); Flame(new(c.X + 20 * s, c.Mid.Y + 3 * s), 8, a); ui.Text($"{g.Carried.Sum(l => g.Save.Items[l.Key])}", new(c.X + 36 * s, c.Y + 7 * s), 17, g.Carried.Count == 0 ? Ui.Red : Ui.Cream, a); Gem(new(c.X + 122 * s, c.Mid.Y), 8, a); ui.TextFit($"{g.Save.Glimmer:N0}", new(c.X + 138 * s, c.Y + 7 * s), 17, 104, Ui.Cream, a);
         if (g.Talk is null) { var t = ui.At(x, y + 43, 150, 36); ui.Solid(t, "Satchel"); bool h = ui.Hover(t); ui.Mark(t, "satchel key", a); ui.Backing(t, a); if (h) ui.Frame(t, Ui.Gold, a, 10); float kw = ui.Key("Tab", new(t.X + 7 * s, t.Y + 6 * s), a); ui.Text("Satchel", new(t.X + kw + 17 * s, t.Y + 8 * s), 17, Ui.Cream, a); if (ui.Press(t)) g.Satchel.Show(Page.Team); }
     }
@@ -110,7 +113,6 @@ public sealed partial class Hud(KithGame g)
     }
 
     // --- Battle ---
-    const float BarW = 1132, BarH = 250;
     /// <summary>How long is left in a duel, and what it is waiting for.</summary>
     void DuelClock(Battle b)
     {
@@ -118,12 +120,12 @@ public sealed partial class Hud(KithGame g)
         float w = ui.Measure(t, 18).X / ui.S + 36; var r = ui.At(ui.Wide / 2 - w / 2, 26, w, 36); ui.Rect(r, Ui.Ink, battle * .85f, 10); ui.Text(t, new(r.Mid.X, r.Y + 9 * ui.S), 18, n.Reconnecting || n.Clock is { FoeAway: true } or { YourMove: true, SecondsLeft: <= 10 } ? Ui.Red : Ui.Cream, battle, .5f);
     }
     /// <summary>A kith has grown enough to learn something new.</summary>
-    const float LearnTall = 452;
+    const float LearnTall = 506;
     void Learn()
     {
-        float was = ui.Fit(1080, LearnTall + 60), s = ui.S; var (k, key) = g.Learning[0]; var m = GameData.GetMove(key); var sp = GameData.GetSpecies(k.Species); var b = ui.At(ui.Wide / 2 - 520, ui.Tall - LearnTall - 34, 1040, LearnTall); ui.Solid(b, "learning"); ui.Panel(b, 1, Ui.Gold, 18, "learning"); var pic = new Box(b.X + 22 * s, b.Y + 20 * s, 210 * s, 168 * s); ui.Rect(pic, Ui.Ink2, 1, 12); g.Stage.Portrait(ui.D, pic, k.Species, .5f, k.Prismatic, 2);
-        ui.TextFit($"{KithFactory.DisplayName(k)} can learn {m.Name}!", new(b.X + 254 * s, b.Y + 16 * s), 26, 764, Ui.Gold); var c = new Box(b.X + 254 * s, b.Y + 56 * s, 764 * s, 88 * s); ui.MoveCard(c, m, "", -1, -1, 1, true, false, true); ui.TextFit("It can only hold four moves. Which one should it forget?", new(b.X + 254 * s, b.Y + 158 * s), 19, 764);
-        for (int i = 0; i < k.Moves.Count && i < 4; i++) { c = new Box(b.X + (22 + i * 251) * s, b.Y + 202 * s, 243 * s, 170 * s); ui.Solid(c, $"forget {i + 1}"); ui.MoveCard(c, GameData.GetMove(k.Moves[i]), $"{i + 1}", -1, -1, 1, true, ui.Hover(c)); if (ui.Press(c)) { g.Host.Play(Sfx.Click); g.Learn(i); ui.S = was; return; } } if (ui.Button(new Box(b.X + 22 * s, b.Y + 388 * s, 996 * s, 44 * s), $"Keep these four. {m.Name} can still be taught later, from the satchel.", true, 0xC4BCAA, 17, false, "5")) g.Learn(4); ui.S = was;
+        float was = ui.Fit(1080, LearnTall + 60), s = ui.S; var (k, key) = g.Learning[0]; var m = GameData.GetMove(key); var sp = GameData.GetSpecies(k.Species); var b = ui.At(ui.Wide / 2 - 520, ui.Tall - LearnTall - 34, 1040, LearnTall); ui.Solid(b, "learning"); ui.Panel(b, 1, Ui.Gold, 18, "learning"); var pic = new Box(b.X + 22 * s, b.Y + 20 * s, 210 * s, 194 * s); ui.Rect(pic, Ui.Ink2, 1, 12); g.Stage.Portrait(ui.D, pic, k.Species, .5f, k.Prismatic, 2);
+        ui.TextFit($"{KithFactory.DisplayName(k)} can learn {m.Name}!", new(b.X + 254 * s, b.Y + 16 * s), 26, 764, Ui.Gold); var c = new Box(b.X + 254 * s, b.Y + 56 * s, 764 * s, 122 * s); ui.MoveCard(c, m, "", 1, true, false, true); ui.TextFit("It can only hold four moves. Which one should it forget?", new(b.X + 254 * s, b.Y + 190 * s), 19, 764);
+        for (int i = 0; i < k.Moves.Count && i < 4; i++) { c = new Box(b.X + (22 + i * 251) * s, b.Y + 226 * s, 243 * s, 196 * s); ui.Solid(c, $"forget {i + 1}"); ui.MoveCard(c, GameData.GetMove(k.Moves[i]), $"{i + 1}", 1, true, ui.Hover(c)); if (ui.Press(c)) { g.Host.Play(Sfx.Click); g.Learn(i); ui.S = was; return; } } if (ui.Button(new Box(b.X + 22 * s, b.Y + 440 * s, 996 * s, 44 * s), $"Keep these four. {m.Name} can still be taught later, from the satchel.", true, 0xC4BCAA, 17, false, "5")) g.Learn(4); ui.S = was;
     }
 }
 
