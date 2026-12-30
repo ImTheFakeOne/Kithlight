@@ -39,6 +39,8 @@ sealed unsafe class Rig : IDisposable
     {
         int bytes = Half(f) ? 8 : 4; var o = new Vector4[raw.Length / bytes]; fixed (byte* b = raw) for (int i = 0; i < o.Length; i++) { if (Half(f)) { var h = (Half*)b + i * 4; o[i] = new((float)h[0], (float)h[1], (float)h[2], (float)h[3]); } else { uint u = ((uint*)b)[i]; o[i] = Ten(f) ? new((u & 1023) / 1023f, (u >> 10 & 1023) / 1023f, (u >> 20 & 1023) / 1023f, (u >> 30) / 3f) : new((u & 255) / 255f, (u >> 8 & 255) / 255f, (u >> 16 & 255) / 255f, (u >> 24) / 255f); if (Bgr(f)) o[i] = new(o[i].Z, o[i].Y, o[i].X, o[i].W); } } return o;
     }
+    /// <summary>Draws through a view made and let go here, as if the game had it bound.</summary>
+    public bool Draw(WorldRenderer r, ID3D11Texture2D* pic, ID3D11Texture2D* z, Vector2 size, bool reversed, in Matrix4x4 vp, Vector3 eye, WorldFrame f) { D3D11_TEXTURE2D_DESC d; pic->GetDesc(&d); var v = Gpu.TargetView(D, pic, Gpu.Picture(d.Format)); try { return r.Draw(C, v, z, size, reversed, vp, eye, f); } finally { v->Release(); } }
     public Vector4[] Read(ID3D11Texture2D* t) { var b = Bytes(t, out var d); return Colours(b, d.Format); }
     public static uint Refs(void* p) { ((IUnknown*)p)->AddRef(); return ((IUnknown*)p)->Release(); }
     public void Finish() { var q = new D3D11_QUERY_DESC { Query = D3D11_QUERY.D3D11_QUERY_EVENT }; ID3D11Query* e = null; Gpu.Check(D->CreateQuery(&q, &e), "query"); C->End((ID3D11Asynchronous*)e); C->Flush(); BOOL ok = false; while (C->GetData((ID3D11Asynchronous*)e, &ok, 4, 0).Value != 0) Thread.Yield(); e->Release(); }

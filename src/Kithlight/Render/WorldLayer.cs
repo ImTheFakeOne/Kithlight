@@ -179,7 +179,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     void DrawInFrame(ID3D11DeviceContext* c, ID3D11Texture2D* picture, long now)
     {
         if (picture == null || !haveCamera || drawnDepth != watch.SceneDepth /* made anew since the scene was drawn */ || swap.Take(now) is not { } f) return; if (f.Empty) { Volatile.Write(ref drew, 1); return; } if (!Prepare(out var depth, out var cam)) return; D3D11_TEXTURE2D_DESC d; picture->GetDesc(&d); if (d.SampleDesc.Count != 1) { MomentOff("the game's picture has several samples a pixel", null); return; } pictureText = Text(d);
-        drawingThread = Environment.CurrentManagedThreadId; try { if (renderer!.Draw(c, picture, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null) { inFrameFails = 0; Volatile.Write(ref drew, 1); return; } } finally { drawingThread = 0; }
+        drawingThread = Environment.CurrentManagedThreadId; try { /* For now. The real version draws with the real context, through what is really bound. */ ID3D11Device* own = null; ((ID3D11DeviceChild*)c)->GetDevice(&own); var view = Gpu.TargetView(own, picture, Gpu.Picture(d.Format)); own->Release(); bool ok; try { ok = renderer!.Draw(c, view, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f); } finally { view->Release(); } if (ok && renderer.Problem is null) { inFrameFails = 0; Volatile.Write(ref drew, 1); return; } } finally { drawingThread = 0; }
         if (++inFrameFails >= Tries) MomentOff("Drawing in the game's frame kept failing: " + renderer.Problem, null);
     }
     void DrawOnTop(long now)

@@ -13,12 +13,12 @@ public sealed unsafe class WorldRenderer : IDisposable
     [StructLayout(LayoutKind.Sequential)] struct Dot { public Vector3 At; public float R; public Vector4 C; public float Turn, Shape, Glows, Pad; }
     [StructLayout(LayoutKind.Sequential)] struct Corner { public Vector3 P; public float Bias; public Vector3 N; public uint Part; public Vector3 C; public float Glow; public Vector3 O; }
     sealed class Shape { public ID3D11Buffer* V, I; public uint Count; public int Id; public long Used; public Vector4[] Balls = []; public void Free() { Gpu.Free(ref V); Gpu.Free(ref I); } }
-    struct Held { public void* Key; public uint W, H; public DXGI_FORMAT F; public long Used; public ID3D11RenderTargetView* Rtv; public ID3D11ShaderResourceView* Srv; public ID3D11Texture2D* Copy; public void Free() { Gpu.Free(ref Rtv); Gpu.Free(ref Srv); Gpu.Free(ref Copy); Key = null; } }
+    struct Held { public void* Key; public uint W, H; public DXGI_FORMAT F; public long Used; public ID3D11ShaderResourceView* Srv; public ID3D11Texture2D* Copy; public void Free() { Gpu.Free(ref Srv); Gpu.Free(ref Copy); Key = null; } }
 
     ID3D11Device* dev; Saved? saved; ID3D11VertexShader* bodyVs, hullVs, patchVs, dotVs, wholeVs; ID3D11PixelShader* bodyPs, hullPs, patchPs, dotPs, joinPs, straightPs; ID3D11InputLayout* layout;
     ID3D11RasterizerState* front, back, flat; ID3D11DepthStencilState* write, same, test, off; ID3D11BlendState* set, over, overColour, none;
     Feed frame = new((uint)sizeof(FrameData), true), kithF = new((uint)sizeof(Creature)), partF = new(48), patchF = new((uint)sizeof(Patch)), dotF = new((uint)sizeof(Dot)); ID3D11Buffer* numbers; int numberRoom;
-    ID3D11Texture2D* ours, oursZ, apart, plain; ID3D11RenderTargetView* oursR, apartR, plainR; ID3D11ShaderResourceView* oursV, apartV, plainV; ID3D11DepthStencilView* oursD; uint ow, oh, aw, ah; readonly Held[] pictures = new Held[4], depths = new Held[4];
+    ID3D11Texture2D* ours, oursZ, apart, plain; ID3D11RenderTargetView* oursR, apartR, plainR; ID3D11ShaderResourceView* oursV, apartV, plainV; ID3D11DepthStencilView* oursD; uint ow, oh, aw, ah; readonly Held[] depths = new Held[4];
     readonly Dictionary<KithMesh, Shape> shapes = new(ReferenceEqualityComparer.Instance); long ticks; int nextId; Shape?[] pick = new Shape?[128]; int[] order = new int[128]; float[] keys = new float[128]; int solid, count, dotCount, patchCount;
 
     /// <summary>Why nothing could be drawn the last time. Null when all is well.</summary>
@@ -30,7 +30,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     /// <summary>How many kith were left for the next frames, because making too many shapes at once would be felt.</summary>
     public int Waiting { get; private set; }
 
-    /// <summary>Slow, safe on a worker thread, throws on failure.</summary>
+    /// <summary>Slow, safe on a worker thread, throws on failure. The device, and the context in every call, have to be the real ones (Gpu.Real): what is made through a stand-in may be swapped behind our back.</summary>
     public WorldRenderer(ID3D11Device* device)
     {
         if (device == null) throw new ArgumentNullException(nameof(device)); dev = device; dev->AddRef(); try { Make(); } catch { Dispose(); throw; }
@@ -63,14 +63,14 @@ public sealed unsafe class WorldRenderer : IDisposable
     ID3D11DepthStencilState* DepthState(bool on, bool w, D3D11_COMPARISON_FUNC f) { var d = new D3D11_DEPTH_STENCIL_DESC { DepthEnable = on, DepthWriteMask = w ? D3D11_DEPTH_WRITE_MASK.D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK.D3D11_DEPTH_WRITE_MASK_ZERO, DepthFunc = f }; d.FrontFace = d.BackFace = new() { StencilFailOp = D3D11_STENCIL_OP.D3D11_STENCIL_OP_KEEP, StencilDepthFailOp = D3D11_STENCIL_OP.D3D11_STENCIL_OP_KEEP, StencilPassOp = D3D11_STENCIL_OP.D3D11_STENCIL_OP_KEEP, StencilFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_ALWAYS }; ID3D11DepthStencilState* s = null; Gpu.Check(dev->CreateDepthStencilState(&d, &s), "CreateDepthStencilState"); return s; }
     ID3D11BlendState* Blend(bool on, byte mask) { var d = new D3D11_BLEND_DESC(); d.RenderTarget[0] = new() { BlendEnable = on, SrcBlend = D3D11_BLEND.D3D11_BLEND_ONE, DestBlend = on ? D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA : D3D11_BLEND.D3D11_BLEND_ZERO, BlendOp = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD, SrcBlendAlpha = D3D11_BLEND.D3D11_BLEND_ONE, DestBlendAlpha = on ? D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA : D3D11_BLEND.D3D11_BLEND_ZERO, BlendOpAlpha = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD, RenderTargetWriteMask = mask }; ID3D11BlendState* s = null; Gpu.Check(dev->CreateBlendState(&d, &s), "CreateBlendState"); return s; }
 
-    /// <summary>Draws onto the finished scene. sceneSize is the part of the depth texture in use, in texels. With no depth everything is drawn but nothing hides, and it returns false. When something goes wrong nothing is drawn, it returns false and Problem says why.</summary>
-    public bool Draw(ID3D11DeviceContext* c, ID3D11Texture2D* picture, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f)
+    /// <summary>Draws onto the finished scene, through the view it is given and no other: the one that is really bound. Nothing of it is kept. sceneSize is the part of the depth texture in use, in texels. With no depth everything is drawn but nothing hides, and it returns false. When something goes wrong nothing is drawn, it returns false and Problem says why.</summary>
+    public bool Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* onto, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f)
     {
-        Problem = null; if (dev == null || c == null || picture == null) { Problem = "Nothing to draw on"; return false; } if (f.Empty) return depth != null; ticks++; bool taken = false;
+        Problem = null; if (dev == null || c == null || onto == null) { Problem = "Nothing to draw on"; return false; } if (f.Empty) return depth != null; ticks++; bool taken = false;
         try
         {
-            D3D11_TEXTURE2D_DESC d; picture->GetDesc(&d); var view = FindPicture(picture, d, out bool linear); var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, d.Width, d.Height, z != null, linear, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + f.Shadows.Count + f.Rings.Count + f.Motes.Count == 0) return z != null;
-            if (rect.right > rect.left) Room(d.Width, d.Height); saved!.Take(c); taken = true; CopyDepth(c, depth); Paint(c, view, overColour, z, d.Width, d.Height, rect); return z != null;
+            Look(onto, out uint w, out uint h, out bool linear); var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, w, h, z != null, linear, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + f.Shadows.Count + f.Rings.Count + f.Motes.Count == 0) return z != null;
+            if (rect.right > rect.left) Room(w, h); saved!.Take(c); taken = true; CopyDepth(c, depth); Paint(c, onto, overColour, z, w, h, rect); return z != null;
         }
         catch (Exception e) { Problem = e.Message; return false; } finally { if (taken) saved!.Restore(c); }
     }
@@ -174,10 +174,11 @@ public sealed unsafe class WorldRenderer : IDisposable
     static void Scissor(ID3D11DeviceContext* c, RECT r) => c->RSSetScissorRects(1, &r);
 
     // --- Textures, ours and the game's ---
-    ID3D11RenderTargetView* FindPicture(ID3D11Texture2D* t, in D3D11_TEXTURE2D_DESC d, out bool linear)
+    /// <summary>How large the picture behind a view is and what it holds. Throws when it can't be drawn on.</summary>
+    void Look(ID3D11RenderTargetView* onto, out uint w, out uint h, out bool linear)
     {
-        linear = Gpu.Srgb(d.Format) || FloatIsLinear && Gpu.Picture(d.Format) is (DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_FLOAT or DXGI_FORMAT.DXGI_FORMAT_R32G32B32A32_FLOAT or DXGI_FORMAT.DXGI_FORMAT_R11G11B10_FLOAT); ref var h = ref Slot(pictures, t, d, out bool known); if (known) return h.Rtv;
-        if (d.SampleDesc.Count != 1 || (d.BindFlags & Gpu.Target) == 0) throw new InvalidOperationException($"Can't draw on this picture ({d.Format}, {d.SampleDesc.Count} samples, bind {d.BindFlags:X})"); uint can = 0; var f = Gpu.Picture(d.Format); if (dev->CheckFormatSupport(f, &can).FAILED || (can & 0x8000) == 0) throw new InvalidOperationException($"Can't blend on {f}"); h.Rtv = Gpu.TargetView(dev, t, f); h.Key = t; h.W = d.Width; h.H = d.Height; h.F = d.Format; return h.Rtv;
+        var p = Gpu.PictureOf(onto); if (p.Samples != 1) throw new InvalidOperationException($"Can't draw on this picture ({p.Format}, {p.Samples} samples)"); uint can = 0; if (dev->CheckFormatSupport(p.Format, &can).FAILED || (can & 0x8000) == 0) throw new InvalidOperationException($"Can't blend on {p.Format}");
+        w = p.W; h = p.H; linear = Gpu.Srgb(p.Format) || FloatIsLinear && p.Format is (DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_FLOAT or DXGI_FORMAT.DXGI_FORMAT_R32G32B32A32_FLOAT or DXGI_FORMAT.DXGI_FORMAT_R11G11B10_FLOAT);
     }
     ID3D11ShaderResourceView* FindDepth(ID3D11Texture2D* t, ID3D11DeviceContext* c, ref Vector2 scene)
     {
@@ -201,7 +202,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     void FreeOurs() { Gpu.Free(ref oursD); Gpu.Free(ref oursV); Gpu.Free(ref oursR); Gpu.Free(ref oursZ); Gpu.Free(ref ours); ow = oh = 0; }
     void FreeApart() { Gpu.Free(ref plainV); Gpu.Free(ref plainR); Gpu.Free(ref plain); Gpu.Free(ref apartV); Gpu.Free(ref apartR); Gpu.Free(ref apart); aw = ah = 0; }
     /// <summary>Lets go of every view of the game's textures, and of everything as large as the screen. Before ResizeBuffers.</summary>
-    public void ReleaseTargets() { foreach (ref var h in pictures.AsSpan()) h.Free(); foreach (ref var h in depths.AsSpan()) h.Free(); FreeOurs(); FreeApart(); }
+    public void ReleaseTargets() { foreach (ref var h in depths.AsSpan()) h.Free(); FreeOurs(); FreeApart(); }
     public void Dispose()
     {
         if (dev == null) return; ReleaseTargets(); foreach (var s in shapes.Values) s.Free(); shapes.Clear(); frame.Free(); kithF.Free(); partF.Free(); patchF.Free(); dotF.Free(); Gpu.Free(ref numbers); Gpu.Free(ref bodyVs); Gpu.Free(ref hullVs); Gpu.Free(ref patchVs); Gpu.Free(ref dotVs); Gpu.Free(ref wholeVs); Gpu.Free(ref bodyPs); Gpu.Free(ref hullPs); Gpu.Free(ref patchPs); Gpu.Free(ref dotPs); Gpu.Free(ref joinPs); Gpu.Free(ref straightPs);

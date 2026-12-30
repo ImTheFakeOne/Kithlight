@@ -33,6 +33,21 @@ static unsafe class Gpu
     {
         var v = new D3D11_RENDER_TARGET_VIEW_DESC { Format = f, ViewDimension = many ? D3D11_RTV_DIMENSION.D3D11_RTV_DIMENSION_TEXTURE2DMS : D3D11_RTV_DIMENSION.D3D11_RTV_DIMENSION_TEXTURE2D }; ID3D11RenderTargetView* r = null; Check(d->CreateRenderTargetView((ID3D11Resource*)t, &v, &r), "CreateRenderTargetView"); return r;
     }
+    static readonly Guid Unwrapped = new(0x7F2C9A11, 0x3B4E, 0x4D6A, 0x81, 0x2F, 0x5E, 0x9C, 0xD3, 0x7A, 0x1B, 0x42);
+    /// <summary>
+    /// The real object behind a device, context or swapchain that may be ReShade's stand-in, or the object itself when it is none. Either way with a reference added, to be released.
+    /// What goes through the stand-in is seen, and may be changed, by ReShade's add-ons. Textures and views have no stand-ins, but under ReShade their GetDevice answers with one, so ask the real context for its device instead.
+    /// </summary>
+    public static T* Real<T>(T* maybeStandIn) where T : unmanaged
+    {
+        if (maybeStandIn == null) return null; void* real = null; var id = Unwrapped; if (((IUnknown*)maybeStandIn)->QueryInterface(&id, &real).SUCCEEDED && real != null) return (T*)real; ((IUnknown*)maybeStandIn)->AddRef(); return maybeStandIn;
+    }
+    /// <summary>What lies behind a view that is drawn through. The format is the view's own. Throws when it is no flat picture.</summary>
+    public static (uint W, uint H, DXGI_FORMAT Format, uint Samples) PictureOf(ID3D11RenderTargetView* v)
+    {
+        D3D11_RENDER_TARGET_VIEW_DESC vd; v->GetDesc(&vd); uint mip = vd.ViewDimension switch { D3D11_RTV_DIMENSION.D3D11_RTV_DIMENSION_TEXTURE2D => vd.Anonymous.Texture2D.MipSlice, D3D11_RTV_DIMENSION.D3D11_RTV_DIMENSION_TEXTURE2DARRAY => vd.Anonymous.Texture2DArray.MipSlice, D3D11_RTV_DIMENSION.D3D11_RTV_DIMENSION_TEXTURE2DMS => 0, _ => throw new InvalidOperationException($"This is no flat picture ({vd.ViewDimension})") };
+        ID3D11Resource* r = null; v->GetResource(&r); if (r == null) throw new InvalidOperationException("A view of nothing"); D3D11_TEXTURE2D_DESC d; ((ID3D11Texture2D*)r)->GetDesc(&d); r->Release(); return (Math.Max(1, d.Width >> (int)mip), Math.Max(1, d.Height >> (int)mip), vd.Format, d.SampleDesc.Count);
+    }
     /// <summary>How to write to a picture of this format. A typeless one holds colours as they look on screen, so it gets the plain view, not the sRGB one.</summary>
     public static DXGI_FORMAT Picture(DXGI_FORMAT f) => f switch { DXGI_FORMAT_R8G8B8A8_TYPELESS => DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_B8G8R8A8_TYPELESS => DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_B8G8R8X8_TYPELESS => DXGI_FORMAT_B8G8R8X8_UNORM, DXGI_FORMAT_R10G10B10A2_TYPELESS => DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R16G16B16A16_TYPELESS => DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R32G32B32A32_TYPELESS => DXGI_FORMAT_R32G32B32A32_FLOAT, _ => f };
     public static bool Srgb(DXGI_FORMAT f) => f is DXGI_FORMAT_R8G8B8A8_UNORM_SRGB or DXGI_FORMAT_B8G8R8A8_UNORM_SRGB or DXGI_FORMAT_B8G8R8X8_UNORM_SRGB;
