@@ -18,9 +18,14 @@ var rest = new KithPose { Time = 1.1f };
 Sheet("models_all.png", 6, Enumerable.Range(1, 24).Select(i => (i, .55f, rest, false, false)).ToList());
 Sheet("models_new.png", 6, Enumerable.Range(25, 12).Select(i => (i, .55f, rest, false, false)).ToList());
 Sheet("models_back.png", 6, Enumerable.Range(25, 12).Select(i => (i, 2.6f, rest, false, false)).ToList());
+Sheet("models_far.png", 5, Enumerable.Range(37, 15).Select(i => (i, .55f, rest, false, false)).ToList());
+Sheet("models_far_front.png", 5, Enumerable.Range(37, 15).Select(i => (i, 0f, rest, false, false)).ToList());
+Sheet("models_far_back.png", 5, Enumerable.Range(37, 15).Select(i => (i, 2.6f, rest, false, false)).ToList());
+Sheet("models_far_side.png", 5, Enumerable.Range(37, 15).Select(i => (i, -1.5f, rest, false, false)).ToList());
+Sheet("models_far_moving.png", 5, Enumerable.Range(37, 15).Select(i => (i, .9f, new KithPose { Time = .3f, WalkSpeed = 4 }, i % 3 == 0, false)).ToList());
 Sheet("models_cast.png", 6, new[] { 100, 111, 112, 117, 113, 118, 130, 131, 132, 133, 134, 116 }.Select(i => (i, .45f, rest, false, false)).ToList());
 Sheet("models_variants.png", 6, new[] { 1, 5, 9, 11, 15, 17 }.Select(i => (i, .55f, rest, true, false)).Concat(Zones.Elders.Take(6).Select(e => (e.Species, .55f, rest, false, true))).ToList());
 Sheet("models_anim.png", 6, new[] { 2, 8 }.SelectMany(i => new[] { new KithPose { Time = .2f, WalkSpeed = 4 }, new() { Time = .5f, WalkSpeed = 4 }, new() { Time = 1, Attack = .5f }, new() { Time = 1, Hurt = 1 }, new() { Time = 1, Faint = .5f }, new() { Time = 1, Faint = 1 } }.Select(p => (i, .8f, p, false, false))).ToList());
 var f2 = new MeshFrame(); var vv = new RenderView { CameraPos = new(0, 2, 6), Size = new(1920, 1080), ViewProj = Matrix4x4.CreateLookAt(new(0, 2, 6), new(0, 1, 0), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(.8f, 1.77f, .1f, 100) }; var s2 = new RenderStyle { LightDir = Vector3.One, LightColor = Vector3.One, Ambient = new(.5f), Alpha = 1 };
 for (int pass = 0; pass < 2; pass++) { var sw = Stopwatch.StartNew(); long mem = GC.GetAllocatedBytesForCurrentThread(); for (int k = 0; k < 40; k++) for (int i = 1; i <= 24; i++) KithRenderer.Build(KithModels.Get(i), rest, Matrix4x4.Identity, vv, s2, f2); if (pass == 1) Console.WriteLine($"{sw.Elapsed.TotalMilliseconds / 960:0.000} ms per creature, {(GC.GetAllocatedBytesForCurrentThread() - mem) / 960} bytes"); }
-Console.WriteLine(string.Join(", ", Enumerable.Range(1, 24).Select(i => $"{GameData.GetSpecies(i).Name} {KithModels.Get(i).V.Length}v")));
+Console.WriteLine(string.Join(", ", Enumerable.Range(1, GameData.AllSpecies.Count).Select(i => $"{GameData.GetSpecies(i).Name} {KithModels.Get(i).V.Length}v")));
