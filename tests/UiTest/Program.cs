@@ -35,7 +35,7 @@ unsafe
     {
         var foe = Enumerable.Range(0, foes + bench).Select(i => KithFactory.Create(1 + (species - 1 + i * 6) % GameData.AllSpecies.Count, level, 9 + i)).ToList(); if (kind == BattleKind.Elder) { foe[0].Elder = true; foe[0].Hp = KithFactory.MaxHp(foe[0]); } g.Wild.Clear(); g.Sights.Clear();
         var b = new Battle(g) { Kind = kind, FoeName = "Hinge-oiler Bertrand", Foes = foe, Engine = new BattleEngine(g.Save.Team, foe, kind is BattleKind.Wild or BattleKind.Elder, 5) { Known = g.Save.Befriended } }; if (kind == BattleKind.Wild) b.Wild = new WildSpawn { Kith = foe[0] };
-        for (int i = 0; i < 2; i++) { b.Spots[0][i].Place = Around(.28f - i * .62f, 2.7f + i * .3f); b.Spots[1][i].Place = Around(turn - i * .28f, far + i * .4f); } b.Centre = (b.Spots[0][0].Place + b.Spots[1][0].Place) / 2; g.Battle = b; b.Push(b.Engine.Start()); for (int i = 0; i < 400 && !b.Choosing; i++) Frame(.1f); Run(1.2f, .1f); Check(name, b.Choosing, "battle reaches your turn"); return b;
+        for (int i = 0; i < 2; i++) { b.Spots[0][i].Place = Around(.34f - i * 1.05f, 2.9f + i * .3f); b.Spots[1][i].Place = Around(turn - i * .28f, far + i * .4f); } b.Centre = (b.Spots[0][0].Place + b.Spots[1][0].Place) / 2; g.Battle = b; b.Push(b.Engine.Start()); for (int i = 0; i < 400 && !b.Choosing; i++) Frame(.1f); Run(1.2f, .1f); Check(name, b.Choosing, "battle reaches your turn"); return b;
     }
     /// What the server would show in a duel: no engine here, only views.
     Battle Duel() { var b = Fight(BattleKind.Rival, 9, 50, foes: 2, bench: 4); b.Kind = BattleKind.Duel; b.Engine = null; b.Down.Add(4); Run(.3f); return b; }
@@ -84,7 +84,10 @@ unsafe
         ("battleteam", () => { Travel(6, true); Fight(BattleKind.Wild, 9, 13); g.Choose(6); Run(.3f); }),
         ("battleitems", () => { Travel(6, true); g.Save.Items["starbell"] = 2; var b = Fight(BattleKind.Wild, 9, 13); b.Spots[0][0].V.Conditions = [new() { Status = Status.Scorched, Turns = 2 }, new() { Status = Status.Blighted, Turns = 3 }]; b.Spots[0][0].V.Stamina = 9; g.Choose(7); Run(.3f); }),
         ("battleitemaim", () => { Travel(6, true); g.Save.Team[0].Hp /= 2; Fight(BattleKind.Wild, 9, 13); g.Choose(7); g.Choose(0); Run(.3f); }),
-        ("battlelanterns", () => { Travel(); Lights(); Fight(BattleKind.Wild, 9, 13); g.Choose(5); Run(.3f); Check(name, Hot("lantern 9") is not null, "nine lanterns are all there"); }),
+        ("battlelanterns", () => { Travel(); Lights(); Fight(BattleKind.Wild, 9, 13); g.Choose(5); Run(.3f); Check(name, Hot("lantern 7") is not null && Hot("more lanterns") is not null, "nine lanterns take two pages"); }),
+        ("battlelanterns2", () => { Travel(); Lights(); Fight(BattleKind.Wild, 9, 13); g.Choose(5); g.Choose(7); Run(.3f); Check(name, trace.Items.Any(i => i.Kind == "text" && i.Name == "Everlight"), "the ninth is on the second"); }),
+        ("battlelanterns8", () => { Travel(); Lights(Lanterns.All.Take(8).Select(l => l.Key).ToArray()); Fight(BattleKind.Wild, 9, 13); g.Choose(5); Run(.3f); Check(name, Hot("lantern 8") is not null, "eight fit on one page"); }),
+        ("battlechip", () => { Travel(6, true); var b = Fight(BattleKind.Wild, 9, 13); b.Spots[1][0].V.Conditions = [new() { Status = Status.Scorched, Turns = 2 }]; b.Spots[1][0].V.Steps[1] = 2; Run(.4f); Over("about Scorched 2"); Check(name, trace.Items.Any(i => i.Kind == "text" && i.Name.StartsWith("Scorched: Loses")), "a mark says what it does"); }),
         ("battlelanternsfew", () => { Travel(); Lights("paper", "glass"); Fight(BattleKind.Wild, 9, 13, foes: 1); g.Choose(5); Run(.3f); }),
         ("battlelanternaim", () => { Travel(); Lights("paper", "glass"); Fight(BattleKind.Wild, 9, 13); g.Choose(5); g.Choose(0); Run(.3f); }),
         ("battlelanternstrong", () => { Travel(); Lights("paper"); Fight(BattleKind.Wild, 9, 60); }),
@@ -114,6 +117,7 @@ unsafe
         ("bagden", () => { Travel(); Den(130); Bag(Page.Den); }),
         ("bagdenempty", () => { Travel(1); Bag(Page.Den); }),
         ("bagbook", () => { Travel(); for (int i = 1; i <= GameData.AllSpecies.Count; i++) { if (i % 7 != 0) g.Seen(i); if (i % 3 == 0) g.Save.Befriended.Add(i); } Bag(Page.Book); if (Hot("species 6") is { } m) ClickAt(m.Mid); }),
+        ("bagbookmany", () => { Travel(); int no = GameData.AllSpecies.First(s => s.Name == "Umbrimoth").No; g.Seen(no); g.Save.Befriended.Add(no); Bag(Page.Book); if (Hot("Next") is { } m) ClickAt(m.Mid); if (Hot($"species {no}") is { } u) ClickAt(u.Mid); Run(.2f); var low = Zones.WhereFound(GameData.GetSpecies(no)).Where(z => z.Name != "").MinBy(z => z.MinLevel)!; Check(name, trace.Items.Any(i => i.Kind == "text" && i.Name == low.Name) && trace.Items.Any(i => i.Kind == "text" && i.Name.StartsWith("and ")), "the lowest zone comes first, and the rest are counted"); }),
         ("bagroads", () => { Travel(); Bag(Page.Roads); }),
         ("bagroadsfar", () => { Travel(6, false, 70); for (int i = 1; i <= GameData.AllSpecies.Count; i++) if (i % 4 != 0) g.Seen(i); g.Save.Sigils = 0x7F; Bag(Page.Roads); if (trace.Items.LastOrDefault(i => i.Kind == "hot" && i.Name.StartsWith("road ")) is { Name.Length: > 0 } z) ClickAt(z.B.Mid); Run(.2f); }),
         ("bagkeepers", () => { Travel(); People(9); Bag(Page.Keepers); }),
@@ -121,6 +125,7 @@ unsafe
         ("bagpoor", () => { Travel(); Lights("paper"); g.Save.Glimmer = 65; h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Bag(Page.Shop); }),
         ("bagfull", () => { Travel(); g.Save.Sigils = 0xFF; g.Save.Glimmer = 9999999; foreach (var l in Lanterns.All) g.Save.Items[l.Key] = Lanterns.All.ToList().IndexOf(l) % 2 == 0 ? 999 : 12; h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Bag(Page.Shop); }),
         ("baghelp", () => { Travel(); Bag(Page.Help); }),
+        ("bagglossary", () => { Travel(); Bag(Page.Help); if (Hot("Next: conditions and stats") is { } m) ClickAt(m.Mid); Run(.2f); foreach (var c in Enum.GetValues<Status>()) if (c is not (Status.None or Status.Slowed)) Check(name, trace.Items.Any(i => i.Kind == "text" && i.Name == Ui.StatusWord(c)), $"{c} is explained in full"); foreach (var c in Enum.GetValues<Stat>()) Check(name, trace.Items.Any(i => i.Kind == "text" && i.Name == Ui.StatWord(c)), $"{c} is explained in full"); }),
         ("bagshop", () => { Travel(); h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Bag(Page.Shop); }),
         ("bagitems", () => { Travel(); Bag(Page.Shop); LotsOfToasts(); Run(.3f); }),
         ("bagsettings", () => { Travel(); Bag(Page.Settings); if (Hot("Interface size") is { } m) { Point(m.Mid); Frame(); Frame(); io.AddMouseButtonEvent(0, true); Frame(); for (int i = 0; i < 12; i++) { Point(m.Mid + new Vector2(i * 9, 0)); Frame(); } } }),
@@ -141,6 +146,12 @@ unsafe
         foreach (var c in solid) if (c.Name.StartsWith("chip ")) foreach (var t in text) if (Same(t.Layer, c.Layer) && "chip " + t.Name != c.Name && Meet(t.B, c.B, 2)) Check(name, false, $"{c.Name} covers {t.Name}");
         Box Core(Box b) => new(b.X + 1, b.Y + b.H * .2f, b.W - 2, b.H * .6f); for (int a = 0; a < text.Count; a++) for (int b = a + 1; b < text.Count; b++) if (text[a].Layer != Ui.World && text[b].Layer != Ui.World && Same(text[a].Layer, text[b].Layer) && Meet(Core(text[a].B), Core(text[b].B), .5f)) Check(name, false, $"words on top of words: {text[a].Name} | {text[b].Name}");
     }
+    /// Every plate stands nearer to its own kith than to anyone across, yours never above their heads, and none on the player's head.
+    void Owned()
+    {
+        Box Of(Spot q) => new(q.A.Frame.Min.X, q.A.Frame.Min.Y, q.A.Frame.Max.X - q.A.Frame.Min.X, q.A.Frame.Max.Y - q.A.Frame.Min.Y); float Apart(Box a, Box b) => new Vector2(MathF.Max(0, MathF.Max(a.X - b.Max.X, b.X - a.Max.X)), MathF.Max(0, MathF.Max(a.Y - b.Max.Y, b.Y - a.Max.Y))).Length(); g.Stage.Project(h.PlayerPos + new Vector3(0, 1.7f, 0), out var head);
+        for (int side = 0; side < 2; side++) for (int i = 0; i < 2; i++) { var q = g.Battle!.Spots[side][i]; if (!q.On || trace.Items.FirstOrDefault(t => t.Name == $"plate {side}{i}") is not { Kind: "panel" } pl) continue; var own = Of(q); foreach (var o in g.Battle.Spots[1 - side]) if (o.On && Apart(own, Of(o)) > 4) Check(name, Apart(pl.B, own) <= Apart(pl.B, Of(o)) + 6, $"plate {side}{i} stands nearer to somebody else"); if (side == 0) Check(name, pl.B.Max.Y > own.Mid.Y || pl.B.Max.Y > trace.Items.First(t => t.Name == "message").B.Y - 60, $"plate {side}{i} is above its kith"); Check(name, !pl.B.Has(head), $"plate {side}{i} covers the player's head"); }
+    }
     void Picture()
     {
         var dd = ImGui.GetDrawData(); var r = new Raster((int)h.Size.X, (int)h.Size.Y); int hz = r.H * 45 / 100; r.Fill((x, y) => y < hz ? Vector3.Lerp(new(.55f, .76f, .96f), new(.93f, .96f, 1), y / (float)hz) : Vector3.Lerp(new(.97f, .98f, 1), new(.80f, .86f, .93f), (y - hz) / (float)(r.H - hz)) - new Vector3((x / 60 + y / 60) % 2 * .02f)); // glaring sky over snow: the hardest place to read words
@@ -150,7 +161,7 @@ unsafe
 
     foreach (var size in new Vector2[] { new(3440, 1440), new(1920, 1080), new(2560, 1440), new(1280, 800) }) foreach (float scale in new[] { 1f, .8f, 1.3f }) foreach (var (n, set) in states)
     {
-        if (only != "" && !Regex.IsMatch(n, only)) continue; name = $"{n}_{size.X:0}x{size.Y:0}_{scale:0.0}"; try { Fresh(size, scale); set(); Inspect(); if (shot.IsMatch(name)) Picture(); } catch (Exception e) { Fail(name, e.GetType().Name + " " + e.Message + e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("Kithlight") || l.Contains("Program"))); } io.AddMouseButtonEvent(0, false); if (ImGui.GetCurrentContext().IsNull) return 1;
+        if (only != "" && !Regex.IsMatch(n, only)) continue; name = $"{n}_{size.X:0}x{size.Y:0}_{scale:0.0}"; try { Fresh(size, scale); set(); Inspect(); if (Regex.IsMatch(n, "^(battle|battlehover|battlesecond|battleaim|battleteam|battleteamup|duel)$")) Owned(); if (shot.IsMatch(name)) Picture(); } catch (Exception e) { Fail(name, e.GetType().Name + " " + e.Message + e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("Kithlight") || l.Contains("Program"))); } io.AddMouseButtonEvent(0, false); if (ImGui.GetCurrentContext().IsNull) return 1;
     }
 
     // --- What happens when you press things ---
@@ -166,7 +177,7 @@ unsafe
         Turn(BattleMenu.Moves); Whole(Hot("Swap kith")!.Value, "the swap button", () => Turn(BattleMenu.Moves), () => b.Menu == BattleMenu.Team); Turn(BattleMenu.Team); Whole(Hot("Back")!.Value, "the back button", () => Turn(BattleMenu.Team), () => b.Menu == BattleMenu.Moves);
         Turn(BattleMenu.Aim); Whole(Hot("target 2")!.Value, "a foe's plate while aiming", () => Turn(BattleMenu.Aim), () => b.Plan[0]?.Target == 3); Turn(BattleMenu.Aim); ClickAt(Hot("aim 1")!.Value.Mid); Check(name, b.Plan[0]?.Target == 2 && b.Slot == 1, "aiming from the list settles it and asks the other kith"); Run(.3f);
         foreach (var from in new[] { BattleMenu.Moves, BattleMenu.Lanterns, BattleMenu.Items, BattleMenu.Team }) { Turn(BattleMenu.Aim); g.Choose(0); b.Menu = from; Run(.3f); ClickAt(Hot("change first order")!.Value.Mid); Check(name, b.Slot == 0 && b.Plan[0] is null && b.Menu == BattleMenu.Moves && g.Battle == b, $"the first order can be changed from {from}"); }
-        Lights(); Turn(BattleMenu.Lanterns); ClickAt(Hot("lantern 9")!.Value.Mid); Check(name, b.Menu == BattleMenu.Aim && b.Pending?.Item == "everlight", "the ninth lantern can be picked"); g.Choose(0); Check(name, b.Plan[0] is { Type: ActionType.Lantern, Item: "everlight", Target: 2 }, "and thrown"); Turn(BattleMenu.Lanterns); ClickAt(Hot("lantern 2")!.Value.Mid); Check(name, b.Pending?.Item == "glass", "a lantern is what was clicked");
+        Lights(); g.LanternPage = 0; Turn(BattleMenu.Lanterns); h.Down.Add(GameKey.D8); Frame(); h.Down.Add(GameKey.D2); Frame(); Check(name, b.Menu == BattleMenu.Aim && b.Pending?.Item == "everlight", "the ninth lantern can be picked"); g.Choose(0); Check(name, b.Plan[0] is { Type: ActionType.Lantern, Item: "everlight", Target: 2 }, "and thrown"); g.LanternPage = 0; Turn(BattleMenu.Lanterns); ClickAt(Hot("lantern 2")!.Value.Mid); Check(name, b.Pending?.Item == "glass", "a lantern is what was clicked");
         Turn(BattleMenu.Team); h.Down.Add(GameKey.D9); Frame(); Check(name, b.Menu == BattleMenu.Moves, "9 goes back from the team"); Turn(BattleMenu.Items); h.Down.Add(GameKey.Back); Frame(); Check(name, b.Menu == BattleMenu.Moves, "Esc goes back from the items"); Turn(BattleMenu.Team); b.MustSwap = true; h.Down.Add(GameKey.Back); Frame(); Check(name, b.Menu == BattleMenu.Team, "a forced swap can't be dismissed"); Turn(BattleMenu.Moves); b.Choosing = false; Run(.6f); Check(name, !trace.Items.Any(i => i.Kind == "hot"), "nothing takes the mouse while the round plays out"); g.Battle = null; Run(1);
         h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Lights("paper"); g.Save.Items["paper"] = 5; g.Save.Glimmer = 445; Bag(Page.Shop); Box Buy(int i) => trace.Items.First(q => q.Name == $"buy paper {i}").B; int price = Lanterns.Get("paper").Price; foreach (int n in new[] { 0, 1, 2, 0 }) { int had = g.Save.Items["paper"], purse = g.Save.Glimmer, want = Math.Min(purse / price, n == 0 ? 1 : n == 1 ? 10 : 999); ClickAt(Buy(n).Mid); Check(name, g.Save.Items["paper"] == had + want && g.Save.Glimmer == purse - want * price, $"buys {want} with {purse} glimmer"); } g.Satchel.Close(); h.Aetheryte = null; Run(1);
 

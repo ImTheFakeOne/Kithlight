@@ -333,12 +333,12 @@ public sealed class KithGame : IDisposable
         {
             case BattleMenu.Moves:
                 if (n < 4) Give(b, new() { Type = ActionType.Move, Index = n }); else if (n == 4) Give(b, new() { Type = ActionType.Rest });
-                else if (n == 5) { string why = "That kith already has a Keeper."; if (b.Engine is null || !b.Engine.IsLegal(0, b.Slot, new() { Type = ActionType.Lantern, Item = "paper", Target = 2 }, out why)) Toast(why); else if (Carried.Count == 0) Toast("You have no lanterns. You can buy some at an aetheryte."); else Open(BattleMenu.Lanterns); }
+                else if (n == 5) { string why = "That kith already has a Keeper."; if (b.Engine is null || !b.Engine.IsLegal(0, b.Slot, new() { Type = ActionType.Lantern, Item = "paper", Target = 2 }, out why)) Toast(why); else if (Carried.Count == 0) Toast("You have no lanterns. You can buy some at an aetheryte."); else { LanternPage = 0; Open(BattleMenu.Lanterns); } }
                 else if (n == 6) { if (b.At(0, b.Slot).V.Conditions.Any(c => c.Status == Status.Rooted)) Toast("It's Rooted, and can't leave."); else if (!b.Bench().Any()) Toast("Nobody else can step in."); else Open(BattleMenu.Team); } else if (n == 7) { if (duel) Toast("No items in a duel."); else Open(BattleMenu.Items); }
                 else if (First()) { } else if (!duel) Give(b, new() { Type = ActionType.Flee }); else if (clock - giveUp < 3) { b.Choosing = false; b.Waiting = true; Net.ForfeitDuel(); } else { giveUp = clock; Toast("Choose that again to give up the duel.", Ui.Red); } return;
             case BattleMenu.Team: if (n == 8) { if (!b.MustSwap) Open(BattleMenu.Moves); else First(); return; } if (n < Save.Team.Count && n < 6) Give(b, new() { Type = ActionType.Swap, Index = n }); return;
             case BattleMenu.Items: if (n == 8) Open(BattleMenu.Moves); else if (n < Items.Length) Give(b, new() { Type = ActionType.Item, Item = Items[n], Target = -1 }); return;
-            case BattleMenu.Lanterns: if (n == 8) Open(BattleMenu.Moves); else if (n < Carried.Count) Give(b, new() { Type = ActionType.Lantern, Item = Carried[n].Key, Target = -1 }); return;
+            case BattleMenu.Lanterns: if (n == 8) Open(BattleMenu.Moves); else if (n == 7 && Carried.Count > 8) { LanternPage ^= 1; Host.Play(Sfx.Open); } else if (n < Shown.Count) Give(b, new() { Type = ActionType.Lantern, Item = Shown[n].Key, Target = -1 }); return;
             case BattleMenu.Aim: if (n == 8 || b.Pending is null) { Open(b.Pending?.Type switch { ActionType.Item => BattleMenu.Items, ActionType.Lantern => BattleMenu.Lanterns, _ => BattleMenu.Moves }); return; } var at = AimSpots(b); if (n < at.Count) { b.Pending.Target = at[n]; Settle(b, b.Pending); } return;
         }
     }
@@ -348,6 +348,8 @@ public sealed class KithGame : IDisposable
     internal bool CanHelp(Battle b, int slot) => b.Engine is { } e && (Carried.Any(l => e.IsLegal(0, slot, new() { Type = ActionType.Lantern, Item = l.Key, Target = 2 }, out _)) || Items.Any(i => Save.Items.GetValueOrDefault(i) > 0 && new[] { 0, 1 }.Any(t => e.IsLegal(0, slot, new() { Type = ActionType.Item, Item = i, Target = t }, out _))));
     /// <summary>Lanterns you have at least one of, in shop order.</summary>
     public List<Lantern> Carried => Lanterns.All.Where(l => Save.Items.GetValueOrDefault(l.Key) > 0).ToList();
+    /// <summary>The lanterns on the page being looked at, in the order the keys pick them. Only somebody who carries all nine sees a second page, on key 8.</summary>
+    public List<Lantern> Shown => Carried is { Count: > 8 } all ? all.Skip(LanternPage * 7).Take(7).ToList() : Carried; public int LanternPage;
     /// <summary>Target numbers offered while aiming, in the order the keys pick them.</summary>
     public List<int> AimSpots(Battle b) => b.Pending switch { { Type: ActionType.Lantern } => new[] { 2, 3 }.Where(t => b.Target(t).On).ToList(), { Type: ActionType.Item } i => new[] { 0, 1 }.Where(t => b.Target(t).On && b.Plan[t]?.Type != ActionType.Swap && (b.Engine?.IsLegal(0, b.Slot, new() { Type = i.Type, Item = i.Item, Target = t }, out _) ?? false) && Enough(b, i.Item, t) == "").ToList(), { Type: ActionType.Move } a when b.KithAt(b.Slot) is { } k && a.Index < k.Moves.Count => b.Aims(b.Slot, GameData.GetMove(k.Moves[a.Index])), _ => [] };
     /// <summary>Checks what was picked, and asks who it is for if that isn't clear.</summary>

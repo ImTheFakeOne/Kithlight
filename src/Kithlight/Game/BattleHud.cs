@@ -4,10 +4,10 @@ namespace Kithlight.Game;
 /// <summary>The battle screen: a plate by every fighter, whose turn it is to be told and what the first was told, and everything needed to decide.</summary>
 public sealed partial class Hud
 {
-    const float PlateW = 310, StripH = 50, PanelH = 284, Gap = 14; static readonly uint Mine = 0x9BD3F0, Sta = 0x5FA8E8, Plain = 0xC4BCAA;
+    const float PlateW = 310, StripH = 50, PanelH = 300, Gap = 14; static readonly uint Mine = 0x9BD3F0, Sta = 0x5FA8E8, Plain = 0xC4BCAA;
     float BarW => Math.Clamp(ui.Wide - 24, 1156, 1480);
     // What the pointer is on, noted while the panel is drawn and shown on the plates a frame later.
-    int overMove = -1, overAim = -1, wasMove = -1, wasAim = -1; readonly MoveNow[] notes = [new(), new(), new(), new()];
+    string about = "", wasAbout = ""; int overMove = -1, overAim = -1, wasMove = -1, wasAim = -1; readonly MoveNow[] notes = [new(), new(), new(), new()];
 
     // --- What would happen: the rules engine knows exactly; in a duel only the server does, so what can be seen is worked out here ---
     static bool Has(FighterView v, Status s) { foreach (var c in v.Conditions) if (c.Status == s) return true; return false; }
@@ -37,52 +37,55 @@ public sealed partial class Hud
     static int RestGives(FighterView v) { int now = Math.Min(v.MaxStamina, v.Stamina + (int)MathF.Ceiling(v.MaxStamina * .15f)); return Math.Min(v.MaxStamina, now + (int)MathF.Ceiling(v.MaxStamina * .05f) + 1) - v.Stamina; }
 
     // --- Plates ---
-    readonly Vector2[] plateAt = new Vector2[4]; readonly int[] plateWas = [-1, -1, -1, -1]; readonly bool[] plateUp = new bool[4]; readonly Box[] spotFor = new Box[4], body = new Box[4]; readonly List<Box> people = new();
+    readonly Vector2[] plateAt = new Vector2[4]; readonly int[] plateWas = [-1, -1, -1, -1]; readonly bool[] plateUp = new bool[4]; readonly Box[] spotFor = new Box[4], body = new Box[4]; readonly List<(Box B, float Weight)> people = new(); readonly Vector2[] heart = new Vector2[4];
     static string StepText(int i, int n) => $"{(Stat)i} {(n > 0 ? "+" : "")}{n}";
     /// <summary>Conditions and changes under a plate's bars. Returns how many rows they take, and draws them when asked to.</summary>
     int Notes(FighterView v, Box? at, int most, float a)
     {
-        float s = ui.S, left = 0, room = (PlateW - 26) * s; int row = 0; bool any = false; void Put(string t, uint c) { float w = ui.ChipWide(t); if (any && left + w > room) { row++; left = 0; } any = true; if (at is { } r && row < most) ui.Chip(t, new(r.X + 13 * s + left, r.Y + (81 + row * 24) * s), c, a); left += w + 5 * s; }
-        foreach (var c in v.Conditions) Put($"{Ui.StatusName(c.Status)} {c.Turns}", Ui.StatusColor(c.Status)); for (int i = 0; i < v.Steps.Length; i++) if (v.Steps[i] != 0) Put(StepText(i, v.Steps[i]), v.Steps[i] > 0 ? Ui.Green : Ui.Red); return any ? Math.Min(row + 1, most) : 0;
+        float s = ui.S, left = 0, room = (PlateW - 26) * s; int row = 0; bool any = false; void Put(string t, uint c, Func<string> tell) { float w = ui.ChipWide(t); if (any && left + w > room) { row++; left = 0; } any = true; if (at is { } r && row < most) { var chip = new Box(r.X + 13 * s + left, r.Y + (81 + row * 24) * s, w, 20 * s); if (g.Battle is { Choosing: true }) { ui.Solid(chip, "about " + t); if (ui.Hover(chip)) about = tell(); } ui.Chip(t, chip.Min, c, a); } left += w + 5 * s; }
+        foreach (var c in v.Conditions) Put($"{Ui.StatusName(c.Status)} {c.Turns}", Ui.StatusColor(c.Status), () => $"{c.Status}: {Ui.StatusWord(c.Status)}"); for (int i = 0; i < v.Steps.Length; i++) if (v.Steps[i] is not 0 and var n) { var st = (Stat)i; Put(StepText(i, n), n > 0 ? Ui.Green : Ui.Red, () => $"{st} is {BattleEngine.Step(n) * 100:0}% of usual. {Ui.StatWord(st)}"); } return any ? Math.Min(row + 1, most) : 0;
     }
     float PlateTall(Spot p, int most) { int n = Notes(p.V, null, most, 0); return 80 + (n > 0 ? n * 24 + 4 : 0) + (p.TraitAge < 1.5f ? 32 : 0); }
     /// <summary>Finds each plate a place close to its kith that covers no other plate, no news and as few kith as possible, and stays put while it can.</summary>
-    void PlacePlates(Battle b, Box line, float right)
+    void PlacePlates(Battle b, Box line, Box news)
     {
-        float s = ui.S, w = PlateW * s, x0 = ui.Origin.X + 12 * s, x1 = right - 12 * s, top = ui.Origin.Y + (b.Kind == BattleKind.Duel ? 72 : 20) * s, low = line.Y - 10 * s, gap = 8 * s; int most = low - top > 390 * s ? 3 : 2; bool lost = false;
+        float s = ui.S, w = PlateW * s, x0 = ui.Origin.X + 12 * s, x1 = ui.Origin.X + ui.Screen.X - 12 * s, top = ui.Origin.Y + (b.Kind == BattleKind.Duel ? 72 : 20) * s, low = line.Y - 10 * s, gap = 8 * s; int most = low - top > 390 * s ? 3 : 2; bool lost = false;
         for (int i = 0; i < 4; i++)
         {
             var p = b.At(i / 2, i % 2); if (!p.On || p.V.Species == 0) { body[i] = default; continue; } var a = p.A; bool seen = g.Stage.Project(a.Mid, out var m); if (!seen) m = ui.Origin + new Vector2(ui.Screen.X * (i % 2 == 0 ? .35f : .65f), ui.Screen.Y * (i < 2 ? .7f : .3f));
             // What was really drawn, horns and wings and all. Before it has been drawn, a guess from its height.
-            var f = a.Frame; Box now = seen && f.IndexCount > 0 && a.Fade > .2f && m.X > f.Min.X - 40 * s && m.X < f.Max.X + 40 * s && m.Y > f.Min.Y - 40 * s && m.Y < f.Max.Y + 40 * s ? new(f.Min.X, f.Min.Y, f.Max.X - f.Min.X, f.Max.Y - f.Min.Y) : Standing(a.Pos, a.Top, m); float ease = body[i].W > 0 && Vector2.Distance(body[i].Mid, now.Mid) < 260 * s ? MathF.Min(1, g.Dt * 7) : 1; Vector2 lo = Vector2.Lerp(body[i].Min, now.Min, ease), hi = Vector2.Lerp(body[i].Max, now.Max, ease); body[i] = new Box(lo.X, lo.Y, hi.X - lo.X, hi.Y - lo.Y);
+            var f = a.Frame; Box now = seen && f.IndexCount > 0 && a.Fade > .2f && m.X > f.Min.X - 40 * s && m.X < f.Max.X + 40 * s && m.Y > f.Min.Y - 40 * s && m.Y < f.Max.Y + 40 * s ? new(f.Min.X, f.Min.Y, f.Max.X - f.Min.X, f.Max.Y - f.Min.Y) : Standing(a.Pos, a.Top, m); float ease = body[i].W > 0 && Vector2.Distance(body[i].Mid, now.Mid) < 260 * s ? MathF.Min(1, g.Dt * 7) : 1; Vector2 lo = Vector2.Lerp(body[i].Min, now.Min, ease), hi = Vector2.Lerp(body[i].Max, now.Max, ease); body[i] = new Box(lo.X, lo.Y, hi.X - lo.X, hi.Y - lo.Y); heart[i] = new(Math.Clamp(m.X, lo.X, hi.X), Math.Clamp(m.Y, lo.Y, hi.Y));
         }
         Box Standing(Vector3 feet, Vector3 head, Vector2 mid) { if (!g.Stage.Project(head, out var t) || !g.Stage.Project(feet, out var u)) return new Box(mid.X - 45 * s, mid.Y - 45 * s, 90 * s, 90 * s); float tall = Math.Clamp(MathF.Abs(u.Y - t.Y), 30 * s, 420 * s); return new Box(t.X - tall * .45f, MathF.Min(t.Y, u.Y), tall * .9f, tall); }
         // Nor should a plate sit on you, or on the Keeper across from you, if there is room elsewhere.
-        people.Clear(); void Person(Vector3 at) { if (g.Stage.Project(at + new Vector3(0, .9f, 0), out var m)) { var q = Standing(at, at + new Vector3(0, 1.85f, 0), m); people.Add(new Box(q.X + q.W * .25f, q.Y, q.W * .5f, q.H)); } } Person(g.Host.PlayerPos); if (b.Rival is not null) foreach (var r in g.Sights) if (r.S == b.Rival && !r.A.Hidden) Person(r.A.Pos); if (b.Kind == BattleKind.Duel) foreach (var f in g.Fellows.Values) if (f.P?.Name == b.FoeName) Person(f.Body.Pos);
-        foreach (int i in stackalloc[] { 2, 3, 0, 1 })
+        people.Clear(); void Person(Vector3 at) { if (g.Stage.Project(at + new Vector3(0, .9f, 0), out var m)) { var q = Standing(at, at + new Vector3(0, 1.85f, 0), m); people.Add((new Box(q.X + q.W * .25f, q.Y, q.W * .5f, q.H), 260)); people.Add((new Box(q.X + q.W * .3f, q.Y - q.H * .04f, q.W * .4f, q.H * .24f), 700)); } } Person(g.Host.PlayerPos); if (b.Rival is not null) foreach (var r in g.Sights) if (r.S == b.Rival && !r.A.Hidden) Person(r.A.Pos); if (b.Kind == BattleKind.Duel) foreach (var f in g.Fellows.Values) if (f.P?.Name == b.FoeName) Person(f.Body.Pos);
+        foreach (int i in stackalloc[] { 0, 1, 2, 3 })
         {
             var p = b.At(i / 2, i % 2); if (!p.On || p.V.Species == 0) { spotFor[i] = default; plateUp[i] = false; continue; } float h = PlateTall(p, most) * s; var o = body[i]; var mid = o.Mid; float best = float.MaxValue; int pick = -1; Box found = default;
-            for (int c = 0; c < 36; c++)
+            for (int c = 0; c < Near + 30; c++)
             {
-                Vector2 q = c switch { 0 => new(mid.X - w / 2, o.Y - h - 12 * s), 1 => new(o.Max.X + 12 * s, mid.Y - h / 2), 2 => new(o.X - 12 * s - w, mid.Y - h / 2), 3 => new(mid.X - 40 * s, o.Y - h - 12 * s), 4 => new(mid.X - w + 40 * s, o.Y - h - 12 * s), 5 => new(mid.X - w / 2, o.Max.Y + 10 * s), _ => new(x0 + (x1 - x0 - w) * ((c - 6) % 6) / 5f, top + (low - top - h) * ((c - 6) / 6) / 4f) };
-                q = new(Math.Clamp(q.X, x0, MathF.Max(x0, x1 - w)), Math.Clamp(q.Y, top, MathF.Max(top, low - h))); var r = new Box(q.X, q.Y, w, h); bool free = true; foreach (int j in stackalloc[] { 2, 3, 0, 1 }) { if (j == i) break; if (spotFor[j].W > 0 && Meet(r, spotFor[j], gap)) free = false; } if (!free) continue;
-                float cost = Vector2.Distance(r.Mid, mid) / s + c * .5f - (plateWas[i] == c ? 45 : 0); for (int j = 0; j < 4; j++) if (body[j].W > 0) cost += Shared(r, body[j]) / MathF.Max(1, MathF.Min(w * h, body[j].W * body[j].H)) * 720; foreach (var q2 in people) cost += Shared(r, q2) / MathF.Max(1, q2.W * q2.H) * 220; cost += i < 2 ? MathF.Max(0, o.Y - r.Mid.Y) / s * 3 : MathF.Max(0, r.Mid.Y - o.Max.Y) / s; if (cost < best) { best = cost; pick = c; found = r; }
+                Vector2 q = c switch { 0 => new(mid.X - w / 2, o.Y - h - 12 * s), 1 => new(o.Max.X + 12 * s, mid.Y - h / 2), 2 => new(o.X - 12 * s - w, mid.Y - h / 2), 3 => new(mid.X - 40 * s, o.Y - h - 12 * s), 4 => new(mid.X - w + 40 * s, o.Y - h - 12 * s), 5 => new(mid.X - w / 2, o.Max.Y + 10 * s), 6 => new(mid.X - w + 40 * s, o.Max.Y + 10 * s), 7 => new(mid.X - 40 * s, o.Max.Y + 10 * s), 8 => new(o.Max.X + 12 * s, o.Max.Y - h), 9 => new(o.X - 12 * s - w, o.Max.Y - h), 10 => new(o.Max.X + 12 * s, o.Y), 11 => new(o.X - 12 * s - w, o.Y), _ => new(x0 + (x1 - x0 - w) * ((c - Near) % 6) / 5f, top + (low - top - h) * ((c - Near) / 6) / 4f) };
+                q = new(Math.Clamp(q.X, x0, MathF.Max(x0, x1 - w)), Math.Clamp(q.Y, top, MathF.Max(top, low - h))); var r = new Box(q.X, q.Y, w, h); bool free = news.W <= 0 || !Meet(r, news, 4 * s); foreach (int j in stackalloc[] { 0, 1, 2, 3 }) { if (j == i) break; if (spotFor[j].W > 0 && Meet(r, spotFor[j], gap)) free = false; } if (!free) continue;
+                float cost = Vector2.Distance(r.Mid, mid) / s + c * .5f - (plateWas[i] == c ? 45 : 0); for (int j = 0; j < 4; j++) if (body[j].W > 0) cost += Shared(r, body[j]) / MathF.Max(1, MathF.Min(w * h, body[j].W * body[j].H)) * 720; foreach (var (q2, heavy) in people) cost += Shared(r, q2) / MathF.Max(1, MathF.Min(w * h, q2.W * q2.H)) * heavy;
+                // Yours go below or beside, theirs above or beside, and every plate is nearer to its own kith than to anybody else's.
+                cost += i < 2 ? MathF.Max(0, o.Mid.Y - r.Mid.Y) / s * 5 : MathF.Max(0, r.Mid.Y - o.Mid.Y) / s * 1.5f; float own = Apart(r, o) / s; for (int j = 0; j < 4; j++) if (j != i && body[j].W > 0) cost += MathF.Max(0, own - Apart(r, body[j]) / s + 8) * (j / 2 == i / 2 ? 1.5f : 3); if (cost < best) { best = cost; pick = c; found = r; }
             }
             if (pick < 0) lost = true; else { spotFor[i] = found; plateWas[i] = pick; }
         }
         // Too tight for that: two above, two below.
-        if (lost) for (int i = 0; i < 4; i++) if (b.At(i / 2, i % 2) is { On: true, V.Species: > 0 } p) { float h = PlateTall(p, 2) * s, c = (x0 + x1) / 2; spotFor[i] = new Box(i % 2 == 0 ? c - w - 4 * s : c + 4 * s, i < 2 ? low - h : top, w, h); }
+        if (lost && news.W > 0) x1 = MathF.Max(x0 + 2 * w + 8 * s, news.X - 8 * s); if (lost) for (int i = 0; i < 4; i++) if (b.At(i / 2, i % 2) is { On: true, V.Species: > 0 } p) { float h = PlateTall(p, 2) * s, c = (x0 + x1) / 2; spotFor[i] = new Box(i % 2 == 0 ? c - w - 4 * s : c + 4 * s, i < 2 ? low - h : top, w, h); }
         // Glide there, unless that would cross another plate on the way.
-        float go = MathF.Min(1, g.Dt * 11); bool clash = false; for (int i = 0; i < 4; i++) if (spotFor[i].W > 0) { plateAt[i] = plateUp[i] ? Vector2.Lerp(plateAt[i], spotFor[i].Min, go) : spotFor[i].Min; plateUp[i] = true; if (plateAt[i].Y + spotFor[i].H > low + 1 || plateAt[i].X + w > x1 + 1 || plateAt[i].Y < top - 1) clash = true; }
+        float go = MathF.Min(1, g.Dt * 11); bool clash = false; for (int i = 0; i < 4; i++) if (spotFor[i].W > 0) { plateAt[i] = plateUp[i] ? Vector2.Lerp(plateAt[i], spotFor[i].Min, go) : spotFor[i].Min; plateUp[i] = true; if (plateAt[i].Y + spotFor[i].H > low + 1 || plateAt[i].X + w > x1 + 1 || plateAt[i].Y < top - 1 || news.W > 0 && Meet(new(plateAt[i].X, plateAt[i].Y, w, spotFor[i].H), news, 1)) clash = true; }
         for (int i = 0; i < 4; i++) for (int j = i + 1; j < 4; j++) if (spotFor[i].W > 0 && spotFor[j].W > 0 && Meet(new(plateAt[i].X, plateAt[i].Y, w, spotFor[i].H), new(plateAt[j].X, plateAt[j].Y, w, spotFor[j].H), 2)) clash = true; if (clash) for (int i = 0; i < 4; i++) plateAt[i] = spotFor[i].Min;
     }
+    const int Near = 12; static float Apart(Box a, Box b) => new Vector2(MathF.Max(0, MathF.Max(a.X - b.Max.X, b.X - a.Max.X)), MathF.Max(0, MathF.Max(a.Y - b.Max.Y, b.Y - a.Max.Y))).Length();
     static bool Meet(Box a, Box b, float gap) => a.X < b.Max.X + gap && b.X < a.Max.X + gap && a.Y < b.Max.Y + gap && b.Y < a.Max.Y + gap;
     static float Shared(Box a, Box b) => MathF.Max(0, MathF.Min(a.Max.X, b.Max.X) - MathF.Max(a.X, b.X)) * MathF.Max(0, MathF.Min(a.Max.Y, b.Max.Y) - MathF.Max(a.Y, b.Y));
     /// <summary>A line from a plate to its kith, so nobody has to wonder whose it is.</summary>
     void Tie(int i, uint col, float a, float t)
     {
-        var o = body[i]; var r = new Box(plateAt[i].X, plateAt[i].Y, spotFor[i].W, spotFor[i].H); float s = ui.S; Vector2 to = new(o.Mid.X, o.Y + o.H * .35f), from = new(Math.Clamp(to.X, r.X + 16 * s, r.Max.X - 16 * s), Math.Clamp(to.Y, r.Y + 12 * s, r.Max.Y - 12 * s)); if (from.X > r.X + 17 * s && from.X < r.Max.X - 17 * s) from.Y = to.Y > r.Mid.Y ? r.Max.Y : r.Y; else from.X = to.X > r.Mid.X ? r.Max.X : r.X;
-        var d = to - from; float l = d.Length(); if (l < 26 * s || r.Has(to)) return; to -= d / l * MathF.Min(o.H * .25f, l * .4f); ui.D.AddLine(from, to, Ui.C(0x05060C, a * .5f), (t + 2) * s); ui.D.AddLine(from, to, Ui.C(col, a), t * s); ui.D.AddCircleFilled(to, (t + 2.5f) * s, Ui.C(col, a), 12);
+        var r = new Box(plateAt[i].X, plateAt[i].Y, spotFor[i].W, spotFor[i].H); float s = ui.S; Vector2 to = heart[i], from = new(Math.Clamp(to.X, r.X + 16 * s, r.Max.X - 16 * s), Math.Clamp(to.Y, r.Y + 12 * s, r.Max.Y - 12 * s)); if (from.X > r.X + 17 * s && from.X < r.Max.X - 17 * s) from.Y = to.Y > r.Mid.Y ? r.Max.Y : r.Y; else from.X = to.X > r.Mid.X ? r.Max.X : r.X;
+        var d = to - from; float l = d.Length(); if (l < 26 * s || r.Has(to)) return; ui.D.AddLine(from, to, Ui.C(0x05060C, a * .5f), (t + 2) * s); ui.D.AddLine(from, to, Ui.C(col, a), t * s); ui.D.AddCircleFilled(to, (t + 2.5f) * s, Ui.C(col, a), 12);
     }
     /// <summary>The arrow over the head of whoever is waiting for an order.</summary>
     void Pointer(Box o) { float s = ui.S; if (o.W <= 0 || o.Y < ui.Origin.Y) return; var tip = new Vector2(o.Mid.X, o.Y - (7 + 4 * MathF.Sin((float)g.Clock * 5)) * s); void One(float z, float up, uint c) => ui.D.AddTriangleFilled(tip + new Vector2(-z, -up) * s, tip + new Vector2(z, -up) * s, tip + new Vector2(0, (z - 15) * .8f) * s, Ui.C(c, battle)); One(19, 21, 0x05060C); One(15, 18.5f, Ui.Gold); }
@@ -104,8 +107,8 @@ public sealed partial class Hud
     // --- The screen ---
     void DrawBattle(Battle b)
     {
-        float right = NewsLeft(); float was = ui.Fit(1180, 700), s = ui.S, al = battle, w = BarW, x = (ui.Wide - w) / 2, y = ui.Tall - PanelH - 18; var line = ui.At(x, y - StripH - 8, w, StripH); wasMove = overMove; wasAim = overAim; overMove = overAim = -1;
-        PlacePlates(b, line, right); var aims = b is { Choosing: true, Menu: BattleMenu.Aim } ? g.AimSpots(b) : null; int most = line.Y - ui.Origin.Y > (b.Kind == BattleKind.Duel ? 472 : 420) * s ? 3 : 2; for (int i = 0; i < 4; i++) if (spotFor[i].W > 0) { bool turn = b.Choosing && i == b.Slot, lit = aims is not null && wasAim == i; Tie(i, turn || lit ? Ui.Gold : i < 2 ? Mine : Ui.Red, al * (turn || lit ? .95f : .5f), turn || lit ? 3 : 1.8f); if (turn) Pointer(body[i]); } foreach (int i in stackalloc[] { 2, 3, 0, 1 }) Plate(b, i, most, aims); if (g.Battle != b || b.Finished && !b.Paid) { ui.S = was; return; }
+        var news = NewsBox(); float was = ui.Fit(1180, 700), s = ui.S, al = battle, w = BarW, x = (ui.Wide - w) / 2, y = ui.Tall - PanelH - 18; var line = ui.At(x, y - StripH - 8, w, StripH); wasMove = overMove; wasAim = overAim; overMove = overAim = -1; wasAbout = about; about = "";
+        PlacePlates(b, line, news); var aims = b is { Choosing: true, Menu: BattleMenu.Aim } ? g.AimSpots(b) : null; int most = line.Y - ui.Origin.Y > (b.Kind == BattleKind.Duel ? 472 : 420) * s ? 3 : 2; for (int i = 0; i < 4; i++) if (spotFor[i].W > 0) { bool turn = b.Choosing && i == b.Slot, lit = aims is not null && wasAim == i; Tie(i, turn || lit ? Ui.Gold : i < 2 ? Mine : Ui.Red, al * (turn || lit ? .95f : .5f), turn || lit ? 3 : 1.8f); if (turn) Pointer(body[i]); } foreach (int i in stackalloc[] { 2, 3, 0, 1 }) Plate(b, i, most, aims); if (g.Battle != b || b.Finished && !b.Paid) { ui.S = was; return; }
         Strip(b, line, al); if (cmd > .03f && b.Choosing)
         {
             float on = al * cmd; var p = ui.At(x, y, w, PanelH); ui.Solid(p, "commands"); ui.Panel(p, on, Ui.Gold, 16, "commands");
@@ -141,8 +144,9 @@ public sealed partial class Hud
         ui.Mark(said, "message", al); ui.Rect(said, Ui.Ink, al * .94f, 11); string name = b.At(0, b.Slot).V.Name; float side = 0;
         if (b.Waiting && b.Kind == BattleKind.Duel && b.Result < 0) { if (g.Net.Clock?.FoeChosen != true && b.LineAge > .3f) { var q = new Box(said.Max.X - 178 * s, said.Y + 7 * s, 170 * s, said.H - 14 * s); side = 186; if (ui.Button(q, "Change my mind", true, Mine, 15, false, "Esc", "", al)) g.TakeBack(); } }
         else if (!b.Choosing) { if (b.LineAge > .5f) { string ht = b.Finished ? "Go on" : "Faster"; float hw = ui.Measure(ht, 15).X; side = hw / s + 60; ui.Text(ht, new(said.Max.X - 14 * s, said.Y + 16 * s), 15, Ui.Dim, al, 1); ui.Key("F", new(said.Max.X - 46 * s - hw, said.Y + 13 * s), al * .85f); } }
-        else if (b.Kind is BattleKind.Rival or BattleKind.Duel && b.Spots[1].FirstOrDefault(q => q.On) is { } f && f.V.TeamSize > 0) { string left = $"{f.V.TeamAlive} of {f.V.TeamSize} foes left"; side = ui.Measure(left, 14).X / s + 24; ui.Text(left, new(said.Max.X - 14 * s, said.Y + 17 * s), 14, Ui.Dim, al, 1); }
+        else if (wasAbout == "" && b.Kind is BattleKind.Rival or BattleKind.Duel && b.Spots[1].FirstOrDefault(q => q.On) is { } f && f.V.TeamSize > 0) { string left = $"{f.V.TeamAlive} of {f.V.TeamSize} foes left"; side = ui.Measure(left, 14).X / s + 24; ui.Text(left, new(said.Max.X - 14 * s, said.Y + 17 * s), 14, Ui.Dim, al, 1); }
         string msg = !b.Choosing ? b.Line : b.MustSwap ? "Who steps in next?" : b.Menu switch { BattleMenu.Team => "Who takes over? It uses this turn.", BattleMenu.Items => "Which item? It uses this turn.", BattleMenu.Lanterns => "Which lantern?", BattleMenu.Aim => b.Pending?.Type == ActionType.Move ? "Who is it for?" : b.Pending?.Type == ActionType.Lantern ? "Thrown to whom?" : "Who needs it?", _ => $"What will {name} do?" };
+        if (b.Choosing && wasAbout != "") { ui.Rect(said, Ui.Ink2, al, 11); ui.Para(wasAbout, new(said.Mid.X, said.Y + (ui.Wrap(wasAbout, 16, said.W - 24 * s).Count > 1 ? 7 : 16) * s), 16, said.W - 24 * s, Ui.Cream, al, 2, .5f, 1.15f); return; }
         float space = said.W / s - 28 - side; ui.TextFit(msg, new(said.X + (14 + space / 2) * s, said.Y + 13 * s), 20, space, Ui.Cream, al, .5f);
     }
 
@@ -151,23 +155,23 @@ public sealed partial class Hud
     void Back(Box p, float a) { if (ui.Button(Foot(p, 0, 1), "Back", true, Plain, 17, false, "9", "", a)) g.Choose(8); }
     void MoveMenu(Battle b, Box p, float a)
     {
-        if (b.KithAt(b.Slot) is not { } k) return; float s = ui.S, sideW = 206, cw = (p.W / s - 2 * Gap - sideW - 4 * 8) / 4, top = p.Y + Gap * s, ch = 206; int slot = b.Slot; var v = b.At(0, slot).V;
+        if (b.KithAt(b.Slot) is not { } k) return; float s = ui.S, sideW = 206, cw = (p.W / s - 2 * Gap - sideW - 4 * 8) / 4, top = p.Y + Gap * s, ch = 222; int slot = b.Slot; var v = b.At(0, slot).V;
         for (int i = 0; i < 4; i++)
         {
-            var c = new Box(p.X + (Gap + i * (cw + 8)) * s, top, cw * s, (v.Spent ? 104 : ch) * s); if (i >= k.Moves.Count) { ui.Rect(c, Ui.Ink2, a * .35f, 10); ui.Text("No move yet", new(c.Mid.X, c.Mid.Y - 8 * s), 15, Ui.Dim, a * .7f, .5f); continue; }
-            var m = GameData.GetMove(k.Moves[i]); var n = notes[i]; n.Wait = v.Holds?.ElementAtOrDefault(i) ?? 0; n.Cost = Cost(b, slot, i, m); n.Strain = Strain(b, slot, i, m); n.Fatal = n.Strain >= v.Hp; n.Lit = Joins(b, slot, i, m); n.Foes.Clear(); foreach (int t in b.Aims(slot, m)) if (t > 1) { var f = b.Target(t).V; n.Foes.Add((f.Species, f.Prismatic, 302 + i * 2 + t, Suits(b, slot, i, m, t))); }
-            bool can = n.Wait == 0 && !v.Spent; ui.Solid(c, $"move {i + 1}"); bool h = ui.Hover(c); if (h) overMove = i; ui.MoveCard(c, m, $"{i + 1}", a * (v.Spent ? .7f : 1), can, can && h, false, n); if (ui.Press(c)) { g.Choose(i); return; }
+            var c = new Box(p.X + (Gap + i * (cw + 8)) * s, top + (v.Spent ? 54 : 0) * s, cw * s, (v.Spent ? ch - 54 : ch) * s); if (i >= k.Moves.Count) { ui.Rect(c, Ui.Ink2, a * .35f, 10); ui.Text("No move yet", new(c.Mid.X, c.Mid.Y - 8 * s), 15, Ui.Dim, a * .7f, .5f); continue; }
+            var m = GameData.GetMove(k.Moves[i]); var n = notes[i]; n.Wait = v.Holds?.ElementAtOrDefault(i) ?? 0; n.Cost = Cost(b, slot, i, m); n.Strain = Strain(b, slot, i, m); n.Fatal = n.Strain >= v.Hp; n.Lit = Joins(b, slot, i, m); n.Foes.Clear(); if (v.Spent) { n.Wait = n.Strain = 0; n.Fatal = false; } else foreach (int t in b.Aims(slot, m)) if (t > 1) { var f = b.Target(t).V; n.Foes.Add((f.Species, f.Prismatic, 302 + i * 2 + t, Suits(b, slot, i, m, t))); }
+            bool can = n.Wait == 0 && !v.Spent; ui.Solid(c, $"move {i + 1}"); bool h = ui.Hover(c); if (h) overMove = i; ui.MoveCard(c, m, $"{i + 1}", a * (v.Spent ? .8f : 1), can, can && h, false, n); if (ui.Press(c)) { g.Choose(i); return; }
         }
-        if (v.Spent) { var q = new Box(p.X + Gap * s, top + 114 * s, (4 * cw + 24) * s, 92 * s); ui.Rect(q, Ui.Mix(Ui.Ink, Ui.Red, .16f), a, 12); ui.Frame(q, Ui.Red, a * .8f, 12, 2); ui.TextFit($"{v.Name} overexerted itself, and has to rest this turn", new(q.Mid.X, q.Y + 16 * s), 22, q.W / s - 40, Ui.Cream, a, .5f); ui.TextFit($"Its moves come back once it has rested. It can still {(b.Kind == BattleKind.Duel ? "swap out" : b.Kind == BattleKind.Wild ? "swap out, use an item or throw a lantern" : "swap out or use an item")}.", new(q.Mid.X, q.Y + 51 * s), 16, q.W / s - 40, Ui.Dim, a, .5f); }
-        float sx = p.Max.X - (Gap + sideW) * s; int gives = RestGives(v); string rest = v.Stamina >= v.MaxStamina ? "Stamina is already full" : $"+{gives} stamina, to {v.Stamina + gives} of {v.MaxStamina}"; if (GameData.GetSpecies(v.Species).Trait == "snailpace") rest += ", and some Vigor"; if (ui.Button(new Box(sx, top, sideW * s, 99 * s), "Rest", true, v.Spent ? Ui.Gold : Sta, 19, v.Spent, "5", rest, a)) { g.Choose(4); return; }
-        string no = NoLantern(b); if (no == "" && b.Spots[1].Where(q => q.On).All(q => NoLantern(b, q.V) != "")) no = "Too strong for you yet. Earn another sigil"; if (ui.Button(new Box(sx, top + 107 * s, sideW * s, 99 * s), "Lanterns", no == "", Ui.Gold, 19, false, "6", no != "" ? no : $"{g.Carried.Sum(l => g.Save.Items[l.Key])} carried, best chance {Percent(BestOdds(b))}", a)) { g.Choose(5); return; }
+        if (v.Spent) { var q = new Box(p.X + Gap * s, top, (4 * cw + 24) * s, 48 * s); ui.Rect(q, Ui.Mix(Ui.Ink, Ui.Red, .16f), a, 12); ui.Frame(q, Ui.Red, a * .8f, 12, 2); ui.TextFit($"{v.Name} overexerted itself, and has to rest this turn", new(q.Mid.X, q.Y + 5 * s), 18, q.W / s - 40, Ui.Cream, a, .5f); ui.TextFit($"Its moves come back once it has rested. It can still {(b.Kind == BattleKind.Duel ? "swap out" : b.Kind == BattleKind.Wild ? "swap out, use an item or throw a lantern" : "swap out or use an item")}.", new(q.Mid.X, q.Y + 27 * s), 14, q.W / s - 40, Ui.Dim, a, .5f); }
+        float sx = p.Max.X - (Gap + sideW) * s; int gives = RestGives(v); string rest = v.Stamina >= v.MaxStamina ? "Stamina is already full" : $"+{gives} stamina, to {v.Stamina + gives} of {v.MaxStamina}"; if (GameData.GetSpecies(v.Species).Trait == "snailpace") rest += ", and some Vigor"; if (ui.Button(new Box(sx, top, sideW * s, 107 * s), "Rest", true, v.Spent ? Ui.Gold : Sta, 19, v.Spent, "5", rest, a)) { g.Choose(4); return; }
+        string no = NoLantern(b); if (no == "" && b.Spots[1].Where(q => q.On).All(q => NoLantern(b, q.V) != "")) no = "Too strong for you yet. Earn another sigil"; if (ui.Button(new Box(sx, top + 115 * s, sideW * s, 107 * s), "Lanterns", no == "", Ui.Gold, 19, false, "6", no != "" ? no : $"{g.Carried.Sum(l => g.Save.Items[l.Key])} carried, best chance {Percent(BestOdds(b))}", a)) { g.Choose(5); return; }
         bool duel = b.Kind == BattleKind.Duel, rooted = Has(v, Status.Rooted), back = slot == 1 && b.Plan[0] is not null, bench = b.Bench().Any(); if (ui.Button(Foot(p, 0, 3), rooted ? "Rooted, can't swap out" : bench ? "Swap kith" : "Nobody left to swap in", !rooted && bench, Plain, 17, false, "7", "", a)) { g.Choose(6); return; }
         if (ui.Button(Foot(p, 1, 3), duel ? "No items in a duel" : "Items", !duel, Plain, 17, false, "8", "", a)) { g.Choose(7); return; } bool stay = !back && b.Kind is BattleKind.Rival or BattleKind.Elder && !back; if (ui.Button(Foot(p, 2, 3), back ? $"Back to {b.At(0, 0).V.Name}" : duel ? "Give up the duel" : stay ? "No leaving this battle" : "Leave the battle", !stay, back ? Mine : Ui.Red, 17, false, "9", "", a)) g.Choose(8);
     }
     float BestOdds(Battle b) { if (b.Engine is not { } e) return 0; float best = 0; foreach (var l in g.Carried) for (int t = 2; t < 4; t++) if (b.Target(t).On && NoLantern(b, b.Target(t).V) == "") best = MathF.Max(best, e.Chance(l.Key, t)); return best; }
     /// <summary>One choice in a list, with its key. Returns whether it was picked.</summary>
     bool Cell(Box c, string label, string key, bool can, float a, out bool hover, out float x) { float s = ui.S; ui.Solid(c, label); hover = can && ui.Hover(c); ui.Rect(c, hover ? Ui.Mix(Ui.Ink2, Ui.Gold, .25f) : Ui.Ink2, a, 10); ui.Frame(c, Ui.Gold, a * (hover ? .95f : can ? .42f : .15f), 10, hover ? 2.2f : 1.5f); x = c.X + 12 * s; if (key != "") x += ui.Key(key, new(x, c.Y + 9 * s), a * (can ? 1 : .6f)) + 8 * s; return can && ui.Press(c); }
-    Box Grid(Box p, int i, int cols, int rows, float h = 212) { float s = ui.S, w = (p.W / s - 2 * Gap - (cols - 1) * 8) / cols, ch = (h - (rows - 1) * 7) / rows; return new Box(p.X + (Gap + i % cols * (w + 8)) * s, p.Y + (12 + i / cols * (ch + 7)) * s, w * s, ch * s); }
+    Box Grid(Box p, int i, int cols, int rows, float h = 226) { float s = ui.S, w = (p.W / s - 2 * Gap - (cols - 1) * 8) / cols, ch = (h - (rows - 1) * 7) / rows; return new Box(p.X + (Gap + i % cols * (w + 8)) * s, p.Y + (12 + i / cols * (ch + 7)) * s, w * s, ch * s); }
     void TeamMenu(Battle b, Box p, float a)
     {
         float s = ui.S; int n = Math.Min(6, g.Save.Team.Count); var bench = b.Bench().ToHashSet(); bool rooted = !b.MustSwap && Has(b.At(0, b.Slot).V, Status.Rooted); int took = b.Plan[1 - b.Slot] is { Type: ActionType.Swap } q ? q.Index : -1;
@@ -199,12 +203,13 @@ public sealed partial class Hud
     public static int ItemModel(string key) => KithModels.Pickup + key switch { "salve" => 2, "tonic" => 3, _ => 4 };
     void LanternMenu(Battle b, Box p, float a)
     {
-        float s = ui.S; var all = g.Carried; int n = Math.Min(9, all.Count), rows = n > 6 ? 3 : 2; for (int i = 0; i < n; i++)
+        float s = ui.S; var all = g.Shown; bool more = g.Carried.Count > 8; int n = all.Count, rows = n > 6 || more ? 3 : 2; if (more) { var c = Grid(p, n, 3, rows); if (Cell(c, "more lanterns", "8", true, a, out _, out float mx)) { g.Choose(7); return; } ui.Text($"More lanterns, page {g.LanternPage + 1} of 2", new(mx, c.Y + 11 * s), 17, Ui.Cream, a); }
+        for (int i = 0; i < n; i++)
         {
             var l = all[i]; int left = g.Save.Items[l.Key] - b.Plan.Count(q => q?.Type == ActionType.Lantern && q.Item == l.Key); bool can = left > 0; var c = Grid(p, i, 3, rows); float ma = a * (can ? 1 : .55f), ic = c.H / s - 8; if (ic > 74) ic = 74; bool pick = Cell(c, $"lantern {i + 1}", "", can, a, out _, out _); var pic = new Box(c.X + 6 * s, c.Mid.Y - ic / 2 * s, ic * s, ic * s); ui.D.AddCircleFilled(pic.Mid, ic * .42f * s, Ui.C(l.Colour, ma * .2f), 24); ui.Portrait(pic, KithModels.LanternModel(l.Key), false, 350 + i, ma);
-            float x = pic.Max.X + 8 * s, y = c.Y + (rows == 3 ? 7 : 11) * s; if (i < 8) x += ui.Key($"{i + 1}", new(x, y), ma) + 8 * s; string count = $"x{left}"; ui.TextFit(l.Name, new(x, y + 2 * s), 17, (c.Max.X - x - ui.Measure(count, 16).X) / s - 20, Ui.Cream, ma); ui.Text(count, new(c.Max.X - 12 * s, y + 3 * s), 16, can ? Ui.Gold : Ui.Red, ma, 1); if (rows == 2) ui.Para(l.Description, new(pic.Max.X + 8 * s, y + 28 * s), 14, c.Max.X - pic.Max.X - 20 * s, Ui.Dim, ma, 2, 0, 1.15f);
+            float x = pic.Max.X + 8 * s, y = c.Y + (rows == 3 ? 7 : 11) * s; x += ui.Key($"{i + 1}", new(x, y), ma) + 8 * s; string count = $"x{left}"; ui.TextFit(l.Name, new(x, y + 2 * s), 17, (c.Max.X - x - ui.Measure(count, 16).X) / s - 20, Ui.Cream, ma); ui.Text(count, new(c.Max.X - 12 * s, y + 3 * s), 16, can ? Ui.Gold : Ui.Red, ma, 1); if (rows == 2) ui.Para(l.Description, new(pic.Max.X + 8 * s, y + 28 * s), 14, c.Max.X - pic.Max.X - 20 * s, Ui.Dim, ma, 2, 0, 1.15f);
             float ox = pic.Max.X + 8 * s, oy = c.Max.Y - (rows == 3 ? 31 : 29) * s, wide = (c.Max.X - ox - 8 * s) / s; int foes = b.Spots[1].Count(q => q.On); for (int t = 2; t < 4; t++) if (b.Target(t).On) { OddsOf(b, l.Key, t, new(ox, oy), wide / foes, foes == 1 ? 0 : 352 + i * 2 + t + 10, ma); ox += wide / foes * s; }
-            if (pick) { if (i < 8) g.Choose(i); else { b.Pending = new() { Type = ActionType.Lantern, Item = l.Key, Target = -1 }; b.Menu = BattleMenu.Aim; if (g.AimSpots(b).Count == 1) g.Choose(0); } return; } // key 9 goes back, so the ninth lantern is only for the mouse
+            if (pick) { g.Choose(i); return; }
         }
         Back(p, a);
     }
