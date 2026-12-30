@@ -14,7 +14,9 @@ Up to 0.4 kith were turned into flat triangles and painted over the finished pic
 - The immediate context, device, swapchain and sizes hang off `Graphics.Kernel.Device.Instance()`. `Graphics.Render.RenderTargetManager.Instance()` has the scene's `DepthStencil`, `GBuffers`, sizes and the upscaler's scale.
 - Depth is reversed: near is 1, far is 0 (`Render.Camera.StandardZ` says otherwise if it ever changes).
 - With an upscaler or dynamic resolution the scene covers only part of the depth texture, at fewer texels than the screen has pixels.
-- Order in a frame: the scene and its depth, then post-processing onto a picture as large as the screen, then a pass that copies depth into another screen-sized depth buffer with no colour target (for name plates), then name plates and the interface on that picture, then the backbuffer. The moment for us is just before that depth copy.
+- Order in a frame, from a recording in the real game (`tests/FrameTest/tapes`, made with `/kith render frame`): the scene and its depth, then post-processing onto a picture P as large as the screen (P alone, no depth), then a pass that copies depth into another screen-sized depth buffer D with no colour target (for name plates), P alone once more, then P with D: name plates and the interface. Then the backbuffer.
+- In the middle of the scene FFXIV uses a second screen-sized depth of its own, and also sets that alone. 0.5.0 took this for the copy and drew on a G-buffer some ninety passes too early: no error, and nothing to see. So a copy only counts right after a single picture without depth, everything found before the scene's own depth is drawn with again is thrown away, and the last one left is it (`FrameWatch`).
+- The moment for us: right after the call that first binds P with D. Second choice, if that never reaches the screen: at the copy.
 - The game sets render targets hundreds of times a frame: anything hooked there must be nearly free and must not call itself.
 - `ResizeBuffers` fails if anything still holds the backbuffer. Views of the game's textures are let go before it, and on unload.
 - The camera used must be the one the picture was drawn with, or kith swim when the camera turns.
@@ -22,7 +24,7 @@ Up to 0.4 kith were turned into flat triangles and painted over the finished pic
 
 ## House rules here
 - **Our own code.** Other plugins that draw in the world are copyleft (GPL and AGPL). Nobody writing our renderer copies or ports from them. This page holds the facts we need.
-- An access violation in native code cannot be caught. `Render/FirstSteps.cs` leaves a mark in the settings while a way of drawing is new; if it is still there at the next start, that way stays off until the player unticks and ticks the setting, or a new version comes.
+- An access violation in native code cannot be caught. `Render/FirstSteps.cs` leaves a mark in the settings while a way of drawing is new; if it is still there at the next start, that way stays off until the player unticks and ticks the setting, or a new version comes. A way whose drawing nobody sees is left and remembered the same way (`Render/StepDown.cs` decides).
 - Nothing touches Direct3D until Stage asks `IWorldLayer.Working`. Ask it every frame there is something to show, and not otherwise.
 - A hook is switched off first and freed only after no thread has been in it for a while: a thread can stand in it where no counter sees it.
 - TerraFX.Interop.Windows comes with Dalamud: compile against it, never ship it.
@@ -37,7 +39,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     public WorldRenderer(ID3D11Device* device);          // slow, safe on a worker thread, throws on failure
     // sceneSize: the part of the depth texture in use, in texels. depth may be null: then nothing hides and it returns false.
     // viewProj/eye override the frame's, because the picture may be of a newer camera.
-    public bool Draw(ID3D11DeviceContext* c, ID3D11Texture2D* picture, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
+    public bool Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* onto, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
     // The same into a see-through picture of our own (straight alpha, as ImGui wants it), for the fallback.
     public ID3D11ShaderResourceView* DrawApart(ID3D11DeviceContext* c, uint width, uint height, ID3D11Texture2D* depth, Vector2 sceneSize, bool reversedZ, in Matrix4x4 viewProj, Vector3 eye, WorldFrame f);
     public void ReleaseTargets();                        // before ResizeBuffers
@@ -54,3 +56,13 @@ public sealed unsafe class WorldRenderer : IDisposable
 - RenoDX, a ReShade add-on many people use for HDR, replaces the game's 8-bit pictures (R8G8B8A8 and B8G8R8A8, screen-sized) with 16-bit float copies. The game never learns of it: right after each OMSetRenderTargets that goes through the stand-in, RenoDX binds its copy instead. Whoever makes a view of the game's own texture draws on something nobody will see. Our own screen-sized pictures get the same treatment if they are made through the stand-in.
 - So: everything of ours is made with, and drawn through, the real device and context. The picture to draw on is never a view of our own: it is whatever is really bound, asked of the real context, while the game's picture is the current target.
 - "The call succeeded" proves nothing. Drawing has to be seen to arrive.
+
+### What the layer does about it
+- The hook stays on the context the game uses. Behind it `Gpu.Real` finds the real one, and only that and its device go to the renderer, CameraProof and Arrival.
+- We draw right after the game's own call that begins the interface, so add-ons have done their swap by then, and ask the real context what is bound. Only when we have to draw before a call can the picture be unbound. Then all state is put aside, the game's view is bound once more through the game's context (so add-ons swap it), the real context is asked, and afterwards everything is put back.
+- Arrival looks before and after the drawing, and at the backbuffer just before it is shown. On top, it looks from two ImGui draw callbacks around our picture. There it only asks whether the picture landed where the rest of Dalamud's interface goes: the simple way goes there too.
+- Bad news that lasts for a second or two sends us one step down: inside, inside at the second moment, on top, simple.
+- `/kith render inside`, `top`, `simple`, `auto` set the way until the plugin is loaded again. A way set by hand is never left because of what is seen.
+
+### The scene's viewport (dropped)
+0.5.0 also read the viewport each time the game left the scene, and kept the largest. ReShade passes that call on unchanged, so the stand-in was not at fault. The 0x0 in the report was only our own value after it had been cleared for the next frame. But the size used did come from the texture, so what had been kept while drawing did not fit the scene either. Keeping the largest also keeps any viewport the game had already set for its next pass. The texture's used size agrees with the game's resolution and height, so it is what counts now.
