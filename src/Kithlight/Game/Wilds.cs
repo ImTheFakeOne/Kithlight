@@ -27,7 +27,7 @@ public sealed class Wilds
     /// <summary>By the aetheryte of a city: rest, shop and den. Any other aetheryte is a checkpoint, for resting only.</summary>
     public bool Hub => g.Resting && Host.City; public bool Checkpoint => g.Resting && !Host.City;
     /// <summary>What players read for an area, in the language FFXIV runs in where it is known.</summary>
-    public string NameOf(Area a) { foreach (var p in Host.Places) if (p.Key == a.Key && p.Name != "") return p.Name; return a.Key; }
+    public string NameOf(Area a) { foreach (var p in Host.Places) if (p.Name != "" && Journey.Plain(p.Key) == Journey.Plain(a.Key)) return p.Name; return a.Key; }
     /// <summary>Thickets standing near you.</summary>
     public IEnumerable<Thicket> Standing => patches.Values.Where(p => p.State == Is.Standing).Select(p => p.Site.Thicket);
     /// <summary>For tests: sites decided so far, and why some were turned down (no floor, steep or uneven, broken or walled, water).</summary>
