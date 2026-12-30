@@ -148,7 +148,7 @@ public sealed class BattleEngine
         {
             // Looked at again before every action, since Swift can change during a turn.
             int phase = todo.Min(t => Phase(t.A, t.M)); float Fast((Fighter F, BattleAction A, Move? M) t) => Speed(t.F) * (t.M is null ? 1 : Quick(t.M.Pace)) * (t.F.Trait == "slipstream" && t.M is not null && t.F.Entered >= Turn - 1 ? 1.5f : 1);
-            var now = todo.Where(t => Phase(t.A, t.M) == phase).OrderByDescending(Fast).ToList(); var next = now[0]; if (now.Count > 1 && Fast(now[0]) == Fast(now[1])) { var tied = now.Where(t => Fast(t) == Fast(next)).ToList(); if (tied.Any(t => Side(t.F) == 0) && tied.Any(t => Side(t.F) == 1)) { next = tied.Where(t => Side(t.F) == arrow).OrderBy(t => Slot(t.F)).First(); arrow = 1 - arrow; } else next = tied.OrderBy(t => Slot(t.F)).First(); }
+            var now = todo.Where(t => Phase(t.A, t.M) == phase).OrderByDescending(Fast).ToList(); var next = now[0]; if (phase != 4 && now.Count > 1 && Fast(now[0]) == Fast(now[1])) { var tied = now.Where(t => Fast(t) == Fast(next)).ToList(); if (tied.Any(t => Side(t.F) == 0) && tied.Any(t => Side(t.F) == 1)) { next = tied.Where(t => Side(t.F) == arrow).OrderBy(t => Slot(t.F)).First(); arrow = 1 - arrow; } else next = tied.OrderBy(t => Slot(t.F)).First(); }
             todo.Remove(next); if (next.F.Alive && Slot(next.F) >= 0) Act(next.F, next.A, next.M); Judge();
         }
         if (!Over) EndTurn(); return Finish();
