@@ -10,8 +10,9 @@ public sealed class WildSpawn { public string Id = ""; public float X, Z, Facing
     public Kith? Partner;
     /// <summary>Everyone who stands together shares a Band. Place 0 of `Of` is the head of the group.</summary>
     public long Band; public int Place, Of = 1; /// <summary>A little bigger or smaller than most of its kind. Only for show.</summary>
-    public float Size = 1; /// <summary>The zone's rare find, or the mythic: seen only from close by (see Spawner.RareFrom).</summary>
-    public bool Notable; }
+    public float Size = 1; /// <summary>Something special: the zone's rare find, the mythic or anything prismatic. It is shown whatever the setting, as soon as you are near enough (see Spawner.SpecialFrom).</summary>
+    public bool Notable; /// <summary>0 is always shown, 1 with the usual number of wild kith or more, 2 only with many.</summary>
+    public int Tier; }
 /// <summary>One line of a zone's encounter table: how much of what lives there is this species, and at what levels.</summary>
 public readonly record struct SpawnEntry(int Species, int Percent, int MinLevel, int MaxLevel);
 public enum SightKind { Rival, Pickup }
@@ -98,7 +99,7 @@ public static partial class Spawner
     // --- Encounter tables ---
     /// <summary>The mythic walks at night, where kith are at least this strong, once in so many.</summary>
     public const int MythicFrom = 40, MythicOdds = 700;
-    /// <summary>One wild kith in so many is prismatic. Far kinder than one in several thousand, because everyone shares the same few kith around them.</summary>
+    /// <summary>One wild kith in so many is prismatic. Far kinder than one in several thousand, because everyone shares the same few special kith.</summary>
     public const int PrismaticOdds = 2048;
     static readonly System.Collections.Concurrent.ConcurrentDictionary<(uint, bool), IReadOnlyList<SpawnEntry>> tables = new();
     /// <summary>What lives in a zone by day or by night, most common first. The percentages add up to 100, and the last is the zone's rare find.</summary>

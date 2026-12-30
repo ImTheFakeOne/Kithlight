@@ -104,8 +104,8 @@ public sealed class Satchel(KithGame g)
         for (int i = 0; i < shown; i++) { int at = i == shown - 1 && top >= shown ? top : i; var (z, day, night) = home[at]; y += 24; bool most = Math.Max(day, night) == best; string lv = $"Lv. {z.MinLevel}-{z.MaxLevel}"; ui.Text(lv, P(1370, y), 15, Ui.Gold, A, 1); if (most) Lamp(P(1011, y + 10), Ui.Gold, false); ui.TextFit(z.Name, P(1024, y), 16, 346 - ui.Measure(lv, 15).X / s - 10, most ? Ui.Gold : Ui.Cream, A); Share(P(1420, y), day); Share(P(1476, y), night); }
         if (home.Count > shown) ui.Text($"and {home.Count - shown} more. A flame marks the best odds.", P(1024, y + 24), 15, Ui.Dim, A);
     }
-    /// <summary>How common something is, as a percentage in a colour that says it at a glance.</summary>
-    void Share(Vector2 at, int percent) => ui.Text(percent == 0 ? "-" : $"{percent}%", at, 15, percent >= 20 ? Ui.Green : percent >= 8 ? Ui.Cream : percent > 0 ? 0xF0B942 : Ui.Dim, A, 1);
+    /// <summary>How common something is among ordinary kith, as a percentage in a colour that says it at a glance. The rare find comes and goes by itself, so it has no share.</summary>
+    void Share(Vector2 at, int percent) => ui.Text(percent == 0 ? "-" : percent < 4 ? "rare" : $"{percent}%", at, 15, percent >= 20 ? Ui.Green : percent >= 8 ? Ui.Cream : percent > 0 ? 0xF0B942 : Ui.Dim, A, 1);
     static int ShareOf(ZoneInfo z, int species, bool night) { int n = 0; foreach (var e in Spawner.Table(z, night)) if (e.Species == species) n += e.Percent; return n; }
     /// <summary>How hard a species is to win over with a lantern, in words.</summary>
     static (string, uint) Ease(int rate) => rate >= 200 ? ("Very easy", Ui.Green) : rate >= 140 ? ("Easy", Ui.Green) : rate >= 90 ? ("Takes a few tries", Ui.Cream) : rate >= 60 ? ("Tricky", 0xF0B942) : rate >= 20 ? ("Hard", 0xF0B942) : ("Hardly ever stays", Ui.Red);
@@ -252,7 +252,7 @@ public sealed class Satchel(KithGame g)
     void HowMany()
     {
         ui.Text("How many wild kith", P(1180, 236), 18, Ui.Cream, A); for (int i = 0; i < 3; i++) if (ui.Button(R(1180 + i * 98, 266, 92, 38), many[i], true, Ui.Gold, 17, g.Cfg.WildKith == i, "", "", A) && g.Cfg.WildKith != i) { g.Cfg.WildKith = i; g.SaveSettings(); g.Host.Play(Sfx.Click); }
-        ui.Para("How many you see at once, nearest first. Try fewer if the game slows down.", P(1180, 314), 15, 288 * ui.S, Ui.Dim, A, 4);
+        ui.Para(g.Life.Held ? "Drawn the simple way right now, so 14 at most." : "Who lives there stays the same for everybody. Try fewer if the game slows down.", P(1180, 314), 15, 288 * ui.S, g.Life.Held ? 0xF0B942 : Ui.Dim, A, 4);
     }
 
     // --- Trading ---

@@ -29,35 +29,43 @@ public sealed class WildLife(KithGame g)
     /// <summary>For tests: as many as the setting says, even with the old painter.</summary>
     public bool Unlimited; bool Real => Unlimited || Host.World is { Working: true };
     /// <summary>How many may be shown. This never changes who is out there, only how many of them you see: the rare ones close by, then the nearest.</summary>
-    public int Most => Math.Min(g.Cfg.WildKith switch { 0 => 14, 2 => 40, _ => 26 }, Real ? 40 : 14 /* the old painter draws 16 at most, yours among them */); float Reach => Real ? Far : 60;
+    public int Most => Math.Min(g.Cfg.WildKith switch { 0 => 14, 2 => 40, _ => 30 }, Real ? 40 : 14 /* the old painter draws 16 at most, yours among them */); float Reach => Real ? Far : 60; /// <summary>The old painter is at work, and shows fewer than the setting asks for.</summary>
+    public bool Held => !Real && g.Cfg.WildKith > 0;
     /// <summary>Rays used in the last frame, and the most in any.</summary>
     public int Rays { get; private set; } public int WorstRays { get; private set; }
     long since; int limit; bool Can(int n) => stage.Rays - since + n <= limit;
     static float Flat(Vector3 a, Vector3 b) { a -= b; return MathF.Sqrt(a.X * a.X + a.Z * a.Z); }
 
     // --- Who is around ---
-    sealed class Den { public long Slot; public bool Night; public int Mark; public readonly List<WildSpawn> Kith = new(); }
+    sealed class Den { public long Slot = long.MinValue, Special = long.MinValue; public bool Night; public int Mark; public readonly List<WildSpawn> Kith = new(), Rare = new(); }
     readonly Dictionary<(long, long), Den> dens = new(); readonly List<(long, long)> empty = new(); readonly List<(WildSpawn S, float Rank)> near = new(); readonly List<WildSpawn> queue = new(); readonly Dictionary<string, double> later = new(); int mark, turn; double nextLook, arrived = -99; bool fresh = true; Vector3 stood;
     static readonly Comparison<(WildSpawn S, float Rank)> nearest = (a, b) => a.Rank.CompareTo(b.Rank); bool Arriving => Clock < arrived + 5;
     public void Clear() { dens.Clear(); near.Clear(); queue.Clear(); later.Clear(); site = null; fresh = true; nextLook = 0; }
     void LookRound()
     {
-        var zone = g.Zone!; var p = You; bool night = Host.EorzeaHour is < 6 or >= 18; long now = g.Unix; float reach = Reach; mark++; int room = Arriving ? 999 : 10; near.Clear(); queue.Clear(); long x0 = Spawner.CellOf(p.X - reach - 7), x1 = Spawner.CellOf(p.X + reach + 7), z0 = Spawner.CellOf(p.Z - reach - 7), z1 = Spawner.CellOf(p.Z + reach + 7);
+        var zone = g.Zone!; var p = You; bool night = Host.EorzeaHour is < 6 or >= 18; long now = g.Unix; float reach = Reach; mark++; int room = Arriving ? 999 : 10; near.Clear(); queue.Clear(); long x0 = Spawner.NestOf(p.X - reach - 7), x1 = Spawner.NestOf(p.X + reach + 7), z0 = Spawner.NestOf(p.Z - reach - 7), z1 = Spawner.NestOf(p.Z + reach + 7);
         for (long cx = x0; cx <= x1; cx++) for (long cz = z0; cz <= z1; cz++)
             {
-                long slot = Spawner.SlotOf(zone.Territory, cx, cz, now); if (!dens.TryGetValue((cx, cz), out var den)) dens[(cx, cz)] = den = new() { Slot = long.MinValue }; den.Mark = mark;
-                if ((den.Slot != slot || den.Night != night) && room-- > 0) { den.Slot = slot; den.Night = night; den.Kith.Clear(); Spawner.Cellful(zone, Host.Instance, cx, cz, slot, night, den.Kith); }
-                foreach (var s in den.Kith) { if (g.Gone.Contains(s.Id)) continue; float d = MathF.Sqrt((s.X - p.X) * (s.X - p.X) + (s.Z - p.Z) * (s.Z - p.Z)); if (AtRest(s.X, s.Z, 19)) continue; var w = Find(s.Id); if (w is not null) d = MathF.Min(d, Flat(w.A.Pos, p)); if (d > (w is not null ? s.Notable ? 60 : Beyond : s.Notable ? Spawner.RareFrom : reach)) continue; near.Add((s, d - (s.Notable ? 1000 : 0) - (w is null ? 0 : 6))); }
+                long slot = Spawner.SlotOf(zone.Territory, cx, cz, now), special = Spawner.SlotOf(zone.Territory, cx, cz, now, true); if (!dens.TryGetValue((cx, cz), out var den)) dens[(cx, cz)] = den = new(); den.Mark = mark;
+                if ((den.Slot != slot || den.Special != special || den.Night != night) && room-- > 0)
+                {
+                    if (den.Slot != slot || den.Night != night) { den.Kith.Clear(); Spawner.Nestful(zone, Host.Instance, cx, cz, slot, night, den.Kith); } if (den.Special != special || den.Night != night) { den.Rare.Clear(); Spawner.Special(zone, Host.Instance, cx, cz, special, night, den.Rare); } den.Slot = slot; den.Special = special; den.Night = night;
+                }
+                if (den.Kith.Count > 0 && den.Kith[0].Tier <= g.Cfg.WildKith) foreach (var s in den.Kith) Consider(s, reach); foreach (var s in den.Rare) Consider(s, MathF.Min(reach, Spawner.SpecialFrom));
             }
         empty.Clear(); foreach (var (k, den) in dens) if (den.Mark < mark - 20) empty.Add(k); foreach (var k in empty) dens.Remove(k); near.Sort(nearest);
         int bodies = 0, shown = 0, most = Most; foreach (var w in wild) shown += w.Pal is null ? 1 : 2; foreach (var (s, _) in near) { bodies += s.Partner is null ? 1 : 2; if (bodies > most) break; if (Find(s.Id) is { } w) w.Mark = mark; else if (shown < most + 1) queue.Add(s); }
         // Those whose time is up, or who are too many, leave a couple at a time, and rather while you look elsewhere.
         int leave = 5; for (int i = wild.Count - 1; i >= 0; i--)
         {
-            var w = wild[i]; if (g.Battle?.Wild == w.Spawn) continue; float d = Flat(w.A.Pos, p); bool go = d > reach + 9 || g.Gone.Contains(w.Key); if (!go && w.Mark == mark) { w.Old = -1; continue; } if (!go) { if (w.Old < 0) w.Old = Clock; go = leave > (d > 45 ? 0 : 3) && d > 20 && !w.Aloft && (d > 45 || Clock - w.Old > 25 || !InView(w.A.Pos)); if (go) leave--; }
+            var w = wild[i]; if (g.Battle?.Wild == w.Spawn) continue; float d = Flat(w.A.Pos, p); bool go = d > reach + 9 || g.Gone.Contains(w.Key); if (!go && w.Mark == mark) { w.Old = -1; continue; } if (!go) { if (w.Old < 0) w.Old = Clock; /* somebody special you may be on your way to */ bool wait = w.Spawn.Notable && Clock - w.Old < 60; go = !wait && leave > (d > 45 ? 0 : 3) && d > 20 && !w.Aloft && (d > 45 || Clock - w.Old > 25 || !InView(w.A.Pos)); if (go) leave--; }
             if (go) { wild.RemoveAt(i); g.Retire(w.A); w.A.FadeRate = 1.6f; if (w.Pal is { } pal) g.Retire(pal); }
         }
         if (later.Count > 600) later.Clear();
+    }
+    void Consider(WildSpawn s, float from)
+    {
+        if (g.Gone.Contains(s.Id) || AtRest(s.X, s.Z, 19)) return; var p = You; float d = MathF.Sqrt((s.X - p.X) * (s.X - p.X) + (s.Z - p.Z) * (s.Z - p.Z)); var w = Find(s.Id); if (w is not null) d = MathF.Min(d, Flat(w.A.Pos, p)); if (d > (w is null ? from : from + 9)) return; near.Add((s, d - (s.Notable ? 1000 : 0) - (w is null ? 0 : 6)));
     }
     WildOne? Find(string id) { foreach (var w in wild) if (w.Spawn.Id == id) return w; return null; }
     bool InView(Vector3 p) { var v = Host.View; return stage.Project(p + new Vector3(0, .6f, 0), out var s) && s.X > v.Origin.X - 60 && s.X < v.Origin.X + v.Size.X + 60 && s.Y > v.Origin.Y - 60 && s.Y < v.Origin.Y + v.Size.Y + 60; }
@@ -70,25 +78,25 @@ public sealed class WildLife(KithGame g)
 
     // --- Finding room for them ---
     // One newcomer at a time, a few rays each frame: the floor, the sky, the room around it, the lie of the land, and whether you could walk there from ground we already trust.
-    WildSpawn? site; Actor body = null!; Actor? pal; int step, part, bad, good; Vector3 spot, from; float walkY; bool raised;
+    WildSpawn? site; Vector2 place; Actor body = null!; Actor? pal; int step, part, bad, good; Vector3 spot, from; float walkY; bool raised;
     void Settlers()
     {
         for (int guard = 0; guard < 60; guard++)
         {
             if (site is null)
             {
-                if (queue.Count == 0) return; var s = queue[0]; queue.RemoveAt(0); if (later.TryGetValue(s.Id, out var when) && when > Clock || Find(s.Id) is not null || g.Gone.Contains(s.Id)) continue; var there = new Vector3(s.X, You.Y, s.Z); if (!MayAppear(there)) { later[s.Id] = Clock + 1; continue; } if (InRing(there, 4)) continue;
-                site = s; step = part = bad = good = 0; raised = false; pal = null; body = Newborn(s.Kith, s.Size); body.Yaw = s.Facing; from = You; float best = Flat(from, there); foreach (var w in wild) if (!w.A.InAir && !w.A.Hidden && w.Doing != Doing.Fly && Flat(w.A.Pos, there) is var d && d < best) { best = d; from = w.A.Pos; }
+                if (queue.Count == 0) return; var s = queue[0]; queue.RemoveAt(0); if (later.TryGetValue(s.Id, out var when) && when > Clock || Find(s.Id) is not null || g.Gone.Contains(s.Id)) continue; var there = new Vector3(s.X, You.Y, s.Z); /* a special kith whose place was taken stands a little to one side */ if (s.Notable && later.ContainsKey(s.Id)) { float aside = (float)(Clock * 2 % MathF.Tau); there += new Vector3(MathF.Sin(aside), 0, MathF.Cos(aside)) * 3.5f; } if (!MayAppear(there)) { later[s.Id] = Clock + 1; continue; } if (InRing(there, 4)) continue;
+                site = s; place = new(there.X, there.Z); step = part = bad = good = 0; raised = false; pal = null; body = Newborn(s.Kith, s.Size); body.Yaw = s.Facing; from = You; float best = Flat(from, there); foreach (var w in wild) if (!w.A.InAir && !w.A.Hidden && w.Doing != Doing.Fly && Flat(w.A.Pos, there) is var d && d < best) { best = d; from = w.A.Pos; }
             }
-            if (!Can(3)) return; switch (Feel(site)) { case 1: Arrive(site); site = null; break; case -1: later[site.Id] = Clock + 20; site = null; break; }
+            if (!Can(3)) return; switch (Feel(site)) { case 1: Arrive(site); site = null; break; case -1: later[site.Id] = Clock + (site.Notable ? 3 : 20); site = null; break; }
         }
     }
-    Actor Newborn(Kith k, float size) { var a = g.NewActor(k); a.Scale = size; a.FadeRate = 1.8f; a.Prismatic = false; return a; }
+    Actor Newborn(Kith k, float size) { var a = g.NewActor(k); a.Scale = size; a.FadeRate = 1.8f; return a; }
     static bool Moored(Actor a, Vector3 p) => a.Grounded && a.Pos == p;
     /// <summary>One more look at the site, three rays at most: 1 for a good one, -1 for a bad one, 0 to go on.</summary>
     int Feel(WildSpawn s)
     {
-        float r = body.Radius, x = s.X, z = s.Z; switch (step)
+        float r = body.Radius, x = place.X, z = place.Y; switch (step)
         {
             case 0: float up = part == 0 ? 3 : part == 1 ? 12 : 30; if (stage.Ground(new Vector3(x, from.Y + up, z), up + 25, out var floor) && MathF.Abs(floor.Y - from.Y) < 22) { spot = floor; return Next(); } return ++part > 2 ? -1 : 0;
             case 1:
@@ -157,13 +165,9 @@ public sealed class WildLife(KithGame g)
         if (!Can(3)) { a.Moved = true; return true; } if (Host.Others.Count > 0 && a.Vel != default) { var v = a.Vel / MathF.Max(.01f, a.Vel.Length()); if (Trodden(a.Pos + new Vector3(v.X, 0, v.Y) * (a.Radius + .5f), .6f)) { Stand(a, dt); return false; } } return stage.Move(a, to, speed, dt, false);
     }
     void Stand(Actor a, float dt) { if (Can(3)) stage.Settle(a, dt); else a.Moved = true; }
-    void Shine(Actor a, Kith k, float d)
-    {
-        if (!k.Prismatic || a.Prismatic || d > Spawner.PrismaticFrom || a.Hidden || a.Fade < .3f) return; a.Prismatic = true; stage.Burst(a.Mid, 0xFFF3B0, 34, 2.2f, .07f, 1.2f, 1, 0); Host.Play(Sfx.Kindle);
-    }
     void Live(WildOne w, float dt)
     {
-        var a = w.A; var you = You; var battle = g.Battle; float d = Flat(a.Pos, you), near = d - a.Radius; Shine(a, w.Spawn.Kith, d); if (w.Pal is { } twin) Shine(twin, w.Spawn.Partner!, Flat(twin.Pos, you));
+        var a = w.A; var you = You; var battle = g.Battle; float d = Flat(a.Pos, you), near = d - a.Radius;
         if (battle?.Wild == w.Spawn) { if (battle.Spots[1][0].A != w.Pal && battle.Spots[1][1].A != w.Pal) Beside(w, dt); else if (w.Pal is { } p) Ease(p, 1, dt); Ease(a, 1, dt); return; }
         a.Hidden = InRing(a.Pos, 0) || w.Doing == Doing.Fly && InRing(w.Hub, w.Ring + 2); Beside(w, dt);
         if (a.Hidden) { if (w.Doing == Doing.Fly) { if (a.Fade < .05f) Down(w); else { Circle(w, dt); return; } } if (w.Doing is not (Doing.Idle or Doing.Sleep)) Do(w, Doing.Idle); Stand(a, dt); return; }
