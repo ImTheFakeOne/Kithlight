@@ -33,7 +33,7 @@ static class InWorld
         }
         pic!.R.Save(Path.Combine(dir, on ? "world_01_half.png" : "world_01_half_painted.png")); Check("a half-hidden one shows only its visible half", through <= (on ? 0 : .35) && lost < (on ? .01 : .45) && least > .1 && best < .95, $"{through * 100:0.0}% of what the wall covers shows through it, {lost * 100:0.0}% of the open part is missing; {least * 100:0}-{best * 100:0}% was in the open");
         // A picture to look at: some behind, one in the doorway, one at the end, some in front
-        h = Host(-9, 2.5f, -MathF.PI / 2, 1600, 900); h.CamDist = 9; h.CamPitch = .36f; { var s = new Stage(h); var l = new List<Actor> { Make(s, 9, -22.3f, 6), Make(s, 7, -21.2f, .3f), Make(s, 20, -22.5f, -5), Make(s, 24, -17.5f, 5.5f, 2.2f), Make(s, 4, -16.5f, -2.2f, 1), Make(s, 12, -20.9f, 2.1f) }; for (int i = 0; i < 120; i++) Show(s, l); Look(h, Show(s, l)).R.Save(Path.Combine(dir, on ? "world_02_wall.png" : "world_02_wall_painted.png")); }
+        h = Host(-9, 2.5f, -MathF.PI / 2, 1600, 900); h.CamDist = 9; h.CamPitch = .36f; { var s = new Stage(h); var l = new List<Actor> { Make(s, 9, -22.3f, 6), Make(s, 9, -22.2f, 1.75f, 1.2f), Make(s, 7, -21.6f, -.5f, 1.4f), Make(s, 20, -22.5f, -5), Make(s, 24, -17.5f, 5.5f, 2.2f), Make(s, 4, -16.5f, -2.2f, 1), Make(s, 12, -14.5f, 1.2f, 2.4f) }; for (int i = 0; i < 120; i++) Show(s, l); Look(h, Show(s, l)).R.Save(Path.Combine(dir, on ? "world_02_wall.png" : "world_02_wall_painted.png")); }
     }
 
     static void Ground()

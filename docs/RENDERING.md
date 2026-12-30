@@ -42,4 +42,6 @@ public sealed unsafe class WorldRenderer : IDisposable
 ```
 - `Render/WorldLayer.cs` (render integrator): `IWorldLayer` for the real game. Owns the hooks and the WorldRenderer.
 - `Game/Stage.cs` (world engineer): fills a `WorldFrame` when `Host.World is { Working: true }`, otherwise paints as before.
+  In a WorldFrame a mote's Size is its radius, Turn is clockwise on screen with a petal or star pointing up at 0, SunDir points towards the sun, and shadows and rings lie at the height of the ground. Streaks, bolts, crescents and slashes are strings of soft dots; rocks, ice and folded paper are small meshes. `Stage.Words(actor)` says how strongly words over a head may show, and is the only thing that still costs rays. A battle's own plates never ask.
+- `tests/common/SoftLayer.cs`: a stand-in for the renderer. PlayTest uses it (`LAYER=0` for the old painter, `ONLY=world` for just the wall checks), FxSheet with `LAYER=1`.
 - `Rules/World.cs`, `Game/KithGame.cs` (world engineer, population): who lives where, and how many.

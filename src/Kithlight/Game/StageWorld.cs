@@ -57,11 +57,10 @@ public sealed partial class Stage
     }
 
     // --- The real renderer ---
-    SceneLight Lit() { var s = Light(); return new SceneLight { SunDir = Vector3.Normalize(s.LightDir), SunColour = s.LightColor, Ambient = s.Ambient, FogStart = 60, FogEnd = 200, FogColour = s.Ambient, FogMost = 0 }; }
     /// <summary>Puts everything that stands in the world into the layer's next frame. Nothing is guessed about what hides what: the renderer tests every pixel.</summary>
     void Fill(IWorldLayer layer, in RenderView v)
     {
-        var f = layer.Begin(); f.ViewProj = v.ViewProj; f.Eye = Eye = v.CameraPos; f.Time = (float)(Time % 3600); f.Light = Lit(); var m = v.ViewProj; AcrossScreen = Vector3.Normalize(new(m.M11, m.M21, m.M31)); UpScreen = Vector3.Normalize(new(m.M12, m.M22, m.M32)); drawn++;
+        var f = layer.Begin(); f.ViewProj = v.ViewProj; f.Eye = Eye = v.CameraPos; f.Time = (float)(Time % 3600); f.Light = host.Light; var m = v.ViewProj; AcrossScreen = Vector3.Normalize(new(m.M11, m.M21, m.M31)); UpScreen = Vector3.Normalize(new(m.M12, m.M22, m.M32)); drawn++;
         // Whole ones nearest first, which spares the renderer work; then fading ones furthest first, so that they blend rightly.
         solid.Clear(); foreach (var a in order) { a.Shown *= Math.Clamp((a.Far - a.Radius * .8f) / .5f, 0, 1); a.Key = a.Shown > .995f ? a.Far : 1000 - a.Far; if (a.Far < 26 && a.Model < KithModels.Pickup || a.Model >= KithModels.Lantern) solid.Add(a); } order.Sort(byKey);
         foreach (var (who, col, al) in Rings) { float r = who.Radius * 1.05f + .22f; f.Rings.Add(new RingDraw { Centre = new(who.Pos.X + who.Lean.X, who.GroundY, who.Pos.Z + who.Lean.Z), Inner = r, Outer = r + .11f, Alpha = al * who.Fade, Colour = MeshBuilder.Rgb(col) }); }
