@@ -31,7 +31,7 @@ static class Shaders
         if (Lin.z == 0) return 1; float2 t = px * Size.zw * Scene.xy - .5, b = floor(t), f = t - b, reach = clamp(2 * Scene.xy * Size.zw, 1, 2); float near = 1 / max(w - .02 - .0015 * w, .01);
         float4 x = saturate(1 - abs(float4(-1, 0, 1, 2) - f.x) / reach.x), y = saturate(1 - abs(float4(-1, 0, 1, 2) - f.y) / reach.y); float sum = 0;
         [unroll] for (int j = 0; j < 4; j++) { int3 q = int3(b.x - 1, b.y - 1 + j, 0); sum += y[j] * dot(x, float4(Inv(q.xy), Inv(q.xy + int2(1, 0)), Inv(q.xy + int2(2, 0)), Inv(q.xy + int2(3, 0))) < near ? 1.0 : 0.0); }
-        return sum / (dot(x, 1) * dot(y, 1));
+        sum /= dot(x, 1) * dot(y, 1); return sum > .999 ? 1 : sum < .001 ? 0 : sum; // rounding must not leave a solid kith a hair see-through
     }
     float3 Fogged(float3 c, float w) { return lerp(c, FogC.rgb, saturate((w - FogD.x) * FogD.y) * FogC.w); }
     float3 ToLinear(float3 c) { return c <= .04045 ? c / 12.92 : pow(max(c + .055, 0) / 1.055, 2.4); }
