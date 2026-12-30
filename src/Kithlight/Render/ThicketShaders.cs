@@ -12,7 +12,7 @@ static class ThicketShaders
     };
     StructuredBuffer<Clump> Clumps : register(t1);
     float Rnd(float n) { return frac(sin(n * 91.345 + 12.7) * 4758.5453); }
-    float Dark() { return 1 - saturate((Amb.w - .58) / .42); } // 0 by day, 1 at night
+    float Dark() { return 1 - saturate((Amb.w - .58) / .42); }
     """;
 
     /// <summary>How a plant stands: grown out or not, leaning with the wind and away from legs.</summary>
@@ -38,7 +38,7 @@ static class ThicketShaders
     float3 Bent(float3 p, float2 l) { float a = length(l); if (a < 1e-4) return p; float b = min(a, 1.3) * saturate(p.y * 1.15 + .05), h = p.y; return float3(p.x + l.x / a * h * sin(b), h * cos(b), p.z + l.y / a * h * sin(b)); }
     """;
 
-    public const string Plant = Shared + Standing + """
+    public const string Plant = Shared + "\n" + Standing + "\n" + """
     struct In { float3 P : P; float4 N : N; float4 C : C; float4 U : U; float3 At : A; float4 X : X; float4 Y : Y; };
     struct Mid { float4 Pos : SV_Position; centroid float4 P : P; centroid float3 N : N; centroid float4 C : C; centroid float3 U : U; nointerpolation float2 M : M; };
     Mid VS(In i)
@@ -81,7 +81,7 @@ static class ThicketShaders
     """;
 
     /// <summary>Light around what glows, and what drifts up from it: seeds, sparks, mist. Two squares for each plant.</summary>
-    public const string Glow = Shared + Standing + """
+    public const string Glow = Shared + "\n" + Standing + "\n" + """
     struct In { float3 At : A; float4 X : X; float4 Y : Y; };
     struct Mid { float4 Pos : SV_Position; float2 Q : Q; nointerpolation float4 C : C; nointerpolation float3 W : W; };
     Mid VS(In i, uint v : SV_VertexID)
@@ -106,7 +106,7 @@ static class ThicketShaders
     """;
 
     /// <summary>The ground under a thicket: moss, ash, rime. Laid onto what the scene's depth says is there, where that is close to the ground the thicket was planted on. The rim is the one of Thicket.Edge.</summary>
-    public const string Soil = Shared + """
+    public const string Soil = Shared + "\n" + """
     StructuredBuffer<float> Ground : register(t2); // first which thicket it is, then its heights
     struct Mid { float4 Pos : SV_Position; nointerpolation uint K : K; };
     Mid VS(uint v : SV_VertexID) { Mid o; o.K = (uint)Ground[0]; float4 r = Clumps[o.K].Rect; o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); return o; }
