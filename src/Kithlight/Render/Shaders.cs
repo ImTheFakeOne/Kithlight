@@ -25,9 +25,13 @@ static class Shaders
         return float4(Inv(p), Inv(p + int2(1, 0)), Inv(p + int2(0, 1)), Inv(p + int2(1, 1)));
     }
     // 1 in plain view, 0 behind something. Each texel is asked on its own and the answers are blended, never the depths, so an edge stays an edge at any resolution.
+    // The blend reaches about two pixels, or one texel where those are larger: that smooths the steps, and calms the wobble upscalers put into the depth.
     float Seen(float2 px, float w)
     {
-        if (Lin.z == 0) return 1; float4 k; float2 f; float4 s = Around(px, k, f); return dot(k, s < 1 / max(w - .02 - .0015 * w, .01) ? 1.0 : 0.0);
+        if (Lin.z == 0) return 1; float2 t = px * Size.zw * Scene.xy - .5 + Scene.zw, b = floor(t), f = t - b, reach = clamp(2 * Scene.xy * Size.zw, 1, 2); float near = 1 / max(w - .02 - .0015 * w, .01);
+        float4 x = saturate(1 - abs(float4(-1, 0, 1, 2) - f.x) / reach.x), y = saturate(1 - abs(float4(-1, 0, 1, 2) - f.y) / reach.y); float sum = 0;
+        [unroll] for (int j = 0; j < 4; j++) { int3 q = int3(b.x - 1, b.y - 1 + j, 0); sum += y[j] * dot(x, float4(Inv(q.xy), Inv(q.xy + int2(1, 0)), Inv(q.xy + int2(2, 0)), Inv(q.xy + int2(3, 0))) < near ? 1.0 : 0.0); }
+        return sum / (dot(x, 1) * dot(y, 1));
     }
     float3 Fogged(float3 c, float w) { return lerp(c, FogC.rgb, saturate((w - FogD.x) * FogD.y) * FogC.w); }
     float3 ToLinear(float3 c) { return c <= .04045 ? c / 12.92 : pow(max(c + .055, 0) / 1.055, 2.4); }
@@ -103,7 +107,8 @@ static class Shaders
             k = saturate((min(r + f * .5, q.R) - max(r - f * .5, q.Inner)) / f) * smoothstep(0, soft, r - q.Inner + f * .5) * smoothstep(0, soft, q.R - r + f * .5) * (1 - smoothstep(.7, 1, h / q.Height));
         }
         else k = (1 - smoothstep(.12, 1, r / q.R)) * (1 - smoothstep(.25, 1, h / q.Height));
-        k *= up * q.C.a; if (k < .002) discard; return Out(q.C.rgb * k, k);
+        k *= up * q.C.a; if (k < .002) discard; if (Lin.w != 0 && q.Ring == 0) k = 1 - pow(1 - k, 2.2); // a picture blended as light needs a stronger shadow to look the same
+        return Out(q.C.rgb * k, k);
     }
     """;
 
