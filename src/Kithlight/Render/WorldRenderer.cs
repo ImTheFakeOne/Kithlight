@@ -15,9 +15,9 @@ public sealed unsafe class WorldRenderer : IDisposable
     sealed class Shape { public ID3D11Buffer* V, I; public uint Count; public int Id; public long Used; public Vector4[] Balls = []; public void Free() { Gpu.Free(ref V); Gpu.Free(ref I); } }
     struct Held { public void* Key; public uint W, H; public DXGI_FORMAT F; public long Used; public ID3D11ShaderResourceView* Srv; public ID3D11Texture2D* Copy; public void Free() { Gpu.Free(ref Srv); Gpu.Free(ref Copy); Key = null; } }
 
-    ID3D11Device* dev; Saved? saved; ID3D11VertexShader* bodyVs, hullVs, patchVs, dotVs, wholeVs; ID3D11PixelShader* bodyPs, hullPs, patchPs, dotPs, joinPs, straightPs; ID3D11InputLayout* layout;
+    ID3D11Device* dev; Saved? saved; ID3D11VertexShader* bodyVs, hullVs, patchVs, dotVs, wholeVs; ID3D11PixelShader* bodyPs, hullPs, patchPs, dotPs, joinPs, straightPs, spotPs; ID3D11InputLayout* layout;
     ID3D11RasterizerState* front, back, flat; ID3D11DepthStencilState* write, same, test, off; ID3D11BlendState* set, over, overColour, none;
-    Feed frame = new((uint)sizeof(FrameData), true), kithF = new((uint)sizeof(Creature)), partF = new(48), patchF = new((uint)sizeof(Patch)), dotF = new((uint)sizeof(Dot)); ID3D11Buffer* numbers; int numberRoom;
+    Feed frame = new((uint)sizeof(FrameData), true), kithF = new((uint)sizeof(Creature)), partF = new(48), patchF = new((uint)sizeof(Patch)), dotF = new((uint)sizeof(Dot)), spotF = new(16); ID3D11Texture2D* spots; ID3D11RenderTargetView* spotsR; ID3D11Buffer* numbers; int numberRoom;
     ID3D11Texture2D* ours, oursZ, apart, plain; ID3D11RenderTargetView* oursR, apartR, plainR; ID3D11ShaderResourceView* oursV, apartV, plainV; ID3D11DepthStencilView* oursD; uint ow, oh, aw, ah; readonly Held[] depths = new Held[4];
     readonly Dictionary<KithMesh, Shape> shapes = new(ReferenceEqualityComparer.Instance); long ticks; int nextId; Shape?[] pick = new Shape?[128]; int[] order = new int[128]; float[] keys = new float[128]; int solid, count, dotCount, patchCount;
 
@@ -25,6 +25,8 @@ public sealed unsafe class WorldRenderer : IDisposable
     public string? Problem { get; private set; }
     /// <summary>Set when a picture of floating point numbers holds linear light. Without it such a picture is taken to hold colours as they look on screen, like all the others.</summary>
     public bool FloatIsLinear;
+    /// <summary>Who wants to know, now and then, what the scene's depth says where near kith stand. May be null.</summary>
+    public Arrival? Watch;
     /// <summary>How many kith were on screen the last time.</summary>
     public int Shown => count;
     /// <summary>How many kith were left for the next frames, because making too many shapes at once would be felt.</summary>
@@ -39,7 +41,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     {
         if (dev->GetFeatureLevel() < D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_0) throw new InvalidOperationException("Direct3D 11.0 is needed"); saved = new Saved(dev);
         var b = Gpu.Compile(Shaders.Kith, "VS", "vs_5_0"); try { bodyVs = Vs(b); MakeLayout(b); } finally { Gpu.Free(ref b); }
-        hullVs = Vs(Shaders.Kith, "HULL"); patchVs = Vs(Shaders.Decal); dotVs = Vs(Shaders.Mote); wholeVs = Vs(Shaders.Join); bodyPs = Ps(Shaders.Kith); hullPs = Ps(Shaders.Kith, "HULL"); patchPs = Ps(Shaders.Decal); dotPs = Ps(Shaders.Mote); joinPs = Ps(Shaders.Join); straightPs = Ps(Shaders.Straight);
+        hullVs = Vs(Shaders.Kith, "HULL"); patchVs = Vs(Shaders.Decal); dotVs = Vs(Shaders.Mote); wholeVs = Vs(Shaders.Join); bodyPs = Ps(Shaders.Kith); hullPs = Ps(Shaders.Kith, "HULL"); patchPs = Ps(Shaders.Decal); dotPs = Ps(Shaders.Mote); joinPs = Ps(Shaders.Join); straightPs = Ps(Shaders.Straight); spotPs = Ps(Shaders.Spot);
         front = Raster(D3D11_CULL_MODE.D3D11_CULL_BACK); back = Raster(D3D11_CULL_MODE.D3D11_CULL_FRONT); flat = Raster(D3D11_CULL_MODE.D3D11_CULL_NONE);
         write = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); same = DepthState(true, false, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_EQUAL); test = DepthState(true, false, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); off = DepthState(false, false, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_ALWAYS);
         // `over` lays premultiplied colour on top. Colour with no alpha adds light, so glows and solid things mix freely. The game's own alpha is left alone by `overColour`.
@@ -70,7 +72,7 @@ public sealed unsafe class WorldRenderer : IDisposable
         try
         {
             Look(onto, out uint w, out uint h, out bool linear); var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, w, h, z != null, linear, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + f.Shadows.Count + f.Rings.Count + f.Motes.Count == 0) return z != null;
-            if (rect.right > rect.left) Room(w, h); saved!.Take(c); taken = true; CopyDepth(c, depth); Paint(c, onto, overColour, z, w, h, rect); return z != null;
+            if (rect.right > rect.left) Room(w, h); saved!.Take(c); taken = true; CopyDepth(c, depth); Sound(c, z, f, viewProj, eye); Paint(c, onto, overColour, z, w, h, rect); return z != null;
         }
         catch (Exception e) { Problem = e.Message; return false; } finally { if (taken) saved!.Restore(c); }
     }
@@ -85,7 +87,7 @@ public sealed unsafe class WorldRenderer : IDisposable
                 FreeApart(); const DXGI_FORMAT F = DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM; apart = Gpu.Texture(dev, width, height, F, Gpu.Target | Gpu.Shader); apartR = Gpu.TargetView(dev, apart, F); apartV = Gpu.View(dev, apart, F); plain = Gpu.Texture(dev, width, height, F, Gpu.Target | Gpu.Shader); plainR = Gpu.TargetView(dev, plain, F); plainV = Gpu.View(dev, plain, F); aw = width; ah = height;
             }
             var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, width, height, z != null, false, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (rect.right > rect.left) Room(width, height); saved!.Take(c); taken = true; var clear = stackalloc float[4]; c->ClearRenderTargetView(apartR, clear);
-            CopyDepth(c, depth); Paint(c, apartR, over, z, width, height, rect); var r = plainR; c->OMSetRenderTargets(1, &r, null); Views(c, null, apartV, null); Scissor(c, new RECT { right = (int)width, bottom = (int)height }); Whole(c, straightPs, set); return plainV;
+            CopyDepth(c, depth); Sound(c, z, f, viewProj, eye); Paint(c, apartR, over, z, width, height, rect); var r = plainR; c->OMSetRenderTargets(1, &r, null); Views(c, null, apartV, null); Scissor(c, new RECT { right = (int)width, bottom = (int)height }); Whole(c, straightPs, set); return plainV;
         }
         catch (Exception e) { Problem = e.Message; return null; } finally { if (taken) saved!.Restore(c); }
     }
@@ -148,6 +150,17 @@ public sealed unsafe class WorldRenderer : IDisposable
     }
 
     // --- Drawing ---
+    /// <summary>Asks the depth for Watch, the same way our own shaders do. When that fails, only the asking stops.</summary>
+    void Sound(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, WorldFrame f, in Matrix4x4 viewProj, Vector3 eye)
+    {
+        if (depth == null || Watch is not { } w) return; try
+        {
+            var ask = w.Ask(c, f, viewProj, eye); if (ask.Length == 0) return; if (spotsR == null) { const DXGI_FORMAT F = DXGI_FORMAT.DXGI_FORMAT_R32G32B32A32_FLOAT; spots = Gpu.Texture(dev, Arrival.Points, 1, F, Gpu.Target); spotsR = Gpu.TargetView(dev, spots, F); }
+            var to = new Span<Vector4>(spotF.Open(dev, c, Arrival.Points), Arrival.Points); to.Clear(); ask.CopyTo(to); spotF.Close(c); var vp = new D3D11_VIEWPORT { Width = Arrival.Points, Height = 1, MaxDepth = 1 }; c->RSSetViewports(1, &vp); Scissor(c, new RECT { right = Arrival.Points, bottom = 1 }); var cb = frame.B; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb);
+            var r = spotsR; c->OMSetRenderTargets(1, &r, null); Views(c, depth, spotF.V, null); Whole(c, spotPs, set); c->OMSetRenderTargets(0, null, null); w.Answered(c, spots);
+        }
+        catch { Watch = null; }
+    }
     void Paint(ID3D11DeviceContext* c, ID3D11RenderTargetView* onto, ID3D11BlendState* mix, ID3D11ShaderResourceView* depth, uint w, uint h, RECT rect)
     {
         var vp = new D3D11_VIEWPORT { Width = w, Height = h, MaxDepth = 1 }; c->RSSetViewports(1, &vp); var cb = frame.B; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb); bool any = rect.right > rect.left && rect.bottom > rect.top;
@@ -205,7 +218,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     public void ReleaseTargets() { foreach (ref var h in depths.AsSpan()) h.Free(); FreeOurs(); FreeApart(); }
     public void Dispose()
     {
-        if (dev == null) return; ReleaseTargets(); foreach (var s in shapes.Values) s.Free(); shapes.Clear(); frame.Free(); kithF.Free(); partF.Free(); patchF.Free(); dotF.Free(); Gpu.Free(ref numbers); Gpu.Free(ref bodyVs); Gpu.Free(ref hullVs); Gpu.Free(ref patchVs); Gpu.Free(ref dotVs); Gpu.Free(ref wholeVs); Gpu.Free(ref bodyPs); Gpu.Free(ref hullPs); Gpu.Free(ref patchPs); Gpu.Free(ref dotPs); Gpu.Free(ref joinPs); Gpu.Free(ref straightPs);
+        if (dev == null) return; ReleaseTargets(); foreach (var s in shapes.Values) s.Free(); shapes.Clear(); frame.Free(); kithF.Free(); partF.Free(); patchF.Free(); dotF.Free(); spotF.Free(); Gpu.Free(ref spotsR); Gpu.Free(ref spots); Gpu.Free(ref spotPs); Gpu.Free(ref numbers); Gpu.Free(ref bodyVs); Gpu.Free(ref hullVs); Gpu.Free(ref patchVs); Gpu.Free(ref dotVs); Gpu.Free(ref wholeVs); Gpu.Free(ref bodyPs); Gpu.Free(ref hullPs); Gpu.Free(ref patchPs); Gpu.Free(ref dotPs); Gpu.Free(ref joinPs); Gpu.Free(ref straightPs);
         Gpu.Free(ref layout); Gpu.Free(ref front); Gpu.Free(ref back); Gpu.Free(ref flat); Gpu.Free(ref write); Gpu.Free(ref same); Gpu.Free(ref test); Gpu.Free(ref off); Gpu.Free(ref set); Gpu.Free(ref over); Gpu.Free(ref overColour); Gpu.Free(ref none); saved?.Dispose(); saved = null; Gpu.Free(ref dev);
     }
 }

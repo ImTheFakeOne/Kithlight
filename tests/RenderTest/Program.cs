@@ -31,7 +31,7 @@ static unsafe class Program
     static int Main(string[] args)
     {
         if (args is ["numbers"]) { Arriving.Numbers(Ok); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0; } if (args.Length > 0) dir = args[0]; Directory.CreateDirectory(dir); Arriving.Numbers(Ok); rig = new Rig(); Console.WriteLine($"Device: {rig.Kind}"); var sw = Stopwatch.StartNew(); day = new Scene(Home); night = new Scene(Home, true); WorldRenderer r; try { r = new WorldRenderer(rig.D); } catch (Exception e) { Console.WriteLine(e.Message); return 1; } Console.WriteLine($"Shaders compiled in {sw.ElapsedMilliseconds} ms");
-        Pictures(r); Hiding(r); Fading(r); Ground(r); Formats(r); Apart(r); Far(r); States(r); Sizes(r); Window(r); Arrives(r); r.Dispose(); Leaks(); foreach (var m in rig.Complaints().Distinct().Take(20)) Ok(false, "Direct3D: " + m); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); Speed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
+        Pictures(r); Hiding(r); Fading(r); Ground(r); Formats(r); Apart(r); Far(r); States(r); Sizes(r); Window(r); Arrives(r); Enemies(r); r.Dispose(); Leaks(); foreach (var m in rig.Complaints().Distinct().Take(20)) Ok(false, "Direct3D: " + m); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); Speed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
     }
 
     static void Pictures(WorldRenderer r)
@@ -133,7 +133,12 @@ static unsafe class Program
 
     static void Arrives(WorldRenderer r)
     {
-        var shot = new Shot(day, new(1.6f, 2.5f, 8.6f), new(.7f, .75f, -1.2f), ss: 1); var z = shot.Depth(); var wall = rig.Depth((_, _) => .9f, W, H, W, H); var f = Few(day); f.Shadows.Clear(); f.Rings.Clear(); f.Motes.Clear(); Arriving.Device(rig, r, Ok, W, H, shot.Px, z, wall, shot.Size(1), shot.Cam.VP, shot.Cam.Eye, f); Free((nint)z, (nint)wall);
+        var shot = new Shot(day, new(1.6f, 2.5f, 8.6f), new(.7f, .75f, -1.2f), ss: 1); var z = shot.Depth(); var wall = rig.Depth((_, _) => .9f, W, H, W, H); var f = Few(day); f.Shadows.Clear(); f.Rings.Clear(); f.Motes.Clear(); Arriving.Device(rig, r, Ok, W, H, shot.Px, z, wall, shot.Size(1), shot.Cam.VP, shot.Cam.Eye, f, p => shot.Z[(int)(p.Y * H) * W + (int)(p.X * W)]); Free((nint)z, (nint)wall);
+    }
+
+    static void Enemies(WorldRenderer r)
+    {
+        var shot = new Shot(day, new(1.6f, 2.5f, 8.6f), new(.7f, .75f, -1.2f), ss: 1); var z = shot.Depth(); var f = Few(day); r.Ready(f); long now = 0; using var a = new Arrival { Clock = () => now += 2000 }; r.Watch = a; Hostile.Test(rig, Ok, () => shot.Picture(), v => r.Draw(rig.C, v, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f) && r.Problem is null, z); r.Watch = null; Free((nint)z);
     }
 
     static void States(WorldRenderer r)
