@@ -1,4 +1,4 @@
-using System.Numerics; using System.Runtime.InteropServices; using Kithlight.Core.Models; using TerraFX.Interop.DirectX; using TerraFX.Interop.Windows;
+using System.Diagnostics; using System.Numerics; using System.Runtime.InteropServices; using Kithlight.Core.Models; using TerraFX.Interop.DirectX; using TerraFX.Interop.Windows;
 namespace Kithlight.Render;
 
 /// <summary>
@@ -23,12 +23,12 @@ public sealed unsafe class WorldRenderer : IDisposable
 
     /// <summary>Why nothing could be drawn the last time. Null when all is well.</summary>
     public string? Problem { get; private set; }
-    /// <summary>How far the scene's depth is shifted against the picture this frame, in depth texels, +x right and +y down. Upscalers and DLAA do that; pass it and the edges of what hides a kith stand still.</summary>
-    public Vector2 Jitter;
     /// <summary>Set when a picture of floating point numbers holds linear light. Without it such a picture is taken to hold colours as they look on screen, like all the others.</summary>
     public bool FloatIsLinear;
     /// <summary>How many kith were on screen the last time.</summary>
     public int Shown => count;
+    /// <summary>How many kith were left for the next frames, because making too many shapes at once would be felt.</summary>
+    public int Waiting { get; private set; }
 
     /// <summary>Slow, safe on a worker thread, throws on failure.</summary>
     public WorldRenderer(ID3D11Device* device)
@@ -93,7 +93,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     {
         var L = Lens.Of(vp, eye, reversed); if (!L.Fine) throw new InvalidOperationException("The camera makes no sense"); ref var s = ref f.Light; var fd = new FrameData
         {
-            VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene.X, scene.Y, Jitter.X, Jitter.Y), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour, 0), Amb = new(s.Ambient, 0),
+            VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene, 0, 0), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour, 0), Amb = new(s.Ambient, 0),
             FogC = new(s.FogColour, s.FogEnd > s.FogStart ? Math.Clamp(s.FogMost, 0, 1) : 0), FogD = new(s.FogStart, s.FogEnd > s.FogStart ? 1 / (s.FogEnd - s.FogStart) : 0, f.Time, L.Cy.Length() * h * .5f),
         };
         *(FrameData*)frame.Open(dev, c, 1) = fd; frame.Close(c); Vector2 lo = new(9), hi = new(-9); FillKith(c, L, eye, f, ref lo, ref hi); FillPatches(c, L, eye, f);
@@ -105,10 +105,10 @@ public sealed unsafe class WorldRenderer : IDisposable
     }
     void FillKith(ID3D11DeviceContext* c, in Lens L, Vector3 eye, WorldFrame f, ref Vector2 lo, ref Vector2 hi)
     {
-        var all = CollectionsMarshal.AsSpan(f.Kith); count = solid = 0; if (pick.Length < all.Length) { int n = Math.Max(all.Length, pick.Length * 2); pick = new Shape?[n]; order = new int[n]; keys = new float[n]; } int parts = 0;
+        var all = CollectionsMarshal.AsSpan(f.Kith); count = solid = 0; if (pick.Length < all.Length) { int n = Math.Max(all.Length, pick.Length * 2); pick = new Shape?[n]; order = new int[n]; keys = new float[n]; } int parts = 0; Waiting = 0; long late = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 3 / 1000;
         for (int i = 0; i < all.Length; i++)
         {
-            ref var k = ref all[i]; if (k.Mesh is null || !(k.Alpha > .004f) || k.PartsAt < 0 || k.PartsAt + k.Mesh.Parts.Length > f.PartCount) continue; var s = Find(k.Mesh); Vector2 a = new(9), b = new(-9);
+            ref var k = ref all[i]; if (k.Mesh is null || !(k.Alpha > .004f) || k.PartsAt < 0 || k.PartsAt + k.Mesh.Parts.Length > f.PartCount) continue; var s = Find(k.Mesh, ref late); if (s is null) { Waiting++; continue; } Vector2 a = new(9), b = new(-9);
             for (int p = 0; p < s.Balls.Length; p++) { var v = s.Balls[p]; if (v.W <= 0) continue; ref var m = ref f.Parts[k.PartsAt + p]; float big = MathF.Sqrt(MathF.Max(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13, MathF.Max(m.M21 * m.M21 + m.M22 * m.M22 + m.M23 * m.M23, m.M31 * m.M31 + m.M32 * m.M32 + m.M33 * m.M33))); L.Bound(Vector3.Transform(new Vector3(v.X, v.Y, v.Z), m) - eye, v.W * big + .03f, ref a, ref b); }
             if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue; lo = Vector2.Min(lo, a); hi = Vector2.Max(hi, b); pick[i] = s; bool whole = k.Alpha > .996f;
             // Solid ones by shape, so that many are drawn at once. Fading ones after them, the furthest first.
@@ -130,15 +130,17 @@ public sealed unsafe class WorldRenderer : IDisposable
     }
     /// <summary>The numbers 0, 1, 2... one for each kith drawn, because a shader is not told where a batch starts.</summary>
     void Number(int n) { if (n <= numberRoom) return; Gpu.Free(ref numbers); numberRoom = 0; int room = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(256, n)); var a = new uint[room]; for (int i = 0; i < room; i++) a[i] = (uint)i; fixed (uint* p = a) numbers = Gpu.Buffer(dev, (uint)room * 4, Gpu.Vertex, p); numberRoom = room; }
-    Shape Find(KithMesh m)
+    /// <summary>Makes every shape a frame needs right away, for when there is time to spare. Draw makes only a few a frame.</summary>
+    public void Ready(WorldFrame f) { long late = long.MaxValue; foreach (var k in f.Kith) if (k.Mesh is not null) Find(k.Mesh, ref late); }
+    Shape? Find(KithMesh m, ref long late)
     {
-        if (shapes.TryGetValue(m, out var s)) { s.Used = ticks; return s; } if (shapes.Count >= 160) foreach (var (k, old) in shapes) if (ticks - old.Used > 1800) { old.Free(); shapes.Remove(k); }
+        if (shapes.TryGetValue(m, out var s)) { s.Used = ticks; return s; } if (late == 0) return null; if (shapes.Count >= 160) foreach (var (k, old) in shapes) if (ticks - old.Used > 1800) { old.Free(); shapes.Remove(k); }
         // The outline needs one direction for each corner, even where faces have their own, or it comes apart there.
         var smooth = new Dictionary<(int, int, int, int), Vector3>(m.V.Length); static (int, int, int, int) At(in Vtx x) => ((int)MathF.Round(x.P.X * 2000), (int)MathF.Round(x.P.Y * 2000), (int)MathF.Round(x.P.Z * 2000), x.Part); foreach (ref var x in m.V.AsSpan()) { var q = At(x); smooth[q] = smooth.GetValueOrDefault(q) + x.N; }
         var v = new Corner[m.V.Length]; var mn = new Vector3[m.Parts.Length]; var mx = new Vector3[m.Parts.Length]; Array.Fill(mn, new(1e9f)); Array.Fill(mx, new(-1e9f)); s = new Shape { Id = ++nextId, Used = ticks, Count = (uint)m.I.Length, Balls = new Vector4[m.Parts.Length] };
         for (int i = 0; i < v.Length; i++) { ref var x = ref m.V[i]; var o = smooth[At(x)]; v[i] = new Corner { P = x.P, Bias = x.Bias, N = x.N, Part = (uint)x.Part, C = x.C, Glow = x.Glow, O = o.LengthSquared() > .01f ? Vector3.Normalize(o) : x.N }; mn[x.Part] = Vector3.Min(mn[x.Part], x.P); mx[x.Part] = Vector3.Max(mx[x.Part], x.P); }
         for (int i = 0; i < mn.Length; i++) if (mx[i].X >= mn[i].X) s.Balls[i] = new((mn[i] + mx[i]) / 2, Vector3.Distance(mn[i], mx[i]) / 2 + .001f);
-        try { fixed (Corner* p = v) s.V = Gpu.Buffer(dev, (uint)(v.Length * sizeof(Corner)), Gpu.Vertex, p); fixed (ushort* p = m.I) s.I = Gpu.Buffer(dev, (uint)m.I.Length * 2, Gpu.Index, p); } catch { s.Free(); throw; } return shapes[m] = s;
+        try { fixed (Corner* p = v) s.V = Gpu.Buffer(dev, (uint)(v.Length * sizeof(Corner)), Gpu.Vertex, p); fixed (ushort* p = m.I) s.I = Gpu.Buffer(dev, (uint)m.I.Length * 2, Gpu.Index, p); } catch { s.Free(); throw; } if (Stopwatch.GetTimestamp() > late) late = 0; return shapes[m] = s;
     }
 
     // --- Drawing ---
