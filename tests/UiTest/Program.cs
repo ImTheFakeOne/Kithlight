@@ -27,7 +27,7 @@ unsafe
     string[] longNames = ["Wigglesworth III", "Mmmmmmmmwmwmwmwm", "Grand Old Thimble", "Snowdrop of Dawn", "Bartholomew Jnr.", "Quartermaster Po"];
     void Travel(int team = 6, bool longName = false, int level = 12)
     {
-        g.Save.Started = true; g.Save.Sigils = 1; g.Save.Items["tonic"] = 2; for (int i = 0; i < team; i++) { var k = KithFactory.Create(new[] { 2, 24, 13, 6, 23, 17 }[i], level + i, i + 1, i == 4); if (longName) k.Nickname = longNames[i][..Math.Min(16, longNames[i].Length)]; k.Hp = i == 3 ? 0 : KithFactory.MaxHp(k) * (6 - i) / 6; if (i == 0) k.Status = Status.Blighted; if (i == 1) k.Status = Status.Scorched; g.Save.Team.Add(k); g.Seen(k.Species); g.Save.Befriended.Add(k.Species); } g.RefreshCompanion(); g.Intro = 99; Run(.6f); g.Toasts.Clear();
+        g.Save.Started = true; g.Save.Journey.Chapters.UnionWith([0, 1, 2, 3, 4, 5, 6, 7, 8]); /* the story is told already */ g.Save.Sigils = 1; g.Save.Items["tonic"] = 2; for (int i = 0; i < team; i++) { var k = KithFactory.Create(new[] { 2, 24, 13, 6, 23, 17 }[i], level + i, i + 1, i == 4); if (longName) k.Nickname = longNames[i][..Math.Min(16, longNames[i].Length)]; k.Hp = i == 3 ? 0 : KithFactory.MaxHp(k) * (6 - i) / 6; if (i == 0) k.Status = Status.Blighted; if (i == 1) k.Status = Status.Scorched; g.Save.Team.Add(k); g.Seen(k.Species); g.Save.Befriended.Add(k.Species); } g.RefreshCompanion(); g.Intro = 99; Run(.6f); g.Toasts.Clear();
     }
     Vector3 Around(float turn, float far) { var q = h.PlayerPos + new Vector3(MathF.Sin(h.CamYaw + turn), 0, MathF.Cos(h.CamYaw + turn)) * far; q.Y = FakeHost.H(q.X, q.Z); return q; }
     /// Two against two by default: yours nearer, theirs further off, as the camera would see them.

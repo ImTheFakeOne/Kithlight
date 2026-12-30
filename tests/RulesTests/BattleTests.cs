@@ -188,7 +188,7 @@ static class BattleTests
         // Each Elder exactly as it is met, against teams at the level cap of the day. A careless Keeper picks at random two turns in five.
         var line = new List<string>(); bool fair = true; foreach (var e in Zones.Elders)
         {
-            int cap = new SaveData { Sigils = (1 << e.Index) - 1 }.LevelCap; Kith Boss() { var b = KithFactory.Create(e.Species, e.Level, 4242 + e.Index); b.Elder = true; KithFactory.Heal(b); return b; }
+            var then = new SaveData { Started = true, Sigils = (1 << e.Index) - 1 }; Journey.Credit(then); int cap = then.LevelCap; Kith Boss() { var b = KithFactory.Create(e.Species, e.Level, 4242 + e.Index); b.Elder = true; KithFactory.Heal(b); return b; }
             List<Kith> Mine(int i, int size) { var r = new Rng(Rng.Hash(i, 48)); var t = BattleSim.Team(BattleSim.At(cap), cap, size - 1, ref r); t.Insert(0, BattleSim.New(S(Spawner.Grow(start[i % 3], cap)), cap, ref r)); return t; }
             double three = BattleSim.Rate(500, i => new BattleEngine(Mine(i, 3), [Boss()], true, i)).Win, pair = BattleSim.Rate(500, i => new BattleEngine(Mine(i, 2), [Boss()], true, i)).Win; int walls = 0;
             Parallel.For(0, 100, i => { for (int n = 0; n < 12; n++) { var r = new Rng(Rng.Hash(i, n, 49)); var g = new BattleEngine(Mine(i, 3), [Boss()], true, i * 20 + n); g.Start(); while (!g.Over) { var a = g.ChooseAi(0); for (int q = 0; q < 2; q++) if (r.Percent(40) && a[q]?.Type == ActionType.Move && g.Active(0, q) is { } me) { var o = Use(r.Int(me.Moves.Count), 2 + r.Int(2)); if (g.IsLegal(0, q, o, out _)) a[q] = o; } g.Resolve(a, g.ChooseAi(1)); } if (g.Result == 0) return; } Interlocked.Increment(ref walls); });

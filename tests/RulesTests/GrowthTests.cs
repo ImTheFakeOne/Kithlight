@@ -91,7 +91,7 @@ static class GrowthTests
     /// <summary>A Keeper walks through every zone in order: some wild fights, a rival or two, a few catches, the Elder if there is one, then on.</summary>
     static void Climb(int wild, int rivals, int size = 6, int seed = 99, int slips = 0)
     {
-        var rnd = new Rng(seed); var save = new SaveData(); var team = save.Team; team.Add(KithFactory.Create(1 + 3 * (seed % 3), 5, seed)); int fights = 0, wildN = 0, rivalN = 0, catches = 0, thrown = 0, behind = 0, broke = 0, capped = 0, treats = 0, lossTotal = 0; var line = new List<string>(); var seen = new HashSet<uint>(); double most = -99, least = 99; var perLevel = new SortedDictionary<int, (int F, double L)>(); double worst = 0;
+        var rnd = new Rng(seed); var save = new SaveData(); save.Started = true; Journey.Credit(save); var team = save.Team; team.Add(KithFactory.Create(1 + 3 * (seed % 3), 5, seed)); int fights = 0, wildN = 0, rivalN = 0, catches = 0, thrown = 0, behind = 0, broke = 0, capped = 0, treats = 0, lossTotal = 0; var line = new List<string>(); var seen = new HashSet<uint>(); double most = -99, least = 99; var perLevel = new SortedDictionary<int, (int F, double L)>(); double worst = 0;
 int lost = 0, rests = 0, tried = 0;
         // Every battle is really played, by the same head that rivals use. Whoever was beaten teaches the team, even if the day was lost, as in the game.
         bool Fight(IEnumerable<Kith> against, bool wildOnes)
@@ -116,7 +116,7 @@ int lost = 0, rests = 0, tried = 0;
             }
             double lv = team.Average(k => k.Level); int whole = (int)before / 10; var pp = perLevel.GetValueOrDefault(whole); perLevel[whole] = (pp.F + fights - f0, pp.L + lv - before);
             // Elders are met in order, once their land has been seen and somebody is about as strong as they are
-            seen.Add(z.Territory); for (int t = 0; t < 4 && Zones.Elders.FirstOrDefault(e => !save.HasSigil(e.Index)) is { } el && (seen.Contains(el.Territory) || el.Territory == 148) && team.Max(k => k.Level) >= el.Level - 1; t++) { var boss = KithFactory.Create(el.Species, el.Level, 4242 + el.Index); boss.Elder = true; Shop.Rest(save); tried++; if (!Fight([boss], true)) continue; save.Sigils |= 1 << el.Index; var (g, l, n) = Shop.SigilPrize(save, el.Level); save.Glimmer += g; Shop.Give(save, l, n); }
+            seen.Add(z.Territory); for (int t = 0; t < 4 && Zones.Elders.FirstOrDefault(e => !save.HasSigil(e.Index)) is { } el && (seen.Contains(el.Territory) || el.Territory == 148) && team.Max(k => k.Level) >= el.Level - 1; t++) { var boss = KithFactory.Create(el.Species, el.Level, 4242 + el.Index); boss.Elder = true; Shop.Rest(save); tried++; if (!Fight([boss], true)) continue; save.Sigils |= 1 << el.Index; Journey.Credit(save); /* its chapter is done too */ var (g, l, n) = Shop.SigilPrize(save, el.Level); save.Glimmer += g; Shop.Give(save, l, n); }
             double gap = (before + lv) / 2 - (z.MinLevel + z.MaxLevel) / 2.0; if (z.MinLevel >= 5) { worst = Math.Max(worst, Math.Abs(gap)); most = Math.Max(most, gap); least = Math.Min(least, gap); } if (lv < z.MinLevel - 2) behind++; line.Add($"{z.Name} {z.MinLevel}-{z.MaxLevel}: {before:0.0}>{lv:0.0}, {save.Glimmer} glimmer");
         }
         if (wild == 12) foreach (var l in line) Console.WriteLine("  " + l);
