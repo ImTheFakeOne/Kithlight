@@ -3,7 +3,7 @@
     "Author": "ImTheFakeOne",
     "Name": "Kithlight",
     "InternalName": "Kithlight",
-    "AssemblyVersion": "0.1.1.0",
+    "AssemblyVersion": "0.1.2.0",
     "Punchline": "Befriend, raise and battle original creatures in the FFXIV world.",
     "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith roam the real zones, rival Keepers wait on the roads, and eight Elders guard the old aetherytes. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
     "ApplicableVersion": "any",
@@ -17,7 +17,7 @@
     "CanUnloadAsync": false,
     "AcceptsFeedback": false,
     "RepoUrl": "https://github.com/ImTheFakeOne/Kithlight",
-    "Changelog": "- Install and update from the Dalamud plugin window.\n- A shared world added in a later update now reaches players who already have Kithlight.",
+    "Changelog": "- Kith no longer vanish when a character stands near them. Only the part truly behind somebody is hidden, following their actual pose.\n- Kith and their shadows now also pass behind other players and NPCs.\n- The first Elder is fairer to a young team, and later Elders put up more of a fight.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot1.png",
@@ -26,11 +26,11 @@
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot4.png",
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot5.png"
     ],
-    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.1.1/Kithlight.zip",
-    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.1.1/Kithlight.zip",
-    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.1.1/Kithlight.zip",
+    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.1.2/Kithlight.zip",
+    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.1.2/Kithlight.zip",
+    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.1.2/Kithlight.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798630982
+    "LastUpdate": 1798632694
   }
 ]
