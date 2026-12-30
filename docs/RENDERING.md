@@ -22,6 +22,9 @@ Up to 0.4 kith were turned into flat triangles and painted over the finished pic
 
 ## House rules here
 - **Our own code.** Other plugins that draw in the world are copyleft (GPL and AGPL). Nobody writing our renderer copies or ports from them. This page holds the facts we need.
+- An access violation in native code cannot be caught. `Render/FirstSteps.cs` leaves a mark in the settings while a way of drawing is new; if it is still there at the next start, that way stays off until the player unticks and ticks the setting, or a new version comes.
+- Nothing touches Direct3D until Stage asks `IWorldLayer.Working`. Ask it every frame there is something to show, and not otherwise.
+- A hook is switched off first and freed only after no thread has been in it for a while: a thread can stand in it where no counter sees it.
 - TerraFX.Interop.Windows comes with Dalamud: compile against it, never ship it.
 - A crash here crashes FFXIV. Every pointer is checked, every hook body is caught, and nothing is freed while the game may still use it.
 
