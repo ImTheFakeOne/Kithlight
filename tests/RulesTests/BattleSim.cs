@@ -23,10 +23,14 @@ static class BattleSim
     public delegate List<Kith> Picker(List<Species> pool, int level, int size, ref Rng r);
     /// <summary>How often a normal side beats one with a handicap, when both have teams from the same bag.</summary>
     public static double Versus(int n, Picker pick, Action<BattleEngine> hinder) => Rate(n, i => { var r = new Rng(Rng.Hash(i / 2, 58)); var a = pick(Grown, 50, 3, ref r); var b = pick(Grown, 50, 3, ref r); var g = i % 2 == 0 ? new BattleEngine(a, b, false, i) { Expert = true } : new BattleEngine(b, a, false, i) { Expert = true }; hinder(g); return g; }).Win;
-    public static double PairsVRandom(int n) => Rate(n, i => { var r = new Rng(Rng.Hash(i, 68)); return new BattleEngine(Pairs(Grown, 50, 3, ref r), Team(Grown, 50, 3, ref r), false, i) { Expert = true }; }).Win;
-    static bool Lifts(Kith a, Kith b) { var s = GameData.GetSpecies(b.Species); return a.Moves.Any(m => GameData.GetMove(m).TeamUp is { } t && (t.With == s.Primary || t.With == s.Secondary)); }
-    /// <summary>A team whose first two were picked to help each other.</summary>
-    public static List<Kith> Pairs(List<Species> pool, int level, int size, ref Rng r) { while (true) { var l = Team(pool, level, size, ref r); if (Lifts(l[0], l[1]) && Lifts(l[1], l[0])) return l; } }
+    static IEnumerable<string> Lifted(Kith a, Kith b, bool any) { var s = GameData.GetSpecies(b.Species); return (any ? KithFactory.KnowableMoves(a) : a.Moves).Where(m => GameData.GetMove(m).TeamUp is { } t && (t.With == s.Primary || t.With == s.Secondary)); }
+    /// <summary>A team built around a team-up: one of the first two knows a move the other lifts, and brings it.</summary>
+    public static List<Kith> Built(List<Species> pool, int level, int size, ref Rng r) { while (true) { var l = Team(pool, level, size, ref r); bool any = false; foreach (var (a, b) in new[] { (l[0], l[1]), (l[1], l[0]) }) { if (Lifted(a, b, false).Any()) { any = true; continue; } if (Lifted(a, b, true).FirstOrDefault() is not { } m) continue; any = true; int at = a.Moves.FindLastIndex(k => GameData.GetMove(k).Kind != MoveKind.Support && GameData.GetMove(k).Hold > 0); a.Moves[at < 0 ? a.Moves.Count - 1 : at] = m; } if (any) return l; } }
+    /// <summary>A team where nobody lifts anybody.</summary>
+    public static List<Kith> Mixed(List<Species> pool, int level, int size, ref Rng r) { while (true) { var l = Team(pool, level, size, ref r); if (l.All(a => l.All(b => a == b || !Lifted(a, b, false).Any()))) return l; } }
+    public static double BuiltVMixed(int n) => Rate(n, i => { var r = new Rng(Rng.Hash(i, 68)); var a = Built(Grown, 50, 3, ref r); var b = Mixed(Grown, 50, 3, ref r); return new BattleEngine(a, b, false, i) { Expert = true }; }).Win;
+    /// <summary>The percent of moves used that a partner lifts, with random teams.</summary>
+    public static double HowOften(int n) { var f = Field(Grown, 50, 3, n, 12); return 100.0 * f.Events.GetValueOrDefault(EventKind.TeamUp) / f.Events[EventKind.Use]; }
 
     public sealed class Tally { public double Won, Seen; public double Rate => 100 * Won / Math.Max(1, Seen); public void Add(bool w) { Won += w ? 1 : 0; Seen++; } }
     public sealed class Report

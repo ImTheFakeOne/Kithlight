@@ -11,7 +11,7 @@ The director's brief (0.4.0): **combat works like Temtem; capturing, levelling, 
 - **Stamina**: moves cost it. Everyone, benched too, gets 5% + 1 back a turn; resting gives 15% more. It is full again after a battle.
 - **Overexertion**: a move you can't afford still works, but each missing point costs Vigor, and that kith must rest next turn.
 - **Hold**: a move with hold N needs N full turns after stepping in, and again after each use.
-- **Team-up**: a move is stronger when the kith beside its user has the right element.
+- **Team-up**: a few moves are stronger, and do a little more, when the kith beside their user has the right element. They are occasional by design: about one move in six, hand-picked in `GameData.cs`, never on light, support or heavy moves. Many kith carry none. A good one is a welcome bonus, and a team without any must be able to hold its own.
 - **Conditions**: two at most, a third pushes out the oldest. They last set turns, stay through swaps, end with the battle. Chilled twice is Frozen. Being hit wakes the Dazed.
 - Steps from -5 to 5: up is +50% each, down is 1 / (1 + 0.5n). Swapping out clears them.
 - Worn-out kith are replaced at the end of the turn. A side with nobody left loses at once, so order matters.

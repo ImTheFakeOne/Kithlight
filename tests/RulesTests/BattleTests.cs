@@ -24,7 +24,7 @@ static class BattleTests
 
     public static void Run(Action<string, bool, string> c)
     {
-        check = c; Words(); var moves = (Dictionary<string, Move>)GameData.Moves; int before = moves.Count;
+        check = c; Words(); Occasional(); var moves = (Dictionary<string, Move>)GameData.Moves; int before = moves.Count;
         void New(string key, MoveKind k, int pow, Pace pace = Pace.Normal, Aim aim = Aim.Foe, int hold = 0, params Effect[] fx) => moves[key] = new(key, key, Element.None, k, pow, 5, hold, pace, aim, "", fx);
         Effect Set(Status st, int n, EffectOn on = EffectOn.Target) => new(EffectKind.Afflict, on, n, st);
         New("t.first", MoveKind.Physical, 30, Pace.First); New("t.last", MoveKind.Physical, 30, Pace.Last); New("t.low", MoveKind.Physical, 30, Pace.Low); New("t.kill", MoveKind.Physical, 9000); New("t.ally", MoveKind.Support, 0, aim: Aim.Ally, fx: new Effect(EffectKind.Heal, EffectOn.Target, 50)); New("t.any", MoveKind.Physical, 30, aim: Aim.Any); New("t.all", MoveKind.Physical, 30, aim: Aim.Everyone); New("t.others", MoveKind.Physical, 30, aim: Aim.AllOthers);
@@ -66,7 +66,7 @@ static class BattleTests
         { var g = Game([K(16, "bump")], [K(20)]); int c = g.Cost(0, 0, 0); g.Put(0, 0, give: Status.Weary); int dear = g.Cost(0, 0, 0); g.Put(0, 0, give: Status.Eager); bool none = !Has(g, 0, 0, Status.Weary) && !Has(g, 0, 0, Status.Eager); g.Put(0, 0, give: Status.Eager); Ok("Weary costs half as much again, Eager half, and they cancel", dear == (int)MathF.Ceiling(c * 1.5f) && none && g.Cost(0, 0, 0) == (int)MathF.Ceiling(c * .5f)); }
         { var g = Game([K(16), K(16), K(16)], [K(20)]); g.Put(0, 0, give: Status.Rooted, turns: 1); bool stuck = !g.IsLegal(0, 0, To(2), out _); Turn(g, Rest, Rest, Rest); Ok("Rooted can't swap out", stuck && g.IsLegal(0, 0, To(2), out _)); }
         { var g = Game([K(16), K(16), K(16)], [K(20)]); g.Put(0, 0, give: Status.Fading, turns: 2); g.Put(0, 1, give: Status.Fading, turns: 2); Turn(g, Rest, Rest, To(2)); Turn(g, Rest, Rest, To(1)); Ok("Fading ends it when the count runs out, unless it steps out", !g.Standing(0, 0) && g.Standing(0, 1) && !Has(g, 0, 1, Status.Fading)); var b = KithFactory.Create(9, 14, 1); b.Elder = true; var e = Game([K(16)], [b], true); e.Put(1, 0, give: Status.Fading); Ok("Elders don't fade", !Has(e, 1, 0, Status.Fading)); }
-        { var g = Game([K(16, "gl2m"), K(35)], [K(20)]); int with = g.Forecast(0, 0, 0, 2); bool up = g.TeamsUp(0, 0, 0); g.Put(0, 1, give: Status.Alone); int without = g.Forecast(0, 0, 0, 2); g = Game([K(16, "gl2m"), K(35)], [K(20)]); Turn(g, Rest, Rest, Rest); var l = Turn(g, Use(0), Rest, Rest); Ok("team-ups hit harder, do more, and Alone stops them", up && with > without * 1.3f && l.Any(e => e.Kind == EventKind.TeamUp && e.Slot == 1) && Has(g, 1, 0, Status.Alone)); }
+        { var g = Game([K(16, "ti2m"), K(30)], [K(10)]); int with = g.Forecast(0, 0, 0, 2); bool up = g.TeamsUp(0, 0, 0); g.Put(0, 1, give: Status.Alone); int without = g.Forecast(0, 0, 0, 2); g = Game([K(16, "ti2m"), K(30)], [K(10)]); Turn(g, Rest, Rest, Rest); var l = Turn(g, Use(0), Rest, Rest); Ok("team-ups hit harder, do more, and Alone stops them", up && with > without * 1.3f && l.Any(e => e.Kind == EventKind.TeamUp && e.Slot == 1) && Has(g, 1, 0, Status.Weary)); }
         { var g = Game([K(16)], [K(16)]); g.Put(1, 0, give: Status.Veiled); var l = Turn(g, Use(0), Rest); bool miss = Hurt(l, 1) == 0 && !Has(g, 1, 0, Status.Veiled); l = Turn(g, Use(0), Rest); g.Put(1, 0, give: Status.Sheltered, turns: 5); g.Put(1, 0, give: Status.Blighted); g.Put(1, 0, give: Status.Mending); Ok("Veiled stops one attack, Sheltered every bad condition", miss && Hurt(l, 1) > 0 && !Has(g, 1, 0, Status.Blighted) && Has(g, 1, 0, Status.Mending)); }
         { var g = Game([K(16, "mo1p")], [K(10)]); float was = g.Suits(0, 0, 0, 2); g.Put(1, 0, give: Status.Unmoored); Ok("Unmoored: no strengths or weaknesses", was != 1 && g.Suits(0, 0, 0, 2) == 1); }
         // Steps
@@ -139,6 +139,14 @@ static class BattleTests
         foreach (var b in bad) Console.WriteLine("  " + b); Ok("every move does what it says", bad.Count == 0, $"{GameData.Moves.Count} moves");
     }
 
+    /// <summary>Team-ups are occasional by design.</summary>
+    static void Occasional()
+    {
+        var with = GameData.Moves.Values.Where(m => m.TeamUp is not null).ToList(); double share = 100.0 * with.Count / GameData.Moves.Count; bool plain = with.All(m => m.Kind != MoveKind.Support && m.Element != Element.None && !m.Key.EndsWith("1p") && !m.Key.EndsWith("1m") && !m.Key.EndsWith("4p") && !m.Key.EndsWith("4m")), one = with.Where(m => m.Key[0] != 'x').GroupBy(m => m.Element).All(g => g.Count() == 1);
+        Ok("team-ups are occasional", share is >= 15 and <= 25 && plain && one, $"{with.Count} of {GameData.Moves.Count} moves, {share:0}%"); var count = new int[5]; for (int lv = 5; lv <= 100; lv += 5) foreach (var s in GameData.AllSpecies) count[KithFactory.DefaultMoves(s.No, lv).Count(k => GameData.GetMove(k).TeamUp is not null)]++; double all = count.Sum();
+        int never = GameData.AllSpecies.Count(s => s.EvolvesTo == 0 && s.Learnset.All(l => GameData.GetMove(l.MoveKey).TeamUp is null)); Ok("most kith carry none or one", count[3] + count[4] == 0 && count[2] / all < .1 && count[0] / all > .4 && never > 0, $"none {100 * count[0] / all:0}%, one {100 * count[1] / all:0}%, two {100 * count[2] / all:0}%; {never} grown kith never learn any");
+    }
+
     /// <summary>Thousands of odd battles: any team, any level, junk choices, both kinds of battle.</summary>
     static void Soak()
     {
@@ -175,7 +183,8 @@ static class BattleTests
         double Pair(int lv, int team) => BattleSim.Rate(1500, i => { var r = new Rng(Rng.Hash(i, 28)); var pool = BattleSim.At(lv); var a = new List<Kith> { BattleSim.New(S(Spawner.Grow(start[i % 3], lv)), lv, ref r) }; if (team > 1) a.Add(BattleSim.New(pool[r.Int(pool.Count)], lv - 1, ref r)); return new BattleEngine(a, BattleSim.Team(pool, lv - 1, 2, ref r), true, i); }).Win; Ok("wild pairs", new[] { 8, 15, 30, 50 }.All(l => Pair(l, 2) > 75), string.Join(", ", new[] { 8, 15, 30, 50 }.Select(l => $"L{l}: two of yours {Pair(l, 2):0}%, one alone {Pair(l, 1):0}%")));
         var rivals = new[] { (8, 2), (15, 2), (25, 3), (40, 3), (55, 3) }.Select(q => (q, W: BattleSim.Rate(2000, i => { var r = new Rng(Rng.Hash(i, 38)); var p = BattleSim.At(q.Item1); return new BattleEngine(BattleSim.Team(p, q.Item1, q.Item2, ref r), BattleSim.Team(p, q.Item1, q.Item2, ref r), false, i); }).Win)).ToList(); Ok("rivals with an even team", rivals.All(x => x.W is > 58 and < 85), string.Join(", ", rivals.Select(x => $"L{x.q.Item1} {x.W:0}%")));
         var line = new List<string>(); bool fair = true; foreach (var e in Zones.Elders) { double W(int size) => BattleSim.Rate(800, i => { var r = new Rng(Rng.Hash(i, 48)); var t = BattleSim.Team(BattleSim.At(e.Level), e.Level, size - 1, ref r); t.Insert(0, BattleSim.New(S(Spawner.Grow(start[i % 3], e.Level)), e.Level, ref r)); var b = KithFactory.Create(e.Species, e.Level, i); b.Elder = true; KithFactory.Heal(b); return new BattleEngine(t, [b], true, i); }).Win; double x = W(2), y = W(3); if ((x + y) / 2 is < 42 or > 72) fair = false; line.Add($"{e.Name} {x:0}/{y:0}"); } Ok("Elders, with two and with three of the same level", fair, string.Join(", ", line));
-        double hold = BattleSim.Versus(3000, BattleSim.Team, g => g.NoHolds[1] = true), pair = BattleSim.Versus(6000, BattleSim.Pairs, g => g.NoTeamUps[1] = true); Ok("holds and team-ups matter", hold > 60 && pair > 53, $"using holds beats ignoring them {hold:0}%; partners who help each other beat the same kinds who don't {pair:0}%");
+        double hold = BattleSim.Versus(3000, BattleSim.Team, g => g.NoHolds[1] = true); Ok("holds matter", hold > 60, $"using them beats ignoring them {hold:0}%");
+        double gain = BattleSim.Versus(6000, BattleSim.Built, g => g.NoTeamUps[1] = true), mixed = 100 - BattleSim.BuiltVMixed(6000), often = BattleSim.HowOften(1500); Ok("a team-up is a bonus, never a must", gain is > 53 and < 62 && mixed is > 40 and < 52 && often < 15, $"teams built for it beat the same teams without it {gain:0.0}%; mixed teams with none beat teams built for it {mixed:0.0}%; {often:0.0}% of the moves random teams use are lifted");
         double ms = BattleSim.Millis(1, false); Ok("quick to choose", ms < 2, $"{ms:0.000} ms");
     }
 }
