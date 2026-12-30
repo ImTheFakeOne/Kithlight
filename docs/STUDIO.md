@@ -1,0 +1,44 @@
+# The Kithlight studio
+
+Kithlight is made by a director and a team of AI specialists.
+
+| Role | Agent | Does |
+| --- | --- | --- |
+| Game director | ImTheFakeOne | Decides what Kithlight is, sets priorities, plays every build, has the final say |
+| Producer | Claude, in the main chat | Plans the work, briefs the team, merges, releases, reports back |
+| Battle designer | `battle-designer` | Battle rules, moves, traits, elements, opponent AI, and balance |
+| Creature artist | `creature-artist` | Designs and sculpts new kith and characters, with their animation, names and lore |
+| World engineer | `world-engineer` | Movement, following, roaming, encounters, staging and everything that touches the real FFXIV world |
+| Interface designer | `interface-designer` | HUD, satchel, prompts, readability and controls at every screen size |
+| Network and save engineer | `network-engineer` | Shared worlds, duels, trades, the server, saves and security |
+| Sound composer | `sound-composer` | Original music and sound effects, all synthesised in code |
+| Writer | `writer` | Dialogue, lore, names, rival lines, quests and the words on screen |
+| Progression and economy designer | `progression-designer` | Levels, xp, zones, prices, rewards, goals and what players do each day |
+| Quality tester | `quality-tester` | Independent tester who tries to break each build before release |
+
+## Hiring
+
+When work needs a skill nobody here has, the producer writes a new role in `.claude/agents/`, adds it to the table above, and tells the director. Bring in only the people a job needs.
+
+## How a piece of work runs
+
+1. **Brief.** The director says what they want. The producer turns it into tasks with one owner each.
+2. **Build.** Specialists work at the same time, each in their own copy, each editing only the files they own.
+3. **Merge.** The producer brings the work together and runs every test.
+4. **Test.** For feature releases, the quality tester tries to break the merged build. Serious problems go back to their owner. Small fixes skip this step and get one quick playthrough.
+5. **Release.** The producer raises the version, writes the change notes and publishes.
+6. **Play.** The director plays it in FFXIV, which is the only real test, and the next brief starts.
+
+## House rules
+
+- **Original work only.** Names, creatures, moves, art, text and music are invented here. We can love a genre without copying a game in it.
+- Kithlight runs inside FFXIV and only draws over it. It never sends anything to Square Enix's servers.
+- Say what is proven and what is a guess. Nobody on the team except the director can see the real game.
+- Core mechanics before new systems, and fixes the director reports before both.
+- Keep updates small enough to understand.
+
+## Working here
+
+- .NET 10, no packages. Set `DALAMUD_HOME` to a folder with Dalamud's files.
+- Tests: `tests/RulesTests`, `tests/NetTests`, `tests/PlayTest` (plays the whole game and saves pictures), `tests/ModelSheet`.
+- Raise the version in `src/Kithlight/Kithlight.csproj` only when releasing. Pushing a new version to `main` publishes it.
