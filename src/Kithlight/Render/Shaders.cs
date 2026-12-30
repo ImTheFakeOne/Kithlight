@@ -9,7 +9,7 @@ static class Shaders
     {
         row_major float4x4 VP;
         float4 Size;    // the picture: width, height, 1/width, 1/height
-        float4 Scene;   // the part of the depth texture in use, and how far it is shifted, in texels
+        float4 Scene;   // the part of the depth texture in use, in texels
         float4 Lin;     // depth to 1/distance: subtract x, times y. z: there is depth. w: the picture wants linear colour
         float4 RayX, RayY, Ray0, RayO; // from a place on screen and a distance back into the world
         float4 Sun, SunC, Amb, FogC, FogD; // FogC.w: most fog. FogD: start, 1/length, time, pixels a yalm covers at a distance of one
@@ -20,7 +20,7 @@ static class Shaders
     // The four texels around a spot on screen: 1/distance of each, and how much each counts.
     float4 Around(float2 px, out float4 weight, out float2 f)
     {
-        float2 t = px * Size.zw * Scene.xy - .5 + Scene.zw, b = floor(t); int2 p = int2(b); f = t - b;
+        float2 t = px * Size.zw * Scene.xy - .5, b = floor(t); int2 p = int2(b); f = t - b;
         weight = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y);
         return float4(Inv(p), Inv(p + int2(1, 0)), Inv(p + int2(0, 1)), Inv(p + int2(1, 1)));
     }
@@ -28,7 +28,7 @@ static class Shaders
     // The blend reaches about two pixels, or one texel where those are larger: that smooths the steps, and calms the wobble upscalers put into the depth.
     float Seen(float2 px, float w)
     {
-        if (Lin.z == 0) return 1; float2 t = px * Size.zw * Scene.xy - .5 + Scene.zw, b = floor(t), f = t - b, reach = clamp(2 * Scene.xy * Size.zw, 1, 2); float near = 1 / max(w - .02 - .0015 * w, .01);
+        if (Lin.z == 0) return 1; float2 t = px * Size.zw * Scene.xy - .5, b = floor(t), f = t - b, reach = clamp(2 * Scene.xy * Size.zw, 1, 2); float near = 1 / max(w - .02 - .0015 * w, .01);
         float4 x = saturate(1 - abs(float4(-1, 0, 1, 2) - f.x) / reach.x), y = saturate(1 - abs(float4(-1, 0, 1, 2) - f.y) / reach.y); float sum = 0;
         [unroll] for (int j = 0; j < 4; j++) { int3 q = int3(b.x - 1, b.y - 1 + j, 0); sum += y[j] * dot(x, float4(Inv(q.xy), Inv(q.xy + int2(1, 0)), Inv(q.xy + int2(2, 0)), Inv(q.xy + int2(3, 0))) < near ? 1.0 : 0.0); }
         return sum / (dot(x, 1) * dot(y, 1));
@@ -51,7 +51,7 @@ static class Shaders
         Creature k = Creatures[i.K]; Part m = Parts[k.Parts + i.Part]; float4 q = float4(i.P, 1); float3 p = float3(dot(m.X, q), dot(m.Y, q), dot(m.Z, q)); Mid o; float push = -i.Bias;
     #ifdef HULL
         // The outline: the same shape a touch bigger, seen from its inside, and set back so that it only shows around the edges.
-        float w = mul(float4(p, 1), VP).w; float3 n = normalize(float3(dot(m.X.xyz, i.O), dot(m.Y.xyz, i.O), dot(m.Z.xyz, i.O))); p += n * clamp(w * .0017, .0025, .026); push = k.Push;
+        float w = mul(float4(p, 1), VP).w; float3 n = normalize(float3(dot(m.X.xyz, i.O), dot(m.Y.xyz, i.O), dot(m.Z.xyz, i.O))); p += n * clamp(w * .0014, .002, .019); push = k.Push;
     #else
         float3 n = normalize(float3(dot(m.X.xyz, i.N), dot(m.Y.xyz, i.N), dot(m.Z.xyz, i.N)));
     #endif
@@ -67,7 +67,7 @@ static class Shaders
         // Low down there is less open sky to be lit by.
         float low = lerp(.70, 1, smoothstep(-.02, .42, i.H.x));
     #ifdef HULL
-        c = b * .24 * (Amb.rgb + SunC.rgb * .4) * low; c = lerp(c, b * .55, glow * (1 - saturate(k.Dim)));
+        c = b * .30 * (Amb.rgb + SunC.rgb * .4) * low; c = lerp(c, b * .55, glow * (1 - saturate(k.Dim)));
     #else
         float lit = smoothstep(-.15, .42, dot(N, Sun.xyz)), rim = pow(1 - saturate(dot(N, V)), 3) * .30 * (.4 + .6 * lit) * low;
         float3 sky = Amb.rgb * (.80 + .20 * N.y) * low; c = b * (sky + SunC.rgb * lit * .62 * lerp(low, 1, .5)) + SunC.rgb * rim * .55;
@@ -75,6 +75,7 @@ static class Shaders
         b *= 1 - k.Dim * .62 * glow; c = lerp(c, b * 1.12, glow) + b * glow * .08 * sin(k.Time * 3 + i.H.y * 5);
         if (k.Elder > 0) c += float3(1, .8, .4) * rim * .6;
     #endif
+        c = c < .72 ? c : .72 + .28 * (1 - exp((.72 - c) / .28)); // bright parts keep their form
         c = lerp(saturate(Fogged(c, i.P.w)), k.FlashC, saturate(k.Flash)); float a = k.Alpha * seen; return float4(c * a, a);
     }
     """;
@@ -106,7 +107,7 @@ static class Shaders
             float2 o = d.xz / max(r, 1e-4); float f = max(abs(dot(o, dx.xz)) / e.x + abs(dot(o, dy.xz)) / e.y, 1e-4), soft = (q.R - q.Inner) * .15 + 1e-4;
             k = saturate((min(r + f * .5, q.R) - max(r - f * .5, q.Inner)) / f) * smoothstep(0, soft, r - q.Inner + f * .5) * smoothstep(0, soft, q.R - r + f * .5) * (1 - smoothstep(.7, 1, h / q.Height));
         }
-        else k = (1 - smoothstep(.12, 1, r / q.R)) * (1 - smoothstep(.25, 1, h / q.Height));
+        else k = (1 - smoothstep(.28, 1, r / q.R)) * (1 - smoothstep(.25, 1, h / q.Height));
         k *= up * q.C.a; if (k < .002) discard; if (Lin.w != 0 && q.Ring == 0) k = 1 - pow(1 - k, 2.2); // a picture blended as light needs a stronger shadow to look the same
         return Out(q.C.rgb * k, k);
     }
