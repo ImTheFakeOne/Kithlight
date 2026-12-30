@@ -178,7 +178,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     void DrawInFrame(ID3D11DeviceContext* c, ID3D11Texture2D* picture, long now)
     {
         if (picture == null || !haveCamera || drawnDepth != watch.SceneDepth /* made anew since the scene was drawn */ || swap.Take(now) is not { } f) return; if (f.Empty) { Volatile.Write(ref drew, 1); return; } if (!Prepare(out var depth, out var cam)) return; D3D11_TEXTURE2D_DESC d; picture->GetDesc(&d); if (d.SampleDesc.Count != 1) { MomentOff("the game's picture has several samples a pixel", null); return; } pictureText = Text(d);
-        drawingThread = Environment.CurrentManagedThreadId; try { if (renderer!.Draw(c, picture, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f)) { inFrameFails = 0; Volatile.Write(ref drew, 1); return; } } finally { drawingThread = 0; }
+        drawingThread = Environment.CurrentManagedThreadId; try { if (renderer!.Draw(c, picture, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null) { inFrameFails = 0; Volatile.Write(ref drew, 1); return; } } finally { drawingThread = 0; }
         if (++inFrameFails >= Tries) MomentOff("Drawing in the game's frame kept failing: " + renderer.Problem, null);
     }
     void DrawOnTop(long now)
@@ -188,11 +188,11 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             if (renderer is null || closing) return; var dev = Device.Instance(); if (dev == null || dev->D3D11DeviceContext == null || dev->Width == 0 || dev->Height == 0 || dev->RequestResolutionChange != 0 || swap.Take(now) is not { } f || f.Empty) return;
             if (hook is null || momentOff || !haveCamera || now - lastSeen > Patience) { if (!ReadCamera(out var m) || !SceneCamera.From(m, out camera)) return; haveCamera = true; drawnSize = default; } if (!Prepare(out var depth, out var cam)) { if (++noDepth > 300) GiveUp("FFXIV's depth can't be found", null); return; } noDepth = 0;
             ID3D11ShaderResourceView* view = null; Exception? error = null; drawingThread = Environment.CurrentManagedThreadId; try { view = renderer.DrawApart((ID3D11DeviceContext*)dev->D3D11DeviceContext, dev->Width, dev->Height, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f); } catch (Exception e) { error = e; } finally { drawingThread = 0; }
-            if (view == null) { if (++onTopFails >= Tries) GiveUp("Drawing on top kept failing: " + renderer.Problem, error); return; } onTopFails = 0; steps.Drew(now); var vp = ImGui.GetMainViewport(); ImGui.GetBackgroundDrawList().AddImage(new ImTextureID((nint)view), vp.Pos, vp.Pos + vp.Size);
+            if (view == null || renderer.Problem is not null) { if (++onTopFails >= Tries) GiveUp("Drawing on top kept failing: " + renderer.Problem, error); return; } onTopFails = 0; steps.Drew(now); var vp = ImGui.GetMainViewport(); ImGui.GetBackgroundDrawList().AddImage(new ImTextureID((nint)view), vp.Pos, vp.Pos + vp.Size);
         }
     }
 
-    /// <summary>The scene's depth as it stands: the texture, the part in use, and how distance is stored in it.</summary>
+    /// <summary>The scene's depth as it stands: the texture, the part in use, and how distance is stored in it. False without one, and then nothing may be drawn, because nothing would hide kith.</summary>
     bool Prepare(out ID3D11Texture2D* depth, out SceneCamera cam)
     {
         depth = null; cam = camera; var rt = RenderTargetManager.Instance(); var dev = Device.Instance(); if (rt == null || dev == null || rt->DepthStencil == null || rt->DepthStencil->D3D11Texture2D == null) return false; var t = rt->DepthStencil; depth = (ID3D11Texture2D*)t->D3D11Texture2D; D3D11_TEXTURE2D_DESC d; depth->GetDesc(&d); depthText = Text(d); if (d.SampleDesc.Count != 1) return false;
