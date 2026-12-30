@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Kithlight.Core/Kithlight.Core.csproj" />
-    <Reference Include="Dalamud;FFXIVClientStructs;InteropGenerator.Runtime;Lumina;Lumina.Excel;Dalamud.Bindings.ImGui" Private="false"><HintPath>$(DalamudLibPath)%(Identity).dll</HintPath></Reference>
+    <Reference Include="Dalamud;FFXIVClientStructs;TerraFX.Interop.Windows;InteropGenerator.Runtime;Lumina;Lumina.Excel;Dalamud.Bindings.ImGui" Private="false"><HintPath>$(DalamudLibPath)%(Identity).dll</HintPath></Reference>
     <None Include="Kithlight.json;world.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

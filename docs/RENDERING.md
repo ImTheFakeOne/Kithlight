@@ -1,0 +1,26 @@
+# Kith inside the world
+
+The director's brief (0.5.0): kith must feel like they are **in** FFXIV's world. No seeing them through walls, not even a little. And more of them, so zones feel alive.
+
+## What was wrong
+Up to 0.4 kith were turned into flat triangles and painted over the finished picture with ImGui. Three rays per kith guessed whether it could be seen, so one visible ear showed the rest through the wall. They also covered FFXIV's own windows.
+
+## How it works now
+1. Each frame the game thread fills a `WorldFrame`: posed kith, soft shadows, rings, motes, the light. No Direct3D here.
+2. In the game's own frame, after the scene is finished and before FFXIV draws its interface, `WorldRenderer` draws that `WorldFrame` with Direct3D 11 onto the same picture, testing every pixel against the scene's depth.
+3. If that moment can't be found (another tool changed the frame), the same renderer draws into a picture of its own at ImGui time, still tested against the scene's depth, and that is shown. If Direct3D can't be used at all, the old painter is the last resort.
+
+## Facts about the game's frame (patch 7.x, Direct3D 11)
+- The immediate context, device, swapchain and sizes hang off `Graphics.Kernel.Device.Instance()`. `Graphics.Render.RenderTargetManager.Instance()` has the scene's `DepthStencil`, `GBuffers`, sizes and the upscaler's scale.
+- Depth is reversed: near is 1, far is 0 (`Render.Camera.StandardZ` says otherwise if it ever changes).
+- With an upscaler or dynamic resolution the scene covers only part of the depth texture, at fewer texels than the screen has pixels.
+- Order in a frame: the scene and its depth, then post-processing onto a picture as large as the screen, then a pass that copies depth into another screen-sized depth buffer with no colour target (for name plates), then name plates and the interface on that picture, then the backbuffer. The moment for us is just before that depth copy.
+- The game sets render targets hundreds of times a frame: anything hooked there must be nearly free and must not call itself.
+- `ResizeBuffers` fails if anything still holds the backbuffer. Views of the game's textures are let go before it, and on unload.
+- The camera used must be the one the picture was drawn with, or kith swim when the camera turns.
+- People run ReShade, upscalers, frame generation and other plugins. Never assume. Check formats and sizes, put back every piece of state we touch, and on any surprise switch off quietly and fall back.
+
+## House rules here
+- **Our own code.** Other plugins that draw in the world are copyleft (GPL and AGPL). Nobody writing our renderer copies or ports from them. This page holds the facts we need.
+- TerraFX.Interop.Windows comes with Dalamud: compile against it, never ship it.
+- A crash here crashes FFXIV. Every pointer is checked, every hook body is caught, and nothing is freed while the game may still use it.

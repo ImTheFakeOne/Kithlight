@@ -16,12 +16,9 @@ public static class KithRenderer
     const int Extra = 9000;
     static Matrix4x4 About(Vector3 p, Matrix4x4 r) => Matrix4x4.CreateTranslation(-p) * r * Matrix4x4.CreateTranslation(p);
     static float S(float x) => MathF.Sin(x);
-    public static bool Build(KithMesh m, in KithPose p, in Matrix4x4 world, in RenderView v, in RenderStyle s, MeshFrame o)
+    /// <summary>Where every part of a posed model is, in world space. Shared by the painter and the real renderer, so both move alike.</summary>
+    public static void Pose(KithMesh m, in KithPose p, in Matrix4x4 world, Span<Matrix4x4> into)
     {
-        int n = m.V.Length; o.Visible = false; o.VertexCount = o.IndexCount = 0;
-        if (o.W.Length < n) { o.W = new Vector3[n]; o.N = new Vector3[n]; o.Depth = new float[n * 2 + Extra]; o.Pos = new Vector2[n * 2 + Extra]; o.Color = new uint[n * 2 + Extra]; o.Vis = new float[n * 2 + Extra]; }
-        int tris = m.I.Length / 3; if (o.Key.Length < tris) { o.Key = new float[tris]; o.Order = new int[tris]; o.Indices = new ushort[m.I.Length * 2 + Extra * 6]; }
-        if (o.M.Length < m.Parts.Length) o.M = new Matrix4x4[m.Parts.Length];
         float t = p.Time + p.Seed * 7.3f, walk = Math.Clamp(p.WalkSpeed / 4f, 0, 1), stride = p.Stride != 0 ? p.Stride : t * (5 + 6 * walk), h = m.Height;
         // Whole body: hover, hop, lunge, recoil, topple
         float bob = m.Hover > 0 ? S(t * 1.7f) * .04f * h + .02f * h : MathF.Abs(S(stride)) * .035f * h * walk, lunge = S(p.Attack * MathF.PI);
@@ -38,8 +35,16 @@ public static class KithRenderer
                 Anim.Orbit => Matrix4x4.CreateRotationY(t * w + ph), Anim.Wave => Matrix4x4.CreateRotationY(S(t * 2.4f - ph) * .16f * w) * Matrix4x4.CreateRotationX(S(t * 1.9f - ph) * .07f * w),
                 Anim.Hover => Matrix4x4.CreateTranslation(0, S(t * 1.8f + ph) * .035f * h * w, 0), Anim.Body => Matrix4x4.CreateRotationX(S(t * 1.5f + ph) * .025f * w), _ => Matrix4x4.Identity,
             };
-            var local = About(a.Pivot, r); o.M[i] = i == 0 ? root * world : local * o.M[Math.Max(0, a.Parent)];
+            var local = About(a.Pivot, r); into[i] = i == 0 ? root * world : local * into[Math.Max(0, a.Parent)];
         }
+    }
+    public static bool Build(KithMesh m, in KithPose p, in Matrix4x4 world, in RenderView v, in RenderStyle s, MeshFrame o)
+    {
+        int n = m.V.Length; o.Visible = false; o.VertexCount = o.IndexCount = 0;
+        if (o.W.Length < n) { o.W = new Vector3[n]; o.N = new Vector3[n]; o.Depth = new float[n * 2 + Extra]; o.Pos = new Vector2[n * 2 + Extra]; o.Color = new uint[n * 2 + Extra]; o.Vis = new float[n * 2 + Extra]; }
+        int tris = m.I.Length / 3; if (o.Key.Length < tris) { o.Key = new float[tris]; o.Order = new int[tris]; o.Indices = new ushort[m.I.Length * 2 + Extra * 6]; }
+        if (o.M.Length < m.Parts.Length) o.M = new Matrix4x4[m.Parts.Length];
+        Pose(m, p, world, o.M); float t = p.Time + p.Seed * 7.3f, h = m.Height;
         // Lighting and projection
         var L = Vector3.Normalize(s.LightDir); float scale = 1; int inFront = 0; Vector2 mn = new(float.MaxValue), mx = new(float.MinValue); byte alpha = (byte)(Math.Clamp(s.Alpha, 0, 1) * 255);
         float dist = Vector3.Distance(v.CameraPos, world.Translation + new Vector3(0, h * .5f, 0)), outline = Math.Clamp(dist * .0021f, .004f, .03f) * scale;

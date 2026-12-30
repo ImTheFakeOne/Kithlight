@@ -10,6 +10,8 @@ public readonly record struct Passerby(string Name, string World, Vector3 Pos, f
 /// <summary>Everything Kithlight needs to know about FFXIV. The plugin implements it for the real game, the tests with a pretend one.</summary>
 public interface IGameHost
 {
+    /// <summary>Draws inside the game's own frame, tested against its depth. Null where there is none.</summary>
+    Kithlight.Render.IWorldLayer? World => null;
     bool Ready { get; } string Name { get; } string HomeWorld { get; } string CurrentWorld { get; }
     uint Territory { get; } uint Instance { get; } bool FieldZone { get; } string ZoneName { get; }
     Vector3 PlayerPos { get; } float PlayerRot { get; } /// <summary>The limbs of characters near you, as they are posed this frame.</summary>
