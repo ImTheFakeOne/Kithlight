@@ -32,7 +32,7 @@ public sealed class KithGame : IDisposable
         Net.TradeOpened += p => { Trade = new TradeState { With = p }; Satchel.Show(Page.Trade); }; Net.TradeUpdated += (m, t, r1, r2) => { if (Trade is not null) { if (t is not null && Trade.Theirs?.Id != t.Id) Host.Play(Sfx.Open); Trade.Mine = m; Trade.Theirs = t; Trade.IReady = r1; Trade.TheyReady = r2; } }; Net.TradeClosed += w => { if (Trade is not null) { Trade = null; if (Satchel.Page == Page.Trade) Satchel.Show(Page.Keepers); } Toast(w); };
     }
     int pendingTurn;
-    public void Toast(string t, uint col = Ui.Cream) { if (t.Length == 0) return; Toasts.RemoveAll(x => x.Text == t); Toasts.Add((t, col, 0)); if (Toasts.Count > 5) Toasts.RemoveAt(0); }
+    public void Toast(string t, uint col = Ui.Cream) { if (t.Length == 0) return; Toasts.RemoveAll(x => x.Text == t); Toasts.Add((t, col, 0)); if (Toasts.Count > 8) Toasts.RemoveAt(0); }
     public void Announce(string t, string sub) { if (BannerAge < 2.4f) { banners.Enqueue((t, sub)); return; } Banner = t; BannerSub = sub; BannerAge = 0; }
     public void Seen(int s, bool prismatic = false) { if (Save.Seen.Add(s)) dirty = true; if (prismatic && Save.PrismaticSeen.Add(s)) dirty = true; }
     public void Touch() => dirty = true;
@@ -237,8 +237,8 @@ public sealed class KithGame : IDisposable
     public void ClickPrompt() { var a = promptDo; promptDo = null; Prompt = ""; a?.Invoke(); }
     void PickUp(SightActor s)
     {
-        var it = s.S.Item; int n = Math.Max(1, s.S.Amount); string what = it == "glimmer" ? $"{n} glimmer" : Shop.Items.FirstOrDefault(q => q.Key == it) is { } i ? n == 1 ? $"a {i.Name.ToLowerInvariant()}" : $"{n} {i.Name.ToLowerInvariant()}s" : n == 1 ? $"a {Lanterns.Get(it).Name}" : $"{n} {Lanterns.Get(it).Name}s";
-        if (!Shop.Give(Save, it, n)) { Save.Glimmer += 30; Toast("Full up. You sell it on for 30 glimmer."); } else Toast("Found " + what, Ui.Gold); Save.Done[s.S.Id] = Unix + 7200; Host.Play(Sfx.Pickup); Stage.Burst(s.A.Mid, 0xFFE08A, 18, 1.8f, .06f, .8f, 1, 1); dirty = true;
+        var it = s.S.Item; int n = Math.Max(1, s.S.Amount), had = it == "glimmer" ? Save.Glimmer : Save.Items.GetValueOrDefault(it); bool took = Shop.Give(Save, it, n); if (took) n = (it == "glimmer" ? Save.Glimmer : Save.Items[it]) - had;
+        string what = it == "glimmer" ? $"{n} glimmer" : Shop.Items.FirstOrDefault(q => q.Key == it) is { } i ? n == 1 ? $"a {i.Name.ToLowerInvariant()}" : $"{n} {i.Name.ToLowerInvariant()}s" : n == 1 ? $"a {Lanterns.Get(it).Name}" : $"{n} {Lanterns.Get(it).Name}s"; if (took) Toast("Found " + what, Ui.Gold); else { Save.Glimmer += 30; Toast("Full up. You sell it on for 30 glimmer."); } Save.Done[s.S.Id] = Unix + 7200; Host.Play(Sfx.Pickup); Stage.Burst(s.A.Mid, 0xFFE08A, 18, 1.8f, .06f, .8f, 1, 1); dirty = true;
     }
     void Rest() { int gift = Shop.Rest(Save); if (gift > 0) Toast($"The aetheryte keeper leaves you {gift} paper lanterns.", Ui.Gold); dirty = true; Host.Play(Sfx.Rest); Stage.Burst(Host.PlayerPos + new Vector3(0, 1, 0), 0x9BD3F0, 30, 2, .07f, 1.2f, 1, -1); Toast("Everyone is rested.", Ui.Green); Satchel.Show(Page.Shop); }
 
@@ -413,10 +413,15 @@ public sealed class KithGame : IDisposable
         }
         if (any) { dirty = true; Flush(true); }
     }
+    /// <summary>The second of a pair took no part. It stays in the world, on its own from now on.</summary>
+    void StayBehind(WildOne met, Kith k)
+    {
+        var a = met.Pal ?? PlacePal(k, met.A); if (a is null) { a = NewActor(k); Stage.Warp(a, met.A.Pos); } met.Pal = null; a.Hidden = false; a.Home = a.Pos; KithFactory.Heal(k); Wild.Add(new WildOne { Spawn = new WildSpawn { Id = met.Spawn.Id + "+", X = a.Pos.X, Z = a.Pos.Z, Facing = a.Yaw, Kith = k }, A = a, Goal = a.Pos, Yaw = a.Yaw, Think = 2, Cool = 12, Nature = NatureOf(k, Save.Team[0].Level) });
+    }
     void EndBattle()
     {
         if (Battle is not { } b) return; Battle = null; Hurry = false; idleUntil = clock + 5; Host.Music(Track.Road); dirty = true; var caught = b.Engine?.Caught ?? []; Keep(b, 9);
-        if (b.Wild is { } w && Wild.FirstOrDefault(x => x.Spawn == w) is { } met) { if (b.Result is 0 or 3 || b.Foes.Any(f => f.Hp <= 0 || caught.Contains(f))) { gone.Add(w.Id); Wild.Remove(met); Retire(met.A); if (met.Pal is { } pal) Retire(pal); } else { foreach (var f in b.Foes) KithFactory.Heal(f); met.A.Fainting = met.A.Hidden = false; met.Doing = Doing.Idle; met.Think = 2; met.Cool = 12; met.A.Home = met.A.Pos; } } if (b.Elder is not null) b.Foe.Fainting = b.Foe.Hidden = false;
+        if (b.Wild is { } w && Wild.FirstOrDefault(x => x.Spawn == w) is { } met) { if (b.Result is 0 or 3 || b.Foes.Any(f => f.Hp <= 0 || caught.Contains(f))) { gone.Add(w.Id); if (b.Foes.Count == 1 && w.Partner is { } other) StayBehind(met, other); Wild.Remove(met); Retire(met.A); if (met.Pal is { } pal) Retire(pal); } else { foreach (var f in b.Foes) KithFactory.Heal(f); met.A.Fainting = met.A.Hidden = false; met.Doing = Doing.Idle; met.Think = 2; met.Cool = 12; met.A.Home = met.A.Pos; } } if (b.Elder is not null) b.Foe.Fainting = b.Foe.Hidden = false;
         if (b.Result == 1 && b.Kind != BattleKind.Duel) { int lost = Shop.LossCost(Save); Save.Glimmer -= lost; foreach (var k in Save.Team) { k.Status = Status.None; k.Hp = Math.Max(k.Hp, KithFactory.MaxHp(k) / 5); } Host.Play(Sfx.Lose); Announce("Your team needs a rest", lost > 0 ? $"You dropped {lost} glimmer on the way" : "Find an aetheryte"); }
         GoHome(b); if (b.Kind == BattleKind.Duel) { if (b.Result == 0) { Save.DuelsWon++; Announce("Duel won", $"against {b.FoeName}"); Host.Play(Sfx.Win); } else Announce(b.Result == 1 ? "Duel lost" : "A draw", $"{b.FoeName} was a worthy Keeper"); Flush(true); return; }
         foreach (var k in caught) if (Save.Den.Contains(k)) KithFactory.Heal(k); foreach (var (t, sub) in b.News) Announce(t, sub);
@@ -431,13 +436,14 @@ public sealed class KithGame : IDisposable
     /// <summary>Shares out xp for everyone beaten or befriended, however the battle ended, and glimmer for a win. Returns the line that says so, or nothing.</summary>
     string Reward(Battle b)
     {
-        var caught = b.Engine?.Caught ?? []; var done = b.Foes.Where(f => f.Hp <= 0 || caught.Contains(f)).ToList(); int found = 0; if (b.Result == 0) { Save.BattlesWon++; Host.Play(Sfx.Win); } if (b.Kind == BattleKind.Wild && b.Result is 0 or 3) Save.Glimmer += found = Shop.WildPrize(done); if (done.Count == 0) return ""; bool capped = false; string said = ""; int many = 0;
+        var caught = b.Engine?.Caught ?? []; var done = b.Foes.Where(f => f.Hp <= 0 || caught.Contains(f)).ToList(); int found = 0; if (b.Result == 0) { Save.BattlesWon++; Host.Play(Sfx.Win); } if (b.Kind == BattleKind.Wild && b.Result is 0 or 3) Save.Glimmer += found = Shop.WildPrize(done); if (done.Count == 0) return ""; bool capped = false; var gains = new List<(string Name, int Xp, bool Fought)>();
         for (int i = 0; i < Save.Team.Count; i++)
         {
-            var k = Save.Team[i]; if (caught.Contains(k)) continue; bool fought = b.Fought.Contains(i), down = k.Hp <= 0; if (down && !fought) continue; if (fought) foreach (var f in done) KithFactory.Train(k, f); if (k.Level >= Save.LevelCap) { capped |= fought && k.Level < BattleRules.MaxLevel; continue; } int xp = done.Sum(f => KithFactory.XpReward(f, k.Level, fought)); many++; if (fought && said == "") said = $"{KithFactory.DisplayName(k)} gains {xp:N0} xp.";
-            string name = KithFactory.DisplayName(k); var g = KithFactory.AddXp(k, xp, Save.LevelCap); if (down) k.Hp = 0; if (g.LevelsGained == 0) continue; if (g.EvolvedTo != 0) { Seen(g.EvolvedTo); Save.Befriended.Add(g.EvolvedTo); Host.Play(Sfx.Evolve); Announce($"{name} has grown", $"into {GameData.GetSpecies(g.EvolvedTo).Name}"); if (b.Spots[0].FirstOrDefault(s => s.On && s.V.TeamIndex == i) is { } on) Stage.Burst(on.A.Mid, 0xFFE9A8, 60, 3.2f, .09f, 1.6f, 1, 0); } else { Host.Play(Sfx.LevelUp); Toast($"{name} reached level {k.Level}", Ui.Gold); } foreach (var m in g.LearnedMoves) Toast($"{name} learned {GameData.GetMove(m).Name}", Ui.Blue); foreach (var m in g.PendingMoves) Learning.Add((k, m));
+            var k = Save.Team[i]; if (caught.Contains(k)) continue; bool fought = b.Fought.Contains(i), down = k.Hp <= 0; if (down && !fought) continue; if (fought) foreach (var f in done) KithFactory.Train(k, f); if (k.Level >= Save.LevelCap) { capped |= fought && k.Level < BattleRules.MaxLevel; continue; } int xp = done.Sum(f => KithFactory.XpReward(f, k.Level, fought));
+            string name = KithFactory.DisplayName(k); int had = k.Xp; var g = KithFactory.AddXp(k, xp, Save.LevelCap); gains.Add((name, k.Xp - had, fought)); if (down) k.Hp = 0; if (g.LevelsGained == 0) continue; if (g.EvolvedTo != 0) { Seen(g.EvolvedTo); Save.Befriended.Add(g.EvolvedTo); Host.Play(Sfx.Evolve); Announce($"{name} has grown", $"into {GameData.GetSpecies(g.EvolvedTo).Name}"); if (b.Spots[0].FirstOrDefault(s => s.On && s.V.TeamIndex == i) is { } on) Stage.Burst(on.A.Mid, 0xFFE9A8, 60, 3.2f, .09f, 1.6f, 1, 0); } else Host.Play(Sfx.LevelUp); Toast($"{name} reached level {k.Level}{(g.LearnedMoves.Count > 0 ? $" and learned {string.Join(", ", g.LearnedMoves.Select(m => GameData.GetMove(m).Name))}" : "")}", Ui.Gold); foreach (var m in g.PendingMoves) Learning.Add((k, m));
         }
-        dirty = true; if (capped) Toast($"Level {Save.LevelCap} is the limit until your next sigil."); return $"{(many == 0 ? "" : many > 1 || said == "" ? "Your team gains xp." : said)}{(found > 0 ? $" You find {found} glimmer." : "")}".Trim();
+        dirty = true; if (capped) Toast($"Level {Save.LevelCap} is the limit until your next sigil."); gains = gains.Where(q => q.Xp > 0).OrderByDescending(q => q.Fought).ToList(); string said = gains.Count == 0 ? "" : gains.Count == 1 ? $"{gains[0].Name} gains {gains[0].Xp:N0} xp." : $"Your team gains xp: {string.Join(", ", gains.Take(3).Select(q => $"{q.Name} {q.Xp:N0}"))}{(gains.Count > 3 ? $" and {gains.Count - 3} more kith" : "")}.";
+        return $"{said}{(found > 0 ? $" You find {found} glimmer." : "")}".Trim();
     }
     /// <summary>The trade is already in the save by now. This is only the welcome.</summary>
     void TradeDone(Kith got, int slot) { Trade = null; dirty = true; if (slot == 0) RefreshCompanion(); Host.Play(Sfx.Bond); Announce(KithFactory.DisplayName(got), "has come to travel with you"); if (Satchel.Open && Satchel.Page == Page.Trade) Satchel.Show(slot >= 0 ? Page.Team : Page.Den); }
