@@ -73,7 +73,7 @@ void main(){
   const show = new THREE.Mesh(tri, new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: v, depthTest: false, depthWrite: false, vertexShader: FULL, fragmentShader: HEAD + `uniform sampler2D picture, people; uniform float scale, high, tall, fine, figures; uniform vec2 shift; uniform vec4 fade; out vec4 o;
 void main(){ vec2 p=vec2(gl_FragCoord.x,high-gl_FragCoord.y)+shift; ivec2 q=ivec2(floor(p/scale)); vec3 c=texelFetch(picture,ivec2(q.x,int(tall)-1-q.y),0).rgb;
   if(figures>.5){ float k=fine/scale; vec2 m=p*k, a=floor(m-k*.5+.001), b=floor(m+k*.5-.001), w=mix(vec2(0.),(m+k*.5-b)/k,notEqual(a,b)); int H=int(tall*fine)-1; vec4 f=vec4(0.);
-    for(int i=0;i<4;i++){ bvec2 far=bvec2((i&1)==1,i>1); float s=(far.x?w.x:1.-w.x)*(far.y?w.y:1.-w.y); if(s<=0.) continue; vec2 t=mix(a,b,far); vec4 g=texelFetch(people,ivec2(int(t.x),H-int(t.y)),0); f+=vec4(g.rgb*g.a,g.a)*s; }
+    if(all(equal(a,b))){ vec4 g=texelFetch(people,ivec2(int(a.x),H-int(a.y)),0); f=vec4(g.rgb*g.a,g.a); } else for(int i=0;i<4;i++){ bvec2 far=bvec2((i&1)==1,i>1); float s=(far.x?w.x:1.-w.x)*(far.y?w.y:1.-w.y); if(s<=0.) continue; vec2 t=mix(a,b,far); vec4 g=texelFetch(people,ivec2(int(t.x),H-int(t.y)),0); f+=vec4(g.rgb*g.a,g.a)*s; }
     c=c*(1.-f.a)+f.rgb; }
   o=vec4(mix(c,fade.rgb,fade.a),1.); }` })); show.frustumCulled = false;
   const screen = new THREE.Scene(); screen.add(show); screen.matrixWorldAutoUpdate = false;
