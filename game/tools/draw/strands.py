@@ -18,6 +18,11 @@ class Head:
         a = radians(az); q = min(t, 1) * pi / 2; v = np.array([sin(a) * sin(q), cos(q), cos(a) * sin(q)]) * s.r * lift
         if t > 1: v[1] -= (t - 1) * 5
         return s.c + v
+    def over(s, x, q, lift=1.):
+        """A point on the line that runs from brow over the crown to the nape, x units beside the middle. q: -1 brow side, 0 crown, 1 back, above 1 straight down."""
+        a = min(q, 1) * pi / 2; m = max(0., 1 - (x / s.r[0]) ** 2) ** .5; v = np.array([x / s.r[0], m * cos(a), -m * sin(a)]) * s.r * lift
+        if q > 1: v[1] -= (q - 1) * 5
+        return s.c + v
 def spline(p, n=9):
     p = np.asarray(p, float); k = len(p)
     if k == 2: return p[0] + (p[1] - p[0]) * np.linspace(0, 1, n * 2)[:, None]
@@ -36,18 +41,18 @@ def splat(P, R, T, M, K, I, zb, nb, tb, mb, kb, ib, ss, cx, cy):
                 c = (1 - d) ** .5; q = z + c * r
                 if q > zb[v, u]: zb[v, u] = q; nb[v, u, 0] = a; nb[v, u, 1] = b; nb[v, u, 2] = c; tb[v, u] = T[i]; mb[v, u] = M[i]; kb[v, u] = K[i]; ib[v, u] = I[i]
 class Hair:
-    def __init__(s, head, mass=.42, shine=.28, band=.075, dark=.34, seam=.15): s.head = head; s.P, s.R, s.K, s.I, s.G, s.F = [], [], [], [], [], []; s.n = 0; s.mass, s.shine, s.band, s.dark, s.seam = mass, shine, band, dark, seam
-    def lock(s, pts, r, k=0., root=.10, tip=.06, polar=True, id=None, n=9, gloss=1., free=0.):
-        """pts: places over the scalp (az, t, lift) or, with polar=False, points in space. r: half width at each point. k: lighter or darker. free: 1 if it hangs clear of the head and is lit by itself."""
+    def __init__(s, head, mass=.42, shine=.28, band=.075, dark=.34, seam=.15, fill=.12): s.fill = fill; s.head = head; s.P, s.R, s.K, s.I, s.G, s.F, s.V = [], [], [], [], [], [], []; s.n = 0; s.mass, s.shine, s.band, s.dark, s.seam = mass, shine, band, dark, seam
+    def lock(s, pts, r, k=0., root=.10, tip=.06, polar=True, id=None, n=9, gloss=1., free=0., weave=0.):
+        """pts: places over the scalp (az, t, lift) or, with polar=False, points in space. r: half width at each point. k: lighter or darker. free: 1 if it hangs clear of the head and is lit by itself. weave: a plait, with this much of its length to a crossing."""
         p = [s.head.at(*q) if polar else np.array(q, float) for q in pts]; c = spline(p, n); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]; m = max(int(L[-1] / .11), 3); g = np.linspace(0, L[-1], m); c = np.column_stack([np.interp(g, L, c[:, i]) for i in range(3)]); u = g / max(L[-1], 1e-6)
-        rr = np.interp(u, np.linspace(0, 1, len(r)), r); s.n += 1; s.P.append(c); s.R.append(rr); s.K.append(k - root * np.clip(1 - u * 5, 0, 1) + tip * u); s.I.append(np.full(m, s.n if id is None else id)); s.G.append(np.full(m, gloss)); s.F.append(np.full(m, free)); return s
+        rr = np.interp(u, np.linspace(0, 1, len(r)), r); s.n += 1; s.P.append(c); s.R.append(rr); s.K.append(k - root * np.clip(1 - u * 5, 0, 1) + tip * u); s.I.append(np.full(m, s.n if id is None else id)); s.G.append(np.full(m, gloss)); s.F.append(np.full(m, free)); s.V.append(g / weave + 1 if weave else np.zeros(m)); return s
     def scalp(s, line, k=-.16, lift=1.03, r=.42, gloss=.4):
         """The hair close to the skin, down to the hairline: line(az) gives t."""
         for az in np.arange(0, 360, 5):
             t1 = line(az); ts = np.arange(0, t1 + .001, .05)
-            for t in ts: s.P.append(s.head.at(az, t, lift)[None]); s.R.append([r]); s.K.append([k]); s.I.append([0]); s.G.append([gloss]); s.F.append([0.])
+            for t in ts: s.P.append(s.head.at(az, t, lift)[None]); s.R.append([r]); s.K.append([k]); s.I.append([0]); s.G.append([gloss]); s.F.append([0.]); s.V.append([0.])
         return s
-    def ball(s, c, r, k=0., gloss=1.): s.n += 1; s.P.append(np.array(c, float)[None]); s.R.append([r]); s.K.append([k]); s.I.append([s.n]); s.G.append([gloss]); s.F.append([0.]); return s
+    def ball(s, c, r, k=0., gloss=1.): s.n += 1; s.P.append(np.array(c, float)[None]); s.R.append([r]); s.K.append([k]); s.I.append([s.n]); s.G.append([gloss]); s.F.append([0.]); s.V.append([0.]); return s
     def draw(s, face, solid=True, thr=-1.2, zone=None):
         """-> tone maps (0 none, 1..8) for the whole hair and for the part in front, and the front part's lock numbers."""
         th = radians(YAW[face]); c, q = cos(th), sin(th); cp, sp = cos(PITCH), sin(PITCH)
@@ -56,21 +61,23 @@ class Hair:
         T = np.zeros_like(P); same = I[1:] == I[:-1]; T[:-1][same] = (Q[1:] - Q[:-1])[same]; T[1:][same & (np.linalg.norm(T[1:], axis=1) == 0)] = (Q[1:] - Q[:-1])[same & (np.linalg.norm(T[1:], axis=1) == 0)]; T /= np.maximum(np.linalg.norm(T, axis=1), 1e-6)[:, None]
         M = turn((P - s.head.c) / s.head.r * [1, 1, 1]); low = np.clip((s.head.c[1] - P[:, 1]) / 3, 0, 1); Mh = turn(np.column_stack([P[:, 0] / s.head.r[0], np.zeros(len(P)), (P[:, 2] - s.head.c[2]) / s.head.r[2]])); M = M * (1 - low)[:, None] + Mh * low[:, None]; M /= np.maximum(np.linalg.norm(M, axis=1), 1e-6)[:, None]; F = np.concatenate(s.F); J = (I * 7919 % 13) / 13 - .5
         def run(occ):
-            z = np.full((H * SS, W * SS), -1e9); n, t, m = (np.zeros((H * SS, W * SS, 3)) for _ in range(3)); k = np.zeros((H * SS, W * SS, 4)); i = np.full((H * SS, W * SS), -1)
-            if occ is not None: O, Ro = occ; splat(turn(O) * HS, Ro * HS, np.zeros_like(O), np.zeros_like(O), np.zeros((len(O), 4)), np.full(len(O), -2), z, n, t, m, k, i, SS, CX, CY)
-            splat(Q * HS, R * HS, T, M, np.column_stack([K, G, F, J]), I, z, n, t, m, k, i, SS, CX, CY); return z, n, t, m, k, i
+            z = np.full((H * SS, W * SS), -1e9); n, t, m = (np.zeros((H * SS, W * SS, 3)) for _ in range(3)); k = np.zeros((H * SS, W * SS, 5)); i = np.full((H * SS, W * SS), -1)
+            if occ is not None: O, Ro = occ; splat(turn(O) * HS, Ro * HS, np.zeros_like(O), np.zeros_like(O), np.zeros((len(O), 5)), np.full(len(O), -2), z, n, t, m, k, i, SS, CX, CY)
+            splat(Q * HS, R * HS, T, M, np.column_stack([K, G, F, J, np.concatenate(s.V)]), I, z, n, t, m, k, i, SS, CX, CY); return z, n, t, m, k, i
         def tones(z, n, t, m, k, i, cut):
             on = i >= 0; ms = (s.mass * (1 - k[..., 2]))[..., None]; nn = n * (1 - ms) + m * ms; nn /= np.maximum(np.linalg.norm(nn, axis=-1, keepdims=True), 1e-6); lam = np.maximum(nn @ SUN, 0); back = np.clip(nn @ np.array([.75, .3, .45]), 0, 1)
             e = m @ BAND - .93 + k[..., 3] * .10; hi = np.exp(-(e / s.band) ** 2) * (1 - k[..., 2]) + k[..., 2] * .5 * (n @ HALF > .93)     # the shine runs round the head in one broken band
             zz = np.where(on, z, 0); w = nd.gaussian_filter(on.astype(float), 2.2 * SS) + 1e-6; ao = np.clip((nd.gaussian_filter(zz, 2.2 * SS) / w - z) / (2 * SS), 0, 2.2); zz1 = nd.maximum_filter(np.where(on, z, -1e9), 2 * SS - 3) - z; gap = np.clip(zz1 / (2 * SS) - .22, 0, .8)
-            L = .20 + .56 * lam + .12 * back + s.shine * hi * k[..., 1] * (.3 + .7 * n[..., 2] ** 2) + k[..., 0] - .14 * ao - s.dark * gap
+            L = .20 + .56 * lam + .0 + s.fill * back + s.shine * hi * k[..., 1] * (.3 + .7 * n[..., 2] ** 2) + k[..., 0] - .14 * ao - s.dark * gap
+            wv = k[..., 4]; c_ = (n[..., 1] * t[..., 0] - n[..., 0] * t[..., 1]) / np.maximum(np.hypot(t[..., 0], t[..., 1]), .2); f = (wv + .5 * (c_ > 0) + .42 * np.abs(c_)) % 1      # a plait: strands lean in from both sides by turns
+            L = np.where(wv > 0, .52 + .20 * lam - .05 * (c_ * np.sign(t[..., 1] + 1e-9) < 0) + k[..., 0] + np.where(f < .40, -.44, np.where(f > .70, .20, .04)), L)
             use = on if cut is None else on & (z > cut * 2 * SS); b = lambda a: a.reshape(H, SS, W, SS).swapaxes(1, 2).reshape(H, W, -1)
             U, Ib, Lb = b(use), b(i), b(L); cov = U.mean(-1); own = np.full((H, W), -1); Lp = np.zeros((H, W)); Zb = b(z); Zp = np.zeros((H, W))
             for y, x in zip(*np.where(cov >= .5)):
                 v = Ib[y, x][U[y, x]]; j = np.bincount(v).argmax(); own[y, x] = j; Lp[y, x] = Lb[y, x][U[y, x]][v == j].mean(); Zp[y, x] = Zb[y, x][U[y, x]][v == j].mean()
             seam = np.zeros((H, W), bool)                      # where one lock lies over another, the lower one keeps a dark line
             for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)): o2, z2 = np.roll(own, (dy, dx), (0, 1)), np.roll(Zp, (dy, dx), (0, 1)); seam |= (own >= 0) & (o2 > 0) & (o2 != own) & (z2 > Zp + .3)
-            Lp[seam] -= s.seam
+            Fp = np.zeros((H, W)); Fb = b(k[..., 2]); Fp[own >= 0] = Fb[own >= 0].max(-1); Lp[seam] -= s.seam * (1 + Fp[seam])
             return own, Lp
         full = tones(*run(None), None); front = tones(*run(solid if isinstance(solid, tuple) else s.solid() if solid else None), thr)
         return s.clean(*full), s.clean(*front), front[0]
@@ -103,7 +110,10 @@ def lay(b, g, make, key, stuff, layer, thr=-1.2, line=.34, shade=.2, solid=True)
     """Put a hair or beard on hero's board: its tones as they are, its line and its shadow on the skin."""
     k = (*key, g.sex, g.face)
     if k not in MEMO: MEMO[k] = make().draw(g.face, thr=thr, solid=solid)
-    t = MEMO[k][0 if layer == "under" else 1]; big = np.zeros(b.mat.shape, int); dx, dy = OFF[0] + round(g.head_at[0] * 2), OFF[1] + round(g.head_at[1] * 2); y0, x0 = max(0, dy), max(0, dx); q = t[y0 - dy:, x0 - dx:][:big.shape[0] - y0, :big.shape[1] - x0]; big[y0:y0 + q.shape[0], x0:x0 + q.shape[1]] = q
+    t = MEMO[k][0 if layer == "under" else 1].copy()
+    if stuff == "beard" and g.face in ("ne", "n"): t[int(CY) + 1:] = 0      # what hangs below the chin is hidden by the body
+    big = np.zeros(b.mat.shape, int); dx, dy = OFF[0] + round(g.head_at[0] * 2), OFF[1] + round(g.head_at[1] * 2); y0, x0 = max(0, dy), max(0, dx); q = t[y0 - dy:, x0 - dx:][:big.shape[0] - y0, :big.shape[1] - x0]; big[y0:y0 + q.shape[0], x0:x0 + q.shape[1]] = q
     on = big > 0; skin = (b.mat >= 0) & ~on
+    if g.face == "e": line, shade = line * .6, shade * .5
     if layer == "over": e = nd.binary_dilation(on) & skin; b.L[(nd.shift(on, (2, 1), order=0) | nd.shift(on, (1, 1), order=0)) & skin & ~e] -= shade * .55; b.L[e] -= line * .75
     b.n += 1; b.mat[on] = ID[stuff]; b.fix[on] = big[on]; b.part[on] = b.n; return on
