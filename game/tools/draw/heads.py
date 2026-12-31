@@ -108,7 +108,7 @@ def head(b, g):
     ax, ay = g.head_at                                     # the light on it moves with it: the head is the same drawing in every frame
     face = g.face
     if g.p.open and face in ("s", "se", "e"):            # a word: the lower lip drops one pixel, dark between
-        rows = own(g, face).strip("\n").split("\n"); i = next(i for i, r in enumerate(rows) if "mm" in r); rows.insert(i + 1, rows[i].replace("m", "K").replace("n", "m")); del rows[-1]; talk = "\n".join(rows)
+        rows = own(g, face).strip("\n").split("\n"); i = next(i for i, r in enumerate(rows) if "m" in r); rows.insert(i + 1, rows[i].replace("m", "K").replace("n", "m")); del rows[-1]; talk = "\n".join(rows)
     else: talk = own(g, face)
     P = frame(g); face, sex = g.face, g.sex; sk = lambda **k: Form("skin", **k); ear = lambda x, k, w=1.: b.lay(sk(bias=k).shape(P((x - .8 * w, 17.4), (x + .7 * w, 17.3), (x + .8 * w, 19), (x, 20.9), (x - .7 * w, 20)), 1))
     X = lambda x: P((x, 18))[0][0]; Y = lambda y: P((0, y))[0][1]; soft = .55 if sex == "m" else .5
