@@ -9,14 +9,14 @@ export function plainUi(engine, font, atlas = {}, base = "") {
   const text = (s, x, y, col = INK, f = font.big) => { const t = tinted(f, col); x = Math.round(x); y = Math.round(y); for (const ch of String(s)) { const a = f.glyphs[ch]; if (a && ch !== " ") g.drawImage(t, a[0], a[1], a[2], f.height, x, y, a[2], f.height); x += (ch === " " ? f.space : a?.[2] ?? f.space) + (f.gap ?? 1); } return x; };
   const wrap = (s, w, f = font.big) => { const l = []; let line = ""; for (const word of String(s).split(" ")) { const t = line ? line + " " + word : word; if (wide(t, f) > w && line) { l.push(line); line = word; } else line = t; } l.push(line); return l; };
   const panel = (x, y, w, h) => { x = Math.round(x); y = Math.round(y); g.fillStyle = BACK; g.fillRect(x + 1, y, w - 2, h); g.fillRect(x, y + 1, w, h - 2); g.fillStyle = EDGE; g.fillRect(x + 2, y + 1, w - 4, 1); g.fillRect(x + 2, y + h - 2, w - 4, 1); g.fillRect(x + 1, y + 2, 1, h - 4); g.fillRect(x + w - 2, y + 2, 1, h - 4); };
-  const pic = (key, x, y, frame = 0) => { const a = atlas[key]; if (!a) return false; let im = pics.get(a.image); if (!im) { im = new Image(); im.src = base + a.image; pics.set(a.image, im); } if (im.complete && im.naturalWidth) put(g, im, a, frame * a.w, a.anims.idle.row * a.h, Math.round(x), Math.round(y), engine.size.ink); return true; };
+  const pic = (key, x, y, frame = 0) => { const a = atlas[key]; if (!a) return false; let im = pics.get(a.image); if (!im) { im = new Image(); im.src = base + a.image; pics.set(a.image, im); } if (im.complete && im.naturalWidth) put(g, im, a, ((a.anims.idle.col ?? 0) + frame) * a.w, a.anims.idle.row * a.h, Math.round(x), Math.round(y), engine.size.ink); return true; };
   // One list for every page: what can be chosen, and what is done then.
   const open = new Map(); let hud = {}, notes = []; const top = () => [...open.values()].at(-1);
   function rows(page, d) {
     const x = d.saves ?? [], s = d.save; switch (page) {
       case "talk": return (d.choices ?? []).map((c, index) => [c.text, { do: "choice", index }]); case "card": return [];
       case "title": return [...(d.last >= 0 ? [["Go on: " + x[d.last].keeper, { do: "load", slot: d.last }]] : []), ["A new journey", { do: "new" }], ...x.flatMap((q, i) => q && i !== d.last ? [["Go on: " + q.keeper, { do: "load", slot: i }]] : [])];
-      case "maker": return [["Set off", { do: "done", name: "Keeper" }], ...["body", "hair", "hue", "skin", "coat"].map(k => [`${k}: ${d.look[k]}`, { do: "look" }]), ["Back", { do: "back" }]];
+      case "maker": return [["Set off", { do: "done", name: "Keeper" }], ...["body", "hair", "beard", "outfit"].map(k => [`${k}: ${d.look[k]}`, { do: "look" }]), ["Back", { do: "back" }]];
       case "menu": return [...s.team.map((k, i) => [`${k.nickname || "Kith " + k.species}  level ${k.level}  ${k.hp}`, { do: "use", item: "salve", team: i }]), ["Save", { do: "save" }], ["To the title", { do: "title" }], ["Close", { do: "close" }]];
       case "shop": return [...d.stock.map(i => [`${i.name}  ${i.price}`, { do: "buy", key: i.key, n: 1 }]), ["Leave", { do: "close" }]]; case "learn": return [...d.kith.moves.map((m, index) => ["Forget " + m, { do: "forget", index }]), ["Keep them", { do: "keep" }]]; default: return [["Close", { do: "close" }]];
     }

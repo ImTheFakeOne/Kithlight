@@ -1,12 +1,12 @@
 // Saves: three slots, written by themselves, never lost. What was there before stays beside it, so a broken write never costs more than a minute.
-import { newSave, openSave } from "../rules/save.js"; import { START } from "../world/index.js";
-export const PLAY = 1, SLOTS = 3; const KEY = "kithlight.save.", LOOK = { body: 0, hair: "tousled", skin: "fair", hue: "chestnut", coat: null };
-export function fresh(keeper = "", look) { return { ...newSave(keeper), play: PLAY, look: { ...LOOK, ...look }, flags: [], counts: {}, lines: {}, keepsakes: [], map: START.map, x: START.at[0], z: START.at[1], face: START.face, hour: START.hour, day: 1, rest: { map: "resthouse", x: 9.5, z: 5.5 }, seconds: 0, started: Date.now(), saved: Date.now() }; }
+import { newSave, openSave } from "../rules/save.js"; import { mendLook } from "./keeper-look.js"; import { START } from "../world/index.js";
+export const PLAY = 1, SLOTS = 3; const KEY = "kithlight.save.";
+export function fresh(keeper = "", look) { return { ...newSave(keeper), play: PLAY, look: mendLook(look), flags: [], counts: {}, lines: {}, keepsakes: [], map: START.map, x: START.at[0], z: START.at[1], face: START.face, hour: START.hour, day: 1, rest: { map: "resthouse", x: 9.5, z: 5.5 }, seconds: 0, started: Date.now(), saved: Date.now() }; }
 const isObject = x => x !== null && typeof x === "object" && !Array.isArray(x), words = x => Array.isArray(x) ? [...new Set(x.filter(s => typeof s === "string"))] : [];
 /** Anything that was once a save, made whole again. Null if it never was one. */
 export function mend(raw) {
   const d = openSave(raw); if (!d) return null; const f = fresh(d.keeper); for (const k of Object.keys(f)) if (d[k] === undefined || d[k] === null) d[k] = f[k]; d.flags = words(d.flags); d.keepsakes = words(d.keepsakes);
-  for (const k of ["counts", "lines", "look", "rest"]) if (!isObject(d[k])) d[k] = f[k]; d.look = { ...LOOK, ...d.look }; if (typeof d.map !== "string") d.map = f.map; for (const k of ["x", "z", "hour", "day", "seconds"]) if (!Number.isFinite(d[k])) d[k] = f[k]; return d;
+  for (const k of ["counts", "lines", "look", "rest"]) if (!isObject(d[k])) d[k] = f[k]; d.look = mendLook(d.look); if (typeof d.map !== "string") d.map = f.map; for (const k of ["x", "z", "hour", "day", "seconds"]) if (!Number.isFinite(d[k])) d[k] = f[k]; return d;
 }
 export const pack = d => "KITH1:" + btoa(Array.from(new TextEncoder().encode(JSON.stringify(d)), b => String.fromCharCode(b)).join(""));
 export function unpack(text) { try { text = String(text).replace(/\s+/g, ""); return text.startsWith("KITH1:") ? mend(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(text.slice(6)), c => c.charCodeAt(0))))) : null; } catch { return null; } }

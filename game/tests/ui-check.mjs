@@ -1,6 +1,6 @@
 // node tests/ui-check.mjs [page ...]   Opens every page of the interface at every size and looks for words that are cut off, that leave their box or lie over each other, and for buttons too small for a finger.
 import { open } from './shot.mjs';
-const only = process.argv.slice(2), SIZES = [['1920x1080', 1920, 1080, 'keys'], ['3440x1440', 3440, 1440, 'keys'], ['1280x720', 1280, 720, 'mouse'], ['844x390 phone', 844, 390, 'touch'], ['667x375 phone', 667, 375, 'touch'], ['1920x1080 bigger text', 1920, 1080, 'keys', '&big=1'], ['844x390 bigger text', 844, 390, 'touch', '&big=1']];
+const only = process.argv.slice(2), SIZES = [['1920x1080', 1920, 1080, 'keys'], ['3440x1440', 3440, 1440, 'keys'], ['1280x720', 1280, 720, 'mouse'], ['1366x768', 1366, 768, 'pad'], ['844x390 phone', 844, 390, 'touch'], ['667x375 phone', 667, 375, 'touch'], ['1920x1080 bigger text', 1920, 1080, 'keys', '&big=1'], ['844x390 bigger text', 844, 390, 'touch', '&big=1']];
 let bad = 0; for (const [name, w, h, kind, more = ''] of SIZES) {
   const g = await open(`tests/ui.html?hold=1&kind=${kind}${more}`, w, h); await g.page.waitForFunction('window.UI?.ready', { timeout: 60000 }); const found = await g.page.evaluate(async only => {
     const { ui, show, pages, step } = UI, kit = ui.kit, out = []; step(3); await new Promise(r => setTimeout(r, 400)); const hit = (a, b, m = 0) => a.x + m < b.x + b.w && b.x + m < a.x + a.w && a.y + m < b.y + b.h && b.y + m < a.y + a.h;

@@ -2,7 +2,7 @@
 w, h and foot count the sheet's own pixels; "dense": 2 says two of them make one pixel of the world. Movements stand side by side (`col`) so that no side is over 4096.
 python3 bake.py faces 4 7: only portraits and icons.   One process only; WORKERS=2 for two, ART=folder for another place (it needs an atlas.json), PLAIN=1 for no `col`."""
 import os, sys, json, time, numpy as np; from pathlib import Path; from concurrent.futures import ProcessPoolExecutor; from pen import *; from look import make, SIZE, KITH
-ART = Path(os.environ.get('ART') or Path(__file__).resolve().parents[2] / 'art'); DENSE = 2
+ART = Path(os.environ.get('ART') or Path(__file__).resolve().parents[2] / 'art'); DENSE = 2; SHINES = ('ember', 'wisp', 'spark', 'flame')  # materials that keep their own light at night
 #        name, frames, fps, loops, place when side by side (first row, first column)
 MOVES = [('idle', 4, 4, True, 0, 0), ('walk', 6, 9, True, 0, 4), ('attack', 4, 10, False, 5, 0), ('hurt', 2, 7, False, 5, 4), ('faint', 4, 7, False, 5, 6), ('sleep', 2, 1.2, True, 0, 10)]
 def posed(no, move, i, n):
@@ -24,6 +24,9 @@ def few(S):
     flat = S.copy(); flat[flat[..., 3] == 0] = 0; u, i = np.unique(flat.reshape(-1, 4), axis=0, return_inverse=True)
     if len(u) > 256: return Image.fromarray(flat)
     im = Image.fromarray(i.reshape(S.shape[:2]).astype(np.uint8)); im.putpalette(u[:, :3].astype(np.uint8).tobytes()); im.info['transparency'] = bytes(u[:, 3].astype(np.uint8)); assert np.array_equal(np.array(im.convert('RGBA')), flat); return im
+def shining(S):
+    """The exact colours in the picture that shine and that nothing dull has too."""
+    hx = lambda c: '#%02x%02x%02x' % tuple(int(v) for v in c[:3]); here = {hx(c) for c in np.unique(S[S[..., 3] > 0].reshape(-1, 4), axis=0)}; tell = lambda want: {hx(c) for m in MATS if (m.name in SHINES) == want for c in m.ramp[1 if want else 0:]}; return sorted(here & (tell(True) - tell(False)))
 def sheet(no, run):
     jobs = [(no, m[0], i, m[1], f) for m in MOVES for f in range(5) for i in range(m[1])]; pics = list(run(one, jobs)); w, h, y = SIZE[no]; cx, cy = (w // 2 + 20) * DENSE, (y + 20) * DENSE; ys, xs = np.where(np.any([p[..., 3] > 0 for p in pics], 0))
     for p, j in zip(pics, jobs): assert not (p[0, :, 3].any() or p[-1, :, 3].any() or p[:, 0, 3].any() or p[:, -1, 3].any()), f'{j} does not fit its frame'
@@ -31,13 +34,16 @@ def sheet(no, run):
     S = np.zeros((H * (10 if side else 30), W * (12 if side else 6), 4), np.uint8); spot = {m[0]: (m[4], m[5]) if side else (k * 5, 0) for k, m in enumerate(MOVES)}
     for (_, m, i, n, f), p in zip(jobs, pics): a, c = spot[m]; a += f; c += i; S[a*H:(a+1)*H, c*W:(c+1)*W] = p[top:low, l:r]
     assert max(S.shape) <= 4096, S.shape; few(S).save(ART / f'kith-{no:03}.png', optimize=True); print(f'  sheet {S.shape[1]}x{S.shape[0]}, {S.shape[0] * S.shape[1] * 4 / 1e6:.0f} MB on the graphics card')
-    return dict(image=f'art/kith-{no:03}.png', w=W, h=H, foot=[cx - l, cy - top], dense=DENSE, faces=5, anims={m[0]: {**dict(row=spot[m[0]][0], frames=m[1], fps=m[2], loop=m[3]), **(dict(col=spot[m[0]][1]) if spot[m[0]][1] else {})} for m in MOVES})
+    g = shining(S); return dict(image=f'art/kith-{no:03}.png', **(dict(glow=g) if g else {}), w=W, h=H, foot=[cx - l, cy - top], dense=DENSE, faces=5, anims={m[0]: {**dict(row=spot[m[0]][0], frames=m[1], fps=m[2], loop=m[3]), **(dict(col=spot[m[0]][1]) if spot[m[0]][1] else {})} for m in MOVES})
 def faces(no, atlas):
     at, size, yaw = KITH[no]['face']
-    for name, units, k in (('portrait', 64, 1.), ('icon', 24, .42)):
-        s = size * k * KITH[no].get('small', 1.) ** (name == 'icon'); b = make(no, 'idle', 0); c = turn(np.array([at], float) * KITH[no].get('grow', 1), yaw)[0] * s; pad = 60
-        for v in b.v: v[:, :3] *= s; v[:, 8:11] *= 1
-        im = draw(b, yaw, units + pad * 2, units + pad * 2, (int(round(units / 2 + pad - c[0])), int(round(units / 2 + pad + c[1] * UP - c[2] * LEAN))), DENSE); im = im[pad*DENSE:-pad*DENSE, pad*DENSE:-pad*DENSE]; f = f'{name}-kith-{no:03}.png'; few(im).save(ART / f, optimize=True)
+    for name, units in (('portrait', 64), ('icon', 24)):
+        b = make(no, 'idle', 0); pad = 60; c = turn(np.array([at], float) * KITH[no].get('grow', 1), yaw)[0]; s = size
+        if name == 'icon':  # all of it, as large as the square allows
+            P = np.vstack([turn(v[:, :3], yaw) for v in b.v]); x, y = P[:, 0], P[:, 1] * UP - P[:, 2] * LEAN; s = (units - 1.6) / max(np.ptp(x), np.ptp(y)); cx, cy = (x.max() + x.min()) / 2 * s, (y.max() + y.min()) / 2 * s
+        else: cx, cy = c[0] * s, (c[1] * UP - c[2] * LEAN) * s
+        for v in b.v: v[:, :3] *= s
+        im = draw(b, yaw, units + pad * 2, units + pad * 2, (units / 2 + pad - cx, units / 2 + pad + cy), DENSE); im = im[pad*DENSE:-pad*DENSE, pad*DENSE:-pad*DENSE]; f = f'{name}-kith-{no:03}.png'; few(im).save(ART / f, optimize=True)
         atlas[f'{name}/kith-{no}'] = dict(image='art/' + f, w=units * DENSE, h=units * DENSE, foot=[units, units * DENSE], dense=DENSE, faces=1, anims=dict(idle=dict(row=0, frames=1, fps=1, loop=True)))
 def note(new):
     """Read again just before writing: others write here too."""
