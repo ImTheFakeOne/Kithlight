@@ -119,7 +119,7 @@ public sealed class Wilds
     bool Ready => g.Free && g.Trade is null && g.Invitation is null && !Host.Mounted && g.Save.Started && Clock >= g.IdleUntil && g.Save.Team.Exists(k => k.Hp > 0);
     void Walk(float dt)
     {
-        var you = Host.PlayerPos; var by = you - last; by.Y = 0; float go = known ? by.Length() : 0; last = you; known = true; if (go > 1 && go > 14 * dt) go = 0; // carried off, not walked
+        var you = Host.PlayerPos; var by = you - last; by.Y = 0; float go = known ? by.Length() : 0; if (known && go < .4f) go = 0; /* trembling on the spot isn't walking: it only counts once you are a step away */ else { if (go > 1 && go > 14 * dt + .4f) go = 0; /* carried off, not walked */ last = you; known = true; }
         if (g.Battle is not null) { fought = true; coming = null; return; } if (fought) { fought = false; steps.Rest(); }
         Patch? here = null; foreach (var p in near) if (p.State == Is.Standing && p.Site.Thicket.Holds(you.X, you.Z) && Height(p, you.X, you.Z) is var y && MathF.Abs(y - you.Y) < 2.5f) { here = p; break; } Inside = here?.Site.Thicket; string id = Inside?.Id ?? ""; if (id != was) { was = id; if (id != "" && g.Save.Started) SteppedIn?.Invoke(id); }
         if (coming is { } c)

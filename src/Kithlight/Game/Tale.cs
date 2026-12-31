@@ -43,6 +43,7 @@ public sealed class Tale(KithGame g)
     public void Reset() { Clear(); scenes.Clear(); speaking = null; pause = false; ashore = 0; glow ??= new(g.Stage, Host, 40); g.Stage.Painters[3] = Paint; walked.Clear(); watched.Clear(); battle = null; journal = null; nextLook = nextSpeech = nextHeld = 0; nextWait = g.Clock + 10; Host.Allowed = Travel.All; Host.Refused(); }
 
     // --- Travelling ---
+    int refusals;
     /// <summary>Tells FFXIV's side which ways of travelling are open, and says kindly why one isn't. Called on every frame, also while Kithlight steps aside.</summary>
     public void Roads()
     {
@@ -50,16 +51,16 @@ public sealed class Tale(KithGame g)
         // Whoever starts in the far lands may still teleport, until they have come to where the story is. So may anybody in a land that no known way leads out of.
         Host.Allowed = free ? Travel.All : Save.Journey.Arrived && !lost ? Opened : Opened | Travel.Teleport; refused |= Host.Refused(); if (refused == Travel.None || free) { refused = Travel.None; return; } var what = refused; refused = Travel.None; if (g.Clock < nextRefusal) return; nextRefusal = g.Clock + 20;
         var way = (what & Travel.Fly) != 0 ? Travel.Fly : (what & Travel.Mount) != 0 ? Travel.Mount : Travel.Teleport; var c = Journey.OpenedBy(way); string name = way switch { Travel.Fly => "The sky", Travel.Mount => "Riding", _ => "Teleporting" };
-        string said = Fill(Story.Lines("closed", (int)way)).FirstOrDefault() ?? "On foot for now, Keeper."; g.Toast(c is null ? $"{said} {name} isn't open to you yet." : $"{said} {name} opens at the end of chapter {c.Number}, \"{c.Name}\".", Ui.Gold);
+        string said = Fill(Story.Lines("closed", (int)way)).FirstOrDefault() ?? "On foot for now, Keeper."; g.Toast(c is null ? $"{said} {name} isn't open to you yet." : $"{said} {name} opens at the end of chapter {c.Number}, \"{c.Name}\".", Ui.Gold); if (++refusals % 3 == 0) g.Toast("Stuck somewhere? \"Travel on foot\" in the settings of your satchel opens everything.", Ui.Dim);
     }
 
     // --- Things that happen ---
-    void Tell(StepKind kind, string target = "", int species = 0) { if (Save.Started) Show(Journey.Report(Save, new Deed(kind, Host.Territory, target, species))); }
+    void Tell(StepKind kind, string target = "", int species = 0, uint land = 0) { if (Save.Started) Show(Journey.Report(Save, new Deed(kind, land == 0 ? Host.Territory : land, target, species))); }
     /// <summary>You stepped into a thicket. Each only counts once for a step.</summary>
     public void Walked(string thicketId) { if (Active(StepKind.Thicket) && walked.Add(thicketId)) Tell(StepKind.Thicket); }
     public void Rested() { string name = Host.Places.Count == 0 ? "" : "?"; float by = 60; foreach (var p in Host.Places) if (p.Aetheryte && Flat(new(p.X, 0, p.Z), Host.PlayerPos) is var d && d < by) (name, by) = (p.Key, d); Tell(StepKind.Rest, name); }
     /// <summary>A battle with wild kith is over, whoever won it. Everyone beaten or befriended counts.</summary>
-    public void Fought(Battle b, IReadOnlyCollection<Kith> caught) { if (b.Kind != BattleKind.Wild) return; foreach (var f in b.Foes) { bool came = caught.Contains(f); if (came || f.Hp <= 0) Tell(StepKind.Win, "", f.Species); if (came) Tell(StepKind.Befriend, "", f.Species); } }
+    public void Fought(Battle b, IReadOnlyCollection<Kith> caught) { if (b.Kind != BattleKind.Wild) return; foreach (var f in b.Foes) { bool came = caught.Contains(f); if (came || f.Hp <= 0) Tell(StepKind.Win, "", f.Species, b.Land); if (came) Tell(StepKind.Befriend, "", f.Species, b.Land); } }
     public void RivalBeaten(Sight r)
     {
         if (battle is not { } b || b.S != r) { Tell(StepKind.BeatRival); return; } battle = null; if (Journey.Active(Save).FirstOrDefault(x => Journey.Id(x) == b.Quest) is not { } q) return; string who = Journey.Person(Journey.At(Save, q).Do);
