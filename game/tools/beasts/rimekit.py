@@ -27,7 +27,7 @@ def rimekit(pose='idle', t=0.):
     b.ball(h(0, -2.5, 3.2), [1.25, .85, 1.35], 'rimebelly', bias=-.06); b.loft([h(0, -.45, 4.5), h(0, -.70, 5.1), h(0, -1.3, 5.2)], [.95, .85, .2], [.45, .5, .2], 'rimepit', n=8, m=10, bias=.25)
     for s in (-1, 1):
         shut = 1. if lie or (pose == 'faint' and k > 0) else .45 if pose == 'hurt' else .15 if at >= 0 else 0
-        eye(b, h(s * 2.3, .70, 3.05), 1.34, h(s * 2.3 + s * .40, .80, 4.05) - h(s * 2.3, .70, 3.05), 'rimeeye', 'rimepit', pupil=.30, tilt=-s * .18, shut=shut)
+        eye(b, h(s * 2.3, .70, 3.05), 1.34, h(s * 2.3 + s * .40, .80, 4.05) - h(s * 2.3, .70, 3.05), 'rimeeye', 'rimepit', pupil=.30, lid='rime', tilt=-s * .18, shut=shut)
         b.loft([h(s * .9, 1.75, 2.9), h(s * 2.6, 2.15, 2.3), h(s * 4.2, 1.6, .7)], [.35, .5, .3], [.32, .42, .3], 'rime', n=10, m=10, group='head', bias=.10)     # brow
         b.loft([h(s * 1.45, .35, 3.55), h(s * 1.35, -.6, 4.05)], [.22, .12], None, 'rimedeep', n=5, m=7, bias=-.05)                                                                          # the dark line from eye to nose
         for y0, x1, y1, z1, wd in ((-.2, 7.0, -1.2, -1.2, 1.5), (-1.2, 6.4, -3.4, -.8, 1.7), (-2.0, 4.6, -4.9, .2, 1.6)): lock(b, h(s * 3.0, y0 + .8, .4), h(s * x1, y1, z1), wd, 'rimebelly', group=f'ruff{s}', out=h(s * .8, 0, .7) - h(0, 0, 0), sag=.35, bias=-.02)   # whiskered cheeks

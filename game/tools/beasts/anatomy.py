@@ -6,11 +6,13 @@ def fur(across, along, a=.045): return lambda q: q['L'] + a * np.sin(q['v'] * ac
 def lock(b, base, tip, w, mat, group=None, bias=0., sag=.6, thick=.45, out=(0, 0, 1), n=9):
     """A flat pointed lock of hair (or a feather, a leaf): lies along base..tip, bulging towards out."""
     base, tip, o = V(*base), V(*tip), unit(V(*out)); b.loft([base, base * .55 + tip * .45 + o * sag, tip], [w * .8, w, .12], [w * thick, w * thick, .1], mat, n=n, m=10, up=o + [.01, .02, 0], bias=bias, group=group)
-def eye(b, c, r, out, iris, pit, pupil=None, lid=None, tilt=0., shut=0.):
+def eye(b, c, r, out, iris, pit, pupil=None, lid=None, tilt=0., shut=0.):   # lid: the skin that closes over it
     """A small eye set in its socket: c its middle, out where it looks, r its half width. shut 0..1."""
     c, o = V(*c), unit(V(*out)); sd = np.sign(c[0]) or 1; side = unit(np.cross([0, 1, 0], o)); up = np.cross(o, side); side, up = side * np.cos(tilt) + up * np.sin(tilt), up * np.cos(tilt) - side * np.sin(tilt)
     disc = lambda q, a, d, m, **k: b.loft([q - side * a * x for x in np.linspace(-1, 1, 7)], np.sqrt(np.maximum(0, 1 - np.linspace(-1, 1, 7)**2)) * a * .42, np.sqrt(np.maximum(0, 1 - np.linspace(-1, 1, 7)**2)) * a * d, m, n=8, m=12, up=tuple(up), **k)
     disc(c + up * r * .22, r * 1.42, .86, pit, group=f'eye{sd}{c[2]:.2f}')
+    if shut >= .7 and lid:
+        disc(c + o * r * .30 + up * r * .22, r * 1.30, .84, lid, group=f'lid{sd}'); b.loft([c + o * r * .92 + side * r * x - up * r * (.52 - .34 * x * x) for x in (-1.1, -.5, 0, .5, 1.1)], [.06, r * .2, r * .24, r * .2, .06], None, pit, n=12, m=8)
     if shut < .7:
         disc(c + o * r * .42, r * 1.0, .74 * (1 - shut), iris)
         if pupil: b.loft([c + o * r * .72 + up * r * x * (1 - shut) for x in (-.62, 0, .62)], [.05, r * pupil, .05], None, pit, n=7, m=8, up=tuple(side))
