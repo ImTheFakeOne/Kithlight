@@ -241,16 +241,16 @@ export default {
     // the bottom meadow
     ...many("tree-oak", [28.5, 72.5], [14.5, 70.5]), { kind: "boulder", x: 15, z: 81 }, ...many("rock", [31.5, 74.5], [18.5, 71.5]), ...many("flowers", [23.5, 75.5], [17.5, 77.5], [29.5, 80.5], [25.5, 72.5]), { kind: "log", x: 25, z: 77.5 },
     ...many("reeds", [38.5, 81.5], [38.5, 74.5], [37.5, 73.5]), { kind: "stepping-stone", x: 38.5, z: 77.5, id: "stones" }, ...many("stepping-stone", [39.5, 77.5], [40.5, 77.5], [41.5, 77.5]), { kind: "sign", x: 27.5, z: 69.5, text: "sign-stairs" },
-    { kind: "stair", x: 25, z: 65, w: 4, d: 2, up: "n" }, { kind: "stair", x: 7.5, z: 65, w: 3, d: 2, up: "n" },
+    { kind: "stair", x: 25, z: 64.5, w: 4, d: 1, up: "n" }, { kind: "stair", x: 7.5, z: 64.5, w: 3, d: 1, up: "n" },
     // the Sit: halfway, and higher than you'd think
     { kind: "firepit", x: 18, z: 55.5, id: "sit-fire" }, ...many("bench", [16, 57.5], [20.5, 54.5, 90], [28, 58.5]), { kind: "well", x: 12, z: 56 }, { kind: "tree-oak", x: 10.5, z: 54.5 }, { kind: "sign", x: 21.5, z: 52.5, text: "sign-fork" }, ...many("flowers", [14.5, 60.5], [29.5, 55.5], [30.5, 57.5]), { kind: "log", x: 23, z: 61.5 },
     // west: the plain road, and the dead lamp
     { kind: "lamp-dead", x: 8.5, z: 41.5, id: "road-lamp" }, ...many("rock", [7.5, 40.5], [9.5, 43.5]), ...many("flowers", [10.5, 39.5], [8.5, 38.5]), ...many("mushrooms", [3.5, 33.5], [5.5, 31.5]), { kind: "stump", x: 5.5, z: 34.5 }, { kind: "log", x: 14, z: 48.5, turn: 90 },
     // east: the Hollow
-    { kind: "stair", x: 30, z: 49, w: 2, d: 3, up: "w" }, { kind: "sign", x: 28.5, z: 51.5, text: "sign-hollow" }, ...many("mushrooms", [32.5, 45.5], [39.5, 44.5], [31.5, 38.5], [36.5, 33.5]), ...many("stump", [34.5, 47.5], [38.5, 37.5]), { kind: "boulder", x: 32, z: 36 }, ...many("tree-pine", [30.5, 42.5], [37.5, 48.5], [39.5, 41.5]), { kind: "log", x: 38, z: 35.5 },
-    { kind: "waterfall", x: 42.5, z: 28.5, w: 3, d: 1, y: 1 }, ...many("reeds", [40.5, 32.5], [38.5, 33.5]), { kind: "stair", x: 34, z: 29, w: 2, d: 2, up: "n" },
+    { kind: "stair", x: 29.5, z: 49.5, w: 1, d: 3, up: "w" }, { kind: "sign", x: 28.5, z: 51.5, text: "sign-hollow" }, ...many("mushrooms", [32.5, 45.5], [39.5, 44.5], [31.5, 38.5], [36.5, 33.5]), ...many("stump", [34.5, 47.5], [38.5, 37.5]), { kind: "boulder", x: 32, z: 36 }, ...many("tree-pine", [30.5, 42.5], [37.5, 48.5], [39.5, 41.5]), { kind: "log", x: 38, z: 35.5 },
+    { kind: "waterfall", x: 42.5, z: 28.5, w: 3, d: 1, y: 1 }, ...many("reeds", [40.5, 32.5], [38.5, 33.5]), { kind: "stair", x: 34, z: 28.5, w: 2, d: 1, up: "n" },
     // the bridge over the Natter
-    { kind: "bridge-stone", x: 24, z: 17.5, w: 4, d: 5, y: 2 }, ...many("bush", [18.5, 21.5], [31.5, 21.5]), { kind: "bench", x: 30, z: 20.5 }, ...many("tree-birch", [19.5, 20.5], [32.5, 23.5]), { kind: "stair", x: 24, z: 14, w: 4, d: 2, up: "n" },
+    { kind: "bridge-stone", x: 24, z: 17.5, w: 4, d: 5, y: 2 }, ...many("bush", [18.5, 21.5], [31.5, 21.5]), { kind: "bench", x: 30, z: 20.5 }, ...many("tree-birch", [19.5, 20.5], [32.5, 23.5]), { kind: "stair", x: 24, z: 13.5, w: 4, d: 1, up: "n" },
     // the top: a bench with a view, and a road that has been grown over
     { kind: "bench", x: 39, z: 7.5 }, ...many("tree-oak", [18.5, 5.5], [30.5, 10.5]), ...many("flowers", [35.5, 7.5], [28.5, 6.5], [20.5, 11.5]), { kind: "stump", x: 16.5, z: 10.5 }, { kind: "sign", x: 27.5, z: 5.5, text: "sign-wood" },
     ...many("string-post", [19.5, 4.5], [29.5, 5.5]), { kind: "lamp-dead", x: 21.5, z: .5, id: "far-lamp" },
@@ -258,7 +258,7 @@ export default {
   ],
 
   gates: [
-    { id: "way-round", kind: "gate-wood", x: 16.5, z: 100, w: 1, d: 4, opens: "seen:sit", text: "gate-round" }, // opens once you have sat at the Sit: from then on it's a quick way past the first thicket and the meadow
+    { id: "way-round", kind: "gate-wood", x: 16.5, z: 100, w: 1, d: 4, opens: "seen:sit", text: "gate-round" }, // opens once you have sat at the Sit: from then on it is a quiet way past the first thicket and the meadow, no longer than the road
     { id: "brambles", kind: "bramble-wall", x: 24, z: 3, w: 8, d: 2, opens: "later", text: "gate-brambles" },
   ],
 
@@ -314,7 +314,7 @@ export default {
     { id: "etta", name: "Etta Quick", sheet: "folk/etta", x: 24.5, z: 21.5, face: "s", when: "first-light", until: "one-nil", keeper: { team: [[10, 5], [4, 7]], prize: 150, flag: "beat:etta" } },
     { id: "etta", name: "Etta Quick", sheet: "folk/etta", x: 22.5, z: 6.5, face: "n", when: "one-nil", until: "somebody-home" },
   ],
-  stands: [],
+  stands: [{ id: "pin-cobblet", species: 12, level: 3, x: 25.5, z: 78.5, face: "s", when: "good-morning-post.watch", until: "good-morning-post.pin" }],
 
   finds: [
     { id: "d-log", x: 29.5, z: 100.5, item: "paper", count: 2 },
@@ -332,5 +332,5 @@ export default {
   ],
   rests: [{ id: "sit", x: 18, z: 55.5, r: 2.5, name: "the Sit" }], // sit down here and everybody is as good as new
   lamps: [{ x: 18, z: 55.5, y: .6, radius: 5, flicker: true }],
-  marks: { thicket: [21.5, 90], gatepost: [20.5, 86], sit: [18.5, 57], lamp: [9.5, 41.5], bridge: [24, 21], brambles: [24, 5], view: [39, 8.5] },
+  marks: { foot: [24, 101], pin: [25.5, 79.5], thicket: [21.5, 90], gatepost: [20.5, 86], sit: [18.5, 57], lamp: [9.5, 41.5], bridge: [24, 21], brambles: [24, 5], view: [39, 8.5] },
 };
