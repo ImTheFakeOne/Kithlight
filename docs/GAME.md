@@ -34,8 +34,19 @@ You are a Keeper. Kith live on the sheltered side of the land, the Lee, and only
   signs, lamps, spawns:[{ species, weight, min, max, time? }], music }
 ```
 Cell (x,z) covers x..x+1, z..z+1. Row 0 is the north edge.
-**Engine** (`src/engine/engine.js`): `createEngine(canvas)` gives
-`setMap(map)`, `setTime(hour)`, `follow(x,z)`, `lookAt(x,z,seconds)`, `zoom(level)`, `addSprite({sheet,x,z,y?,face,anim,scale?,glow?})` returning a handle `{x,y,z,face,anim,play(anim,then),tint,alpha,flash,remove()}`, `walkers([{x,z,r}])`, `stir(thicketId,x,z,strength)`, `burst(kind,x,y,z,options)`, `project(x,y,z)` to small-picture pixels, `heightAt(x,z)`, `solid(x,z)`, `render(dt)`, `size`, `overlay` (a 2D canvas the same size as the small picture, for text and menus in the same pixels), `stats`.
+**Engine** (`src/engine/engine.js`): `createEngine(canvas, { atlasUrl, base, quality:'auto'|'high'|'low', decor:0..1 })` gives
+`await setMap(map)`, `setTime(hour)`, `follow(x,z)`, `lookAt(x,z,seconds)`, `lookBack(seconds)`, `zoom(level)` (whole steps nearer or farther), `addSprite({sheet,x,z,y?,face,anim,scale?,glow?,main?})` returning a handle `{x,y,z,face,anim,play(anim,then),tint:[r,g,b],alpha,flash,hidden,setSheet(name),remove()}`, `setSheet(name,canvas)`, `walkers([{x,z,r}])`, `stir(thicketId,x,z,strength)`, `burst(kind,x,y,z,{count,colour,colours,spread,up,size,life})` (leaves, sparks, dust, motes, drops, smoke, snow, shade, stones, hearts), `addLight({x,y,z,colour,radius,flicker,power})` with `remove()`, `clearView([{x,z,r}])`, `openGate(id,open)`, `shake`, `flash(amount,colour)`, `fade(amount,colour)`, `project(x,y,z)` to small-picture pixels, `unproject(px,py)`, `heightAt(x,z)`, `solid(x,z,from)`, `render(dt)` with dt in seconds, `size {w,h,scale}`, `overlay` (a 2D canvas the same size as the small picture, for text and menus in the same pixels; it is cleared when the window changes, see `onresize`), `stats`, `dispose()`.
+
+How the engine draws, for everyone who makes something for it:
+- **Up, along and across are all 24 px a unit.** The camera is a true 45 degree one, but its picture is stretched upwards by the square root of two. So screen y = 24 * (z - y): a ground cell is square, a wall 3 high is 72 px, a sprite is 1:1, and every painting keeps its pixels. Only tops and south faces are seen. A roof that rises 1 while going back 1 covers 48 px.
+- A step of 1 hides 1 cell of ground north of it; a house 5 high hides 5 cells behind it. The followed sprite (`main`, else whoever stands where the camera follows) shows there as a dark silhouette.
+- The camera and every sprite land on whole small pixels. The rest of the movement is a shift of the enlarged picture, so scrolling is smooth; the walker itself may be off by half a small pixel.
+- The small picture is as near 360 high as whole steps allow, never narrower than 320 (a phone held upright gets a tall one). Menus have to fit 320 x 262.
+- Colours are the painted ones at noon; shade is darker and cooler. Light is worked out once for each small pixel from two pictures (colour with glow, direction with kind), so a lamp costs no extra drawing.
+- Cliff lines and shores are cut by the pixel, up to 6 px off the cell line. Walking goes by cells. Where a river crosses an edge the engine draws falls. In maps with `inside:true` it draws the back wall (2 high) and the rims.
+- Loose tree `scale` only picks another drawing, since scaling would break the pixels.
+- Built maps are kept (the last four), so a door back costs nothing. Always give the same map object.
+- `node game/tests/engine.mjs` proves scrolling, depth, silhouettes, thickets, sizes, a lost picture and memory. `tests/look.html?map=bidewell&hour=19&x=22&z=26&atlas=1&sheet=folk/keeper` shows any place.
 **Sprites** (`art/atlas.json`): `{ "folk/hodge": { image:"art/folk-hodge.png", w, h, foot:[x,y], anims:{ idle:{row,frames,fps,loop}, walk:{...} }, faces:5 } }`. Five faces are drawn, one block of rows each, in the order s, se, e, ne, n; west is mirrored. Kith sheets are `kith/<number>`, with idle, walk, attack, hurt, faint, and a `portrait`.
 **Rules** (`src/rules/*.js`): the C# rules of the plugin, the same results for the same seed. Data in `data/*.json`, written by a C# tool from the original so they never drift.
 
