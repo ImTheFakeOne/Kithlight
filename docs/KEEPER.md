@@ -36,7 +36,8 @@ Each works in his own files under game/tools/draw/ (`outfit_<n>.py`, `hair.py`, 
 | `portrait/keeper-head-<m f>` | 2 | 128x128, `moods`: plain, glad, sad, cross |
 | `portrait/keeper-hair-<1..10>-<m f>`, `portrait/keeper-beard-<1..10>-<m f>`, `portrait/keeper-collar-<1..10>`, `portrait/keeper-ground` | 51 | 128x128, in their place on the picture; one frame, or one for each mood; `under` for a layer behind the head |
 
-- Rows are as everywhere: the row of an animation, then s, se, e, ne, n. West is mirrored.
+- Rows are as everywhere: the row of an animation, then s, se, e, ne, n. West is mirrored. `col`, if there is one, is the column an animation begins at, where several share their rows.
+- `glow`: the exact colours that keep their own light at night, the lantern's flame (`glow` in form.py). No choice of colour may be one of them.
 - `head` of a body: `{ "idle": [ [[x, y], one for each frame], one list for each face ], "walk": ... }`, the crown, in pixels from the frame's own corner. Animations that share rows share their points.
 - `head` of a hair or beard: `[x, y]`, the pixel of its own frame that lies on the crown.
 - `under: n` means that the same frames, n rows further down, are the layer behind the body.

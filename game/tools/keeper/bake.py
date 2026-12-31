@@ -11,6 +11,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); ART = os.path.join(HERE, "../../art"); OUT = os.path.join(ART, "keeper"); sys.path.insert(0, os.path.join(HERE, "../draw")); sys.path.insert(0, HERE)
 import colours
 def loop(row, frames, fps, go=True): return dict(row=row, frames=frames, fps=fps, loop=go)
+GLOW = colours.DRAWN["glow"]                                                 # the lantern's flame: these exact colours stay lit at night
 MOVING = ("walk", "run", "throw")                                          # as in game/src/play/keeper-look.js: hair shows `sway` for these, `rest` for the others
 QUICK = ("idle", "walk", "run")                                            # drawn first; until the rest is there it shows the rows of idle
 def movements(K, quick):
@@ -38,7 +39,7 @@ def figure(body, n, quick=False):
         for f in K.FACES:
             for i in range(K.FRAMES[a]): g = K.Figure(body, f, a, i); fr[a, f, i] = np.array(K.body(g, K.outfit(n)).done()); at[a, f, i] = spot(K, g)
     x0, y0, x1, y1 = trim(list(fr.values()), (K.CX, K.GY)); rows = [[fr[a, f, i][y0:y1, x0:x1] for i in range(K.FRAMES[a])] for a in drawn for f in K.FACES]
-    return f"keeper/{body}-{n}", dict(image=save(f"{body}-{n}", rows), w=int(x1 - x0), h=int(y1 - y0), foot=[int(K.CX - x0), int(K.GY - y0)], faces=5, dense=2, anims=anims, head={a: [[[int(at[a, f, i][0] - x0), int(at[a, f, i][1] - y0)] for i in range(K.FRAMES[a])] for f in K.FACES] for a in drawn}, **({"quick": True} if quick else {}))
+    return f"keeper/{body}-{n}", dict(image=save(f"{body}-{n}", rows), w=int(x1 - x0), h=int(y1 - y0), foot=[int(K.CX - x0), int(K.GY - y0)], faces=5, dense=2, anims=anims, head={a: [[[int(at[a, f, i][0] - x0), int(at[a, f, i][1] - y0)] for i in range(K.FRAMES[a])] for f in K.FACES] for a in drawn}, glow=GLOW, **({"quick": True} if quick else {}))
 def on_head(kind, n, sex):
     """Hair or a beard, moved so that the head point is always the same pixel. What never moves is kept once, and a movement gets rows of its own only where it differs from resting or walking."""
     import keeper as K
