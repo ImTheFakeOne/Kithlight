@@ -34,7 +34,7 @@ export class Game {
   // --- starting ---
   begin(save, slot) { this.save = save; this.slot = slot; this.flags = new Set(save.flags); this.last = save.seconds; this.mode = "walk"; this.dress?.(save.look); }
   /** Bidewell at dusk, alive behind the title. You aren't in it yet. */
-  *backdrop() { this.mode = "title"; this.begun = false; this.save = { ...fresh(), flags: ["one-night", "stowaways"], hour: 18.8 }; this.flags = new Set(this.save.flags); yield* this.enter("bidewell", [28.5, 34.5], "n"); this.player.sprite.hidden = true; this.player.solid = false; this.drift = 0; }
+  *backdrop() { this.mode = "title"; this.drift = 0; this.begun = false; this.save = { ...fresh(), flags: ["one-night", "stowaways"], hour: 18.8 }; this.flags = new Set(this.save.flags); yield* this.enter("bidewell", [28.5, 34.5], "n"); this.player.sprite.hidden = true; this.player.solid = false; this.drift = 0; }
   /** Back to the title: nothing of the journey stays. */
   quit() { this.wild.clear(); this.people.clear(); this.player?.remove(); this.follower?.remove(); this.player = this.follower = this.facing = null; this.mode = "title"; }
   *play(save, slot) { this.begin(save, slot); if (this.dressing) { let on = false; this.dressing.finally(() => { on = true; }); yield () => on; } const ok = this.maps[save.map]; yield* this.enter(ok ? save.map : START.map, ok ? [save.x, save.z] : START.at, save.face, true); yield* this.lighten(.6); }

@@ -1,0 +1,17 @@
+// node game/tests/start-check.mjs [picture prefix]   Opens the real page, makes a new Keeper and starts: the title and the world must both be seen, with the Keeper in it. Fails when the picture is black or empty.
+import { open } from './shot.mjs'; const out = process.argv[2], wait = ms => new Promise(r => setTimeout(r, ms)); let bad = 0; const say = (ok, what) => { if (!ok) bad++; console.log((ok ? 'ok    ' : 'WRONG ') + what); };
+const g = await open('index.html?debug=1', 1720, 720), p = g.page;
+/** What the world's own canvas shows, without the interface: how light it is, how many colours, and whether the camera is somewhere. */
+const look = () => p.evaluate(() => { const e = KITH.engine, gl = e.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, d = new Uint8Array(W * H * 4); e.render(0); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); const seen = new Set(); let sum = 0, dark = 0; for (let i = 0; i < d.length; i += 28) { const v = d[i] + d[i + 1] + d[i + 2]; sum += v / 3; if (v < 12) dark++; seen.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); } const n = d.length / 28, q = e.project(KITH.player.x, 0, KITH.player.z); return { light: Math.round(sum / n), black: +(dark / n).toFixed(3), colours: seen.size, camera: Number.isFinite(q.x + q.y), night: e.sky.night }; });
+const check = (r, where) => say(r.camera && r.light > 20 && r.black < .3 && r.colours > 150, `${where} is seen: ${JSON.stringify(r)}`);
+try {
+  await p.waitForFunction('window.KITH?.pages.size > 0 && KITH.player && document.getElementById("first").hidden', { timeout: 90000 }); await wait(2500); check(await look(), 'the town behind the title'); if (out) await p.screenshot({ path: out + 'title.png' });
+  await p.evaluate("[...KITH.pages.values()].at(-1).act({ do: 'new' })"); await p.waitForFunction("KITH.pages.has('maker')", { timeout: 30000 }); await wait(2500); await p.evaluate("KITH.pages.get('maker').act({ do: 'done', name: 'Robin' })");
+  await p.waitForFunction("KITH.mode === 'walk' && KITH.player && KITH.dark === 0", { timeout: 90000 }); await wait(2500); check(await look(), 'the world after Start'); if (out) await p.screenshot({ path: out + 'start.png' });
+  const me = await p.evaluate('({ sheet: KITH.player.sheet, dense: KITH.player.sprite.sheet.d.dense, here: KITH.engine.has(KITH.player.sheet), hidden: KITH.player.sprite.hidden })'); say(me.sheet === 'me' && me.dense === 2 && me.here && !me.hidden, `the Keeper you made stands in it: ${JSON.stringify(me)}`);
+  // A number that isn't one must not blind the camera for good.
+  await p.evaluate("KITH.engine.follow(NaN, 3)"); await wait(600); check(await look(), 'the world after a bad place for the camera');
+  // Simpler light, and then the world's own pixels for figures too: what a slow machine falls back to.
+  await p.evaluate("(() => { const e = KITH.engine; for (let i = 0; i < 320 && e.stats.finer; i++) e.render(.05); })()"); const s = await p.evaluate('KITH.engine.stats'); check(await look(), `the world on a slow machine (low ${s.low}, fine figures ${s.finer})`); if (out) await p.screenshot({ path: out + 'slow.png' });
+} catch (e) { say(false, e.message.slice(0, 300)); }
+const errors = g.log.filter(x => /^(ERROR|error)|WebGL: INV/.test(x) && !/404/.test(x)); say(!errors.length, 'no errors ' + errors.slice(0, 3).join(' / ').slice(0, 400)); await g.close(); console.log(bad ? `${bad} wrong` : 'all good'); process.exit(bad ? 1 : 0);

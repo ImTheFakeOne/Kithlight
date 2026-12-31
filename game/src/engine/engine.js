@@ -98,7 +98,7 @@ o=vec4(1); }` }) }; propMats.set(key, q); return q;
     for (let i = 0; i < picked; i++) { const l = pick[i], f = l.flicker ? 1 - Math.min(1, l.flicker) * .22 * (.5 + .5 * Math.sin(Math.floor(time * 9) * 2.4 + l.seed * 9)) : 1; u.lights.value[i].set(l.x, l.y, l.z, l.radius * (f * .15 + .85)); u.hues.value[i].set(l.colour[0], l.colour[1], l.colour[2], f * (l.power ?? 1) * (l.day ? 1 - sky.night : l.always || l.extra ? .65 + .35 * sky.night : Math.min(1, sky.night * 1.4))); u.warms.value[i] = (l.warm || 0) * Math.min(1, l.power ?? 1); } u.count.value = picked; stats.lights = picked; }
   const axis = { r: new THREE.Vector3(), u: new THREE.Vector3(), c: new THREE.Vector3() }; let left = 0, top = 0, remX = 0, remZ = 0;
   function aim(dt) {
-    const want = T ? T.heightAt(fx, fz) : 0; ground = fresh ? want : ground + (want - ground) * Math.min(1, dt * 7); fresh = false; let gx = fx, gz = fz - ground - .7;
+    const want = T ? T.heightAt(fx, fz) : 0; ground = fresh || !Number.isFinite(ground) ? want : ground + (want - ground) * Math.min(1, dt * 7); fresh = false; let gx = fx, gz = fz - ground - .7;
     if (look) { look.t = Math.min(look.t + dt, look.long); const k = look.long ? look.t / look.long : 1, e = k * k * (3 - 2 * k), tx = look.back ? gx : look.x, tz = look.back ? gz : look.z; gx = look.x0 + (tx - look.x0) * e; gz = look.z0 + (tz - look.z0) * e; if (look.back && k >= 1) look = null; }
     if (T && !map.free) { const vw = size.w / PX, vh = size.h / PX; gx = T.w <= vw ? T.w / 2 : Math.max(vw / 2, Math.min(T.w - vw / 2, gx)); gz = T.h <= vh ? T.h / 2 - .5 : Math.max(vh / 2 - T.height[0], Math.min(T.h - vh / 2 - T.height[(T.h - 1) * T.w], gz)); } cx = gx; cz = gz;
     let sx = 0, sz = 0; if (shake.t > 0) { shake.t -= dt; const k = shake.s * Math.max(0, shake.t); sx = Math.sin(time * 71) * k; sz = Math.cos(time * 57) * k; }
@@ -120,7 +120,7 @@ o=vec4(1); }` }) }; propMats.set(key, q); return q;
       const foot = (x, z) => t.solids.some(s => x >= s.x0 - .2 && x < s.x1 + .2 && z >= s.z0 - .2 && z < s.z1 + .3) || t.ramps.some(r => x > r.x0 - .2 && x < r.x1 + .2 && z > r.z0 - .3 && z < r.z1 + .3), grown = thickets.build(t, foot, options.decor ?? m.decor ?? 1); if (grown) { P.world.push(grown.mesh); P.shade.push(grown.dark); }
       if (gone || turn !== asked) { drop(P); return api; } enter(P); light.u.void_.value.set(...voidOf(m)); return api;
     },
-    setTime(h) { hour = h; }, get hour() { return hour; }, follow(x, z) { fx = x; fz = z; }, zoom(level) { zoomed = level | 0; fit(); },
+    setTime(h) { hour = h; }, get hour() { return hour; }, follow(x, z) { if (Number.isFinite(x + z)) { fx = x; fz = z; } /* a camera that is nowhere sees nothing, for good */ }, zoom(level) { zoomed = level | 0; fit(); },
     lookAt(x, z, seconds = 1) { look = { x, z: z - (T ? T.heightAt(x, z) : 0) - .7, x0: cx, z0: cz, t: 0, long: seconds }; }, lookBack(seconds = .6) { if (look) look = { x0: cx, z0: cz, t: 0, long: seconds, back: true }; },
     /** Loads and reads sheets ahead: a promise for when all can be drawn. has(name) asks without waiting. */
     want: (names, quiet) => sprites.want(names, quiet), has: name => sprites.has(name),
