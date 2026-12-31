@@ -101,7 +101,7 @@ export function body(m, key, o) {
   const ye = snap(H - .2), ze = snap(zf + ov), yr = snap(H + rise), hp = px(yr - ye + ze - z), wp = px(w + ov * 2), X0 = snap(x - wp / 48), X1 = X0 + wp / U, rr = region(key + ':roof', () => { const p = roofFront(wp, hp, ramp, { seed: key, sag: o.sag, moss: o.moss, style: o.style, wob: o.wob, arch: o.arch }); if (o.onRoof) o.onRoof(p); return p; });
   const zr = snap(ze - (hp / U - (yr - ye))); m.quad([X0, ye, ze], [X1, ye, ze], [X1, yr, zr], [X0, yr, zr], rr);
   // the unseen back: never higher on screen than the ridge
-  const s = region('hull', () => new Pix(4, 4, 0x47344d)), yb = yr - .15, zb = Math.max(zf - d, zr - yr + H + .1); m.hull(x0, 0, zb, w, H - .1, zf - zb); const q = o.style === 'thatch' ? 1 : 0; m.quad([X1 - q, ye, zb], [X0 + q, ye, zb], [X0 + q, yb, zr], [X1 - q, yb, zr], s); if (q) return { zf, ze, zr, yr, ye }; m.quad([X0 + .1, ye, zb], [X0 + .1, ye, zf], [X0 + .1, yb - .1, zr], [X0 + .1, yb - .1, zr], s); m.quad([X1 - .1, ye, zf], [X1 - .1, ye, zb], [X1 - .1, yb - .1, zr], [X1 - .1, yb - .1, zr], s);
+  const s = region('hull', () => new Pix(4, 4, 0x47344d)), yb = yr - .15, zb = Math.max(zf - d, zr - yr + H + .4); m.hull(x0, 0, zb, w, H - .1, zf - zb); const q = o.style === 'thatch' ? 1 : 0; m.quad([X1 - q, ye, zb], [X0 + q, ye, zb], [X0 + q, yb, zr], [X1 - q, yb, zr], s); if (q) return { zf, ze, zr, yr, ye }; m.quad([X0 + .1, ye, zb], [X0 + .1, ye, zf], [X0 + .1, yb - .1, zr], [X0 + .1, yb - .1, zr], s); m.quad([X1 - .1, ye, zf], [X1 - .1, ye, zb], [X1 - .1, yb - .1, zr], [X1 - .1, yb - .1, zr], s);
   return { zf, ze, zr, yr, ye };
 }
 // a gable facing the player, its roof running back `len`
