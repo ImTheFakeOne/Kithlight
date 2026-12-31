@@ -33,3 +33,6 @@ def strap_belt(b, g, y=36.2, h=1.2, bias=-.06, buckle=True):
     if buckle and g.face in ("s", "se", "e"): X, Y = g.hips((dict(s=-.2, se=2.7, e=3.4)[g.face], y - 1.35 + sag))[0]; b.dab(X, Y, "cddddcb\nd=====b\nd=.dd.b\nc=-..-b\nc.....a\nbcbbbba" if g.face != "e" else ".bdc\nbdcb\nda.b\ncd.b\nca.b\nbcba", BK)
 def pocket(b, P, x, y, w=2.0, h=4.4, bias=0.):
     X, Y = P((x, y))[0]; b.lay(F("leather", bias - .06).shape([(X - w, Y, 1), (X + w, Y, 1), (X + w + .2, Y + h * .7), (X + w * .7, Y + h), (X - w * .7, Y + h), (X - w - .2, Y + h * .7)], 1.8, .9)); b.lay(F("leather", bias + .02, line=.3).shape([(X - w - .2, Y - .3, 1), (X + w + .2, Y - .3, 1), (X + w + .2, Y + h * .32), (X, Y + h * .58), (X - w - .2, Y + h * .32)], 1.2)); b.dab(X, Y + h * .38, "ab\nbc", ST)
+def knee(g):
+    """How far forward the front knee reaches, in g.hips units: cloth that hangs in front (skirt, apron) must go at least this far."""
+    return max((l["knee"][0] + 2.7 * l["r"] - g.p.lean * g.turn) / g.wide(l["knee"][1]) for l in g.leg.values()) if g.face in ("se", "e") else -99
