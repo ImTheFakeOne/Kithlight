@@ -113,4 +113,5 @@ def hat(b, g):
     """The beaded band; a ring in the ear."""
     P = g.head; q = dict(s=((-5, 15), (-2.6, 13.9), (0, 13.5), (2.6, 13.9), (5, 15)), se=((-5.6, 15.9), (-2, 15), (1.6, 13.9), (4.8, 13.4)), e=((-5.6, 16), (-1.6, 15.2), (2, 14.2), (4.2, 13.5)), ne=((-5.6, 15.6), (-1, 15.4), (2.6, 14.4), (4.6, 13.6)), n=((-5.2, 15), (0, 15.8), (5.2, 15)))[g.face]
     f = Form("wool-y", line=.4, shade=.16, bias=.08).tube(P(*q), [.62] * len(q)); b.lay(f); m = f.on & ((XX.astype(int) + 1) % 4 < 2) & np.roll(f.on, 1, 0) & np.roll(f.on, -1, 0); b.mat[m] = ID["rug"]; b.fix[m] = 4
+    if g.face == "s": x, y = P((5.0, 36.0))[0]; b.lay(Form("wool-y", line=.4, shade=.1, bias=.06).tube([(x - 1.0, y), (x + 1.0, y + .1)], [.62, .62]))                                     # the plait is tied in yellow
     for x, y in dict(s=((-4.9, 21.4), (4.9, 21.4)), se=((-3, 21.6),), e=((-1.1, 21.6),), ne=((1.2, 21.6),), n=())[g.face]: b.dab(*P((x, y))[0], ".b.\na.b\n.b.", GEM)
