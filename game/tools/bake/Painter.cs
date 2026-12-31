@@ -70,12 +70,16 @@ static class Painter
         }
         for (int e = 0; e < cells; e++) if (line2.P[e] != 0) pix.P[e] = line2.P[e];
         // Eyes, by hand rules
+        var eyes = new List<(float X, float Y, float W, float H, float Turn, (int, int) Iris)>();
         foreach (var eye in g.Eyes.OrderBy(q => View(q.C, q.Part).Z))
         {
             var look = Vector3.TransformNormal(Vector3.TransformNormal(eye.Look, pose.M[eye.Part]), root); float facing = look.Z * .93f + look.Y * .37f; if (facing < .12f) continue; var c = View(eye.C, eye.Part); float r = eye.R * s; float front = c.Z + eye.R * 1.3f;
             int ok = 0, all = 0; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { if (i * i + j * j > 5) continue; all++; int X = (int)(c.X + i * r * K * .36f * MathF.Max(.4f, facing)), Y = (int)(c.Y + j * r * eye.Tall * K * .36f); if (X >= 0 && Y >= 0 && X < W && Y < H && zb[Y * W + X] < front) ok++; } if (ok < all * .5f) continue;
-            Eye(pix, c.X / K, c.Y / K, 2 * r * MathF.Min(1, .38f + .68f * facing), 2 * r * eye.Tall * .92f, look.X, Pal.Place(eye.Iris, k.Own), pose.Shut, fx);
+            eyes.Add((c.X / K, c.Y / K, 2 * r * MathF.Min(1, .38f + .68f * facing), 2 * r * eye.Tall * .92f, look.X, Pal.Place(eye.Iris, k.Own)));
         }
+        // Two eyes never run together: there is always skin between them
+        if (eyes.Count == 2 && MathF.Abs(eyes[0].Y - eyes[1].Y) < 4) { var (a, b) = eyes[0].X < eyes[1].X ? (eyes[0], eyes[1]) : (eyes[1], eyes[0]); float want = MathF.Round(MathF.Max(1, a.W)) / 2 + MathF.Round(MathF.Max(1, b.W)) / 2 + (a.W + b.W > 5 ? 2 : 1), have = b.X - a.X; if (have < want) { float q = (want - have) / 2; if (a.W + b.W > 7 && q > .6f) { a.W -= 1; b.W -= 1; q -= .5f; } a.X -= q; b.X += q; } eyes = [a, b]; }
+        foreach (var e in eyes) Eye(pix, e.X, e.Y, e.W, e.H, e.Turn, e.Iris, pose.Shut, fx);
         // A mouth is one or two pixels of shaded skin
         if (g.MouthPart >= 0 && !portrait)
         {

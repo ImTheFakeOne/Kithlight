@@ -8,10 +8,10 @@ static class Pal
     static Vector3[] lab = [];
     // Long ramps to shade along. Neighbours are one step of light apart.
     static readonly string[] shade = [
-        "stone: ink1 ink2 stone1 stone2 stone3 stone4 stone5 stone6 light", "slate: ink1 ink2 slate1 slate2 slate3 slate4 snow light", "earth: ink1 ink2 earth1 earth2 earth3 earth4 earth5 earth6 light",
+        "stone: ink1 ink2 stone1 stone2 stone3 stone4 stone5 stone6 light", "slate: ink1 ink2 slate1 slate2 slate3 slate4 snow", "earth: ink1 ink2 earth1 earth2 earth3 earth4 earth5 earth6 light",
         "wood: ink1 ink2 wood1 wood2 wood3 skin4 skin5 skin6", "grass: ink1 pine1 grass1 grass2 grass3 grass4 grass5 grass6 light", "pine: ink1 pine1 pine2 pine3 mint2 mint3 water6 snow", "teal: ink1 pine1 pine2 mint1 mint2 mint3 water6 snow",
         "water: ink1 ink2 water1 water2 water3 water4 water5 water6 snow", "roof: ink1 ink2 roof1 roof2 roof3 roof4 skin5 skin6", "fire: ink2 roof1 roof2 fire1 fire2 fire3 fire4 light", "gold: ink1 ink2 earth1 gold1 gold2 fire3 fire4 light",
-        "violet: ink1 ink2 violet1 violet2 violet3 violet4 snow light", "rose: ink1 ink2 rose1 rose2 rose3 rose4 light", "skin: ink1 ink2 skin1 skin2 skin3 skin4 skin5 skin6 light", "ink: ink1 ink1 ink2 ink3 stone1 stone2 stone3", "night: ink1 ink1 violet1 slate1 slate2 slate3 slate4" ];
+        "violet: ink1 ink2 violet1 violet2 violet3 violet4 snow", "rose: ink1 ink2 rose1 rose2 rose3 rose4 light", "skin: ink1 ink2 skin1 skin2 skin3 skin4 skin5 skin6 light", "ink: ink1 ink1 ink2 ink3 stone1 stone2 stone3", "night: ink1 ink1 violet1 slate1 slate2 slate3 slate4" ];
     public static void Load(string file)
     {
         using var d = JsonDocument.Parse(File.ReadAllText(file)); foreach (var c in d.RootElement.GetProperty("colors").EnumerateObject()) { Name[c.Name] = Rgb.Count; Rgb.Add(Convert.ToUInt32(c.Value.GetString()![1..], 16)); }

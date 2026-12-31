@@ -3,7 +3,7 @@ namespace Bake;
 static class Swaps
 {
     public static readonly Dictionary<string, int[]> Base = new();
-    static int[] Off(string names) => names.Split(' ').Select(n => { uint c = Pal.Rgb[Pal.Name[n]]; return Pal.Add((c & 255) > 0 ? c - 1 : c + 1); }).ToArray();
+    static int[] Off(string names) => names.Split(' ').Select(n => { uint c = Pal.Rgb[Pal.Name[n]]; do c -= 1; while (Pal.Rgb.Contains(c)); return Pal.Add(c); }).ToArray();
     static int[] N(string names) => names.Split(' ').Select(n => Pal.Name[n]).ToArray();
     public static readonly Dictionary<string, (string Name, string Ramp)[]> Choices = new()
     {

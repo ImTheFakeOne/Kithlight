@@ -11,6 +11,8 @@ sealed record Look
     public float Up = .92f, Lean = .42f; // how much of height, and of depth, is seen
     public float Line = .075f;       // depth step that earns an inner line
     public float Swing = 1;          // how far limbs move
+    public float Grow = 1;           // larger than life
+    public string Mood = "plain";     // for portraits: plain, glad, sad, cross
     public float EyeOut = 1;         // eyes further apart
     public (uint, uint)[] SkipPair = []; // shapes of two colours to leave out
     public bool Still, Plain;        // Plain: no brows or mouth, which only smudge a small face
@@ -49,6 +51,12 @@ sealed class Rig
         for (int i = 0; i < n; i++) P[i] = Charm(m.V[i].P + m.V[i].N * k.Fat * (Size[Comp[i]] < .5f ? 1 : .3f), m.V[i].Part);
         for (int i = 0; i < Eyes.Count; i++) { var e = Eyes[i]; e.C.X *= k.EyeOut; e.C = Charm(e.C, e.Part); if (headOf[e.Part] >= 0) e.R *= k.Head; e.R *= k.Eye; Eyes[i] = e; }
         if (MouthPart >= 0) { Mouth = Charm(Mouth, MouthPart); var skull = Enumerable.Range(0, Comps).Where(c => PartOf[c] == MouthPart).MaxBy(c => Size[c] < .4f && !Gone[c] && Bias[c] == 0 ? Vector3.Dot(m.V[by[c][0]].C, new(1)) * 0 + (c == Enumerable.Range(0, Comps).First(q => PartOf[q] == MouthPart) ? 1 : 0) : -1); SkinColor = Tint[skull].A; }
+        // Moods bend the brows and the mouth, which are the only thin tubes on a face
+        if (k.Mood != "plain") for (int c = 0; c < Comps; c++)
+        {
+            var g = by[c]; if (g.Length != 17 || !InHead[PartOf[c]] || Bias[c] is < .03f or > .07f) continue; var mid = g.Aggregate(Vector3.Zero, (s, i) => s + P[i]) / g.Length; float half = g.Max(i => MathF.Abs(P[i].X - mid.X)); bool mouth = MathF.Abs(mid.X) < .03f; float u = k.Head * .06f;
+            foreach (int i in g) { float x = (P[i].X - mid.X) / half; if (mouth) P[i].Y += u * (k.Mood == "glad" ? x * x * .75f - .25f : k.Mood == "sad" ? -x * x * .8f + .3f : -x * x * .45f + .1f); else { float inner = -x * MathF.Sign(mid.X); P[i].Y += u * (k.Mood == "glad" ? .35f : k.Mood == "sad" ? inner * .55f + .25f : -inner * .60f - .15f); } }
+        }
         Pivot = m.Parts.Select((q, i) => Charm(q.Pivot, i)).ToArray(); Height = P.Max(p => p.Y);
         // What stands on the ground stays there while the rest breathes
         var low = new float[np]; Array.Fill(low, 9); for (int i = 0; i < n; i++) low[m.V[i].Part] = MathF.Min(low[m.V[i].Part], P[i].Y); var tree = (float[])low.Clone(); for (int i = np - 1; i > 0; i--) if (m.Parts[i].Parent > 0) tree[m.Parts[i].Parent] = MathF.Min(tree[m.Parts[i].Parent], tree[i]);
