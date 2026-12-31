@@ -57,4 +57,17 @@ kkkkkkkkk
 kkkkkkkkk
 .kdggddk.
 ..kkkkk..`),
+  run: { key: { k: 'ink2', n: 'wood2', N: 'wood3', l: 'earth5', s: 'earth4' }, w: 12, h: 12, art: `
+....kkkkkk..
+....kllllk..
+....knNNnk..
+....knNnnk..
+....knNnnk..
+...knNNnk...
+.kkknNNnk...
+knNNNNnnk...
+knNNnnnnnk..
+kkkkkkkkkk..
+ksskksskkk..
+.kk..kk.....`.trim().split('\n') },
 };
