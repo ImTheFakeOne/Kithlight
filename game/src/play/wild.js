@@ -31,7 +31,10 @@ export class Wild {
   /** Puts somebody somewhere you can't see, if a zone near you has room. */
   fill(first) {
     const g = this.game, p = g.player, zones = (g.map.zones ?? []).filter(z => this.spots.get(z.id)?.length && p.x > z.x - 14 && p.x < z.x + z.w + 14 && p.z > z.z - 14 && p.z < z.z + z.h + 14); if (!zones.length) return; const zone = zones[Math.floor(g.random() * zones.length)], here = this.all.filter(a => a.zone === zone); if (here.length >= zone.roam) return;
-    const l = this.spots.get(zone.id), at = l[Math.floor(g.random() * l.length)], d = Math.hypot(at.x - p.x, at.z - p.z); if (d > FAR || d < (first ? 5 : 8) || !first && g.sees(at.x, at.z) || this.all.some(a => Math.hypot(a.x - at.x, a.z - at.z) < 1.5)) return;
+    let l = this.spots.get(zone.id), at = l[Math.floor(g.random() * l.length)], d = Math.hypot(at.x - p.x, at.z - p.z), out = null;
+    // Where you can see all of it, they step out of the growth.
+    if (!first && d < FAR && g.sees(at.x, at.z)) { l = l.filter(c => (out = this.thicketAt(c.x, c.z)) && Math.hypot(c.x - p.x, c.z - p.z) > 4.5); if (!l.length) return; at = l[Math.floor(g.random() * l.length)]; d = 9; out = this.thicketAt(at.x, at.z); g.engine.stir(out.id, at.x, at.z, .7); }
+    if (d > FAR || d < (first ? 5 : 8) || this.all.some(a => Math.hypot(a.x - at.x, a.z - at.z) < 1.5)) return;
     const draw = () => roamer(g.map, zone.id, { time: g.time, seed: newSeed() }), k = draw(); if (!k) return; const n = { Pair: 2, Family: 2, Flock: 3 }[getSpecies(k.species).company] ?? 1, many = Math.min(zone.roam - here.length, 1 + Math.floor(g.random() * n));
     for (let i = 0; i < many; i++) { let kith = k, at2 = at; if (i) { for (let t = 0; t < 10; t++) { kith = draw(); if (kith.species === k.species) break; } if (kith.species !== k.species) break; at2 = g.ground.nearest(at.x + (i === 1 ? 1.2 : -1.2), at.z + .6, (x, z) => g.ground.reach(x, z) && !this.all.some(a => Math.hypot(a.x - x, a.z - z) < .7)); } const r = new Roamer(g, kith, zone, at2); if (first) r.alpha = 1; this.all.push(r); }
   }

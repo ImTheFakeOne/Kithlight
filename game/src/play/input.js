@@ -46,4 +46,4 @@ export class Input {
   }
 }
 /** The word for a button, as the player sees it. */
-export function nameOf(input, n) { const k = { ok: "E", back: "Esc", menu: "Tab", run: "Shift", fast: "F", map: "M", team: "T" }, p = { ok: "A", back: "B", menu: "Start", run: "X", fast: "LT", map: "Back", team: "Y" }; return input.device === "pad" ? p[n] : input.device === "touch" ? (n === "ok" ? "A" : "B") : k[n]; }
+export function nameOf(input, n) { const k = { ok: "E", back: "Esc", menu: "Tab", run: "Shift", fast: "F", map: "M", team: "T", bag: "I", prev: "Q", next: "R", up: "W", left: "A", down: "S", right: "D" }, p = { prev: "LB", next: "RB", ok: "A", back: "B", menu: "Start", run: "X", fast: "LT", map: "Back", team: "Y" }; return input.device === "pad" ? p[n] : input.device === "touch" ? (n === "ok" ? "A" : n === "back" || n === "menu" ? "B" : undefined) : k[n]; }
