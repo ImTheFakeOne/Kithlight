@@ -258,7 +258,7 @@ export default {
   ],
 
   gates: [
-    { id: "way-round", kind: "gate-wood", x: 16.5, z: 100, w: 1, d: 4, opens: "seen:sit", text: "gate-round" }, // opens once you have sat at the Sit: from then on it's a quick way past the first thicket and the meadow
+    { id: "way-round", kind: "gate-wood", x: 16.5, z: 100, w: 1, d: 4, opens: "seen:sit", text: "gate-round" }, // opens once you have sat at the Sit: from then on it is a quiet way past the first thicket and the meadow, no longer than the road
     { id: "brambles", kind: "bramble-wall", x: 24, z: 3, w: 8, d: 2, opens: "later", text: "gate-brambles" },
   ],
 

@@ -140,7 +140,7 @@ export const QUESTS = [
       { id: "home", kind: "talk", target: "tallow", map: "dawdle", tracker: "Talk to Tallow", say: [
         ask("tallow", "Well. Somebody's home.", ["Who?", "tallow", "I'd rather not say. I'd rather not be wrong."], ["Then let's knock.", "tallow", "Tomorrow. It's a big door, and we're all rather small."]),
         p("etta", "Tomorrow! First thing! I'll be here at four!"),
-        p("tallow", "Take me back to town, the quick way, by the Sit. I don't feel like talking, and I'd like some company while I don't."),
+        p("tallow", "Take me back to town, the quiet way, by the Sit. I don't feel like talking, and I'd like some company while I don't."),
       ] },
       { id: "silas", kind: "talk", target: "silas", map: "bidewell", hour: 21, tracker: "Go back to Bidewell. Who's by the lamp?", say: [
         p("silas", "Oh! Good evening. I come out for the air, and my hand goes up, and there's nothing in it."),
