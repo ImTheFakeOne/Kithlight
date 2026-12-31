@@ -1,5 +1,6 @@
 """The Keeper's six bodies, the way they stand and move, and the tool that joins body, outfit, hair and beard. See README.md.
 python3 keeper.py show out.png [body=m2,f1|all] [outfit=1] [hair=1] [beard=0] [face=s,se,e,ne,n|all] [anim=idle|walk] [zoom=4] [black=1]
+python3 keeper.py bake folder body=f2 outfit=1               the sheet, and its atlas entry on the screen
 python3 keeper.py body out.png body=f2 outfit=1 face=s        one transparent picture at 1x, bald (add hair=1 beard=2 for more)"""
 import sys, importlib
 from math import sqrt, cos, sin
@@ -26,10 +27,10 @@ class Pose:
         p.anim, p.k, p.walk = anim, k, anim == "walk"; w = max(m["sh"], m["hi"] * .97); ft = m["feet"]
         if p.walk:
             p.bob = [.5, 1, 0, .5, 1, 0][k]; p.breath = 0; p.ph = [1, .7, 0, -1, -.7, 0][k]; p.air = [1, 1.3, 1.1, 1, 1.3, 1.1][k]; p.sway = [-1, -.6, .4, 1, .6, -.4][k]; p.lean = 0; p.legs = {}; p.hands = {}
-            for side, q in ((1, k), (-1, (k + 3) % 6)): f, h, r = STRIDE[q]; p.legs[side] = (f, side * 2.2 * ft, h, r); p.hands[side] = (SWING[q] + 1.5, side * 7.6 * w, 19.8 + m["up"] + abs(SWING[q]) * .3)
+            for side, q in ((1, k), (-1, (k + 3) % 6)): f, h, r = STRIDE[q]; p.legs[side] = (f, side * 2.2 * ft, h, r); p.hands[side] = (SWING[q] * (.8 if side == -1 else 1) + 1.3, side * 7.6 * w, 19.8 + m["up"] + abs(SWING[q]) * .3)
         else:
             t = [0, .5, 1, .5][k]; p.bob = 0; p.breath = t * .5; p.ph = 0; p.air = [.1, .25, .4, .3][k]; p.sway = [0, .15, .3, .2][k]; p.lean = -.7
-            p.legs = {1: (3.4, 4.1 * ft, 2.6, 0), -1: (-1, -2.7 * ft, 2.6, 0)}; p.hands = {1: (3.2, 8 * w, 19.4 + m["up"] + t * .3), -1: (1.9, -7.6 * w, 20.4 + m["up"] + t * .4)}
+            p.legs = {1: (3.4, 4.1 * ft, 2.6, 0), -1: (-1, -2.7 * ft, 2.6, 0)}; p.hands = {1: (3.2, 8 * w, 19.4 + m["up"] + t * .3), -1: (.9, -7.6 * w, 20.1 + m["up"] + t * .4)}
 HS = .83                                                   # heads and hair are drawn at 1; this is their size on the body
 class Figure:
     """Everything a part needs to know: g.face, g.p (pose), g.m (measures), g.sex, g.limb[side], g.leg[side], and the frames that place your drawing:
@@ -64,9 +65,10 @@ def boot(b, g, side, stuff="boot", top=.3, cuff="leather"):
         n = face == "n"; drop = max(0, -pitch) * 1.4; x, y = A[0] + side * (.5 if not n else .2), A[1] + (.2 if n else 0); t = 3.9 - drop * .8 if not n else 2.5 - drop * .2; w = (1.95 if not n else 1.7) * z
         foot.shape([(x - 1.35 * z, y - 1.2), (x + 1.35 * z, y - 1.2), (x + w, y + t - 1.4), (x + w - .25, y + t, 1), (x - w + .25, y + t, 1), (x - w, y + t - 1.4)], 1.9, .95)
         if not n: foot.fold([(x - 1.6, y + t - 1.9), (x, y + t - 2.4), (x + 1.6, y + t - 1.9)], .3, -.3, 0)
-    else:                                              # in profile: heel block, arch, instep, toe
-        u = [(-1.35, 1.6), (-1.75, -.6), (-1.6, -2.55, 1), (-.1, -2.55, 1), (.4, -2.2), (1.7, -2.55, 1), (4.2, -2.55, 1), (4.7, -1.7), (3.7, -.7), (1.9, .2), (1.35, 1.7)]; k = (1 if face == "e" else 1.12) * z
-        foot.shape([(*g.at(l["f"] + k * (a[0] * c - a[1] * q), l["s"], l["h"] + a[0] * q + a[1] * c), *a[2:]) for a in u], 1.8, .95)
+    else:                                              # in profile: heel, instep and a round toe on a flat sole
+        F = lambda u, v: g.at(l["f"] + z * (u * c - v * q), l["s"], l["h"] + u * q + v * c); u = 1. if face == "e" else 1.12
+        foot.tube([F(-.7, 1.2), F(-.4, -.8), F(1.2 * u, -1.0), F(3.4 * u, -1.35)], [1.5 * z, 1.75 * z, 1.55 * z, 1.25 * z]); foot.tube([F(.1, .6), F(1.8 * u, -.6)], [1.5 * z, 1.4 * z])
+        foot.shape([(*F(-2.0, -1.6), 1), (*F(-1.9, -2.6), 1), (*F(.2, -2.6), 1), (*F(.7, -2.3), 1), (*F(1.6, -2.6), 1), (*F(4.3 * u, -2.55), 1), F(4.6 * u, -1.8), (*F(3.6 * u, -1.2), 1)], 1, .6)
     shaft = Form(stuff, bias=dim, line=0, shade=0).tube([m0, m1, A], [2.25 * r, 2.1 * r, 1.5 * r]).fold([(A[0] - 2, A[1] - 1.9), (A[0] + 1.6, A[1] - 1.2)], .5, -.3)
     if face in ("n", "ne"): b.lay(foot); b.lay(shaft)
     else: b.lay(shaft); foot.line = .12; foot.shade = 0; b.lay(foot)
@@ -84,7 +86,9 @@ def hand(b, g, side, stuff="skin"):
     """Thumb and fingers: the left closed round the lantern's ring, the right half open. stuff="leather" for a glove."""
     a = g.limb[side]; v, w = np.array(a["dir"]), np.array(a["wrist"]); f = Form(stuff, line=.4, shade=.12); e = w + v * 1.5; k = .55 + .45 * a["r"]; f.tube([tuple(w), tuple(e)], [1.15 * k, 1.45 * k])
     if side == 1: f.tube([tuple(e), tuple(e + (0, .8))], [1.5 * k, 1.3 * k]); b.lay(f); b.dab(e[0], e[1] - .3, "+.-..=\n.-.-.-\n-+-+-=\n=-=-=#", {})
-    else: f.tube([tuple(e), tuple(e + v * 1.5 + (.2, .2))], [1.4 * k, .9 * k]); b.lay(f); b.dab(e[0] + v[0], e[1] + v[1] * .6, "+.-.-\n.-+--\n.-.-=\n..=.=", {})
+    else:                                              # the fingers hang, whatever the forearm does
+        d = v * .35 + (.1, .75); d = d / np.hypot(*d); e = w + v * .9 + d * .4; f = Form(stuff, line=.4, shade=.12).tube([tuple(w), tuple(e)], [1.15 * k, 1.4 * k]).tube([tuple(e), tuple(e + d * 1.5), tuple(e + d * 2.3 - v * .3)], [1.4 * k, 1.25 * k, .7 * k]); b.lay(f)
+        b.dab(e[0] + d[0] * 1.3, e[1] + d[1] * 1.1, "+.-.-\n+-.-=\n.-.-=\n.=.=.", {}, on=stuff)
 def lantern(b, g):
     """Wrought iron: a ring, a vented cap, a caged flame, a heavy foot. Always in the left hand."""
     a = g.limb[1]; dim = -.04 if a["far"] else 0; v = a["dir"]; x = round((a["wrist"][0] + v[0] * 1.5 + (0 if g.face in "sn" or not g.p.walk else [.6, .3, -.3, -.6, -.3, .3][g.p.k])) * 2) / 2; y = round((a["wrist"][1] + v[1] * 1.5 + .3) * 2) / 2; F = lambda **k: Form("iron", bias=dim, **k)
@@ -146,7 +150,22 @@ def show(path, body="m2", outfit="1", hair="1", beard="0", face="all", anim="idl
         if black == "1": a = np.array(c); a[a[..., 3] > 0, :3] = 12; c = Image.fromarray(a)
         im.alpha_composite(c, (i % nc * w, i // nc * h))
     im.resize((im.width * int(zoom), im.height * int(zoom)), 0).save(path)
+def bake(folder, body="m2", outfit="1"):
+    """One sheet as the game wants it: idle then walk, five rows each. Prints its atlas entry, with the pixel on the skull (crown, middle) for every frame."""
+    name = f"{body}-{outfit}"; fr, head = {}, {}
+    for a, n in FRAMES.items():
+        for f in FACES:
+            for i in range(n): g = Figure(body, f, a, i); fr[a, f, i] = body_picture(g, outfit); head[a, f, i] = g.head_at
+    bb = [i.getbbox() for i in fr.values()]; m = max(max(CX - q[0], q[2] - CX) for q in bb); y0, y1 = min(q[1] for q in bb), max(q[3] for q in bb); w, h = 2 * m, y1 - y0; row = 0; im = Image.new("RGBA", (w * 6, h * 10)); anims, pts = {}, {}
+    for a, n in FRAMES.items():
+        anims[a] = dict(row=row, frames=n, fps=3.5 if a == "idle" else 9, loop=True); pts[a] = []
+        for f in FACES:
+            for i in range(n): im.paste(fr[a, f, i].crop((CX - m, y0, CX + m, y1)), (i * w, row * h)); ox, oy = head[a, f, i]; pts[a].append([int(m + ox * S), int(GY - 98 + oy * S - y0)])
+            row += 1
+    im.save(f"{folder}/keeper-{name}.png", optimize=True); import json; print(json.dumps({f"keeper/{name}": dict(image=f"art/keeper-{name}.png", w=w, h=h, foot=[m, GY - y0], dense=2, faces=5, anims=anims, head=pts)}))
+def body_picture(g, o): return body(g, outfit(o)).done()
 if __name__ == "__main__":
     a = dict(x.split("=") for x in sys.argv[3:])
     if sys.argv[1] == "show": show(sys.argv[2], **a)
     if sys.argv[1] == "body": person(a.get("body", "m2"), a.get("outfit", "1"), a.get("face", "s"), a.get("anim", "idle"), int(a.get("frame", 0)), int(a.get("hair", 0)), int(a.get("beard", 0))).save(sys.argv[2])
+    if sys.argv[1] == "bake": bake(sys.argv[2], **a)
