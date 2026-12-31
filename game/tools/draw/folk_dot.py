@@ -91,8 +91,8 @@ def collar(b, g):
 TIE = []
 def _hair(h, w):
     from hair import Hair, line, plait, drift
-    q = Hair(h, mass=.42, shine=.30); q.scalp(line(.60, .76, back=1.4), k=-.2); part = 0
-    for i, (a, t1) in enumerate(((-60, .90), (-46, .74), (-32, .80), (-18, .70), (-4, .77), (10, .69), (24, .78), (38, .72), (52, .82), (64, .92))): q.lock([(a * .6, .10, 1.08), (a * .95, .40, 1.12), (a, t1, 1.05)], [.7, .86, .16], k=.05 + .075 * (-1) ** i, tip=.05)     # the fringe, cut by eye
+    q = Hair(h, mass=.42, shine=.30); q.scalp(line(.54, .70, back=1.4), k=-.2); part = 0
+    for i, (a, t1) in enumerate(((-60, .70), (-46, .63), (-32, .69), (-18, .61), (-4, .68), (10, .60), (24, .69), (38, .63), (52, .70), (64, .72))): q.lock([(a * .6, .10, 1.08), (a * .95, .40, 1.12), (a, t1, 1.05)], [.7, .86, .16], k=.05 + .075 * (-1) ** i, tip=.05)     # the fringe, cut by eye
     for i, az in enumerate(range(-160, 181, 32)):
         s = 1 if az > 0 else -1; q.lock([(s * 6, .06 + .02 * (i % 2), 1.10), (az, .5, 1.13), (az * .55 + s * 50, 1.0, 1.10), (s * 106, 1.12, 1.08)], [.75, .95, .95, .6], k=.045 * (-1) ** i)
     s_ = drift(w, .8); TIE.clear()

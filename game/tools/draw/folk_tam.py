@@ -86,7 +86,7 @@ def held(b, g, side):
     """The rod: butt under the elbow, tip high and a little back; the line comes down again to the handle, with a red and white float."""
     if side == 1: return
     a = g.limb[-1]; x, y = a["wrist"][0] + a["dir"][0] * 1.5, a["wrist"][1] + a["dir"][1] * 1.5 + .2; k = g.p.k; sw = [.2, .5, .1, -.4, -.3, 0][k % 6] * (1 if g.p.walk else .25)
-    lean = dict(s=-2.6, se=-11.5, e=7.5, ne=1.8, n=2.6)[g.face]; T = (x + lean * 1.15 + sw, y - 35); B = (x - lean * .22, y + 6.6)
+    lean = dict(s=-2.6, se=-11.5, e=7.5, ne=1.8, n=2.6)[g.face]; T = (x + lean * 1.15 + sw, y - 32); B = (x - lean * .22, y + 6.6)
     m = (x + lean * .42, y - 15); b.lay(Form("cane", line=.3, shade=.12).tube([B, (x, y), m, T], [.62, .56, .42, .27]))
     b.lay(Form("leather", shade=0, line=.2).band((x - lean * .16, y + 4.8), (x - lean * .05, y + 1.8), .8, .75))
     for t in (.3, .62): c = (x + lean * (t * 1.05), y - 34 * t); b.lay(Form("main", line=.15, shade=0, bias=.04).band((c[0], c[1] + .5), (c[0], c[1] - .3), .62))
