@@ -82,7 +82,7 @@ public sealed partial class Stage(IGameHost host)
 
     // --- Who is standing where, so nobody walks through anybody ---
     readonly List<(Actor? A, Vector2 P, float Y, float R)> crowd = new(); static Vector2 Flat(Vector3 v) => new(v.X, v.Z);
-    public void Gather(IEnumerable<Actor> actors, Vector3 you) { crowd.Clear(); crowd.Add((null, Flat(you), you.Y, .4f)); foreach (var a in actors) if (!a.Hidden && a.Model < KithModels.Pickup) crowd.Add((a, Flat(a.Pos), a.Pos.Y, a.Radius)); }
+    public void Gather(IEnumerable<Actor> actors, Vector3 you) { crowd.Clear(); crowd.Add((null, Flat(you), you.Y, .4f)); foreach (var a in actors) if (!a.Hidden && !KithModels.IsThing(a.Model)) crowd.Add((a, Flat(a.Pos), a.Pos.Y, a.Radius)); }
     /// <summary>Is this spot taken by somebody else? If so, `away` points out of it.</summary>
     public bool Crowded(Actor a, Vector3 at, float room, out Vector3 away)
     {
@@ -364,7 +364,7 @@ public sealed partial class Stage(IGameHost host)
     /// <summary>A living portrait inside the interface.</summary>
     public void Portrait(ImDrawListPtr dl, Box b, int model, float yaw, bool prismatic, int slot, float alpha = 1, bool silhouette = false, float walk = 0)
     {
-        if (!portraits.TryGetValue(slot, out var f)) portraits[slot] = f = new(); var m = KithModels.Get(model); float h = m.Height + m.Hover; var cam = new Vector3(0, h * .72f, h * 2.6f); var v = new RenderView { CameraPos = cam, Origin = b.Min, Size = b.Max - b.Min, ViewProj = Matrix4x4.CreateLookAt(cam, new Vector3(0, h * .47f, 0), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(.60f, b.W / b.H, .05f, 100) };
+        if (!portraits.TryGetValue(slot, out var f)) portraits[slot] = f = new(); var m = KithModels.Get(model); var (cam, aim) = KithModels.Sitting(m); var v = new RenderView { CameraPos = cam, Origin = b.Min, Size = b.Max - b.Min, ViewProj = Matrix4x4.CreateLookAt(cam, aim, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(.60f, b.W / b.H, .05f, 100) };
         var st = new RenderStyle { LightDir = new(.5f, 1, .8f), LightColor = new(1.02f, .96f, .88f), Ambient = new(.60f, .60f, .70f), Alpha = alpha, Prismatic = prismatic, Flash = silhouette ? 1 : 0, FlashColor = new(.10f, .12f, .20f) }; if (!KithRenderer.Build(m, new KithPose { Time = (float)(Time % 3600), Seed = slot % 7, WalkSpeed = walk }, Matrix4x4.CreateRotationY(yaw), v, st, f)) return; dl.PushClipRect(b.Min, b.Max, true); Raw(dl, f); dl.PopClipRect();
     }
 }

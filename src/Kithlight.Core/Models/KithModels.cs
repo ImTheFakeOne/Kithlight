@@ -12,6 +12,7 @@ public static partial class KithModels
     {
         var b = new MeshBuilder(); if (id == Guide) { Tallow(b); return b.Build(1.25f); }
         if (id is > Rival and <= Rival + 12) { Keeper(b, ElementColor((Element)(id - Rival)), ElementDark((Element)(id - Rival))); return b.Build(1.75f); }
+        if (IsFolk(id)) return Person(b, id);
         if (id >= Lantern) { LanternItem(b, id - Lantern); return b.Build(LanternHeight(id - Lantern)); }
         if (id >= Pickup) { PickupItem(b, id - Pickup); return b.Build(.42f); }
         switch (id)

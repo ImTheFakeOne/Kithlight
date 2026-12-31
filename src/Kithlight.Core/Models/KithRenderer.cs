@@ -33,10 +33,22 @@ public static class KithRenderer
                 Anim.Tail => Matrix4x4.CreateRotationY(S(t * (2.2f + 3 * walk) + ph) * .28f * w) * Matrix4x4.CreateRotationX(S(t * 1.6f + ph) * .08f * w),
                 Anim.WingL => Matrix4x4.CreateRotationZ(-(S(t * (3 + 7 * MathF.Max(walk, lunge)) + ph) * .38f + .1f) * w), Anim.WingR => Matrix4x4.CreateRotationZ((S(t * (3 + 7 * MathF.Max(walk, lunge)) + ph) * .38f + .1f) * w),
                 Anim.Orbit => Matrix4x4.CreateRotationY(t * w + ph), Anim.Wave => Matrix4x4.CreateRotationY(S(t * 2.4f - ph) * .16f * w) * Matrix4x4.CreateRotationX(S(t * 1.9f - ph) * .07f * w),
-                Anim.Hover => Matrix4x4.CreateTranslation(0, S(t * 1.8f + ph) * .035f * h * w, 0), Anim.Body => Matrix4x4.CreateRotationX(S(t * 1.5f + ph) * .025f * w), _ => Matrix4x4.Identity,
+                Anim.Hover => Matrix4x4.CreateTranslation(0, S(t * 1.8f + ph) * .035f * h * w, 0), Anim.Body => Matrix4x4.CreateRotationX(S(t * 1.5f + ph) * .025f * w), 
+                Anim.Swing => Matrix4x4.CreateRotationX(S(t * 2.7f + ph) * (.13f + .2f * walk) * w) * Matrix4x4.CreateRotationZ(S(t * 1.9f + ph) * .08f * w), Anim.Turn => Matrix4x4.CreateRotationY(w),
+                // Habits: now and then, and never while walking
+                Anim.Tap => Matrix4x4.CreateRotationX(-MathF.Max(0, S(t * 11)) * .34f * w * Habit(t, 7, .4f, .2f, 2.6f, .2f) * (1 - walk)),
+                Anim.Lookout => Matrix4x4.CreateRotationX(-.10f * w * Habit(t, 7, 3.2f, .35f, 1.7f, .5f) * (1 - walk)) * Matrix4x4.CreateRotationY(.95f * w * Habit(t, 7, 3.2f, .35f, 1.7f, .5f) * (1 - walk)),
+                Anim.Reach => Matrix4x4.CreateRotationX(-w * Habit(t, 12, 2, 1.9f, 1.3f, 1.1f) * (1 - walk)),
+                Anim.Tug => Matrix4x4.CreateRotationX(-w * Habit(t, 10, 1.5f, .5f, 1.5f, .6f) * (1 - .14f * MathF.Max(0, S(t * 7))) * (1 - walk)),
+                Anim.Nod => Matrix4x4.CreateRotationX(w * Habit(t, 8, 1.5f, .45f, .35f, .7f) * (1 - walk)), _ => Matrix4x4.Identity,
             };
             var local = About(a.Pivot, r); into[i] = i == 0 ? root * world : local * into[Math.Max(0, a.Parent)];
         }
+    }
+    /// <summary>0 most of the time, and 1 for a while once every period: it starts at `from`, rises, holds and falls.</summary>
+    static float Habit(float t, float period, float from, float rise, float hold, float fall)
+    {
+        t = t % period - from; return Smooth(0, rise, t) * (1 - Smooth(rise + hold, rise + hold + fall, t));
     }
     public static bool Build(KithMesh m, in KithPose p, in Matrix4x4 world, in RenderView v, in RenderStyle s, MeshFrame o)
     {

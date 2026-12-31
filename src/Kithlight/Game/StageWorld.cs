@@ -33,7 +33,7 @@ public sealed partial class Stage
         if (s > .01f && a.Model < KithModels.Lantern)
         {
             // Four feet follow the ground, two feet mostly stand upright, and whatever floats hardly cares.
-            float full = MathF.Atan(s), lean = MathF.Min(full * (a.Model is >= KithModels.Guide and < KithModels.Pickup ? .15f : m.Hover > 0 ? .3f : .8f), .42f); if (m.Hover <= 0) at.Y -= (MathF.Tan(full) - MathF.Tan(lean)) * a.Radius * .35f;
+            float full = MathF.Atan(s), lean = MathF.Min(full * (KithModels.IsPerson(a.Model) ? .15f : m.Hover > 0 ? .3f : .8f), .42f); if (m.Hover <= 0) at.Y -= (MathF.Tan(full) - MathF.Tan(lean)) * a.Radius * .35f;
             w *= Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(new(-a.Slope.Y, 0, a.Slope.X)), lean);
         }
         return w * Matrix4x4.CreateTranslation(at);
@@ -41,7 +41,7 @@ public sealed partial class Stage
     /// <summary>A little dust and a few blades where somebody comes up out of the grass.</summary>
     void Sprout(Actor a)
     {
-        if (a.Model >= KithModels.Pickup || Vector3.DistanceSquared(a.Pos, view.CameraPos) > 45 * 45) return; var foot = new Vector3(a.Pos.X, a.GroundY + .08f, a.Pos.Z); if (!a.Grounded) foot.Y = a.Pos.Y + .08f; float r = a.Radius;
+        if (KithModels.IsThing(a.Model) || Vector3.DistanceSquared(a.Pos, view.CameraPos) > 45 * 45) return; var foot = new Vector3(a.Pos.X, a.GroundY + .08f, a.Pos.Z); if (!a.Grounded) foot.Y = a.Pos.Y + .08f; float r = a.Radius;
         for (int i = 0; i < 7 && sparks.Count < 500; i++) { float t = i * 2.4f + a.Seed, k = .5f + rng.NextSingle() * .5f; var o = new Vector3(MathF.Cos(t), 0, MathF.Sin(t)); sparks.Add(new Spark { P = foot + o * r * .7f, V = o * (.5f + r * .5f) * k + new Vector3(0, i % 2 == 0 ? .35f : 1.5f * k, 0), Life = .5f + .4f * k, Max = .9f, Size = i % 2 == 0 ? .16f + r * .22f : .05f, Col = i % 2 == 0 ? 0xCFC4AEu : 0x8DAA5Au, Kind = i % 2 == 0 ? 4 : 2, Gravity = i % 2 == 0 ? .1f : 3.2f }); }
     }
     /// <summary>The slow glitter of prismatic kith and Elders.</summary>
@@ -75,7 +75,7 @@ public sealed partial class Stage
     {
         var f = layer.Begin(); f.ViewProj = v.ViewProj; f.Eye = Eye = v.CameraPos; f.Time = (float)(Time % 3600); f.Light = host.Light; var m = v.ViewProj; AcrossScreen = Vector3.Normalize(new(m.M11, m.M21, m.M31)); UpScreen = Vector3.Normalize(new(m.M12, m.M22, m.M32)); drawn++;
         // Whole ones nearest first, which spares the renderer work; then fading ones furthest first, so that they blend rightly.
-        solid.Clear(); foreach (var a in order) { a.Shown *= Math.Clamp((a.Far - a.Radius * .8f) / .5f, 0, 1); a.Key = a.Shown > .995f ? a.Far : 1000 - a.Far; if (a.Far < 26 && a.Model < KithModels.Pickup || a.Model >= KithModels.Lantern) solid.Add(a); } order.Sort(byKey);
+        solid.Clear(); foreach (var a in order) { a.Shown *= Math.Clamp((a.Far - a.Radius * .8f) / .5f, 0, 1); a.Key = a.Shown > .995f ? a.Far : 1000 - a.Far; if (a.Far < 26 && !KithModels.IsThing(a.Model) || a.Model >= KithModels.Lantern) solid.Add(a); } order.Sort(byKey);
         foreach (var (who, col, al) in Rings) { float r = who.Radius * 1.05f + .22f; f.Rings.Add(new RingDraw { Centre = new(who.Pos.X + who.Lean.X, who.GroundY, who.Pos.Z + who.Lean.Z), Inner = r, Outer = r + .11f, Alpha = al * who.Fade, Colour = MeshBuilder.Rgb(col) }); }
         foreach (var a in order) if (a.Shown > .01f) { Put(f, a); Shimmer(a); }
         Filling = f; try { Glitter(f); foreach (var p in Painters) p?.Invoke(default, false); foreach (var p in Painters) p?.Invoke(default, true); } finally { Filling = null; } // Left open after a failure, it would swallow every effect the old painter should draw.
