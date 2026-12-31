@@ -39,7 +39,7 @@ public static class KithRenderer
                 Anim.Tap => Matrix4x4.CreateRotationX(-MathF.Max(0, S(t * 11)) * .34f * w * Habit(t, 7, .4f, .2f, 2.6f, .2f) * (1 - walk)),
                 Anim.Lookout => Matrix4x4.CreateRotationX(-.10f * w * Habit(t, 7, 3.2f, .35f, 1.7f, .5f) * (1 - walk)) * Matrix4x4.CreateRotationY(.95f * w * Habit(t, 7, 3.2f, .35f, 1.7f, .5f) * (1 - walk)),
                 Anim.Reach => Matrix4x4.CreateRotationX(-w * Habit(t, 12, 2, 1.9f, 1.3f, 1.1f) * (1 - walk)),
-                Anim.Tug => Matrix4x4.CreateRotationX(-w * Habit(t, 10, 1.5f, .5f, 1.5f, .6f) * (1 - .14f * MathF.Max(0, S(t * 7))) * (1 - walk)),
+                Anim.Tug => Matrix4x4.CreateRotationX(-w * Habit(t, 10, 1.5f, .5f, 1.5f, .6f) * (1 - .14f * MathF.Max(0, S(t * 7))) * (1 - walk)) * Matrix4x4.CreateRotationY(ph * Habit(t, 10, 1.5f, .5f, 1.5f, .6f) * (1 - walk)),
                 Anim.Nod => Matrix4x4.CreateRotationX(w * Habit(t, 8, 1.5f, .45f, .35f, .7f) * (1 - walk)), _ => Matrix4x4.Identity,
             };
             var local = About(a.Pivot, r); into[i] = i == 0 ? root * world : local * into[Math.Max(0, a.Parent)];

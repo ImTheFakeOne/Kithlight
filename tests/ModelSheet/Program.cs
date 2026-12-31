@@ -34,7 +34,7 @@ void People(string name, (float Yaw, float Time)[] rows, bool extras)
     r.Save(Path.Combine(outDir, name), SS);
 }
 People("models_story.png", [(0, 0), (.6f, 0), (1.57f, 0), (3.14f, 0)], true);
-People("models_story_habits.png", [(.5f, 1.25f), (.5f, 2.2f), (.5f, 4.4f)], false);
+People("models_story_habits.png", [(.5f, 1.25f), (.3f, 2.35f), (.5f, 4.4f), (-1.57f, .1f)], false);
 Console.WriteLine(string.Join(", ", cast.Select(i => $"{i}: {KithModels.Get(i).V.Length}v {KithModels.Get(i).I.Length / 3}t {KithModels.Get(i).Height:0.00}y")));
 if (args.Contains("story")) return;
 Sheet("models_all.png", 6, Enumerable.Range(1, 24).Select(i => (i, .55f, rest, false, false)).ToList());
