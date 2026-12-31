@@ -2,7 +2,7 @@
 w, h and foot count the sheet's own pixels; "dense": 2 says two of them make one pixel of the world. Movements stand side by side (`col`) so that no side is over 4096.
 python3 bake.py faces 4 7: only portraits and icons.   One process only; WORKERS=2 for two, ART=folder for another place (it needs an atlas.json), PLAIN=1 for no `col`."""
 import os, sys, json, time, numpy as np; from pathlib import Path; from concurrent.futures import ProcessPoolExecutor; from pen import *; from look import make, SIZE, KITH
-ART = Path(os.environ.get('ART') or Path(__file__).resolve().parents[2] / 'art'); DENSE = 2; SHINES = ('ember', 'wisp', 'spark', 'flame')  # materials that keep their own light at night
+ART = Path(os.environ.get('ART') or Path(__file__).resolve().parents[2] / 'art'); DENSE = 2; SHINES = ('ember', 'wisp', 'spark', 'flame', 'storm-eye', 'rune', 'lamp')  # materials that keep their own light at night
 #        name, frames, fps, loops, place when side by side (first row, first column)
 MOVES = [('idle', 4, 4, True, 0, 0), ('walk', 6, 9, True, 0, 4), ('attack', 4, 10, False, 5, 0), ('hurt', 2, 7, False, 5, 4), ('faint', 4, 7, False, 5, 6), ('sleep', 2, 1.2, True, 0, 10)]
 def posed(no, move, i, n):
