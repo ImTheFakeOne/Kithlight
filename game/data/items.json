@@ -1,0 +1,5 @@
+[
+{"key":"salve","name":"Salve","price":80,"amount":1,"description":"Restores half of a kith's Vigor."},
+{"key":"tonic","name":"Bright tonic","price":70,"amount":1,"description":"In battle: clears bad conditions and restores half of a kith's stamina."},
+{"key":"starbell","name":"Starbell","price":240,"amount":1,"description":"Wakes a worn-out kith with half Vigor."}
+]

@@ -1,0 +1,21 @@
+{
+"hotshell": {"name":"Hot Shell","text":"Once a battle, a foe that hits it with a physical move is Scorched for 2 turns."},
+"slipstream": {"name":"Slipstream","text":"Its moves come sooner, by half, on its first full turn after stepping in."},
+"deeproots": {"name":"Deep Roots","text":"Its own element's moves hit half as hard again below a third of its Vigor."},
+"showoff": {"name":"Show-off","text":"Wearing out a foe raises its Might and Spirit."},
+"immovable": {"name":"Immovable","text":"At full Vigor, no single hit can wear it out."},
+"chillair": {"name":"Chill Air","text":"Stepping in lowers the Swift of both foes."},
+"lampeater": {"name":"Lamp Eater","text":"Recovers a little Vigor each turn while a foe out there has a bad condition."},
+"steadylight": {"name":"Steady Light","text":"Can't be given a bad condition."},
+"thickdown": {"name":"Thick Down","text":"Takes a quarter less from hits on its weak spot."},
+"momentum": {"name":"Momentum","text":"Hits a tenth harder for each attack in a row, up to three."},
+"emberheart": {"name":"Fire Heart","text":"Fire moves can't hurt it. They raise its Might and Spirit instead."},
+"shimmer": {"name":"Shimmer","text":"Once a battle, steps in Veiled for 2 turns, so the first attack on it does nothing."},
+"threshold": {"name":"Threshold","text":"Foes can't resist its moves."},
+"snailpace": {"name":"In No Hurry","text":"Resting restores a twelfth of its Vigor too."},
+"springy": {"name":"Springy","text":"Takes much less from moves that hit more than one."},
+"prickly": {"name":"Prickly","text":"Foes that hit it with a physical move are hurt in return."},
+"plated": {"name":"Plated","text":"Takes a fifth less from physical moves."},
+"sporecoat": {"name":"Spore Coat","text":"Once a battle, a foe that hits it with a physical move is Blighted for 2 turns."},
+"foresight": {"name":"Foresight","text":"The first hit it takes after stepping in is halved."}
+}

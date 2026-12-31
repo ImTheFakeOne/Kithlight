@@ -1,0 +1,134 @@
+// Kithlight's engine: real 3D under a small picture, lit pixel by pixel, shown with hard pixels. docs/GAME.md has the seam.
+import * as THREE from 'three';
+import { PX, makeShared, material, VERT, FRAG, SHADOW_FRAG, crisp, hash } from './common.js';
+import { readMap, buildTerrain } from './terrain.js';
+import { buildWater } from './water.js';
+import { makeSprites } from './sprites.js';
+import { makeThickets } from './thickets.js';
+import { makeEffects } from './effects.js';
+import { makeLight, skyAt, MAX_LIGHTS } from './light.js';
+const FAR = 160, UP = 70, CHUNK = 14, RAMP = /^(slope|ramp)/, SMOKE = { count: 1 };
+/** options: quality 'auto' | 'high' | 'low'; materials, paintGround, props (else materials.js and props.js); base (folder of the atlas), atlas (object) or atlasUrl; overlay: false for none; decor 0..1 */
+export function createEngine(canvas, options = {}) {
+  const phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; let low = options.quality === 'low' || (options.quality !== 'high' && phone);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' }); renderer.autoClear = false; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.info.autoReset = false;
+  const shared = makeShared(), world = new THREE.Scene(), shade = new THREE.Scene(); world.matrixWorldAutoUpdate = shade.matrixWorldAutoUpdate = false;
+  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, FAR), sunCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 120), still = new THREE.Camera(); cam.matrixWorldAutoUpdate = sunCam.matrixWorldAutoUpdate = still.matrixWorldAutoUpdate = false;
+  let light = makeLight(low), target, lit, shadow; const size = { w: 640, h: 360, scale: 3 }, stats = { calls: 0, triangles: 0, ms: 0, low, lights: 0 }, sky = { dir: new THREE.Vector3(), sun: new THREE.Vector3(), shade: new THREE.Vector3(), night: 0, rich: 1 };
+  const overlay = options.overlay === false ? null : document.createElement('canvas'); if (overlay) { overlay.style.cssText = 'position:absolute;pointer-events:none;image-rendering:pixelated;'; overlay.className = 'kith-overlay'; canvas.after(overlay); }
+  const sprites = makeSprites(shared, world, shade, options.base ?? ''), thickets = makeThickets(shared), effects = makeEffects(shared, world), propMats = new Map(), shake = { t: 0, s: 0 };
+  let map = null, T = null, terrain = null, water = null, grown = null, lamps = [], batches = [], moving = [], smokes = [], puff = 0, hour = 12, zoomed = 0, time = 0, fx = 0, fz = 0, cx = 0, cz = 0, ground = 0, fresh = true, look = null, lost = false, mats, props, paint, slow = 0, gone = false;
+  if (options.atlas) sprites.setAtlas(options.atlas);
+
+  // --- The size of the small picture: whole steps, as near 360 high as the window allows ---
+  function pickScale(w, h) { let best = 1, off = 99; for (let s = 1; s < 16; s++) { if (s > 1 && (h / s < 262 || w / s < 320)) break; const d = Math.abs(Math.log(h / s / 360)); if (d < off - 1e-6) { off = d; best = s; } } return Math.max(1, best + zoomed); }
+  function fit() {
+    const dpr = window.devicePixelRatio || 1, w = Math.max(64, Math.round((canvas.clientWidth || canvas.width) * dpr)), h = Math.max(64, Math.round((canvas.clientHeight || canvas.height) * dpr)), s = pickScale(w, h); if (canvas.width === w && canvas.height === h && size.scale === s && target) return;
+    renderer.setPixelRatio(1); renderer.setSize(w, h, false); size.scale = s; size.w = Math.ceil(w / s); size.h = Math.ceil(h / s); const W = size.w + 2, H = size.h + 2, o = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, stencilBuffer: false }; target?.dispose(); target?.depthTexture?.dispose(); lit?.dispose();
+    const d = new THREE.DepthTexture(W, H, THREE.UnsignedIntType); d.minFilter = d.magFilter = THREE.NearestFilter; target = new THREE.WebGLRenderTarget(W, H, { ...o, count: 2, depthBuffer: true, depthTexture: d }); lit = new THREE.WebGLRenderTarget(W, H, { ...o, depthBuffer: false });
+    const hw = W / (2 * PX), hh = H / (2 * PX * Math.SQRT2); cam.left = -hw; cam.right = hw; cam.top = hh; cam.bottom = -hh; cam.updateProjectionMatrix(); light.v.high.value = h;
+    if (overlay) { overlay.width = size.w; overlay.height = size.h; const y = overlay.style; y.left = canvas.offsetLeft + 'px'; y.top = canvas.offsetTop + 'px'; y.width = size.w * s / dpr + 'px'; y.height = size.h * s / dpr + 'px'; } api.onresize?.(size);
+  }
+  function makeShadow() { shadow?.dispose(); shadow?.depthTexture?.dispose(); const n = low ? 1024 : 2048, d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType), o = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; Object.assign(d, o); shadow = new THREE.WebGLRenderTarget(n, n, { ...o, depthTexture: d, generateMipmaps: false }); shared.shadowMap.value = d; }
+  makeShadow();
+  function lower() { if (low) return; low = stats.low = true; makeShadow(); const old = light; light = makeLight(true); light.v.high.value = canvas.height; light.v.fade.value.copy(old.v.fade.value); light.u.void_.value.copy(old.u.void_.value); old.dispose(); }
+
+  // --- Things on the map: every still thing is welded into a few big pieces, by neighbourhood and picture ---
+  function propMaterial(m) {
+    const key = m?.map?.uuid + ':' + m?.emissiveMap?.uuid + ':' + (m?.map ? '' : m?.color?.getHexString()); let q = propMats.get(key); if (q) return q; const map = m?.map ? crisp(m.map) : null, glow = m?.emissiveMap ? crisp(m.emissiveMap) : null, c = m?.color ? m.color.clone().convertLinearToSRGB() : new THREE.Color(1, 1, 1);
+    const U = { map: { value: map }, glow: { value: glow }, tint: { value: new THREE.Vector3(c.r, c.g, c.b) } }, D = (map ? '#define MAP\n' : '') + (glow ? '#define GLOW\n' : '');
+    const vert = VERT + `in vec3 position, normal, colour; in vec2 uv; in float sway, always; out vec2 V; out vec3 N, K; out float A; void main(){ vec4 P=modelMatrix*vec4(position,1.); P.x+=floor(gust(P.xz)*sway+.5)/24.; V=uv; N=mat3(modelMatrix)*normal; K=colour; A=always; gl_Position=projectionMatrix*viewMatrix*P; }`;
+    q = { key, m: material(shared, { uniforms: U, vert, side: THREE.DoubleSide, frag: D + FRAG + `uniform sampler2D map, glow; uniform vec3 tint; uniform float nightGlow; in vec2 V; in vec3 N, K; in float A; void main(){ vec4 c=vec4(1.);
+#ifdef MAP
+c=texture(map,V); if(c.a<.5) discard;
+#endif
+vec3 k=c.rgb*tint*K; float e=0.;
+#ifdef GLOW
+vec4 g=texture(glow,V); if(max(g.r,max(g.g,g.b))*g.a>.02){ e=max(A,nightGlow); k=mix(k,min(vec3(1.),k*.22+g.rgb),e); }
+#endif
+solid(k,e,normalize(N)); }` }), s: material(shared, { uniforms: U, vert, side: THREE.DoubleSide, frag: D + SHADOW_FRAG + `uniform sampler2D map; in vec2 V; void main(){
+#ifdef MAP
+if(texture(map,V).a<.5) discard;
+#endif
+o=vec4(1); }` }) }; propMats.set(key, q); return q;
+  }
+  const m3 = new THREE.Matrix3(), v3 = new THREE.Vector3(), bin = () => ({ p: [], n: [], u: [], s: [], a: [], c: [], i: [] });
+  function pour(b, geo, M) { const { position: p, normal: n, uv: u, sway: s, always: a, color: c } = geo.attributes, base = b.p.length / 3; m3.getNormalMatrix(M); for (let i = 0; i < p.count; i++) { v3.fromBufferAttribute(p, i).applyMatrix4(M); b.p.push(v3.x, v3.y, v3.z); if (n) { v3.fromBufferAttribute(n, i).applyMatrix3(m3).normalize(); b.n.push(v3.x, v3.y, v3.z); } else b.n.push(0, 1, 0); b.u.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0); b.s.push(s ? s.getX(i) : 0); b.a.push(a ? a.getX(i) : 0); if (c) b.c.push(c.getX(i), c.getY(i), c.getZ(i)); else b.c.push(1, 1, 1); } const ix = geo.index; if (ix) for (let i = 0; i < ix.count; i++) b.i.push(base + ix.getX(i)); else for (let i = 0; i < p.count; i++) b.i.push(base + i); }
+  function weld(b) { const g = new THREE.BufferGeometry(), A = (k, v, n) => g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); A('position', b.p, 3); A('normal', b.n, 3); A('uv', b.u, 2); A('sway', b.s, 1); A('always', b.a, 1); A('colour', b.c, 3); g.setIndex(b.i); g.computeBoundingSphere(); g.boundingSphere.radius += .5; return g; }
+  function pair(geo, q) { const two = [new THREE.Mesh(geo, q.m), new THREE.Mesh(geo, q.s)]; for (const m of two) m.matrixAutoUpdate = false; world.add(two[0]); shade.add(two[1]); batches.push(...two); return two; }
+  function pourAll(object, bins, chunk, M0) { object.updateMatrixWorld(true); object.traverse(o => { if (!o.isMesh || !o.geometry) return; const M = M0 ? M0.clone().multiply(o.matrixWorld) : o.matrixWorld, q = propMaterial(Array.isArray(o.material) ? o.material[0] : o.material), key = chunk + '|' + q.key; let b = bins.get(key); if (!b) { b = { q, ...bin() }; bins.set(key, b); } if (o.isInstancedMesh) { const I = new THREE.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, I); pour(b, o.geometry, M.clone().multiply(I)); } } else pour(b, o.geometry, M); }); }
+  const colourOf = c => { if (Array.isArray(c)) return c[0] > 1 || c[1] > 1 || c[2] > 1 ? c.map(v => v / 255) : c; const k = new THREE.Color(c ?? '#ffbd4a').convertLinearToSRGB(); return [k.r, k.g, k.b]; };
+  const lampOf = (l, x, y, z) => ({ x, y, z, colour: colourOf(l.colour), radius: l.radius || 4, flicker: l.flicker || 0, always: !!l.always, seed: lamps.length * 1.7 }), warned = new Set();
+  function placeProps() {
+    const bins = new Map(), M = new THREE.Matrix4(); lamps = [];
+    const put = (p, gate) => {
+      const ramp = T.ramps.find(r => r.prop === p), bridge = T.bridges.find(r => r.prop === p); if (ramp && RAMP.test(p.kind)) return true;
+      // Size would break the pixels, so a tree's scale only picks another drawing of it.
+      const { scale, wood, id, opens, x, z, ...rest } = p; if (scale && rest.seed === undefined) rest.seed = Math.floor(hash(Math.floor(x), Math.floor(z), 7) * 4); let b; try { b = props?.buildProp?.({ ...rest, x: 0, z: 0 }, { THREE, tex: mats }); } catch (e) { if (!warned.has(p.kind)) { warned.add(p.kind); console.warn('prop ' + p.kind + ': ' + e.message); } }
+      const block = r => { const q = { x0: x + r[0], z0: z + r[1], x1: x + r[0] + r[2], z1: z + r[1] + r[3], on: true }; T.solids.push(q); return q; }, W = p.w ?? 1, D = p.d ?? 1;
+      if (!b?.object) return { meshes: [], solid: ramp || bridge || p.solid === false || (!gate && p.w === undefined && !/tree|house|fence|hedge/.test(p.kind)) ? [] : [block([-W / 2, -D / 2, W, D])] };
+      const X = Math.max(0, Math.min(T.w - 1, Math.floor(x))), Z = Math.max(0, Math.min(T.h - 1, Math.floor(z))), y = p.y ?? (ramp ? ramp.low : T.height[Z * T.w + X]), rx = Math.round(x * PX) / PX, rz = Math.round(z * PX) / PX; M.makeTranslation(rx, y, rz);
+      const solid = p.solid === false || ramp || bridge ? [] : (b.solid || []).map(block); for (const l of b.lights || []) lamps.push(lampOf(l, rx + l.x, y + l.y, rz + l.z + .5)); for (const s of b.smoke || []) smokes.push(Array.isArray(s) ? [x + s[0], y + s[1], z + s[2]] : [x + s.x, y + s.y, z + s.z]);
+      if (gate || b.tick || p.moves) { const own = new Map(), meshes = []; pourAll(b.object, own, 'own'); for (const o of own.values()) for (const m of pair(weld(o), o.q)) { m.matrix.copy(M); m.matrixWorld.copy(M); meshes.push(m); } moving.push({ id: gate?.id ?? id, meshes, solid, tick: b.tick, base: M.clone(), prop: p }); return true; }
+      pourAll(b.object, bins, Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK), M); return true;
+    };
+    for (const p of map.props || []) put(p); for (const g of map.gates || []) { const r = put(g, g); if (r !== true) moving.push({ id: g.id, ...r, prop: g }); }
+    for (const b of bins.values()) pair(weld(b), b.q); for (const l of map.lamps || []) lamps.push(lampOf(l, l.x, (l.y ?? 1.6) + (l.y === undefined ? T.heightAt(l.x, l.z) : 0), l.z));
+  }
+  function clear() { for (const m of batches) { m.removeFromParent(); m.geometry.dispose(); } batches = []; moving = []; smokes = []; if (terrain) { for (const m of [...terrain.meshes, ...terrain.shades]) m.removeFromParent(); water.removeFromParent(); water.material.dispose(); terrain.dispose(); terrain = null; } if (grown) { grown.mesh.removeFromParent(); grown.dark.removeFromParent(); thickets.clear(); grown = null; } }
+
+  // --- Parts made by others. Without them the engine still draws ---
+  const plain = c => { const k = document.createElement('canvas'); k.width = k.height = 96; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 96, 96); return k; };
+  const ready = (async () => { const none = e => { console.warn('engine: ' + e.message); return null; }, m = options.materials ? options : await import('./materials.js').catch(none); props = options.props || await import('./props.js').catch(none); mats = m?.materials?.(renderer) || { grass: { top: plain('#6ea84e') }, 'cliff-earth': { side: plain('#966544') } }; paint = m?.paintGround; if (options.atlasUrl) try { sprites.setAtlas(await (await fetch(options.atlasUrl)).json()); } catch (e) { none(e); } })();
+
+  // --- Every frame ---
+  const pick = new Array(MAX_LIGHTS).fill(null), far2 = new Float32Array(MAX_LIGHTS), extra = []; let picked = 0;
+  function take(l) { const dx = Math.max(0, Math.abs(l.x - cx) - size.w / 48), dz = Math.max(0, Math.abs(l.z - l.y - cz) - size.h / 48), most = low ? 12 : MAX_LIGHTS; if (dx > l.radius || dz > l.radius) return; const d = (l.x - cx) ** 2 + (l.z - l.y - cz) ** 2; if (picked < most) { pick[picked] = l; far2[picked++] = d; return; } let w = 0; for (let i = 1; i < most; i++) if (far2[i] > far2[w]) w = i; if (d < far2[w]) { pick[w] = l; far2[w] = d; } }
+  function chooseLights() { picked = 0; const u = light.u; for (let i = 0; i < lamps.length; i++) if (lamps[i].always || sky.night > .02) take(lamps[i]); for (let i = 0; i < extra.length; i++) take(extra[i]);
+    for (let i = 0; i < picked; i++) { const l = pick[i], f = l.flicker ? 1 - Math.min(1, l.flicker) * .22 * (.5 + .5 * Math.sin(Math.floor(time * 9) * 2.4 + l.seed * 9)) : 1; u.lights.value[i].set(l.x, l.y, l.z, l.radius * (f * .15 + .85)); u.hues.value[i].set(l.colour[0], l.colour[1], l.colour[2], f * (l.power ?? 1) * (l.always || l.extra ? .65 + .35 * sky.night : Math.min(1, sky.night * 1.4))); } u.count.value = picked; stats.lights = picked; }
+  const axis = { r: new THREE.Vector3(), u: new THREE.Vector3(), c: new THREE.Vector3() }; let left = 0, top = 0, remX = 0, remZ = 0;
+  function aim(dt) {
+    const want = T ? T.heightAt(fx, fz) : 0; ground = fresh ? want : ground + (want - ground) * Math.min(1, dt * 7); fresh = false; let gx = fx, gz = fz - ground - .7;
+    if (look) { look.t = Math.min(look.t + dt, look.long); const k = look.long ? look.t / look.long : 1, e = k * k * (3 - 2 * k), tx = look.back ? gx : look.x, tz = look.back ? gz : look.z; gx = look.x0 + (tx - look.x0) * e; gz = look.z0 + (tz - look.z0) * e; if (look.back && k >= 1) look = null; }
+    if (T && !map.free) { const vw = size.w / PX, vh = size.h / PX; gx = T.w <= vw ? T.w / 2 : Math.max(vw / 2, Math.min(T.w - vw / 2, gx)); gz = T.h <= vh ? T.h / 2 - .5 : Math.max(vh / 2 - T.height[0], Math.min(T.h - vh / 2 - T.height[(T.h - 1) * T.w], gz)); } cx = gx; cz = gz;
+    let sx = 0, sz = 0; if (shake.t > 0) { shake.t -= dt; const k = shake.s * Math.max(0, shake.t); sx = Math.sin(time * 71) * k; sz = Math.cos(time * 57) * k; }
+    const X = (cx + sx) * PX - size.w / 2, Z = (cz + sz) * PX - size.h / 2; left = Math.floor(X); top = Math.floor(Z); remX = X - left; remZ = Z - top; const W = size.w + 2, H = size.h + 2, wx = (left + W / 2) / PX, wz = (top + H / 2) / PX;
+    cam.position.set(wx, UP, wz + UP); cam.matrixWorld.makeRotationX(-Math.PI / 4).setPosition(cam.position); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); const u = light.u, v = light.v; u.corner.value.set(left, top); u.full.value.set(W, H); u.eye.value.set(UP + wz + UP, 0); u.span.value.set(0, FAR); u.gColour.value = target.textures[0]; u.gShape.value = target.textures[1]; u.gDepth.value = target.depthTexture; u.shadowMap.value = shadow.depthTexture; v.picture.value = lit.texture; v.tall.value = H; v.scale.value = size.scale; v.shift.value.set(Math.floor(remX * size.scale), Math.floor(remZ * size.scale));
+  }
+  function aimSun() { // the sun looks at what the camera sees, and moves in whole steps of its own picture so shadows stand still
+    const s = shared.sun.value.copy(sky.dir), hw = Math.max(size.w / 48 + 5, size.h / 48 + 9), n = low ? 1024 : 2048, step = 2 * hw / n; axis.r.set(0, 1, 0).cross(s).normalize(); axis.u.copy(s).cross(axis.r).normalize(); const mx = cx, mz = cz + 2, a = Math.round((mx * axis.r.x + mz * axis.r.z) / step) * step, b = Math.round((mx * axis.u.x + mz * axis.u.z + axis.u.y * 1.5) / step) * step, c = mx * s.x + mz * s.z;
+    axis.c.set(0, 0, 0).addScaledVector(axis.r, a).addScaledVector(axis.u, b).addScaledVector(s, c + 60); sunCam.left = sunCam.bottom = -hw; sunCam.right = sunCam.top = hw; sunCam.updateProjectionMatrix(); sunCam.matrixWorld.makeBasis(axis.r, axis.u, s).setPosition(axis.c); sunCam.matrixWorldInverse.copy(sunCam.matrixWorld).invert(); shared.shadowMatrix.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse); light.u.shadowMatrix.value.copy(shared.shadowMatrix.value);
+  }
+  const onLost = e => { e.preventDefault(); lost = true; }, onBack = () => { lost = false; target = shadow = lit = null; makeShadow(); } /* the old pictures went with the old context */; canvas.addEventListener('webglcontextlost', onLost); canvas.addEventListener('webglcontextrestored', onBack);
+  let stirAt = 0; const black = new THREE.Color(0, 0, 0);
+  const api = {
+    ready, size, stats, overlay, renderer, sky, sprites: sprites.all,
+    async setMap(m) {
+      await ready; if (gone) return api; clear(); map = m; T = readMap(m); fresh = true; look = null; const cells = new Set(); for (const t of m.thickets || []) for (const [x, z] of t.cells) cells.add(z * T.w + x);
+      terrain = buildTerrain(T, shared, mats, paint, cells); for (const x of terrain.meshes) world.add(x); for (const x of terrain.shades) shade.add(x); water = buildWater(terrain, shared); world.add(water); placeProps();
+      const foot = (x, z) => T.solids.some(s => x >= s.x0 - .2 && x < s.x1 + .2 && z >= s.z0 - .2 && z < s.z1 + .3) || T.ramps.some(r => x > r.x0 - .2 && x < r.x1 + .2 && z > r.z0 - .3 && z < r.z1 + .3); grown = thickets.build(T, foot, options.decor ?? m.decor ?? 1); if (grown) { world.add(grown.mesh); shade.add(grown.dark); }
+      light.u.void_.value.set(...(m.inside || m.indoor ? [.075, .06, .10] : [.10, .16, .20])); return api;
+    },
+    setTime(h) { hour = h; }, get hour() { return hour; }, follow(x, z) { fx = x; fz = z; }, zoom(level) { zoomed = level | 0; fit(); },
+    lookAt(x, z, seconds = 1) { look = { x, z: z - (T ? T.heightAt(x, z) : 0) - .7, x0: cx, z0: cz, t: 0, long: seconds }; }, lookBack(seconds = .6) { if (look) look = { x0: cx, z0: cz, t: 0, long: seconds, back: true }; },
+    addSprite: o => new sprites.Sprite(o), setSheet: (n, c, def) => sprites.setSheet(n, c, def), setAtlas: (a, b) => sprites.setAtlas(a, b),
+    walkers(list) { const v = shared.walkers.value; for (let i = 0; i < 16; i++) { const w = list[i]; if (w) v[i].set(w.x, w.z, w.r ?? .35, w.y ?? (T ? T.heightAt(w.x, w.z) : 0)); else v[i].w = -99; } },
+    stir(id, x, z, strength = 1) { if (x === undefined) { const c = map?.thickets?.find(t => t.id === id); if (!c) return; x = c.cells[0][0] + .5; z = c.cells[0][1] + .5; } shared.stirs.value[stirAt++ % 6].set(x, z, time, strength); }, burst: (k, x, y, z, o) => effects.burst(k, x, y, z, o),
+    addLight(o) { const l = { x: 0, y: 1, z: 0, radius: 4, flicker: 0, power: 1, seed: extra.length, extra: true, ...o, colour: colourOf(o.colour) }; l.remove = () => { const i = extra.indexOf(l); if (i >= 0) extra.splice(i, 1); }; extra.push(l); return l; },
+    shake(strength = .1, seconds = .3) { shake.t = seconds; shake.s = strength / seconds; }, flash(amount, colour = '#fff7d6') { const c = colourOf(colour); light.u.flash.value.set(c[0], c[1], c[2], amount); }, fade(amount, colour = '#1d1626') { const c = colourOf(colour); light.v.fade.value.set(c[0], c[1], c[2], amount); },
+    openGate(id, open = true) { for (const m of moving) if (m.id === id) { for (const x of m.meshes) x.visible = !open; for (const s of m.solid) s.on = !open; } },
+    project(x, y, z, out = {}) { out.x = x * PX - left - remX; out.y = (z - y) * PX - top - remZ; return out; }, unproject(px, py, out = {}) { out.x = (px + left + remX) / PX; const s = (py + top + remZ) / PX; let z = s; for (let i = 0; i < 6; i++) z = s + (T ? T.heightAt(out.x, z) : 0); out.z = z; return out; },
+    heightAt: (x, z) => T ? T.heightAt(x, z) : 0, solid: (x, z, from) => T ? T.solid(x, z, from) : false,
+    render(dt = 1 / 60) {
+      if (lost || gone) return; const t0 = performance.now(), inside = map?.inside || map?.indoor; fit(); if (options.quality !== 'high' && !low) { slow = dt > .024 && dt < .2 ? slow + 1 : Math.max(0, slow - 2); if (slow > 150) lower(); } dt = Math.min(dt, .1); time += dt; shared.time.value = time; shared.beat.value = Math.floor(time * 10) / 10;
+      skyAt(inside ? (hour > 6 && hour < 18.5 ? 12 : 0) : hour, sky); if (inside) { sky.shade.set(.80, .74, .74).lerp(v3.set(.46, .40, .56), sky.night); sky.sun.set(.22, .18, .10).multiplyScalar(1 - sky.night); }
+      shared.nightGlow.value = Math.floor(Math.min(1, sky.night * 1.8) * 8) / 8; const u = light.u; u.sun.value.copy(sky.dir); u.sunColour.value.copy(sky.sun); u.shade.value.copy(sky.shade); u.night.value = sky.night; u.rich.value = sky.rich; u.time.value = time; u.clouds.value = inside ? 0 : 1 - sky.night * .6; aim(dt); aimSun(); chooseLights();
+      const mw = size.w / 48 + 4, mh = size.h / 48 + 12; sprites.update(dt, api.heightAt, fx, fz, cx - mw, cx + mw, cz - mh, cz + mh); puff -= dt; if (puff < 0) { puff = .22; for (let i = 0; i < smokes.length; i++) { const s = smokes[i]; if (Math.abs(s[0] - cx) < mw && Math.abs(s[2] - cz) < mh) effects.burst('smoke', s[0], s[1], s[2], SMOKE); } }
+      effects.update(dt, time, inside ? 0 : sky.night, cx, cz, size.w / 24 + 3, size.h / 24 + 3, api.heightAt); for (const m of moving) if (m.tick) m.tick(time, m.meshes, m.base);
+      renderer.info.reset(); renderer.setClearColor(black, 0); renderer.setRenderTarget(shadow); renderer.clear(); renderer.render(shade, sunCam); renderer.setRenderTarget(target); renderer.clear(); renderer.render(world, cam); renderer.setRenderTarget(lit); renderer.render(light.scene, still); renderer.setRenderTarget(null); renderer.render(light.screen, still);
+      stats.calls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; stats.ms += (performance.now() - t0 - stats.ms) * .05;
+    },
+    dispose() { gone = true; canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); clear(); sprites.dispose(); thickets.dispose(); effects.dispose(); light.dispose(); target?.dispose(); lit?.dispose(); shadow?.dispose(); overlay?.remove(); renderer.dispose(); },
+  };
+  fit(); return api;
+}
