@@ -108,7 +108,7 @@ sealed class ThicketShapes
                 {
                     Next(); var p = new Path(new(R(-.06f, .06f), -.05f, R(-.06f, .06f)), turn + i * 2.1f + R(-.4f, .4f), R(.03f, .14f), R(2.0f, 2.5f), R(1.02f, 1.24f), 3.2f); float size = R(.85f, 1.15f); if (lod == 2 && i == 2) continue; Blade(p, Many(15, 20, 26) / 1000f, 0, Many(6, 4, 3), a, Rgb(.30f, .40f, .20f), Rgb(.52f, .42f, .20f), 0, 0, 0, .2f); var tip = p.Place(.97f); var down = Vector3.Normalize(new Vector3(0, -1, 0) + p.Out * .12f);
                     // The lantern: a small dark cap, a ribbed glowing body, and a point below.
-                    ReadOnlySpan<Vector3> body = lod == 0 ? [new(.012f, 0, 0), new(.046f, .030f, .35f), new(.058f, .075f, 1), new(.045f, .125f, .8f), new(.004f, .175f, .25f)] : lod == 1 ? [new(.02f, 0, .1f), new(.058f, .07f, 1), new(.004f, .17f, .4f)] : [new(.006f, 0, .4f), new(.07f, .08f, 1), new(.004f, .18f, .6f)];
+                    ReadOnlySpan<Vector3> body = lod == 0 ? [new(.012f, 0, 0), new(.046f, .030f, .35f), new(.058f, .075f, 1), new(.045f, .125f, .8f), new(.004f, .175f, .25f)] : lod == 1 ? [new(.02f, 0, .05f), new(.054f, .042f, .7f), new(.052f, .105f, 1), new(.004f, .172f, .3f)] : [new(.006f, 0, .4f), new(.07f, .08f, 1), new(.004f, .18f, .6f)];
                     var s = new Vector3[body.Length]; for (int k = 0; k < s.Length; k++) s[k] = new(body[k].X * size, body[k].Y * size, body[k].Z); Turned(tip, down, s, Many(8, 5, 3), Rgb(.86f, .40f, .10f), Rgb(1, .80f, .40f), .55f, 1, 1, lod == 0 ? .10f : 0);
                     if (lod == 0) { Turned(tip - down * .012f, down, [new(.006f, 0, 0), new(.034f, .018f, .4f), new(.040f, .034f, 1)], 6, Rgb(.20f, .22f, .10f), Rgb(.36f, .32f, .14f), 0, 0, 4); }
                 } break;
