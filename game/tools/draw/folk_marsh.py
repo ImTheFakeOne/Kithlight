@@ -1,6 +1,6 @@
 """Mrs Marsh, sixty-eight, who grows beans in rows and would like you off one: tall, dry, straight as her poles. A wide linen garden hat with bean leaves in the band, a long
 purple dress tied with twine, a coil of it on the shoulder, hide gloves, green boots, a trowel that points."""
-from folk import *
+from townsfolk import *
 import hair as hairs
 from strands import lay, Hair
 from outfit_6 import rope

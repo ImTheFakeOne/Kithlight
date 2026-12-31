@@ -1,6 +1,6 @@
 """Fitch, properly Fitchwilliam Tansy-Ambler, forty, who sells lanterns nobody lights: long and narrow, quick on his feet, a bottle-green tailcoat, plum silk at the throat,
 two pencils in the pocket, the lens he is looking for on his own forehead, and an unlit paper lantern on a string."""
-from folk import *
+from townsfolk import *
 import hair as hairs
 from strands import lay
 SEX = "m"; BODY = dict(sh=.88, ch=.84, wa=.80, hi=.86, he=.9, dep=.84, arm=.74, leg=.76, up=2.4, feet=.84, neck=.78, bust=0)

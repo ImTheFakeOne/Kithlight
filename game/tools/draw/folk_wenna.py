@@ -1,6 +1,6 @@
 """Wenna Marl, who sells pans and keeps kith and walks everywhere: about forty, sun-dark, broad and strong, a little bent under her load. Teal coat, a thick yellow scarf,
 sleeves rolled, a red rug rolled across her pack, pans that knock as she goes; a dark plait over the left shoulder, a beaded band on the brow."""
-from folk import *
+from townsfolk import *
 import hair as hairs
 from strands import lay
 SEX = "f"; BODY = dict(sh=.95, ch=.98, wa=.94, hi=1.12, he=1.08, dep=1.08, arm=.98, leg=1.06, up=.2, feet=1.05, neck=.85, bust=.9)

@@ -1,6 +1,6 @@
 """Olwen Batch, the baker: forty-five, strong arms, not one wasted step. Orange headwrap knotted on top, oat dress, a long pale apron, sleeves pushed up, flour to the elbows,
 the morning's loaves in a basket on her left hip."""
-from folk import *
+from townsfolk import *
 SEX = "f"; BODY = dict(sh=1.0, ch=1.04, wa=1.0, hi=1.16, he=1.12, dep=1.16, arm=1.06, leg=1.08, up=.1, feet=1.05, neck=.98, bust=1.15)
 INK = dict(skin=tones("200e14 4a2420 80452e b5723f e0a45c fbd68e"), hair=tones("0c080c 1e1418 38262a 5a4244 8a7070"), eyes=tones("0a0708 201310 402618 6e4828 a47c48"), main=tones("1a1214 44302a 7a5a40 ab8658 d6b57e f2dcae"))
 cloth("orange", "240e10 5c2416 a04a1c d87e2c f4b456 fde4a0"); cloth("apron", "241e26 5a4c4c 97836e cbb48c f0dfb4 fef6da", -.02); cloth("bread", "241010 5e3018 9e5c26 cf8f3e efc674 fdeab4"); mat("dress", "main", -.12); mat("wicker", "leather", .02)

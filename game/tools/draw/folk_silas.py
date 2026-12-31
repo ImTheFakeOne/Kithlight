@@ -1,6 +1,6 @@
 """Silas Ambler, seventy-eight: thin, stooped, polite, in a long pale coat and a blue scarf, a stick in the right hand. The left is up, as if to hang something on a lamp;
 there's nothing in it."""
-from folk import *
+from townsfolk import *
 import hair as hairs
 from strands import lay, Hair
 SEX = "m"; BODY = dict(sh=.84, ch=.80, wa=.88, hi=.86, he=.92, dep=.88, arm=.70, leg=.74, up=.4, feet=.8, neck=.72, bust=0)

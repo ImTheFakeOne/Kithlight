@@ -1,6 +1,6 @@
 """Corin, the lamp-keeper: past sixty, tall and upright, slow of step, in the dark blue of a service that hardly exists any more. White beard cut square, cap with
 a brass band, short cape over a long buttoned coat; in the right hand his pole, a wick burning in the iron ring."""
-from folk import *
+from townsfolk import *
 import hair as hairs, beard as beards
 from strands import lay
 SEX = "m"; BODY = dict(sh=.98, ch=.94, wa=.94, hi=.95, he=1., dep=1.02, arm=.88, leg=.86, up=2.5, feet=.9, neck=.95, bust=0)

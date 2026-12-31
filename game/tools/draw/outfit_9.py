@@ -15,7 +15,9 @@ def arm(b, g, side):
     c = Q - d * 3; b.lay(Form("leather", bias=dim).tube([tuple(Q + d * .4), tuple(Q - d * 1), tuple(c)], [1.35 * r, 1.6 * r, 2.35 * r], .9)); w = np.array([-d[1], d[0]]); b.lay(Form("leather", bias=dim + .1, line=.25, shade=.08).tube([tuple(c - w * 2 * r), tuple(c + w * 2 * r)], [.42, .42]))
 def _sword(g):
     """Where it hangs: the mouth of the sheath, and which way it points."""
-    x, y, dx, dy = dict(s=(-4.4, 38.6, -.46, .89), se=(-2.2, 38.8, -.62, .78), e=(.6, 38.4, -.74, .67), ne=(3.6, 38.2, -.42, .91), n=(5.6, 38.4, .30, .95))[g.face]; X, Y = g.hips((x, y))[0]; d = np.array([dx, dy]) + (g.sway * .04, 0); d /= np.hypot(*d); n = np.array([-d[1], d[0]]); return lambda t, s=0.: tuple(np.array([X, Y]) + d * t + n * s)
+    x, y, dx, dy = dict(s=(-4.4, 38.6, -.46, .89), se=(-2.2, 38.8, -.62, .78), e=(.6, 38.4, -.74, .67), ne=(3.6, 38.2, -.42, .91), n=(5.6, 38.4, .30, .95))[g.face]; X, Y = g.hips((x, y))[0]
+    if g.p.sit: dx, dy = dict(s=(-.98, .17), se=(-.96, .28), e=(-.99, .13), ne=(-.93, .36), n=(.98, .20))[g.face]             # laid flat behind when sitting
+    d = np.array([dx, dy]) + (g.sway * .04, 0); d /= np.hypot(*d); n = np.array([-d[1], d[0]]); return lambda t, s=0.: tuple(np.array([X, Y]) + d * t + n * s)
 def skirt(b, g):
     q = _sword(g); sheath = lambda: (b.lay(Form("leather", bias=-.12).tube([q(0), q(9), q(17.4)], [.95, .85, .62]).fold([q(1), q(16)], .3, .4, 0)), b.lay(Form("metal", line=.3).tube([q(15.4), q(17.9)], [.85, .5])), b.lay(Form("metal", line=.3).tube([q(.2), q(1.6)], [1.1, 1.05])))
     if g.face in ("s", "se"): sheath()

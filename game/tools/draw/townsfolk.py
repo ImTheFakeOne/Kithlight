@@ -1,6 +1,6 @@
 """The people of the land, drawn with the Keeper's tool: one file each, folk_<name>.py, on a body, a face and a walk of their own. See folk_corin.py.
-python3 folk.py show out.png name=corin,wenna [cells=s,e,e:walk:0,e:walk:3] [zoom=4]      cells: face[:movement[:frame]]
-python3 folk.py bake folder name=corin                                                    the game sheet and its atlas entry
+python3 townsfolk.py show out.png name=corin,wenna [cells=s,e,e:walk:0,e:walk:3] [zoom=4]      cells: face[:movement[:frame]]
+python3 townsfolk.py bake folder name=corin                                                    the game sheet and its atlas entry
 A person's file says: SEX, BODY (measures as in keeper.BODIES), INK (colour zones: outline and 8 tones, only for this person), pose(p, m) (p.face is the way they look), maybe FACE and DABS (their
 own brows, eyes and mouth, as in heads.py), and the slots of an outfit. Also: `hand(b, g, side)` (else a hanging hand), `beard(b, g)`, `hair(b, g, layer)`, `hat(b, g)`, `last(b, g)`.
 g.at(forward, to the left, up) gives the place on the page of a point in the round: carry things by it and they turn with the body."""
