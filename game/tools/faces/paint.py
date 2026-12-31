@@ -22,12 +22,17 @@ smooth = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 def disc(x, y, rx, ry=None, n=10): return [(x + rx * np.cos(i * 2 * np.pi / n), y + (ry or rx) * np.sin(i * 2 * np.pi / n)) for i in range(n)]
 
 class Face:
-    def __init__(s, ramps, soft=()): s.r, s.names, s.soft = ramps, list(ramps), soft; s.m = np.zeros((N, N), int); s.v = np.zeros((N, N))
+    def __init__(s, ramps, soft=()): s.r, s.names, s.soft = ramps, list(ramps), soft; s.m = np.zeros((N, N), int); s.v = np.zeros((N, N)); s.M = None
+    def turn(s, deg=0, size=1., at=(64, 60), move=(0, 0)):
+        """From here on everything is drawn turned, larger or smaller, and moved: a head that leans, a child's smaller one. turn() ends it."""
+        a = np.radians(deg); c, d = np.cos(a) * size, np.sin(a) * size; s.M = None if (deg, size, move) == (0, 1., (0, 0)) else (np.array([[c, d], [-d, c]]), np.array(at, float), np.array(move, float), size, deg)
+    def to(s, pts): return pts if s.M is None else [tuple(q) for q in (np.array([x[:2] for x in pts], float) - s.M[1]) @ s.M[0] + s.M[1] + s.M[2]]
+    def big(s, v): return v if s.M is None else v * s.M[3]
     def id(s, m): return s.names.index(m)
     def on(s, mats): return np.ones((N, N), bool) if mats is None else np.isin(s.m, [s.id(k) for k in mats.split()])
     def mask(s, pts, soft=True):
         """How much of each pixel the shape covers, and how deep inside it the pixel lies."""
-        p = curve(pts, True) if soft else np.array(pts, float); R = 12
+        pts = s.to(pts); p = curve(pts, True) if soft else np.array(pts, float); R = 12
         x0, y0 = (np.clip(np.floor(p.min(0)) - R, -40, N).astype(int)); x1, y1 = (np.clip(np.ceil(p.max(0)) + R, 0, N + 40).astype(int)); C, D = np.zeros((N, N)), np.full((N, N), -99.)
         if x1 <= x0 or y1 <= y0: return C, D
         im = Image.new('1', (int(x1 - x0) * Q, int(y1 - y0) * Q)); ImageDraw.Draw(im).polygon([((x - x0) * Q, (y - y0) * Q) for x, y in p], fill=1); a = np.array(im); d = (edt(a) - edt(~a)) / Q
@@ -40,16 +45,17 @@ class Face:
         return hit
     def add(s, amt, pts, feather=4, on=None, soft=True):
         """Lights or darkens an area; its border fades over `feather` pixels (0 is a hard plane)."""
-        c, d = s.mask(pts, soft); w = smooth(d / feather * .5 + .5) if feather else c; h = s.on(on); s.v[h] += (amt * w)[h]
+        c, d = s.mask(pts, soft); feather = s.big(feather); w = smooth(d / feather * .5 + .5) if feather else c; h = s.on(on); s.v[h] += (amt * w)[h]
     def spot(s, amt, x, y, rx, ry, turn=0, on=None, hard=1.):
+        if s.M is not None: (x, y), = s.to([(x, y)]); rx, ry, turn = s.big(rx), s.big(ry), turn + s.M[4]
         a = np.radians(turn); u, w = (XX - x) * np.cos(a) + (YY - y) * np.sin(a), -(XX - x) * np.sin(a) + (YY - y) * np.cos(a); h = s.on(on)
         s.v[h] += (amt * smooth((1 - np.hypot(u / rx, w / ry)) * hard))[h]
     def slope(s, amt, x0, y0, x1, y1, on=None):
         """From nothing at the first point to `amt` at the second."""
-        dx, dy = x1 - x0, y1 - y0; t = np.clip(((XX - x0) * dx + (YY - y0) * dy) / (dx * dx + dy * dy), 0, 1); h = s.on(on); s.v[h] += (amt * t)[h]
+        (x0, y0), (x1, y1) = s.to([(x0, y0), (x1, y1)]); dx, dy = x1 - x0, y1 - y0; t = np.clip(((XX - x0) * dx + (YY - y0) * dy) / (dx * dx + dy * dy), 0, 1); h = s.on(on); s.v[h] += (amt * t)[h]
     def ribbon(s, pts, w):
         """Along (0 to 1), across (-1 to 1) and cover for a stroke whose half width runs through the list w."""
-        p = curve(pts, n=8); L = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = L / L[-1]; R = max(w) + 2
+        pts = s.to(pts); w = [s.big(v) for v in w]; p = curve(pts, n=8); L = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = L / L[-1]; R = max(w) + 2
         x0, y0 = np.clip(np.floor(p.min(0) - R), 0, N).astype(int); x1, y1 = np.clip(np.ceil(p.max(0) + R), 0, N).astype(int); al, ac, cv = np.zeros((N, N)), np.full((N, N), 9.), np.zeros((N, N))
         if x1 <= x0 or y1 <= y0: return al, ac, cv
         k = (slice(y0, y1), slice(x0, x1)); a, e = p[:-1, None, None], np.diff(p, axis=0)[:, None, None]; X, Y = XX[k][None] - a[..., 0], YY[k][None] - a[..., 1]; u = np.clip((X * e[..., 0] + Y * e[..., 1]) / ((e ** 2).sum(-1) + 1e-9), 0, 1)
@@ -65,6 +71,7 @@ class Face:
         if edge: v = v + edge * smooth((np.abs(a) - .55) / .45)
         s.v[h] = v[h]
     def pixel(s, mat, val, pts):
+        if s.M is not None: pts = [(int(x), int(y)) for x, y in s.to([(x + .5, y + .5) for x, y in pts])]
         for x, y in (q for q in pts if 0 <= q[0] < N and 0 <= q[1] < N): s.m[y, x] = s.id(mat); s.v[y, x] = val
     def tones(s):
         top = np.array([len(s.r[k]) - 1 for k in s.names])[s.m]; k = np.array([(len(s.r[n]) - 1) / 8 if n in s.soft else 1 for n in s.names])[s.m]; return np.clip(np.rint(s.v * k), 0, top).astype(int)

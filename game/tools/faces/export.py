@@ -6,7 +6,7 @@ from zones import ZONES, FIXED
 from heads import head
 from ground import ground
 import hairs, beards, collars
-D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../art/face/'); os.makedirs(D, exist_ok=True); PEOPLE = ['wenna', 'corin']; MOODS = ['plain', 'glad', 'sad', 'cross']
+D = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../art/face/'); os.makedirs(D, exist_ok=True); PEOPLE = 'wenna corin hodge posy tallow etta dot olwen silas fitch marsh tam cat pip maud pace dog'.split(); MOODS = ['plain', 'glad', 'sad', 'cross']
 seen = {}
 for z, r in {**ZONES, **FIXED}.items():
     if z == 'none': continue
@@ -21,14 +21,15 @@ def save(name, *layers):
     for n, (r, g, b, a) in im.getcolors(9999): assert a == 0 or a == 255 and '#%02x%02x%02x' % (r, g, b) in seen, (name, r, g, b, a)
     im.save(D + name + '.png', optimize=True)
 save('ground', ground())
-for w in 'mf':
+ONLY = [a for a in __import__('sys').argv[1:] if a in PEOPLE]   # python3 export.py hodge posy: only these
+for w in 'mf' if not ONLY else '':
     hs = [head(w, m) for m in MOODS]; save(f'head-{w}', *hs)
     for n in range(1, 11):
         u, o = hairs.hair(n, w, hs[0]); save(f'hair-{n}-{w}', u, o); save(f'beard-{n}-{w}', *[beards.beard(n, w, h) for h in hs])
-for n in range(1, 11): save(f'collar-{n}', *collars.collar(n, 'm'))
+for n in range(1, 11) if not ONLY else (): save(f'collar-{n}', *collars.collar(n, 'm'))
 # people of the land: one picture each, their own colours, four moods in a row
 import importlib
-for w in PEOPLE:
+for w in ONLY or PEOPLE:
     im = Image.new('RGB', (512, 128))
     for i, m in enumerate(MOODS): im.paste(importlib.import_module(w).draw(m).image().convert('RGB'), (i * 128, 0))
     im.save(D + f'../portrait-{w}.png', optimize=True)

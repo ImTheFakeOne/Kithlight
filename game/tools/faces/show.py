@@ -20,6 +20,15 @@ if 'folk' in want:
         for i, m in enumerate(M): x, y = 8 + i * (W + 8), 8 + j * (W + 30); o.paste(importlib.import_module(n).draw(m.lower()).image().convert('RGB').resize((W, W), 0), (x, y)); d.text((x + 2, y + W + 4), f'{n.title()}, {m.lower()}', (240, 214, 150), F)
         c = I.new('RGBA', (64, 64), (24, 26, 40, 255)); c.alpha_composite(I.open(A + 'portraits-folk.png').convert('RGBA').crop((0, row * 64, 64, row * 64 + 64))); x = 8 + 4 * (W + 8); o.paste(c.convert('RGB').resize((320, 320), 0), (x, y)); d.text((x + 2, y + 324), 'Before', (240, 214, 150), F)
     o.save(O + 'faces-wenna-corin.png')
+TOWN = dict(hodge=4, posy=5, tallow=0, etta=1, dot=9, olwen=7, silas=8, fitch=6, marsh=11, tam=10, cat=15, pip=12, maud=2, pace=3, dog=16, wenna=13, corin=14)
+NAME = dict(hodge='Hodge Tolliver, carter', posy='Posy Dunnock, innkeeper', tallow='Tallow', etta='Etta Quick, your rival', dot='Dot Dunnock, Posy\'s granddaughter', olwen='Olwen Batch, baker', silas='Silas Ambler', fitch='Fitch Tansy, lantern seller', marsh='Mrs Marsh, beans', tam='Tam Weir, angler', cat='Tuppence, cat', pip='Pip Ottery', maud='Maud Quick, laundress', pace='Ambrose Pace, surveyor', dog='The dog', wenna='Wenna Marl, pedlar', corin='Corin, lamp-keeper')
+if 'town' in want:   # new beside old, plain and glad, from the exported pictures
+    S = 3; W = 128 * S; w = 64 * S; C = 2; have = [n for n in TOWN if os.path.exists(A + f'portrait-{n}.png')]; R = -(-len(have) // C); P = 10; T = 24; cw = 2 * W + w + 3 * P; o = Image.new('RGB', (P + C * cw, P + R * (W + T + P)), (30, 28, 36)); d = ImageDraw.Draw(o); F = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 15); sheet = Image.open(A + 'portraits-folk.png').convert('RGBA')
+    for i, n in enumerate(have):
+        x, y = P + i % C * cw, P + i // C * (W + T + P); im = Image.open(A + f'portrait-{n}.png').convert('RGB'); c = Image.new('RGBA', (64, 64), (24, 26, 40, 255)); c.alpha_composite(sheet.crop((0, TOWN[n] * 64, 64, TOWN[n] * 64 + 64)))
+        for k in (0, 1): o.paste(im.crop((k * 128, 0, k * 128 + 128, 128)).resize((W, W), 0), (x + k * (W + 4), y))
+        o.paste(c.convert('RGB').resize((w, w), 0), (x + 2 * W + 10, y)); d.text((x + 2, y + W + 4), NAME[n], (240, 214, 150), F); d.text((x + 2 * W + 12, y + w + 4), 'before', (150, 140, 150), F)
+    o.save(O + 'faces-town.png')
 if 'hair' in want: go(O + 'faces-hair.png', 2, 5, *[f'{n} {H[n - 1]}={w}:plain:{n}:0:1' for w in 'mf' for n in N10])
 if 'beards' in want: go(O + 'faces-beards.png', 2, 5, *[f'{n} {B[n - 1]}={w}:plain:{h}:{n}:1' for w, h in (('m', 1), ('f', 6)) for n in N10])
 if 'collars' in want: go(O + 'faces-collars.png', 2, 5, *[f'{n} {C[n - 1]}={"mf"[n % 2]}:plain:{(3 * n) % 10 + 1}:{0 if n % 2 else (n * 7) % 10 + 1}:{n}' for n in N10])
