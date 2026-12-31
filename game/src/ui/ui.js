@@ -2,6 +2,7 @@
 //   const ui = createUI(engine, { base: '', atlas, keeper: art/keeper.json, key: n => 'E', sound: (name, who) => {} }); await ui.ready
 //   ui.show(page, data, act)   opens a page, or gives an open one new data; it keeps its place. act({ do: ... })
 //   ui.hide(page)   ui.hud(data|null)   ui.note({ kind, title, text })   ui.hint(id, text, { x, y }?)   ui.unhint(id)
+//   ui.teach(game, dt)   hints at the first time something matters, see lessons.js
 //   ui.press(name)   ui.point(kind, x, y, dy)   ui.device(kind)   ui.key(event) while ui.typing   ui.buttons()   ui.draw(dt)
 import { createKit } from './kit.js';
 import { createField } from './field.js';
@@ -11,6 +12,7 @@ import { talk, ask, card, hour } from './talk.js';
 import { title, maker } from './title.js';
 import { menu } from './satchel.js';
 import { shop, den, learn } from './trade.js';
+import { createTeacher } from './lessons.js';
 
 const PAGES = { talk, ask, card, hour, title, maker, menu, shop, den, learn };
 export function createUI(engine, { base = '', atlas = null, keeper = null, key = n => n, sound = () => {}, kit = null } = {}) {
@@ -30,8 +32,8 @@ export function createUI(engine, { base = '', atlas = null, keeper = null, key =
     press(n) { if (!ui.typing) kit.press(n); }, point(kind, x, y, dy) { kit.point(kind, x, y, dy); }, device(d) { kit.device(d); }, get typing() { return ui.field.typing; }, key(e) { ui.field.key(e); }, buttons: () => touchButtons(kit),
     draw(dt = 1 / 60) {
       const e = engine.size, px = e.scale / (globalThis.devicePixelRatio || 1); kit.level = ui.settings.big ? 2 : px < 1.5 ? 1 : 0; kit.begin(dt); ui.field.begin(); const pages = [...open.values()], quiet = pages.some(w => w.page !== 'talk'); if (hint && !quiet) { hint.age += kit.dt; if (hint.age > 12) hint = null; } if (ui.state.said && (ui.state.said.age += kit.dt) > 5) ui.state.said = null;
-      hud(kit, ui, quiet ? { dark: onScreen?.dark } : onScreen ?? {}, quiet || pages.length ? null : hint); for (const w of pages) { w.age += kit.dt; kit.layer(w.page); PAGES[w.page](kit, w, ui); w.fresh = false; } ui.field.end(); kit.end();
+      hud(kit, ui, quiet ? { dark: onScreen?.dark } : onScreen ?? {}, quiet || pages.length ? null : hint); const full = pages.findLastIndex(w => ['maker', 'card', 'hour'].includes(w.page)); for (const [i, w] of pages.entries()) { w.age += kit.dt; if (i < full) continue; kit.layer(w.page); PAGES[w.page](kit, w, ui); w.fresh = false; } ui.field.end(); kit.end();
     },
   };
-  return ui;
+  ui.teach = createTeacher(ui); return ui;
 }
