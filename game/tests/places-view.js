@@ -14,5 +14,5 @@ export function view(el, map, o = {}) {
   const ft = new THREE.CanvasTexture(figure().canvas()); ft.magFilter = ft.minFilter = THREE.NearestFilter; ft.generateMipmaps = false; ft.colorSpace = THREE.SRGBColorSpace; const fm = new THREE.MeshLambertMaterial({ map: ft, alphaTest: .5, side: THREE.DoubleSide }), fg = new THREE.PlaneGeometry(18 / 24, 40 / 24); fg.translate(0, 20 / 24, 0);
   let lights = []; for (const p of map.props) { try { if (p.kind === 'figure') { const m = new THREE.Mesh(fg, fm); m.position.set(p.x, 0, p.z); m.castShadow = true; sc.add(m); continue; } const b = buildProp(p, { THREE }); b.object.position.set(p.x, p.y || 0, p.z); sc.add(b.object); if (T.li) for (const l of b.lights) lights.push({ ...l, x: l.x + p.x, y: l.y + (p.y || 0), z: l.z + p.z }); } catch (e) { console.error(p.kind + ': ' + e.message); } }
   lights = lights.sort((a, b) => b.radius - a.radius).slice(0, 24); for (const l of lights) { const k = new THREE.PointLight(l.colour, l.radius * T.li * .9, l.radius * 1.5, 1.2); k.position.set(l.x, l.y, l.z + .5); sc.add(k); }
-  Promise.resolve().then(() => { propNight(T.glow); rd.render(sc, cam); }); return { rd, sc, cam };
+  Promise.resolve().then(() => { propNight(T.glow); rd.render(sc, cam); console.log('draws ' + rd.info.render.calls); }); return { rd, sc, cam };
 }

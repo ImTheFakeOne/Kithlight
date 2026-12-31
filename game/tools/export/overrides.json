@@ -10,13 +10,13 @@
     "Dawntrail": { "key": "wells", "name": "the Wishing Wells" }
   },
   "texts": {
-    "elders.0.place": { "was": "Central Shroud", "now": "the Mossways" },
-    "elders.1.place": { "was": "Central Thanalan", "now": "the Kiln Flats" },
-    "elders.2.place": { "was": "Southern Thanalan", "now": "Witness Ridge" },
-    "elders.3.place": { "was": "Eastern La Noscea", "now": "Ferry Reach" },
-    "elders.4.place": { "was": "Upper La Noscea", "now": "the Daybreak Downs" },
-    "elders.5.place": { "was": "Coerthas Central Highlands", "now": "the Hushed Snows" },
-    "elders.6.place": { "was": "Outer La Noscea", "now": "Squall Head" },
-    "elders.7.place": { "was": "Mor Dhona", "now": "Duskmere" }
+    "elders.0.place": { "was": "Central Shroud", "now": "Softly Wood" },
+    "elders.1.place": { "was": "Central Thanalan", "now": "Crockfold" },
+    "elders.2.place": { "was": "Southern Thanalan", "now": "the Quarrels" },
+    "elders.3.place": { "was": "Eastern La Noscea", "now": "Brinkle" },
+    "elders.4.place": { "was": "Upper La Noscea", "now": "the Yawn" },
+    "elders.5.place": { "was": "Coerthas Central Highlands", "now": "the Cold Shoulder" },
+    "elders.6.place": { "was": "Outer La Noscea", "now": "the Grumbles" },
+    "elders.7.place": { "was": "Mor Dhona", "now": "Nightcap" }
   }
 }

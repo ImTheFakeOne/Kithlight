@@ -32,4 +32,16 @@ if (Do("faces"))
     for (int i = 0; i < who.Length; i++) { string w = who[i]; Moods(folk, w, w == "cat" ? "cat.sit" : w, i, "portraits-folk.png", w == "tallow" ? 62 : w is "cat" or "dog" ? 88 : w == "hodge" ? 56 : i < 5 ? 68 : 62, w == "tallow" ? 40 : 34); } folk.Save(Path.Combine(art, "portraits-folk.png"));
     var keep = new Pix(256, 64 * 12); for (int b = 0; b < 2; b++) for (int h = 0; h < 6; h++) Moods(keep, $"keeper-{b}-{People.HairStyles[h]}", $"keeper.{b}.{People.HairStyles[h]}", b * 6 + h, "portraits-keeper.png", 62, 34); keep.Save(Path.Combine(art, "portraits-keeper.png")); Baker.Atlas["portrait/keeper"] = Baker.Atlas["portrait/keeper-0-tousled"].DeepClone().AsObject(); Console.WriteLine($"faces {clock.Elapsed.TotalSeconds:0}s");
 }
+if (Do("things"))
+{
+    // Large pictures of lanterns and things for the satchel; the small ones are drawn by hand in icons.py
+    var keys = Lanterns.All.Select(l => l.Key).ToArray(); var icons = new Pix(24, 24 * (keys.Length + 4)); int at = 0;
+    void Icon(string key, Rig g, float yaw) { icons.Blit(Baker.Small(g, 24, yaw), 0, at * 24); Baker.Atlas["icon24/" + key] = Baker.Entry("icons-items.png", 24, 24, at++); }
+    for (int i = 0; i < keys.Length; i++)
+    {
+        var m = KithModels.Get(150 + i); var g = new Rig(m, new Look { Px = 15 / m.Height, Up = 1, Lean = .2f, Fat = .012f, Line = .03f }); Icon(keys[i], g, 20);
+    }
+    foreach (var (key, id) in new[] { ("glimmer", 131), ("salve", 132), ("tonic", 133), ("starbell", 134) }) { var m = KithModels.Get(id); Icon(key, new Rig(m, new Look { Up = 1, Lean = .25f, Fat = .008f, Line = .03f }), 15); } icons.Save(Path.Combine(art, "icons-items.png"));
+    var lamps = new Pix(0, 0); for (int on = 0; on < 2; on++) { var g = new Rig(People.RoadLamp(on == 1), new Look { Px = 24, Lean = .3f, Fat = .004f, Line = .05f }); if (on == 0) lamps = new Pix(44, 68 * 2); var p = Motion.At(g, "idle", 0, 4); Array.Clear(p.Dy); lamps.Blit(Painter.Draw(g, p, 18, 44, 68, 20, 60), 0, on * 68); } lamps.Save(Path.Combine(art, "road-lamp.png")); var l = Baker.Entry("road-lamp.png", 44, 68, 0, 1, [20, 60]); l["anims"]!["dark"] = l["anims"]!["idle"]!.DeepClone(); l["anims"]!["lit"] = new System.Text.Json.Nodes.JsonObject { ["row"] = 1, ["frames"] = 1, ["fps"] = 1, ["loop"] = true }; Baker.Atlas["thing/road-lamp"] = l; Console.WriteLine($"things {clock.Elapsed.TotalSeconds:0}s");
+}
 Swaps.Write(Path.Combine(art, "keeper.json")); Baker.Write(art);

@@ -18,7 +18,7 @@ export const sells = (d, l) => l.price > 0 && sigilCount(d) >= l.sigils;
 export const forSale = d => [...items, ...lanterns.filter(l => sells(d, l))];
 /** @param {Save} d @param {string} key an item or a lantern @param {number} [n] @returns {boolean} false if it can't be, and then nothing has changed */
 export function buy(d, key, n = 1) {
-  const i = items.find(x => x.key === key), l = i ?? lanterns.find(x => x.key === key); if (!l || !i && !sells(d, l)) return false;
+  const i = items.find(x => x.key === key), light = lanterns.find(x => x.key === key), l = i ?? light; if (!l || light && !sells(d, light)) return false;
   n = Math.min(n, rules.maxStack - count(d, key)); if (n <= 0 || d.glimmer < l.price * n || !give(d, key, n * (i?.amount ?? 1))) return false; d.glimmer -= l.price * n; return true;
 }
 /** Heals the team. A Keeper with no lantern who can't buy one here is given three, so nobody is ever stuck. @param {Save} d @param {boolean} [shop] whether lanterns are sold here @returns {number} how many were given */

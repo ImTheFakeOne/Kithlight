@@ -18,8 +18,8 @@ void main(){
   for(int k=0;k<2;k++){ vec2 s=k==0?vec2(22.,9.):vec2(34.,14.), o=vec2(k*11,k*5), id=floor((p+o)/s), f=mod(p+o,s); float r=h(id+float(k)*17.), life=fract(t*.32+r*7.), len=(k==0?6.:11.)*sin(life*3.14159); vec2 m=vec2(4.+r*(s.x-14.)+life*4.,2.+floor(h(id+5.)*(s.y-4.))); float x=f.x-floor(m.x), y=f.y-m.y;
     if(r>.42&&abs(x)<len*.5){ float bow=abs(x)>len*.28?1.:0.; if(y==bow) c=k==0?w5:mix(w4,w5,.6); else if(y==bow+1.) c=mix(c,w2,.45); } }
   // Foam breathes along the shore, with a second thinner line farther out.
-  float e=n(p/7.+vec2(t*.5,0.))*2.6, pulse=sin(t*1.6+n(p/30.)*6.)*1.1; if(far<1.8+e*.5+pulse*.5) c=w6; else if(far<3.2+e*.5+pulse*.5) c=w5; else { float o=6.5+pulse*1.6+e; if(abs(far-o)<.75&&n(p/5.+9.)>.42) c=w5; }
-  if(back<4.) c=mix(c,w1,.45); else if(back<6.&&chk<1.) c=mix(c,w1,.3);
+  float e=n(p/7.+vec2(t*.5,0.))*2.6, pulse=sin(t*1.6+n(p/30.)*6.)*1.1; if(far<1.4+e*.45+pulse*.5) c=w6; else { float o=6.5+pulse*1.6+e; if(abs(far-o)<.75&&n(p/5.+9.)>.42) c=w5; }
+  if(back<2.) c=mix(w3,w2,.6); else if(back<4.&&far>3.) c=mix(c,w2,.4);
   oColour=vec4(c,0.); oShape=vec4(far<4.5?0.:1.,h(vec2(floor(p.y),floor(t*3.))),0.,${KIND.water}./8.); }`,
   });
   const m = new THREE.Mesh(terrain.pond, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; return m;

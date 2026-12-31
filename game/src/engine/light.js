@@ -4,8 +4,8 @@ import { HEAD, KIND, hex } from './common.js';
 import { MIRROR } from './water.js';
 // hour, height of the sun, its bearing from the south towards the west, sun colour, light in the shade, night 0..1, richness
 const DAY = [
-  [0, 48, 62, [.20, .27, .46], [.27, .31, .56], 1, .92], [4.6, 40, 66, [.20, .26, .44], [.28, .31, .55], 1, .92], [5.8, 24, 74, [.62, .40, .38], [.50, .45, .66], .5, 1.02], [7, 31, 71, [.62, .47, .28], [.62, .58, .72], .06, 1.06],
-  [9, 44, 63, [.48, .42, .28], [.64, .64, .76], 0, 1.05], [12, 52, 58, [.44, .41, .30], [.66, .67, .77], 0, 1.05], [16, 42, 62, [.50, .42, .25], [.64, .62, .73], 0, 1.06], [18, 27, 69, [.68, .38, .16], [.58, .48, .62], .14, 1.1], [19.3, 20, 74, [.60, .27, .20], [.46, .37, .60], .6, 1.08], [20.6, 34, 68, [.20, .25, .44], [.30, .32, .58], 1, .95], [24, 48, 62, [.20, .27, .46], [.27, .31, .56], 1, .92],
+  [0, 48, 62, [.17, .23, .40], [.27, .33, .60], 1, .96], [4.6, 40, 66, [.17, .22, .38], [.28, .33, .59], 1, .96], [5.8, 25, 74, [.40, .28, .20], [.50, .48, .70], .5, 1], [7, 32, 71, [.40, .33, .16], [.58, .58, .73], .06, 1.02],
+  [9, 44, 63, [.36, .34, .22], [.61, .63, .74], 0, 1], [12, 50, 60, [.36, .35, .24], [.61, .63, .74], 0, 1], [16, 42, 62, [.38, .34, .18], [.60, .60, .72], 0, 1.02], [18, 28, 69, [.44, .31, .10], [.57, .52, .70], .16, 1.04], [19.3, 22, 73, [.33, .21, .08], [.48, .46, .71], .7, 1.04], [20.6, 34, 68, [.17, .22, .38], [.31, .35, .62], 1, .98], [24, 48, 62, [.17, .23, .40], [.27, .33, .60], 1, .96],
 ];
 /** Fills `sky` with the light of an hour. Moves in steps of three minutes so shadows do not crawl every frame. */
 export function skyAt(hour, sky) {
@@ -39,17 +39,17 @@ void main(){
     vec3 q=(shadowMatrix*vec4(P+N*.05+sun*.05,1.)).xyz*.5+.5; if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.&&face>0.) lit=textureLod(shadowMap,q.xy,0.).r+.0009<q.z?0.:1.;
   } else lit=step(.5,S.r);
   // Clouds: big soft-cornered shapes sailing over, with a dithered border.
-  if(clouds>0.){ vec2 cp=P.xz-sun.xz*(P.y*.8)+vec2(-time*.38,time*.12); float k=n(cp*.085)+.42*n(cp*.21+7.); k=(k-.98)*9.; lit*=1.-clouds*(k>by?.62:0.); }
+  if(clouds>0.){ vec2 cp=P.xz-sun.xz*(P.y*.8)+vec2(-time*.38,time*.12); float k=n(cp*.085)+.42*n(cp*.21+7.); k=(k-.98)*22.; lit*=1.-clouds*(k>by?.45:0.); }
   vec3 L=shade+sunColour*(face*lit); if(kind==1.&&N.y<.5) L*=.97;
   // Lamps: rings that fall off in a few steps, their borders dithered.
   vec3 lamp=vec3(0.); for(int i=0;i<count;i++){ vec4 l=lights[i]; vec3 d=l.xyz-P; if(kind==2.) d.y*=.5; d.z*=1.05; float r=length(d)/l.w; if(r<1.){ float k=(1.-r); k=k*k*1.15+k*.25; if(kind==1.) k*=.45+.55*clamp(dot(N,normalize(d+vec3(0,.35,0)))+.35,0.,1.); k=floor(k*7.+by*.9)/7.; lamp+=hues[i].rgb*(k*hues[i].w); } }
-  L+=lamp;
+  lamp=lamp/(vec3(1.)+lamp*.42); L+=lamp;
   if(kind==3.){ vec4 m=vec4(0.); if(STEPS>0&&S.r>.5) m=mirror(at,P,S.g); if(m.a>.5) c=mix(c,m.rgb*vec3(.62,.78,.92),.42); else if(S.r>.5) c=mix(c,vec3(.42,.42,.80),night*.12); if(S.r>.5&&dot(lamp,vec3(1))>.25&&S.g>.35) c+=lamp*.16; }
-  vec3 col=c*L; col=mix(col,c*1.06,A.a); if(kind==4.) col=c*(shade*.8+.25)+lamp*.08; if(kind==5.) col=c;
+  vec3 col=c*L; col=mix(col,c*1.04,A.a); if(kind==4.) col=c*(shade*.8+.25)+lamp*.08; if(kind==5.) col=c;
   // A little of a lamp's own light hangs in the air around it.
-  for(int i=0;i<count;i++){ vec4 l=lights[i]; vec2 d=vec2(l.x*24.,(l.z-l.y)*24.)-(wpx+.5); float r=length(d*vec2(1.,1.08))/(l.w*8.); if(r<1.&&night>.05){ float k=floor((1.-r)*(1.-r)*4.+by)/4.; col+=hues[i].rgb*(k*.20*hues[i].w); } }
+  for(int i=0;i<count;i++){ vec4 l=lights[i]; vec2 d=vec2(l.x*24.,(l.z-l.y)*24.)-(wpx+.5); float r=length(d*vec2(1.,1.08))/(l.w*8.); if(r<1.&&night>.05){ float k=floor((1.-r)*(1.-r)*4.+by)/4.; col+=(vec3(1.)-col*.6)*hues[i].rgb*(k*.16*hues[i].w); } }
   // Grade: deeper colour, warm lights and cool darks, then the fifteen-bit steps of old picture chips.
-  float g=dot(col,vec3(.3,.55,.15)); col=max(vec3(0.),mix(vec3(g),col,rich*1.08)); col=col+(col*(1.-col))*(col-.5)*.22; col=mix(col,flash.rgb,flash.a); col=floor(clamp(col,0.,1.)*31.+.35+by*.3)/31.;
+  float g=dot(col,vec3(.3,.55,.15)); col=max(vec3(0.),mix(vec3(g),col,rich*1.02)); col=col+(col*(1.-col))*(col-.5)*.12; col=mix(col,flash.rgb,flash.a); col=floor(clamp(col,0.,1.)*31.+.5)/31.;
   o=vec4(col,1.); }`;
   const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FULL, fragmentShader: frag, uniforms: u, depthTest: false, depthWrite: false }), mesh = new THREE.Mesh(tri, mat); mesh.frustumCulled = false; const scene = new THREE.Scene(); scene.add(mesh); scene.matrixWorldAutoUpdate = false;
   // Enlarging: whole steps, hard pixels, and the part of a pixel the camera is ahead of the picture.
