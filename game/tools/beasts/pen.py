@@ -127,19 +127,19 @@ def draw(body, yaw, w, h, foot, dense=2, least=None, even=1.4):
             if isinstance(r, tuple): L[i], m2 = r; mat[i] = np.where(m2 >= 0, m2, mat[i])
             else: L[i] = r
     # one form and one material for each pixel
-    key = np.zeros((H, W), np.int64); key[on] = pi * 64 + mat + 1; f = np.zeros((H, W)); f[on] = L; blk = lambda a: a.reshape(h, SS, w, SS).transpose(0, 2, 1, 3).reshape(h, w, -1); K, F, Z = blk(key), blk(f), blk(zb); glow = np.zeros(64, bool); glow[:len(MATS)] = [m.glow for m in MATS]; best = np.zeros((h, w), np.int64); bc = np.zeros((h, w), int)
-    for i in range(SS * SS): c = (K == K[..., i:i+1]).sum(2) * (K[..., i] > 0); c = c + glow[(K[..., i] - 1) % 64] * (c > 0); b = c > bc; best[b] = K[..., i][b]; bc[b] = c[b]
+    key = np.zeros((H, W), np.int64); key[on] = pi * 256 + mat + 1; f = np.zeros((H, W)); f[on] = L; blk = lambda a: a.reshape(h, SS, w, SS).transpose(0, 2, 1, 3).reshape(h, w, -1); K, F, Z = blk(key), blk(f), blk(zb); glow = np.zeros(256, bool); glow[:len(MATS)] = [m.glow for m in MATS]; best = np.zeros((h, w), np.int64); bc = np.zeros((h, w), int)
+    for i in range(SS * SS): c = (K == K[..., i:i+1]).sum(2) * (K[..., i] > 0); c = c + glow[(K[..., i] - 1) % 256] * (c > 0); b = c > bc; best[b] = K[..., i][b]; bc[b] = c[b]
     cover = (K > 0).sum(2) >= SS * SS * .45; best[~cover] = 0; same = K == best[..., None]; cnt = np.maximum(same.sum(2), 1); F = (F * same).sum(2) / cnt; Z = np.where(cover, np.where(same, Z, 0).sum(2) / cnt, -1e9); solid = best > 0
-    part, mt = np.where(solid, (best - 1) // 64, 0), np.where(solid, (best - 1) % 64, -1); ids = {}; gid = np.array([0] + [ids.setdefault(p['group'], len(ids) + 1) for p in parts]); grp = gid[part]; glowing = np.where(mt >= 0, glow[mt], False)
+    part, mt = np.where(solid, (best - 1) // 256, 0), np.where(solid, (best - 1) % 256, -1); ids = {}; gid = np.array([0] + [ids.setdefault(p['group'], len(ids) + 1) for p in parts]); grp = gid[part]; glowing = np.where(mt >= 0, glow[mt], False)
     # even the light out inside each form, then cut it into steps
     if even:
-        one = grp * 64 + mt; box = ndimage.find_objects(grp); E = F.copy(); pad = 4
+        one = grp * 256 + mt; box = ndimage.find_objects(grp); E = F.copy(); pad = 4
         for q in np.unique(one[solid & ~glowing]):
-            s = box[q // 64 - 1]; s = (slice(max(0, s[0].start - pad), s[0].stop + pad), slice(max(0, s[1].start - pad), s[1].stop + pad)); m = one[s] == q; a = ndimage.gaussian_filter(np.where(m, F[s], 0.), even); b = ndimage.gaussian_filter(m.astype(float), even); E[s][m] = (a / np.maximum(b, 1e-6))[m]
+            s = box[q // 256 - 1]; s = (slice(max(0, s[0].start - pad), s[0].stop + pad), slice(max(0, s[1].start - pad), s[1].stop + pad)); m = one[s] == q; a = ndimage.gaussian_filter(np.where(m, F[s], 0.), even); b = ndimage.gaussian_filter(m.astype(float), even); E[s][m] = (a / np.maximum(b, 1e-6))[m]
         F = E
     tone = np.zeros((h, w), np.int64); top = np.zeros((h, w), np.int64)
     for i, m in enumerate(MATS): q = mt == i; tone[q] = np.digitize(F[q], m.cuts) + 1; top[q] = len(m.ramp) - 1
-    tidy(tone, grp * 64 + mt * (grp > 0), glowing, least); tidy(tone, grp * 64 + mt * (grp > 0), glowing, least)
+    tidy(tone, grp * 256 + mt * (grp > 0), glowing, least); tidy(tone, grp * 256 + mt * (grp > 0), glowing, least)
     # lines and edge light
     sh = lambda a, dy, dx, fill: np.pad(a, 1, constant_values=fill)[1+dy:1+dy+h, 1+dx:1+dx+w]; line = np.zeros((h, w), bool); t2 = tone.copy()
     for dy, dx in ((0, -1), (-1, 0), (0, 1), (1, 0)):
