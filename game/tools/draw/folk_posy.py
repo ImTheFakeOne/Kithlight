@@ -83,7 +83,7 @@ def belt(b, g):
         b.lay(Form("metal", shade=.12).tube([(x - .8, y + .2), (x - .9, y + 1.5), (x, y + 2), (x + .9, y + 1.5), (x + .8, y + .2)], [.3] * 5))
         for q, l in ((-.7, 3.4), (.1, 4.2), (.9, 3.2)): b.lay(Form("metal", shade=.1).tube([(x + q * .8, y + 1.8), (x + q * 1.3, y + 1.8 + l * .8)], [.34, .34])); b.lay(Form("metal", shade=0).shape([(x + q * 1.3, y + l), (x + q * 1.3 + .9, y + l), (x + q * 1.3 + .9, y + l + .9), (x + q * 1.3, y + l + .9)], .4))
 def arm(b, g, side):
-    sleeve(b, g, side, "main", 1.02, .1); a = g.limb[side]; b.lay(Form("skin", bias=a["dim"]).tube([a["mid"](.12), a["wrist"]], [1.62 * a["r"], 1.05 * a["r"]])); E = a["mid"](.1); b.lay(Form("cloth", bias=a["dim"] - .04, shade=.12).tube([a["mid"](.06), a["mid"](.2)], [1.95 * a["r"], 1.85 * a["r"]]))
+    sleeve(b, g, side, "main", 1.02, .1); a = g.limb[side]; b.lay(Form("skin", bias=a["dim"]).tube([a["mid"](.12), a["wrist"]], [1.62 * a["r"], 1.05 * a["r"]])); E = a["mid"](.1); b.lay(Form("cloth", bias=a["dim"] - .04, shade=.12).band(a["mid"](.0), a["mid"](.26), 2.15 * a["r"], 1.95 * a["r"]))
 def shoulder(b, g):                                     # the towel
     P = g.chest; f = Form("cloth")
     if g.face == "s": f.shape(P((-7, 25.6), (-3.6, 24.8), (-3, 28), (-3.4, 34.6, 1), (-7, 34, 1), (-7.4, 29)), 1.8, .8).fold(P((-5.4, 26), (-5.2, 34.4)), .5, -.5, 0)
@@ -102,7 +102,7 @@ def collar(b, g):
     else: b.lay(F().tube(P((-3.6, 24.6), (0, 24.9), (3.6, 24.6)), [.75, .8, .75]))
 def _hair(h):
     from hair import Hair, line
-    q = Hair(h, mass=.42, shine=.26); q.scalp(line(.60, .78, back=1.3), k=-.16); K = h.at(180, .14, 1.30)
+    q = Hair(h, mass=.42, shine=.26); q.scalp(line(.60, .78, back=1.3), k=-.16); K = h.at(180, .26, 1.28)
     for i, az in enumerate((0, 22, -22, 44, -44, 66, -66, 88, -88, 114, -114, 142, -142, 168, -168)):
         t0 = line(.56, .74, back=1.3)(az) - .04; m = h.at(az + (180 - abs(az)) * (.26 if az >= 0 else -.26), t0 * (.5 if abs(az) < 100 else .66), 1.17); q.lock([h.at(az, t0, 1.03), h.at(az, t0 * .8, 1.14), m, K + [0, -.4, .2]], [.45, .9, .95, .5], k=.035 * (-1) ** i, polar=False)
     for i in range(7): a = i * 51.4; e = lambda d, r_: K + [r_ * cos(radians(a + d)), 1.2 + .3 * sin(radians(a * 2)), -.5 + r_ * .8 * sin(radians(a + d))]; q.lock([e(0, 1.9), e(40, 2.2), e(80, 1.7)], [1.1, 1.35, .8], k=.05 * (-1) ** i, polar=False)
