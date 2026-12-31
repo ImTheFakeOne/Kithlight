@@ -27,10 +27,12 @@ class Face:
     def on(s, mats): return np.ones((N, N), bool) if mats is None else np.isin(s.m, [s.id(k) for k in mats.split()])
     def mask(s, pts, soft=True):
         """How much of each pixel the shape covers, and how deep inside it the pixel lies."""
-        p = curve(pts, True) if soft else np.array(pts, float); pad = 40
-        im = Image.new('1', ((N + 2 * pad) * Q,) * 2); ImageDraw.Draw(im).polygon([((x + pad) * Q, (y + pad) * Q) for x, y in p], fill=1); a = np.array(im)
-        d = (edt(a) - edt(~a)) / Q; k = slice(pad * Q, (pad + N) * Q); box = lambda z: z[k, k].reshape(N, Q, N, Q).mean((1, 3))
-        return box(a.astype(float)), box(d)
+        p = curve(pts, True) if soft else np.array(pts, float); R = 12
+        x0, y0 = (np.clip(np.floor(p.min(0)) - R, -40, N).astype(int)); x1, y1 = (np.clip(np.ceil(p.max(0)) + R, 0, N + 40).astype(int)); C, D = np.zeros((N, N)), np.full((N, N), -99.)
+        if x1 <= x0 or y1 <= y0: return C, D
+        im = Image.new('1', (int(x1 - x0) * Q, int(y1 - y0) * Q)); ImageDraw.Draw(im).polygon([((x - x0) * Q, (y - y0) * Q) for x, y in p], fill=1); a = np.array(im); d = (edt(a) - edt(~a)) / Q
+        box = lambda z: z.reshape(y1 - y0, Q, x1 - x0, Q).mean((1, 3)); a, b, c, e = max(x0, 0), max(y0, 0), min(x1, N), min(y1, N); k = (slice(b - y0, e - y0), slice(a - x0, c - x0)); C[b:e, a:c] = box(np.array(im).astype(float))[k]; D[b:e, a:c] = box(d)[k]
+        return C, D
     def shape(s, mat, val, pts, soft=True, edge=0, rim=1.2, on=None):
         """A new piece in front. `edge` darkens (or lights) its border, softly, inside the piece."""
         c, d = s.mask(pts, soft); hit = (c >= .5) & s.on(on); s.m[hit] = s.id(mat); s.v[hit] = val
@@ -47,11 +49,12 @@ class Face:
         dx, dy = x1 - x0, y1 - y0; t = np.clip(((XX - x0) * dx + (YY - y0) * dy) / (dx * dx + dy * dy), 0, 1); h = s.on(on); s.v[h] += (amt * t)[h]
     def ribbon(s, pts, w):
         """Along (0 to 1), across (-1 to 1) and cover for a stroke whose half width runs through the list w."""
-        p = curve(pts); L = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = L / L[-1]; best = np.full((N, N), 1e9); al = np.zeros((N, N)); ac = np.zeros((N, N))
-        for i in range(len(p) - 1):
-            a, b = p[i], p[i + 1]; e = b - a; l2 = e @ e + 1e-9; u = np.clip(((XX - a[0]) * e[0] + (YY - a[1]) * e[1]) / l2, 0, 1); dx, dy = XX - a[0] - u * e[0], YY - a[1] - u * e[1]; d = np.hypot(dx, dy); k = d < best
-            best[k] = d[k]; al[k] = (t[i] + u * (t[i + 1] - t[i]))[k]; ac[k] = (np.sign(e[0] * dy - e[1] * dx) * d)[k]
-        hw = np.interp(al, np.linspace(0, 1, len(w)), w); return al, ac / np.maximum(hw, .01), np.clip(hw - best + .5, 0, 1)
+        p = curve(pts, n=8); L = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]; t = L / L[-1]; R = max(w) + 2
+        x0, y0 = np.clip(np.floor(p.min(0) - R), 0, N).astype(int); x1, y1 = np.clip(np.ceil(p.max(0) + R), 0, N).astype(int); al, ac, cv = np.zeros((N, N)), np.full((N, N), 9.), np.zeros((N, N))
+        if x1 <= x0 or y1 <= y0: return al, ac, cv
+        k = (slice(y0, y1), slice(x0, x1)); a, e = p[:-1, None, None], np.diff(p, axis=0)[:, None, None]; X, Y = XX[k][None] - a[..., 0], YY[k][None] - a[..., 1]; u = np.clip((X * e[..., 0] + Y * e[..., 1]) / ((e ** 2).sum(-1) + 1e-9), 0, 1)
+        dx, dy = X - u * e[..., 0], Y - u * e[..., 1]; d = np.hypot(dx, dy); b = d.argmin(0)[None]; g = lambda z: np.take_along_axis(z, b, 0)[0]; best = g(d); q = g(t[:-1, None, None] + u * np.diff(t)[:, None, None]); side = g(np.sign(e[..., 0] * dy - e[..., 1] * dx))
+        hw = np.interp(q, np.linspace(0, 1, len(w)), w); al[k] = q; ac[k] = side * best / np.maximum(hw, .01); cv[k] = np.clip(hw - best + .5, 0, 1); return al, ac, cv
     def line(s, amt, pts, w=(.5, .5), on=None, to=None):
         """A stroke that darkens or lights by its cover; with `to` it leads toward that value."""
         _, _, c = s.ribbon(pts, w); h = s.on(on); s.v[h] = (s.v + (amt * c if to is None else (to - s.v) * c))[h]
@@ -62,7 +65,7 @@ class Face:
         if edge: v = v + edge * smooth((np.abs(a) - .55) / .45)
         s.v[h] = v[h]
     def pixel(s, mat, val, pts):
-        for x, y in pts: s.m[y, x] = s.id(mat); s.v[y, x] = val
+        for x, y in (q for q in pts if 0 <= q[0] < N and 0 <= q[1] < N): s.m[y, x] = s.id(mat); s.v[y, x] = val
     def tones(s):
         top = np.array([len(s.r[k]) - 1 for k in s.names])[s.m]; k = np.array([(len(s.r[n]) - 1) / 8 if n in s.soft else 1 for n in s.names])[s.m]; return np.clip(np.rint(s.v * k), 0, top).astype(int)
     def tidy(s, on=None, turns=2):
