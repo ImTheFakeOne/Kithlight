@@ -35,7 +35,7 @@ export class Game {
   *backdrop() { this.mode = "title"; this.begun = false; this.save = { ...fresh(), flags: ["one-night", "stowaways"], hour: 18.8 }; this.flags = new Set(this.save.flags); yield* this.enter("bidewell", [28.5, 34.5], "n"); this.player.sprite.hidden = true; this.player.solid = false; this.drift = 0; }
   /** Back to the title: nothing of the journey stays. */
   quit() { this.wild.clear(); this.people.clear(); this.player?.remove(); this.follower?.remove(); this.player = this.follower = this.facing = null; this.mode = "title"; }
-  *play(save, slot) { this.begin(save, slot); const ok = this.maps[save.map]; yield* this.enter(ok ? save.map : START.map, ok ? [save.x, save.z] : START.at, save.face, true); yield* this.lighten(.6); }
+  *play(save, slot) { this.begin(save, slot); if (this.dressing) { let on = false; this.dressing.finally(() => { on = true; }); yield () => on; } const ok = this.maps[save.map]; yield* this.enter(ok ? save.map : START.map, ok ? [save.x, save.z] : START.at, save.face, true); yield* this.lighten(.6); }
   // --- maps ---
   *enter(id, at, face = "s", first = false) {
     const m = this.maps[id]; let done = false, bad = null; this.wild.clear(); this.people.clear(); for (const a of this.actors) a.remove(); this.actors = []; this.player?.remove(); this.follower?.remove(); this.player = this.follower = this.facing = this.watching = null;

@@ -15,7 +15,7 @@ export function plainUi(engine, font, atlas = {}, base = "") {
     const x = d.saves ?? [], s = d.save; switch (page) {
       case "talk": return (d.choices ?? []).map((c, index) => [c.text, { do: "choice", index }]); case "card": return [];
       case "title": return [...(d.last >= 0 ? [["Go on: " + x[d.last].keeper, { do: "load", slot: d.last }]] : []), ["A new journey", { do: "new" }], ...x.flatMap((q, i) => q && i !== d.last ? [["Go on: " + q.keeper, { do: "load", slot: i }]] : [])];
-      case "maker": return [["Set off", { do: "done", name: "Keeper" }], ...["body", "hair", "hue", "skin", "coat"].map(k => [`${k}: ${d.look[k]}`, { do: "look" }]), ["Back", { do: "back" }]];
+      case "maker": return [["Set off", { do: "done", name: "Keeper" }], ...["body", "hair", "beard", "outfit"].map(k => [`${k}: ${d.look[k]}`, { do: "look" }]), ["Back", { do: "back" }]];
       case "menu": return [...s.team.map((k, i) => [`${k.nickname || "Kith " + k.species}  level ${k.level}  ${k.hp}`, { do: "use", item: "salve", team: i }]), ["Save", { do: "save" }], ["To the title", { do: "title" }], ["Close", { do: "close" }]];
       case "shop": return [...d.stock.map(i => [`${i.name}  ${i.price}`, { do: "buy", key: i.key, n: 1 }]), ["Leave", { do: "close" }]]; case "learn": return [...d.kith.moves.map((m, index) => ["Forget " + m, { do: "forget", index }]), ["Keep them", { do: "keep" }]]; default: return [["Close", { do: "close" }]];
     }

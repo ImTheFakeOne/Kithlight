@@ -129,7 +129,7 @@
   }
  },
  "names": {
-  "zones": {"skin": "Skin", "hair": "Hair", "beard": "Colour", "eyes": "Eyes", "main": "Cloth", "trim": "Second cloth", "leather": "Leather", "metal": "Metal"},
+  "zones": {"skin": "Skin", "hair": "Colour", "beard": "Colour", "eyes": "Eyes", "main": "Cloth", "trim": "Second cloth", "leather": "Leather", "metal": "Metal"},
   "body": {"m1": "Lean", "m2": "Athletic", "m3": "Broad", "f1": "Lean", "f2": "Athletic", "f3": "Broad"},
   "hair": ["Bald", "Cropped", "Swept back", "Tousled", "Long and loose", "Long braid", "Tied back", "Curls", "Locs", "Crest", "Chin-length"],
   "beard": ["None", "Stubble", "Moustache", "Handlebar", "Goatee", "Short beard", "Full beard", "Long beard", "Braided beard", "Side whiskers", "Moustache and tuft"],
