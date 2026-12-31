@@ -91,7 +91,7 @@ export class Game {
   lies(f) { return !this.has(`find:${f.id}`) && (!f.when || this.has(f.when)); }
   facingThing() {
     const p = this.player, [dx, dz] = WAY[p.face]; let best = null, bs = 1e9;
-    for (const t of this.things()) { const x = t.x - p.x, z = t.z - p.z, d = Math.hypot(x, z), dot = d < .35 ? 1 : (x * dx + z * dz) / d; if (dot < (d < .8 ? -.2 : .35)) continue; const s = d - dot * .6 + (t.small ? .5 : 0) - (t.first ? 2 : 0); if (s < bs) { bs = s; best = t; } } return best;
+    for (const t of this.things()) { const x = t.x - p.x, z = t.z - p.z, d = Math.hypot(x, z), dot = d < .35 ? 1 : (x * dx + z * dz) / d; if (dot < (d < .8 ? -.2 : .35)) continue; const s = d - dot * .6 + (t.small ? .5 : 0) - (t.a ? .5 : 0) - (t.first ? 2 : 0); if (s < bs) { bs = s; best = t; } } return best;
   }
   *find(f) { this.set(`find:${f.id}`); this.audio.play(f.item === "glimmer" ? "Coin" : "Item"); this.engine.burst("motes", f.x, this.ground.y(f.x, f.z) + .3, f.z, { count: 8 }); give(this.save, f.item, f.count); this.keep(); yield* speak(this, [f.item === "glimmer" ? `You find ${f.count} glimmer.` : f.count > 1 ? `You find ${f.count} ${itemName(f.item, f.count)}.` : `You find a ${itemName(f.item)}.`]); }
   exitHere() {
@@ -110,7 +110,7 @@ export class Game {
   clock(dt) { const was = this.night; this.save.hour += dt * 24 / DAY; if (this.save.hour >= 24) { this.save.hour -= 24; this.save.day++; } if (this.night !== was) this.tune(6); this.engine.setTime(this.save.hour); }
   control(dt) {
     // Whoever is out for a walk steps aside if you keep pushing.
-    const i = this.input, p = this.player, made = (p.pushing > .3 ? this.slip = 1 : this.slip = Math.max(0, (this.slip ?? 0) - dt)) > 0, went = p.walk(dt, i, made ? this.people.all.filter(a => !a.def.walk) : this.people.all); this.speed = went / dt; if (this.routine) return; this.save.x = p.x; this.save.z = p.z; this.save.face = p.face;
+    const i = this.input, p = this.player, near = (i.x || i.z) && this.people.all.some(a => a.def.walk && Math.hypot(a.x - p.x, a.z - p.z) < a.r + p.r + .06), made = (this.slip = (this.rub = near ? (this.rub ?? 0) + dt : 0) > .3 ? 1 : Math.max(0, (this.slip ?? 0) - dt)) > 0, went = p.walk(dt, i, made ? this.people.all.filter(a => !a.def.walk) : this.people.all); this.speed = went / dt; if (this.routine) return; this.save.x = p.x; this.save.z = p.z; this.save.face = p.face;
     const e = this.exitHere(); if (e) return this.run(this.travel(e)); const q = this.quests.watch(dt); if (q) return this.run(q); const t = this.facing = this.facingThing();
     if (t && (i.pressed("ok") || i.taps.length)) { i.eat(); p.look(t.x, t.z); p.anim = "idle"; return this.run(t.run()); } if (i.pressed("menu", "back")) { i.eat(); this.audio.play("Open"); return this.run(this.menu()); } for (const k of ["map", "team", "bag"]) if (i.pressed(k)) { i.eat(); return this.run(this.menu(k)); }
     if (!this.able()) return; const a = this.wild.touched(); if (a) { const near = this.wild.all.find(b => b !== a && b.zone === a.zone && b.state !== "sleep" && Math.hypot(b.x - a.x, b.z - a.z) < 2.6), two = near && a.zone.levels[0] >= 8 ? [a, near] : [a]; return this.run(this.wildFight({ foes: two.map(b => b.kith), actors: two })); }
