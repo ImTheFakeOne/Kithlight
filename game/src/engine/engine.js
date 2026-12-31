@@ -99,7 +99,7 @@ o=vec4(1); }` }) }; propMats.set(key, q); return q;
     const s = shared.sun.value.copy(sky.dir), hw = Math.max(size.w / 48 + 5, size.h / 48 + 9), n = low ? 1024 : 2048, step = 2 * hw / n; axis.r.set(0, 1, 0).cross(s).normalize(); axis.u.copy(s).cross(axis.r).normalize(); const mx = cx, mz = cz + 2, a = Math.round((mx * axis.r.x + mz * axis.r.z) / step) * step, b = Math.round((mx * axis.u.x + mz * axis.u.z + axis.u.y * 1.5) / step) * step, c = mx * s.x + mz * s.z;
     axis.c.set(0, 0, 0).addScaledVector(axis.r, a).addScaledVector(axis.u, b).addScaledVector(s, c + 60); sunCam.left = sunCam.bottom = -hw; sunCam.right = sunCam.top = hw; sunCam.updateProjectionMatrix(); sunCam.matrixWorld.makeBasis(axis.r, axis.u, s).setPosition(axis.c); sunCam.matrixWorldInverse.copy(sunCam.matrixWorld).invert(); shared.shadowMatrix.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse); light.u.shadowMatrix.value.copy(shared.shadowMatrix.value);
   }
-  const onLost = e => { e.preventDefault(); lost = true; }, onBack = () => { lost = false; target?.dispose(); target = null; makeShadow(); }; canvas.addEventListener('webglcontextlost', onLost); canvas.addEventListener('webglcontextrestored', onBack);
+  const onLost = e => { e.preventDefault(); lost = true; }, onBack = () => { lost = false; target = shadow = lit = null; makeShadow(); } /* the old pictures went with the old context */; canvas.addEventListener('webglcontextlost', onLost); canvas.addEventListener('webglcontextrestored', onBack);
   let stirAt = 0; const black = new THREE.Color(0, 0, 0);
   const api = {
     ready, size, stats, overlay, renderer, sky, sprites: sprites.all,
