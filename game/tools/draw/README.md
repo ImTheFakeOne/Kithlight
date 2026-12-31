@@ -55,3 +55,17 @@ Zones `skin hair beard eyes main trim leather metal`, eight colours each, exact 
 `def hair_3(b, g, layer)`: `"under"` = behind the body, on an empty board; `"over"` = on the bare head. Only what you change is kept, so your shadow and line on the skin come along. `def beard_2(b, g, layer)` the same, only `"over"`. The head moves in whole pixels, so one drawing fits every frame.
 
 Judge at 4x and at 1x, on green, and as a black shape.
+
+## Movements
+`idle` 4, `walk` 6, `run` 6, `hold` 4 (lantern held up), `throw` 4 (lantern leaves the hand after the second), `sit` 4 (on the ground, lantern beside it), `talk` 2. Look at your outfit in all of them: `anim=sit` and `anim=run` show the most.
+In `run` the cloth trails further: `g.air` reaches 2.2. In `sit` everything below the belt is folded into the space above the ground by `g.hips` and `g.chest`; if a piece looks wrong there, ask `g.p.sit` and leave it out or draw it lying. `g.p.anim` names the movement.
+
+## Joining and checking
+`python3 keeper.py bake <folder> body=all outfit=all` writes `keeper-<body>-<outfit>.png` and its atlas entry (`.json`). `python3 check.py` joins hair to baked sheets by the head points alone and names every frame that differs from this tool's own drawing.
+
+## Changes to know about when you merge
+- Skull, crown and hairline have not moved (`g.head`). Head pictures are now the same pixels in every frame.
+- Profile faces are new: the edge of the face is set row by row (`EDGE` in heads.py), the face ends about 1 pixel further forward, the mouth sits at y 22.4 as before. Beards in profile: look again.
+- Her three-quarter face is lighter, with finer brows; her eyes sit 1 pixel further to the left.
+- Legs are about 0.7 units longer on every body, feet about an eighth smaller, boots have a welt and a dark sole. Shoulders and everything above rise with it by themselves.
+- The free hand hangs; feet in three-quarter view have round toes.
