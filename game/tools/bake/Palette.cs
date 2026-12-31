@@ -33,9 +33,9 @@ static class Pal
     /// <summary>The ramp and step nearest to a colour: hue counts more than lightness.</summary>
     public static (int Ramp, int Step) Place(Vector3 c, Dictionary<uint, string>? own)
     {
-        uint h = Hex(c); if (own is not null && own.TryGetValue(h, out var o)) { var p = o.Split(':'); return (Ramp(p[0]), int.Parse(p[1])); } if (known.TryGetValue(h, out var k)) return k;
+        lock (known) { uint h = Hex(c); if (own is not null && own.TryGetValue(h, out var o)) { var p = o.Split(':'); return (Ramp(p[0]), int.Parse(p[1])); } if (known.TryGetValue(h, out var k)) return k;
         var a = Lab(c); float best = 1e9f; (int, int) at = default; for (int r = 0; r < shade.Length; r++) for (int s = 0; s < Ramps[r].Length; s++) { var d = lab[Ramps[r][s]] - a; float q = d.X * d.X + 3.2f * (d.Y * d.Y + d.Z * d.Z) + (s < 2 ? .0008f : 0) + (s == Ramps[r].Length - 1 ? .0006f : 0); if (q < best - 1e-7f) { best = q; at = (r, s); } }
-        return known[h] = at;
+        return known[h] = at; }
     }
     public static string RampName(int r) => rampNames[r];
 }

@@ -11,6 +11,13 @@ static class Swaps
         ["hair"] = [("chestnut", "earth1 wood1 wood2 wood3 skin4"), ("ink", "ink1 ink1 ink2 ink3 stone1"), ("straw", "earth2 gold1 gold2 fire3 fire4"), ("copper", "ink2 roof1 roof2 roof3 roof4"), ("ash", "ink3 stone1 stone2 stone3 stone4"), ("snow", "stone2 stone3 stone4 stone6 light"), ("sea", "ink2 pine2 mint1 mint2 mint3"), ("violet", "ink2 violet1 violet2 violet3 violet4"), ("rose", "rose1 rose1 rose2 rose3 rose4")],
         ["coat"] = [("lake", "ink2 water1 water2 water3 water4"), ("brick", "ink2 roof1 roof2 roof3 roof4"), ("moss", "ink2 grass1 grass2 grass3 grass4"), ("plum", "ink2 violet1 violet2 violet3 violet4"), ("mustard", "earth1 gold1 gold2 fire3 fire4"), ("pine", "ink1 pine1 pine2 pine3 mint2"), ("slate", "ink2 slate1 slate2 slate3 slate4"), ("rose", "ink2 rose1 rose2 rose3 rose4"), ("oat", "earth2 earth3 earth4 earth5 earth6"), ("soot", "ink1 ink2 ink3 stone1 stone2")],
     };
+    /// <summary>art/keeper.json: what to look for in a Keeper's sheet, and what may be put there.</summary>
+    public static void Write(string file)
+    {
+        string H(int i) => $"\"#{Pal.Rgb[i]:x6}\""; string L(IEnumerable<int> a) => "[" + string.Join(",", a.Select(H)) + "]";
+        var o = "{\n \"about\": \"Draw keeper/<body>-<hair> on a canvas and, for skin, hair and coat, replace each exact colour in base with the one at the same place in the chosen option. The base colours appear nowhere else.\",\n \"bodies\": 2,\n \"hairs\": [" + string.Join(",", People.HairStyles.Select(h => $"\"{h}\"")) + "],\n \"sheet\": \"keeper/{body}-{hair}\",\n \"base\": {" + string.Join(", ", Base.Select(b => $"\"{b.Key}\": {L(b.Value)}")) + "},\n \"options\": {\n"
+            + string.Join(",\n", Choices.Select(c => $"  \"{c.Key}\": {{ " + string.Join(", ", c.Value.Select(v => $"\"{v.Name}\": {L(N(v.Ramp))}")) + " }")) + "\n }\n}\n"; File.WriteAllText(file, o);
+    }
     public static void Prepare()
     {
         foreach (var (k, n) in new[] { ("skin", 1), ("hair", 0), ("coat", 0) }) { var o = Off(Choices[k][n].Ramp); Base[k] = o; Pal.AddRamp("k" + k, [Pal.Name["ink1"], .. o]); }

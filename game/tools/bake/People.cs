@@ -5,7 +5,7 @@ sealed record Who
 {
     public uint Skin = 0xF4C99B, Hair = 0x874A38, Coat = 0x3580B0, Shirt = 0xF6F0DC, Legs = 0x4B4657, Boot = 0x6E4739, Iris = 0x4C5F8F, Trim = 0xF6F0DC;
     public float Tall = 1, Wide = 1, HeadSize = 1, Hem = .30f, Flare = 1.15f, LegGap = .10f; public string Style = "tousled", Hat = "", Pose = "stand"; public string[] Has = [];
-    public float Stoop = 0, EyeR = .056f; public bool Sleepy;
+    public float Stoop = 0, EyeR = .056f, EyeTall = 1.55f, EyeGap = 1;
 }
 static class People
 {
@@ -39,7 +39,7 @@ static class People
         if (Has("buttons")) { b.Bias = .08f; for (int i = 0; i < 2; i++) b.Ball(V(0, (.55f + i * .15f) * T + drop, front + .01f), V(.028f, .028f, .02f), 0xFFBD4A); b.Bias = 0; }
         if (Has("cape"))
         {
-            b.Bias = .06f; b.Cap = .04f; b.Limb(V(0, .665f * T + drop, 0), V(0, neck, 0), .285f * MathF.Sqrt(W), .125f, w.Coat, null, 0, 14); b.Cap = .7f; b.Bias = .08f; b.Ring(V(0, .675f * T + drop, 0), .285f * MathF.Sqrt(W), .030f, w.Trim, null, 0, 18, 5);
+            b.Bias = .06f; b.Cap = .04f; b.Limb(V(0, .665f * T + drop, 0), V(0, neck - .02f, 0), .285f * MathF.Sqrt(W), .115f, w.Coat, null, 0, 14); b.Cap = .7f; b.Bias = .08f; b.Ring(V(0, .675f * T + drop, 0), .285f * MathF.Sqrt(W), .030f, w.Trim, null, 0, 18, 5);
             b.Bias = .13f; b.Ball(V(0, .845f * T + drop, .205f), V(.045f, .048f, .03f), 0xFFBD4A, null, null, .7f); b.Bias = 0;
         }
         if (Has("scarf")) { b.Bias = .05f; b.Ring(V(0, neck - .02f, .01f), .14f, .062f, w.Trim, Rot(6), 0, 14, 5); b.Bias = 0; }
@@ -73,10 +73,10 @@ static class People
         if (Has("rod")) { b.Use(body); b.Tube([rh + V(0, -.16f, .10f), rh + V(-.02f, .30f, -.16f), rh + V(-.08f, .85f, -.52f), rh + V(-.18f, 1.05f, -.72f)], .026f, .014f, 0x874A38, 0xBD8B57, 0, 5); int fl = b.Part(body, rh + V(-.18f, 1.05f, -.72f), Anim.Swing, 2); b.Limb(rh + V(-.18f, 1.05f, -.72f), rh + V(-.18f, .80f, -.72f), .009f, .009f, 0xF6F0DC); b.Ball(rh + V(-.18f, .76f, -.72f), .045f, 0xD9482F); }
         if (Has("pole")) { b.Use(rArm); b.Limb(V(rh.X, .10f, rh.Z + .03f), V(rh.X, 1.62f, rh.Z + .03f), .024f, .022f, 0x6E4739); b.Ball(V(rh.X, 1.66f, rh.Z + .03f), V(.035f, .06f, .035f), 0xFFE88C, 0xF58432, null, 1); }
         // Head
-        float R = .262f * w.HeadSize; int head = b.Part(body, V(0, neck, 0), Anim.Head); var c = V(0, neck + R * .86f, .015f + w.Stoop); Vector3 r = V(R, R * .95f, R * .93f); b.Ball(c, r, w.Skin, null, null, 0, 14, 10); Vector3 On(float x, float y, float o = 1) => c + V(x * r.X, y * r.Y, r.Z * o * MathF.Sqrt(MathF.Max(0, 1 - x * x - y * y)));
+        float R = .262f * w.HeadSize; int head = b.Part(body, V(0, neck, 0), Anim.Head); var c = V(0, neck + R * 1.06f, .02f + w.Stoop); Vector3 r = V(R, R * .95f, R * .93f); b.Ball(c, r, w.Skin, null, null, 0, 14, 10); Vector3 On(float x, float y, float o = 1) => c + V(x * r.X, y * r.Y, r.Z * o * MathF.Sqrt(MathF.Max(0, 1 - x * x - y * y)));
         Sides(q =>
         {
-            b.Use(head); if (w.Style != "hood") b.Ball(c + V(q * r.X * .98f, -.05f * w.HeadSize, -.01f), V(.030f, .048f, .040f) * w.HeadSize, w.Skin, null, null, 0, 6, 4); b.Bias = .05f; b.Eye(On(q * .42f, -.14f), w.EyeR * w.HeadSize, V(q * .22f, 0, 1), w.Iris, w.Sleepy ? .9f : 1.55f, .1f); b.Bias = .04f; b.Ball(On(q * .60f, -.46f, .98f), V(.042f, .028f, .014f) * w.HeadSize, 0xEE8BA8, null, Rot(0, q * 36), 0, 6, 3);
+            b.Use(head); if (w.Style != "hood") b.Ball(c + V(q * r.X * .98f, -.05f * w.HeadSize, -.01f), V(.030f, .048f, .040f) * w.HeadSize, w.Skin, null, null, 0, 6, 4); b.Bias = .05f; b.Eye(On(q * .42f * w.EyeGap, -.10f), w.EyeR * w.HeadSize, V(q * .22f, 0, 1), w.Iris, w.EyeTall, .1f); b.Bias = .04f; b.Ball(On(q * .60f, -.46f, .98f), V(.042f, .028f, .014f) * w.HeadSize, 0xEE8BA8, null, Rot(0, q * 36), 0, 6, 3);
             uint brow = Has("whitebrows") ? 0xF6F0DCu : Mul(w.Hair, .6f); if (Has("whitebrows")) { b.Bias = .12f; b.Limb(On(q * .22f, .20f, 1.04f), On(q * .66f, .14f, 1.06f), .034f, .028f, brow); } else b.Tube([On(q * .24f, .24f, 1.03f), On(q * .44f, .30f, 1.03f), On(q * .64f, .22f, 1.03f)], .012f, .009f, brow, brow, 0, 5); b.Bias = 0;
         });
         b.Bias = .05f; b.Tube([On(-.16f, -.56f, 1.01f), On(0, -.62f, 1.02f), On(.16f, -.56f, 1.01f)], .010f, .010f, 0x8A5040, 0x8A5040, 0, 5); b.Bias = .06f; b.Ball(On(0, -.30f, 1.0f), V(.018f, .014f, .014f), Mul(w.Skin, .86f), null, null, 0, 6, 4); b.Bias = 0;
@@ -115,25 +115,48 @@ static class People
         b.Use(head); float s = r.X / .262f; var top = c + V(0, .12f, -.02f) * s;
         switch (w.Hat)
         {
-            case "headscarf": b.Bias = .05f; b.Ball(c + V(0, .065f, -.045f) * s, V(r.X * 1.10f, r.Y * .98f, r.Z * 1.06f), w.Trim == 0xF6F0DC ? 0xCF5C42u : w.Trim, null, null, 0, 14, 9); b.Bias = 0; b.Ball(c + V(0, -.09f, -.27f) * s, V(.07f, .05f, .05f) * s, 0xCF5C42); Sides(q => b.Leaf(c + V(0, -.09f, -.27f) * s, c + V(q * .13f, -.26f, -.33f) * s, V(1, 0, 0), .05f, 0xCF5C42, 0x9C3A3C)); break;
+            case "headscarf": b.Bias = .05f; b.Ball(c + V(0, .085f, -.065f) * s, V(r.X * 1.10f, r.Y * .96f, r.Z * 1.04f), w.Trim == 0xF6F0DC ? 0xCF5C42u : w.Trim, null, null, 0, 14, 9); b.Bias = 0; b.Ball(c + V(0, -.09f, -.27f) * s, V(.07f, .05f, .05f) * s, 0xCF5C42); Sides(q => b.Leaf(c + V(0, -.09f, -.27f) * s, c + V(q * .13f, -.26f, -.33f) * s, V(1, 0, 0), .05f, 0xCF5C42, 0x9C3A3C)); break;
             case "straw": b.Ball(top + V(0, .02f, 0), V(.42f, .035f, .40f) * s, 0xDCB578, 0xBD8B57, Rot(-9), 0, 18, 5); b.Cap = .4f; b.Limb(top + V(0, .02f, -.01f), top + V(0, .20f, -.04f) * s, .225f * s, .170f * s, 0xDCB578, null, 0, 13); b.Cap = .7f; b.Bias = .02f; b.Ring(top + V(0, .065f, -.015f) * s, .222f * s, .026f * s, w.Trim, Rot(-9), 0, 14, 4); b.Bias = 0; break;
-            case "sunhat": b.Limb(top + V(0, -.035f, 0), top + V(0, .06f, -.01f), .40f * s, .24f * s, 0xF1D9A2, null, 0, 16); b.Ball(top + V(0, .06f, -.01f) * s, V(.245f, .165f, .235f) * s, 0xF1D9A2, null, null, 0, 13, 8); b.Bias = .03f; b.Ring(top + V(0, .055f, -.01f) * s, .245f * s, .032f * s, w.Trim, null, 0, 14, 4); b.Bias = 0; break;
+            case "sunhat": b.Limb(top + V(0, -.035f, 0), top + V(0, .06f, -.01f), .40f * s, .24f * s, 0xEE8F58, null, 0, 16); b.Ball(top + V(0, .06f, -.01f) * s, V(.245f, .165f, .235f) * s, 0xEE8F58, null, null, 0, 13, 8); b.Bias = .03f; b.Ring(top + V(0, .055f, -.01f) * s, .245f * s, .032f * s, w.Trim, null, 0, 14, 4); b.Bias = 0; break;
             case "cap": b.Ball(top + V(0, .055f, -.03f) * s, V(.285f, .125f, .275f) * s, w.Trim, null, Rot(-6), 0, 13, 7); b.Ball(top + V(0, .00f, .20f) * s, V(.19f, .028f, .13f) * s, w.Trim, null, Rot(10), 0, 10, 5); break;
             case "tophat": b.Ball(top + V(0, .02f, 0), V(.33f, .03f, .32f) * s, 0x343A63, null, Rot(-5), 0, 16, 5); b.Limb(top, top + V(.01f, .27f, -.03f) * s, .215f * s, .235f * s, 0x343A63, null, 0, 13); b.Bias = .02f; b.Ring(top + V(0, .055f, 0) * s, .22f * s, .026f * s, 0xCF5C42, null, 0, 13, 4); b.Bias = 0; break;
-            case "glasses": b.Bias = .10f; Sides(q => b.Ring(c + V(q * .10f, .115f, .215f) * s, .062f * s, .018f * s, 0xFFBD4A, Rot(60, q * 14), 0, 10, 4)); b.Bias = 0; break;
+            case "glasses": b.Bias = .10f; Sides(q => b.Ring(c + V(q * .10f, .185f, .175f) * s, .060f * s, .014f * s, 0xFFBD4A, Rot(60, q * 14), 0, 10, 4)); b.Bias = 0; break;
         }
+    }
+    /// <summary>Tuppence: stout, grey, and one ear that never got up again. `pose` is stand, sit or sleep.</summary>
+    public static KithMesh Cat(string pose)
+    {
+        const uint fur = 0x928B8C, dark = 0x4B4657, bib = 0xF6F0DC, pink = 0xEE8BA8; var b = new MeshBuilder(); bool sit = pose == "sit", nap = pose == "sleep"; float hip = nap ? .13f : .24f; int body = b.Part(0, V(0, hip, 0), Anim.Body); Vector3 c;
+        void Band(Vector3 at, Vector3 r, Quaternion q) { b.Bias = .012f; b.Ball(at, r, dark, null, q, 0, 12, 5); b.Bias = 0; }
+        if (nap) { b.Ball(V(0, .15f, -.02f), V(.34f, .17f, .28f), fur, null, null, 0, 14, 8); foreach (float x in new[] { -.02f, .13f }) Band(V(x, .17f, -.05f), V(.030f, .165f, .25f), Rot(0, 0, -x * 60)); b.Tube([V(.28f, .07f, .02f), V(.24f, .07f, .24f), V(.02f, .07f, .32f), V(-.12f, .07f, .30f)], .07f, .06f, fur, dark); c = V(-.18f, .20f, .17f); }
+        else if (sit) { b.Ball(V(0, .20f, -.06f), V(.21f, .20f, .22f), fur, null, null, 0, 13, 8); b.Limb(V(0, .26f, -.02f), V(0, .42f, .06f), .175f, .13f, fur, null, 0, 11); b.Bias = .03f; b.Ball(V(0, .34f, .13f), V(.105f, .15f, .085f), bib); b.Bias = 0; Band(V(0, .24f, -.10f), V(.215f, .026f, .20f), Rot(-20)); Sides(q => { b.Part(body, V(q * .07f, .2f, .12f), Anim.Leg); b.Limb(V(q * .075f, .28f, .12f), V(q * .075f, .05f, .15f), .055f, .05f, fur); b.Ball(V(q * .075f, .04f, .17f), V(.055f, .04f, .065f), bib); }); b.Part(body, V(.10f, .08f, -.2f), Anim.Tail, 1.2f); b.Tube([V(.10f, .07f, -.22f), V(.28f, .07f, -.16f), V(.34f, .08f, .02f), V(.27f, .10f, .13f)], .058f, .050f, fur, dark); c = V(0, .58f, .09f); }
+        else { b.Ball(V(0, .27f, -.05f), V(.19f, .18f, .31f), fur, null, null, 0, 13, 9); foreach (float z in new[] { -.20f, -.05f, .09f }) Band(V(0, .285f, z), V(.195f - MathF.Abs(z + .05f) * .25f, .175f, .024f), Rot(8)); b.Bias = .03f; b.Ball(V(0, .27f, .22f), V(.11f, .12f, .08f), bib); b.Bias = 0; Sides(q => { for (int i = 0; i < 2; i++) { float z = i == 0 ? .14f : -.22f; b.Part(body, V(q * .11f, .20f, z), Anim.Leg, 1, (i == 0) == (q > 0) ? 0 : MathF.PI); b.Limb(V(q * .11f, .20f, z), V(q * .11f, .05f, z), .060f, .050f, fur); b.Ball(V(q * .11f, .04f, z + .02f), V(.055f, .04f, .068f), bib); } }); b.Part(body, V(0, .32f, -.32f), Anim.Tail, 1.1f); b.Tube([V(0, .32f, -.30f), V(0, .42f, -.44f), V(0, .60f, -.46f), V(.03f, .70f, -.40f)], .052f, .045f, fur, dark); c = V(0, .46f, .27f); }
+        int head = b.Part(body, c - V(0, .12f, .04f), Anim.Head); b.Ball(c, V(.205f, .175f, .175f), fur, null, null, 0, 14, 9); b.Bias = .02f; b.Ball(c + V(0, -.075f, .10f), V(.115f, .080f, .085f), bib); b.Bias = .05f; b.Ball(c + V(0, -.03f, .185f), V(.026f, .020f, .02f), pink); b.Limb(c + V(0, .10f, .13f), c + V(0, .165f, .07f), .022f, .022f, dark, null, 0, 5); Sides(q => b.Limb(c + V(q * .075f, .10f, .125f), c + V(q * .085f, .155f, .075f), .018f, .018f, dark, null, 0, 5)); b.Bias = 0;
+        b.Crystal(c + V(-.115f, .10f, .0f), c + V(-.165f, .285f, .0f), .085f, fur, dark, 0, 4, .15f, .6f); b.Crystal(c + V(.115f, .10f, .0f), c + V(.185f, .20f, .02f), .085f, fur, dark, 0, 4, .15f, .6f); b.Limb(c + V(.175f, .20f, .03f), c + V(.225f, .135f, .09f), .045f, .015f, dark, null, 0, 6);
+        if (nap) Sides(q => { b.Use(head); b.Bias = .06f; b.Limb(c + V(q * .055f, .012f, .168f), c + V(q * .120f, .012f, .140f), .017f, .017f, 0x1D1626, null, 0, 5); b.Bias = 0; }); else Sides(q => { b.Use(head); b.Eye(c + V(q * .092f, .015f, .152f), .056f, V(q * .3f, 0, 1), 0xA2C95A, 1.35f); });
+        return b.Build(b.Top);
+    }
+    /// <summary>Biscuit: a shaggy sandy dog with a neckerchief, all ears.</summary>
+    public static KithMesh Dog()
+    {
+        const uint fur = 0xBD8B57, pale = 0xF1D9A2, ear = 0x6E4739, red = 0xCF5C42; var b = new MeshBuilder(); int body = b.Part(0, V(0, .36f, 0), Anim.Body); b.Ball(V(0, .40f, -.06f), V(.20f, .20f, .36f), fur, pale, null, 0, 13, 9); b.Ball(V(0, .40f, .20f), V(.17f, .20f, .15f), pale); foreach (var (x, z) in new[] { (-.1f, -.3f), (.1f, -.22f), (-.08f, -.1f), (.09f, .02f) }) b.Limb(V(x, .55f, z), V(x * 1.4f, .60f, z - .12f), .07f, .012f, fur);
+        Sides(q => { for (int i = 0; i < 2; i++) { float z = i == 0 ? .17f : -.28f; b.Part(body, V(q * .12f, .30f, z), Anim.Leg, 1, (i == 0) == (q > 0) ? 0 : MathF.PI); b.Limb(V(q * .12f, .32f, z), V(q * .12f, .06f, z), .072f, .056f, fur); b.Ball(V(q * .12f, .045f, z + .025f), V(.065f, .045f, .08f), pale); } });
+        b.Part(body, V(0, .50f, -.36f), Anim.Tail, 1.6f); b.Tube([V(0, .48f, -.36f), V(0, .62f, -.50f), V(0, .78f, -.50f), V(0, .86f, -.40f)], .065f, .040f, fur, pale); b.Use(body); b.Bias = .03f; b.Ring(V(0, .54f, .22f), .145f, .038f, red, Rot(28), 0, 13, 5); b.Leaf(V(0, .54f, .37f), V(0, .34f, .40f), V(1, 0, 0), .10f, red, red); b.Bias = 0;
+        var c = V(0, .72f, .30f); int head = b.Part(body, V(0, .58f, .24f), Anim.Head); b.Ball(c, V(.195f, .175f, .18f), fur, null, null, 0, 13, 9); b.Limb(c + V(0, -.04f, .12f), c + V(0, -.065f, .27f), .095f, .070f, pale, null, 0, 10); b.Bias = .05f; b.Ball(c + V(0, -.03f, .335f), V(.040f, .032f, .03f), 0x2E2238); b.Bias = 0; foreach (float x in new[] { -.07f, .06f }) b.Limb(c + V(x, .13f, .04f), c + V(x * 1.2f, .20f, .12f), .06f, .012f, fur);
+        Sides(q => { b.Use(head); b.Eye(c + V(q * .095f, .035f, .150f), .044f, V(q * .3f, 0, 1), 0x966544, 1.3f); b.Part(head, c + V(q * .15f, .10f, 0), Anim.Swing, 1.6f, q); b.Limb(c + V(q * .15f, .10f, 0), c + V(q * .235f, -.07f, .02f), .055f, .075f, ear, null, 0, 8); });
+        return b.Build(b.Top);
     }
     public static readonly Dictionary<string, Who> Town = new()
     {
-        ["posy"] = new() { Skin = 0xF4C99B, Hair = 0xB9B09F, Coat = 0x4C5F8F, Trim = 0x8A2F63, Boot = 0x4A2F33, Wide = 1.42f, Tall = .94f, Hem = .14f, Flare = 1.12f, Style = "bun", Has = ["apron", "bare", "keys"], Pose = "hips", Iris = 0x4C5F8F },
-        ["fitch"] = new() { Skin = 0xDDA277, Hair = 0x4A2F33, Coat = 0x33765A, Legs = 0x6C6673, Boot = 0x4A2F33, Wide = .82f, Tall = 1.17f, Hem = .36f, Style = "short", Hat = "glasses", Has = ["open", "buttons"], Iris = 0x874A38 },
-        ["olwen"] = new() { Skin = 0xB97A55, Hair = 0x4A2F33, Coat = 0xDCB578, Legs = 0x6E4739, Wide = 1.14f, Hem = .18f, Flare = 1.2f, Style = "short", Hat = "headscarf", Has = ["apron", "bare"], Iris = 0x5C3336 },
-        ["silas"] = new() { Skin = 0xF4C99B, Hair = 0xF6F0DC, Coat = 0xDCD3B8, Shirt = 0x7391B8, Legs = 0x6C6673, Boot = 0x4A2F33, Tall = .98f, Hem = .16f, Flare = 1.1f, Style = "bald", Has = ["whitebrows", "stick", "open"], Pose = "reach", Stoop = .05f, Iris = 0x4C5F8F },
-        ["dot"] = new() { Skin = 0xF4C99B, Hair = 0xB56F45, Coat = 0xFFBD4A, Trim = 0xD9482F, Legs = 0xF4C99B, Boot = 0x9C3A3C, Tall = .62f, Wide = .80f, HeadSize = .92f, Hem = .40f, Flare = 1.35f, Style = "bunches", Has = ["chalk", "bare"], Iris = 0x46844A },
-        ["tam"] = new() { Skin = 0x8A5040, Hair = 0x2E2238, Coat = 0x5FB0A0, Legs = 0x966544, Boot = 0x6E4739, Trim = 0xCF5C42, Tall = 1.05f, Hem = .42f, Flare = 1.0f, Style = "short", Hat = "straw", Has = ["waders", "rod"], Pose = "rod", Sleepy = true, Iris = 0x5C3336 },
-        ["marsh"] = new() { Skin = 0xFDE6C4, Hair = 0x9C3A3C, Coat = 0x8F6CC4, Trim = 0x46844A, Legs = 0x4B4657, Boot = 0x33765A, Wide = 1.05f, Hem = .20f, Flare = 1.2f, Style = "bun", Hat = "sunhat", Has = ["trowel", "waders", "belt"], Iris = 0x33765A },
-        ["pip"] = new() { Skin = 0xDDA277, Hair = 0x5B3032, Coat = 0xCF5C42, Trim = 0xF6F0DC, Legs = 0x343A63, Tall = .70f, Wide = .84f, HeadSize = .95f, Hem = .36f, Style = "tousled", Has = ["biglantern", "trim"], Pose = "hug", Iris = 0x874A38 },
-        ["wenna"] = new() { Skin = 0xB97A55, Hair = 0x2E2238, Coat = 0x2F6F72, Trim = 0xFFBD4A, Legs = 0x6E4739, Boot = 0x4A2F33, Tall = 1.04f, Hem = .32f, Style = "braid", Has = ["pack", "belt", "scarf"], Iris = 0x874A38 },
+        ["posy"] = new() { Skin = 0xF4C99B, Hair = 0xB9B09F, Coat = 0x4C5F8F, Trim = 0x8A2F63, Boot = 0x4A2F33, Wide = 1.42f, Tall = .94f, Hem = .14f, Flare = 1.12f, Style = "bun", Has = ["apron", "bare", "keys"], Pose = "hips", Iris = 0x4C5F8F, EyeR = .046f, EyeTall = 1.4f },
+        ["fitch"] = new() { Skin = 0xDDA277, Hair = 0x4A2F33, Coat = 0x33765A, Legs = 0x6C6673, Boot = 0x4A2F33, Wide = .82f, Tall = 1.17f, Hem = .36f, Style = "short", Hat = "glasses", Has = ["open", "buttons"], Iris = 0xC98F36, EyeTall = 1.9f, EyeR = .048f },
+        ["olwen"] = new() { Skin = 0xDDA277, Hair = 0x4A2F33, Coat = 0xDCB578, Legs = 0x6E4739, Wide = 1.14f, Hem = .18f, Flare = 1.2f, Style = "short", Hat = "headscarf", Has = ["apron", "bare"], Iris = 0x5C3336 },
+        ["silas"] = new() { Skin = 0xF4C99B, Hair = 0xF6F0DC, Coat = 0xDCD3B8, Shirt = 0x7391B8, Legs = 0x6C6673, Boot = 0x4A2F33, Tall = .98f, Hem = .16f, Flare = 1.1f, Style = "bald", Has = ["whitebrows", "stick", "open"], Pose = "reach", Stoop = .05f, EyeR = .036f, EyeTall = 1.6f, Iris = 0x4C5F8F },
+        ["dot"] = new() { Skin = 0xF4C99B, Hair = 0xB56F45, Coat = 0xFFBD4A, Trim = 0xD9482F, Legs = 0xF4C99B, Boot = 0x9C3A3C, Tall = .62f, Wide = .80f, HeadSize = .92f, Hem = .40f, Flare = 1.35f, Style = "bunches", Has = ["chalk", "bare"], EyeR = .068f, EyeTall = 1.35f, Iris = 0x46844A },
+        ["tam"] = new() { Skin = 0x8A5040, Hair = 0x2E2238, Coat = 0x5FB0A0, Legs = 0x966544, Boot = 0x6E4739, Trim = 0xCF5C42, Tall = 1.05f, Hem = .42f, Flare = 1.0f, Style = "short", Hat = "straw", Has = ["waders", "rod"], Pose = "rod", EyeTall = .95f, Iris = 0x5C3336 },
+        ["marsh"] = new() { Skin = 0xF4C99B, Hair = 0x9C3A3C, Coat = 0x8F6CC4, Trim = 0x46844A, Legs = 0x4B4657, Boot = 0x33765A, Wide = 1.05f, Hem = .20f, Flare = 1.2f, Style = "short", Hat = "sunhat", Has = ["trowel", "waders", "belt"], EyeR = .056f, EyeTall = 1.0f, Iris = 0x33765A },
+        ["pip"] = new() { Skin = 0xDDA277, Hair = 0x5B3032, Coat = 0xCF5C42, Trim = 0xF6F0DC, Legs = 0x343A63, Tall = .70f, Wide = .84f, HeadSize = .95f, Hem = .36f, Style = "tousled", Has = ["biglantern", "trim"], Pose = "hug", EyeR = .066f, EyeTall = 1.6f, Iris = 0x874A38 },
+        ["wenna"] = new() { Skin = 0xB97A55, Hair = 0x2E2238, Coat = 0x2F6F72, Trim = 0xFFBD4A, Legs = 0x6E4739, Boot = 0x4A2F33, Tall = 1.04f, Hem = .32f, Style = "braid", Has = ["pack", "belt", "scarf"], EyeR = .060f, EyeTall = 1.2f, EyeGap = 1.08f, Iris = 0x874A38 },
         ["corin"] = new() { Skin = 0x8A5040, Hair = 0x2E2238, Coat = 0x4C5F8F, Trim = 0xFFBD4A, Legs = 0x343A63, Boot = 0x4A2F33, Tall = 1.12f, Hem = .22f, Flare = 1.1f, Style = "crop", Hat = "tophat", Has = ["pole", "trim", "buttons"], Pose = "stick", Iris = 0xBD8B57 },
     };
     // The Keeper: a short cape with a bright hem and a clasp that glows, and a lantern in the right hand

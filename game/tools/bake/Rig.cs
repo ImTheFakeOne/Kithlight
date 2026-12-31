@@ -11,6 +11,8 @@ sealed record Look
     public float Up = .92f, Lean = .42f; // how much of height, and of depth, is seen
     public float Line = .075f;       // depth step that earns an inner line
     public float Swing = 1;          // how far limbs move
+    public float EyeOut = 1;         // eyes further apart
+    public (uint, uint)[] SkipPair = []; // shapes of two colours to leave out
     public bool Still, Plain;        // Plain: no brows or mouth, which only smudge a small face
     public Dictionary<uint, string>? Own; // model colour -> "ramp:step"
     public HashSet<uint> Skip = [];  // model colours to leave out: too small to read
@@ -21,7 +23,7 @@ struct EyeSpot { public Vector3 C, Look; public float R, Tall; public Vector3 Ir
 sealed class Rig
 {
     public readonly KithMesh M; public readonly Look K; public readonly int[] Comp; public readonly int Comps; public readonly Vector3[] P; public readonly (Vector3 A, Vector3 B, bool Two)[] Tint; public readonly bool[] Gone; public readonly List<EyeSpot> Eyes = new();
-    public readonly float[] Glow, Bias, Size; public readonly int[] PartOf; public readonly bool[] Foot, InHead; public readonly float Height; public readonly Vector3[] Pivot;
+    public readonly float[] Glow, Bias, Size; public readonly int[] PartOf; public readonly bool[] Foot, InHead; public readonly float Height; public readonly Vector3[] Pivot; public Vector3 Mouth; public int MouthPart = -1; public Vector3 SkinColor;
     public Rig(KithMesh m, Look k)
     {
         M = m; K = k; int n = m.V.Length; var up = Enumerable.Range(0, n).ToArray(); int Find(int a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; }
@@ -34,7 +36,7 @@ sealed class Rig
         for (int c = 0; c < Comps; c++)
         {
             var g = by[c]; var a = m.V[g[0]].C; var far = g.MaxBy(i => Vector3.DistanceSquared(m.V[i].C, a)); var b = m.V[far].C; var a2 = m.V[g.MaxBy(i => Vector3.DistanceSquared(m.V[i].C, b))].C; Tint[c] = (a2, b, Vector3.Distance(Pal.Lab(a2), Pal.Lab(b)) > .035f);
-            Glow[c] = g.Average(i => m.V[i].Glow); Bias[c] = g.Average(i => m.V[i].Bias); PartOf[c] = m.V[g[0]].Part; var mid = g.Aggregate(Vector3.Zero, (s, i) => s + m.V[i].P) / g.Length; Size[c] = g.Max(i => Vector3.Distance(m.V[i].P, mid)); if (k.Skip.Contains(Pal.Hex(a)) || k.Skip.Contains(Pal.Hex(b)) || k.Plain && g.Length == 17 && Bias[c] is > .03f and < .07f) Gone[c] = true;
+            Glow[c] = g.Average(i => m.V[i].Glow); Bias[c] = g.Average(i => m.V[i].Bias); PartOf[c] = m.V[g[0]].Part; var mid = g.Aggregate(Vector3.Zero, (s, i) => s + m.V[i].P) / g.Length; Size[c] = g.Max(i => Vector3.Distance(m.V[i].P, mid)); if (k.Skip.Contains(Pal.Hex(a)) || k.Skip.Contains(Pal.Hex(b)) || k.SkipPair.Contains((Pal.Hex(m.V[g[0]].C), Pal.Hex(b)))) Gone[c] = true; if (g.Length == 17 && Bias[c] is > .03f and < .07f && k.Plain) { Gone[c] = true; if (MathF.Abs(mid.X) < .03f && Size[c] < .12f) { Mouth = mid; MouthPart = PartOf[c]; } }
         }
         // An eye is three balls in a row: dark, iris, glint
         for (int c = 0; c + 2 < Comps; c++) if (Pal.Hex(m.V[by[c][0]].C) == 0x17131F && Pal.Hex(m.V[by[c + 2][0]].C) == 0xFFFFFF && by[c].Length == 63)
@@ -45,7 +47,8 @@ sealed class Rig
         int np = m.Parts.Length; InHead = new bool[np]; int[] headOf = new int[np]; Array.Fill(headOf, -1); for (int i = 1; i < np; i++) { int p = m.Parts[i].Parent; headOf[i] = p > 0 && headOf[p] >= 0 ? headOf[p] : m.Parts[i].Anim == Anim.Head ? i : -1; InHead[i] = headOf[i] >= 0; }
         Vector3 Charm(Vector3 p, int part) { if (headOf[part] >= 0) { var v = m.Parts[headOf[part]].Pivot; var d = p - v; return new Vector3(v.X, v.Y * k.Tall, v.Z) + new Vector3(d.X * k.Head, d.Y * k.Head * k.HeadY, d.Z * k.Head); } return new(p.X, p.Y * k.Tall, p.Z); }
         for (int i = 0; i < n; i++) P[i] = Charm(m.V[i].P + m.V[i].N * k.Fat * (Size[Comp[i]] < .5f ? 1 : .3f), m.V[i].Part);
-        for (int i = 0; i < Eyes.Count; i++) { var e = Eyes[i]; e.C = Charm(e.C, e.Part); if (headOf[e.Part] >= 0) e.R *= k.Head; e.R *= k.Eye; Eyes[i] = e; }
+        for (int i = 0; i < Eyes.Count; i++) { var e = Eyes[i]; e.C.X *= k.EyeOut; e.C = Charm(e.C, e.Part); if (headOf[e.Part] >= 0) e.R *= k.Head; e.R *= k.Eye; Eyes[i] = e; }
+        if (MouthPart >= 0) { Mouth = Charm(Mouth, MouthPart); var skull = Enumerable.Range(0, Comps).Where(c => PartOf[c] == MouthPart).MaxBy(c => Size[c] < .4f && !Gone[c] && Bias[c] == 0 ? Vector3.Dot(m.V[by[c][0]].C, new(1)) * 0 + (c == Enumerable.Range(0, Comps).First(q => PartOf[q] == MouthPart) ? 1 : 0) : -1); SkinColor = Tint[skull].A; }
         Pivot = m.Parts.Select((q, i) => Charm(q.Pivot, i)).ToArray(); Height = P.Max(p => p.Y);
         // What stands on the ground stays there while the rest breathes
         var low = new float[np]; Array.Fill(low, 9); for (int i = 0; i < n; i++) low[m.V[i].Part] = MathF.Min(low[m.V[i].Part], P[i].Y); var tree = (float[])low.Clone(); for (int i = np - 1; i > 0; i--) if (m.Parts[i].Parent > 0) tree[m.Parts[i].Parent] = MathF.Min(tree[m.Parts[i].Parent], tree[i]);
@@ -70,6 +73,7 @@ static class Motion
             case "attack": { float[] q = [-.45f, 1f, .75f, .15f]; lean = q[i] * .30f; ahead = q[i] * MathF.Min(.30f, h * .22f); squash = i == 0 ? .93f : i == 1 ? 1.04f : 1; flap = 1.6f; t = i * Tau / 4 + .8f; legs = i is 1 or 2 ? .6f : 0; break; }
             case "hurt": lean = i == 0 ? -.26f : -.14f; ahead = -.10f * h * (1 - i * .5f); squash = i == 0 ? .90f : .97f; o.Shut = true; break;
             case "faint": { float[] q = [.18f, .55f, 1, 1]; roll = q[i] * 1.36f; squash = i == 3 ? .94f : 1; o.Shut = i > 0; flap = .4f; break; }
+            case "sleep": squash = .90f; o.Shut = true; body = i == 1 ? 1 : 0; head = body + 1; if (hover) { body = head = i; } break;
             case "throw": { float[] q = [-.5f, -.8f, .9f, .3f]; lean = q[i] * .16f; break; }
         }
         o.Root = Matrix4x4.CreateScale(2 - squash, squash, 2 - squash) * Matrix4x4.CreateRotationX(lean) * Matrix4x4.CreateRotationZ(roll) * Matrix4x4.CreateTranslation(0, 0, ahead);

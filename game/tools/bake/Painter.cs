@@ -5,13 +5,24 @@ static class Painter
 {
     const int K = 8; // samples along each side of a pixel
     static readonly Vector3 Light = Vector3.Normalize(new(-.50f, .74f, .50f));
+    /// <summary>How far a pose reaches from its foot, in pixels: left, right, up, down.</summary>
+    public static (int L, int R, int U, int D) Reach(Rig g, Pose pose, float yaw, float px = 0)
+    {
+        var k = g.K; float s = px > 0 ? px : k.Px; var root = pose.Root * Matrix4x4.CreateRotationY(yaw * MathF.PI / 180); float l = 0, r = 0, u = 0, d = 0, sink = Sink(g, pose);
+        for (int i = 0; i < g.P.Length; i++) { if (g.Gone[g.Comp[i]]) continue; int part = g.M.V[i].Part; var q = Vector3.Transform(Vector3.Transform(g.P[i], pose.M[part]), root); q.Y += sink; float x = q.X * s, y = pose.Dy[part] - (q.Y * k.Up - q.Z * k.Lean) * s; l = MathF.Max(l, -x); r = MathF.Max(r, x); u = MathF.Max(u, -y); d = MathF.Max(d, y); }
+        return ((int)l + 2, (int)r + 2, (int)u + 3, (int)d + 2);
+    }
+    static float Sink(Rig g, Pose pose)
+    {
+        if (pose.Root == Matrix4x4.Identity) return 0; float lo = 9, lo0 = 9; for (int i = 0; i < g.P.Length; i++) { if (g.Gone[g.Comp[i]]) continue; var q = Vector3.Transform(g.P[i], pose.M[g.M.V[i].Part]); lo0 = MathF.Min(lo0, q.Y); lo = MathF.Min(lo, Vector3.Transform(q, pose.Root).Y); } return MathF.Abs(pose.Root.M12) > .6f ? -lo : lo0 > .05f ? 0 : -lo;
+    }
     /// <summary>The model in a w by h picture, with its foot (the ground under its middle) between pixels fx-1 and fx, above row fy.</summary>
     public static Pix Draw(Rig g, Pose pose, float yaw, int w, int h, int fx, int fy, float zoom = 1, float px = 0, float up = -1, float leanBack = -1, bool portrait = false, Vector3 aim = default)
     {
         var k = g.K; float s = (px > 0 ? px : k.Px) * zoom, ky = up >= 0 ? up : k.Up, kz = leanBack >= 0 ? leanBack : k.Lean; int W = w * K, H = h * K; var m = g.M; int n = m.V.Length;
         var turn = Matrix4x4.CreateRotationY(yaw * MathF.PI / 180); var root = pose.Root * turn;
         // Keep a fallen body on the ground
-        float sink = 0; if (pose.Root != Matrix4x4.Identity) { float lo = 9, lo0 = 9; for (int i = 0; i < n; i++) { if (g.Gone[g.Comp[i]]) continue; var q = Vector3.Transform(g.P[i], pose.M[m.V[i].Part]); lo0 = MathF.Min(lo0, q.Y); lo = MathF.Min(lo, Vector3.Transform(q, pose.Root).Y); } bool down = MathF.Abs(pose.Root.M12) > .6f; sink = down ? -lo : lo0 > .05f ? 0 : -lo; }
+        float sink = Sink(g, pose);
         Vector3 View(Vector3 p, int part) { var q = Vector3.Transform(Vector3.Transform(p, pose.M[part]), root); q.Y += sink; q -= aim; return new((fx + pose.Dx[part]) * K + q.X * s * K, (fy + pose.Dy[part]) * K - (q.Y * ky - q.Z * kz) * s * K, q.Z * .82f + q.Y * .57f); }
         var P = new Vector3[n]; var N = new Vector3[n]; for (int i = 0; i < n; i++) { ref var v = ref m.V[i]; P[i] = View(g.P[i], v.Part); P[i].Z += v.Bias; N[i] = Vector3.TransformNormal(v.N, root); }
         var zb = new float[W * H]; Array.Fill(zb, -99f); var cb = new short[W * H]; Array.Fill(cb, (short)-1); var nb = new Vector3[W * H]; var tb = new float[W * H];
@@ -35,7 +46,7 @@ static class Painter
             for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) { int o = (y * K + j) * W + x * K + i; if (cb[o] != cc) continue; d += zb[o]; nn += nb[o]; t += tb[o]; num++; } int e = y * w + x; comp2[e] = cc; dep[e] = d / num - g.Bias[cc]; tone[e] = t / num; lit[e] = nn.LengthSquared() > 1e-6f ? Vector3.Dot(Vector3.Normalize(nn), Light) : 0;
         }
         // Light in flat steps, smoothed so that no step is a lone pixel
-        var lev = new int[cells]; for (int e = 0; e < cells; e++) if (comp2[e] >= 0) lev[e] = g.Glow[comp2[e]] > .5f ? 0 : lit[e] > .80f ? 1 : lit[e] > .16f ? 0 : lit[e] > -.42f ? -1 : -2;
+        var lev = new int[cells]; for (int e = 0; e < cells; e++) if (comp2[e] >= 0) lev[e] = g.Glow[comp2[e]] > .5f || g.Size[comp2[e]] < .058f && g.Bias[comp2[e]] > 0 ? 0 : lit[e] > .80f ? 1 : lit[e] > .16f ? 0 : lit[e] > -.42f ? -1 : -2;
         if (portrait) for (int e = 0; e < cells; e++) if (comp2[e] >= 0 && lit[e] > .955f && g.Glow[comp2[e]] <= .5f) lev[e] = 2;
         var two = new bool[cells]; for (int e = 0; e < cells; e++) two[e] = comp2[e] >= 0 && g.Tint[comp2[e]].Two && tone[e] > .5f;
         Smooth(lev, comp2, w, h); Smooth(lev, comp2, w, h);
@@ -64,6 +75,11 @@ static class Painter
             var look = Vector3.TransformNormal(Vector3.TransformNormal(eye.Look, pose.M[eye.Part]), root); float facing = look.Z * .93f + look.Y * .37f; if (facing < .12f) continue; var c = View(eye.C, eye.Part); float r = eye.R * s; float front = c.Z + eye.R * 1.3f;
             int ok = 0, all = 0; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { if (i * i + j * j > 5) continue; all++; int X = (int)(c.X + i * r * K * .36f * MathF.Max(.4f, facing)), Y = (int)(c.Y + j * r * eye.Tall * K * .36f); if (X >= 0 && Y >= 0 && X < W && Y < H && zb[Y * W + X] < front) ok++; } if (ok < all * .5f) continue;
             Eye(pix, c.X / K, c.Y / K, 2 * r * MathF.Min(1, .38f + .68f * facing), 2 * r * eye.Tall * .92f, look.X, Pal.Place(eye.Iris, k.Own), pose.Shut, fx);
+        }
+        // A mouth is one or two pixels of shaded skin
+        if (g.MouthPart >= 0 && !portrait)
+        {
+            var o = Vector3.TransformNormal(Vector3.TransformNormal(Vector3.UnitZ, pose.M[g.MouthPart]), root); if (o.Z > .35f) { var c = View(g.Mouth, g.MouthPart); var (r, st) = Pal.Place(g.SkinColor, k.Own); int y = (int)MathF.Round(c.Y / K - .3f), wide = o.Z > .85f && px <= 30 ? 2 : 1, x = wide == 2 ? (int)MathF.Round(c.X / K) - 1 : (int)MathF.Floor(c.X / K); for (int i = 0; i < wide; i++) if (y >= 0 && y < h && x + i >= 0 && x + i < w && comp2[y * w + x + i] >= 0 && g.PartOf[comp2[y * w + x + i]] == g.MouthPart && pix[x + i, y] != Pal.Name["ink1"]) pix[x + i, y] = Pal.Ramps[r][Math.Max(1, st - 2)]; }
         }
         return pix;
     }

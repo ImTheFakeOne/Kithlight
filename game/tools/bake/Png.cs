@@ -5,6 +5,8 @@ sealed class Pix(int w, int h)
 {
     public readonly int W = w, H = h; public readonly int[] P = new int[w * h];
     public int this[int x, int y] { get => x < 0 || y < 0 || x >= W || y >= H ? 0 : P[y * W + x]; set { if (x >= 0 && y >= 0 && x < W && y < H) P[y * W + x] = value; } }
+    public Pix Cut(int x, int y, int w, int h) { var o = new Pix(w, h); for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) o.P[j * w + i] = this[x + i, y + j]; return o; }
+    public (int X0, int Y0, int X1, int Y1) Ink() { int a = W, b = H, c = -1, d = -1; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (P[y * W + x] != 0) { a = Math.Min(a, x); b = Math.Min(b, y); c = Math.Max(c, x); d = Math.Max(d, y); } return (a, b, c, d); }
     public void Blit(Pix s, int x, int y) { for (int j = 0; j < s.H; j++) for (int i = 0; i < s.W; i++) if (s.P[j * s.W + i] != 0) this[x + i, y + j] = s.P[j * s.W + i]; }
     public void Save(string file)
     {
