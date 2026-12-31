@@ -31,6 +31,8 @@ KITH.update({
     41: later('haybellow', (128, 108, 78), .92, ((5, 27, 24), 1.4, 32)),
     42: later('bathyscamp', (112, 92, 62), .92, ((0, 26, 8), 1.75, 32)),
     43: later('peerling', (76, 56, 40), 1.0, ((0, 11, 5), 2.4, 34)),
+    44: later('parallizard', (120, 100, 70), .95, ((1.5, 31, 4), 1.75, 32)),
+    45: later('verdigrove', (124, 112, 80), .88, ((2.6, 25, 14), 1.45, 32)),
     46: later('footnote', (80, 60, 42), 1.0, ((-1.6, 11, 2), 2.2, 34)),
 })
 FILE = {**{n: w[0] for n, w in WHO.items()}, 20: 'bitterush', 21: 'crageram', 22: 'ashwyrm', 23: 'auroreel', 24: 'vesperine', 37: 'snowpip', 38: 'edelhare', 39: 'orielight', 40: 'tussle', 41: 'haybellow', 42: 'bathyscamp', 43: 'peerling', 44: 'parallizard', 45: 'verdigrove', 46: 'footnote'}
