@@ -20,7 +20,7 @@ export class Quests {
   /** The line on screen, and where it points: { quest, text, map, x, z }. The next part of the story if none is under way. */
   tracker() {
     const mine = this.now().find(x => x.q.id === this.game.save.track), a = mine ?? this.now().find(x => !x.q.side), n = !a && QUESTS.find(q => !q.side && this.ready(q)), b = a ?? (n ? null : this.now()[0]);
-    if (b) { const { q, s } = b; return { quest: q.name, text: s.tracker + (s.count > 1 ? ` (${this.count(q, s)}/${s.count})` : ""), ...this.place(q, s) }; } if (!n) return null;
+    if (b) { const { q, s } = b; return { quest: q.name, text: s.tracker + (s.count > 1 ? ` (${this.count(q, s)}/${s.count})` : ""), ...this.place(q, s) }; } if (!n || n.start.auto || n.start.with) return null;
     const t = n.start.talk, at = n.start.reach ? MAPS[n.map].marks[n.start.reach] : t ? this.person(t, n.map) : null; return { quest: n.name, text: UP_NEXT[n.start.reach] ?? (t ? `Find ${NAMES[t]}${n.map === "dawdle" ? ", up the Dawdle" : ""}` : n.name), map: n.map, x: at?.[0], z: at?.[1] };
   }
   person(id, map) { const g = this.game, live = map === g.map.id ? g.people.find(id) : null; if (live) return [live.x, live.z]; const d = MAPS[map]?.people.find(p => p.id === id && (!p.when || g.has(p.when)) && (!p.until || !g.has(p.until))); return d ? [d.x, d.z] : null; }
