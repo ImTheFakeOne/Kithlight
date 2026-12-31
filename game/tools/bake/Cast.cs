@@ -22,5 +22,5 @@ static class Cast
         <= 3 => new Look { Head = 1.16f, Eye = 1.12f, Own = new() { [0x7A3B2C] = "roof:4", [0x3E211F] = "roof:2", [0xC97B4E] = "earth:5", [0x8A4A33] = "wood:3" } },
         12 => new Look { Eye = 1.2f, EyeOut = 1.25f, Own = new() { [0xA39A8E] = "stone:4", [0x6E665E] = "stone:2", [0xC9BFAF] = "stone:5" } }, 13 => new Look { Eye = 1.2f, Own = new() { [0x8F877C] = "stone:4", [0x5A544E] = "stone:2", [0xBDB4A6] = "stone:6" } },
         16 or 17 => new Look { Head = 1.3f, Eye = n == 16 ? .95f : 1.1f, EyeOut = 1.22f, SkipPair = [(0xB9A6DC, 0xF7E7B0)] },
-        7 => new Look { Head = 1.42f, Eye = 1.05f, Grow = 1.2f }, 15 => new Look { Head = 1.25f, Eye = 1.45f }, 24 => new Look { Head = 1.3f, Eye = 1.35f }, 8 => new Look { Head = 1.32f, Eye = 1.2f, Grow = 1.08f }, 9 => new Look { Head = 1.25f, Eye = 1.2f }, _ => new Look { Head = 1.14f, Eye = 1.12f } };
+        7 => new Look { Head = 1.42f, Eye = 1.05f, Grow = 1.2f, Solid = [(0x8A6242, 0x7FA848)] }, 15 => new Look { Head = 1.25f, Eye = 1.45f }, 24 => new Look { Head = 1.3f, Eye = 1.35f }, 8 => new Look { Head = 1.32f, Eye = 1.2f, Grow = 1.08f, Solid = [(0x8A6242, 0x7FA848)] }, 9 => new Look { Head = 1.25f, Eye = 1.2f, Solid = [(0x8A6242, 0x7FA848)] }, _ => new Look { Head = 1.14f, Eye = 1.12f } };
 }

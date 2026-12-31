@@ -11,6 +11,7 @@ sealed record Look
     public float Up = .92f, Lean = .42f; // how much of height, and of depth, is seen
     public float Line = .075f;       // depth step that earns an inner line
     public float Swing = 1;          // how far limbs move
+    public (uint, uint)[] Solid = []; // shapes of two colours that keep only the first
     public bool OneTone;             // faces in one colour, so that shade never looks like a beard
     public float Grow = 1;           // larger than life
     public string Mood = "plain";     // for portraits: plain, glad, sad, cross
@@ -39,7 +40,7 @@ sealed class Rig
         for (int c = 0; c < Comps; c++)
         {
             var g = by[c]; var a = m.V[g[0]].C; var far = g.MaxBy(i => Vector3.DistanceSquared(m.V[i].C, a)); var b = m.V[far].C; var a2 = m.V[g.MaxBy(i => Vector3.DistanceSquared(m.V[i].C, b))].C; Tint[c] = (a2, b, Vector3.Distance(Pal.Lab(a2), Pal.Lab(b)) > .035f);
-            Glow[c] = g.Average(i => m.V[i].Glow); Bias[c] = g.Average(i => m.V[i].Bias); PartOf[c] = m.V[g[0]].Part; var mid = g.Aggregate(Vector3.Zero, (s, i) => s + m.V[i].P) / g.Length; Size[c] = g.Max(i => Vector3.Distance(m.V[i].P, mid)); if (k.Skip.Contains(Pal.Hex(a)) || k.Skip.Contains(Pal.Hex(b)) || k.SkipPair.Contains((Pal.Hex(m.V[g[0]].C), Pal.Hex(b)))) Gone[c] = true; if (g.Length == 17 && Bias[c] is > .03f and < .07f && k.Plain) { Gone[c] = true; if (MathF.Abs(mid.X) < .03f && Size[c] < .12f) { Mouth = mid; MouthPart = PartOf[c]; } else Brow = m.V[g[0]].C; }
+            Glow[c] = g.Average(i => m.V[i].Glow); Bias[c] = g.Average(i => m.V[i].Bias); PartOf[c] = m.V[g[0]].Part; var mid = g.Aggregate(Vector3.Zero, (s, i) => s + m.V[i].P) / g.Length; Size[c] = g.Max(i => Vector3.Distance(m.V[i].P, mid)); if (k.Skip.Contains(Pal.Hex(a)) || k.Skip.Contains(Pal.Hex(b)) || k.SkipPair.Contains((Pal.Hex(m.V[g[0]].C), Pal.Hex(b)))) Gone[c] = true; if (k.Solid.Contains((Pal.Hex(m.V[g[0]].C), Pal.Hex(b)))) Tint[c] = (m.V[g[0]].C, m.V[g[0]].C, false); if (g.Length == 17 && Bias[c] is > .03f and < .07f && k.Plain) { Gone[c] = true; if (MathF.Abs(mid.X) < .03f && Size[c] < .12f) { Mouth = mid; MouthPart = PartOf[c]; } else Brow = m.V[g[0]].C; }
         }
         // An eye is three balls in a row: dark, iris, glint
         for (int c = 0; c + 2 < Comps; c++) if (Pal.Hex(m.V[by[c][0]].C) == 0x17131F && Pal.Hex(m.V[by[c + 2][0]].C) == 0xFFFFFF && by[c].Length == 63)
