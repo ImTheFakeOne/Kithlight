@@ -127,8 +127,8 @@ public sealed class Tale(KithGame g)
             case NewsKind.Progress: { var s = n.Quest!.Steps[n.Step]; g.Toast($"{s.Tracker}, {Journey.At(Save, n.Quest).Done} of {s.Count}"); break; }
             case NewsKind.Step: walked.Clear(); watched.Clear(); if (!Save.Started) break; Host.Play(Sfx.Pickup); if (n.Quest != said && n.Quest!.Steps[n.Step] is var d && d.Kind != StepKind.Elder && Journey.Person(d) == "") Whisper(Words(n.Quest, n.Step)); break;
             case NewsKind.Finished: Host.Play(Sfx.LevelUp); g.Toast($"{n.Quest!.Name}: finished.{Reward(n)}", Ui.Gold); if (n.Quest != said) Whisper(Words(n.Quest, n.Quest.Steps.Length)); break;
-            case NewsKind.ChapterDone: { pause = true; var c = n.Chapter!; Host.Play(Sfx.Evolve); g.Announce($"{Name(c)} finished", $"Your kith can now reach level {Save.LevelCap}"); foreach (var (way, what) in new[] { (Travel.Mount, "You may ride again"), (Travel.Teleport, "You may teleport again"), (Travel.Fly, "The sky is open to you") }) if ((c.Opens & way) != 0) { g.Announce(what, $"The end of \"{c.Name}\""); Whisper(Story.Lines("opens", (int)way)); } break; }
-            case NewsKind.ChapterBegun: g.Announce(n.Chapter!.Name, Name(n.Chapter)); break;
+            case NewsKind.ChapterDone: { pause = true; var c = n.Chapter!; Host.Play(Sfx.Evolve); /* the chapter ending in Journal.cs says the rest */ foreach (var way in new[] { Travel.Mount, Travel.Teleport, Travel.Fly }) if ((c.Opens & way) != 0) Whisper(Story.Lines("opens", (int)way)); break; }
+            case NewsKind.ChapterBegun: break; // so is this
         }
     }
     static string Reward(JourneyNews n)
