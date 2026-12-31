@@ -3,9 +3,9 @@
     "Author": "ImTheFakeOne",
     "Name": "Kithlight",
     "InternalName": "Kithlight",
-    "AssemblyVersion": "0.5.1.0",
+    "AssemblyVersion": "0.6.0.0",
     "Punchline": "Befriend, raise and battle original creatures in the FFXIV world.",
-    "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith roam the real zones, rival Keepers wait on the roads, and eight Elders guard the old aetherytes. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
+    "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith hide in thickets that only you can see, a story leads you across the real zones on foot, and eight Elders wait at the end of its chapters. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "Tags": [
@@ -17,7 +17,7 @@
     "CanUnloadAsync": false,
     "AcceptsFeedback": false,
     "RepoUrl": "https://github.com/ImTheFakeOne/Kithlight",
-    "Changelog": "- Fixed: kith were invisible with \"Kith in the world\" on. They were drawn too early in FFXIV's frame, and everything after that covered them.\n- Kithlight now checks that kith really appear on your screen. If they don't, it changes to another way of drawing by itself and says so in the settings.\n- Kith are drawn on the picture that is really shown, also when ReShade and its add-ons put another in its place.\n- For finding out: /kith render inside, top, simple or auto chooses the way of drawing until you restart.",
+    "Changelog": "- The world is Kithlight's own now. Thickets grow in every zone: eight kinds of strange plants that only Keepers can see, always in the same places for everybody. Walk through one and somebody may jump out. There is always a way round.\n- Wild kith you can see live mostly in and around the thickets. The zone's rare finds like it there best.\n- A story: eight chapters, with people to meet, side quests, and a mystery about who put the lamps out. Follow it in the new journal in your satchel, or by the tracker below the map. It shows the way, also to the next zone.\n- Your kith can only grow as far as your light reaches, and each chapter makes it reach further. At the limit they earn no xp until the story moves on.\n- You travel on foot. Mounts, teleport and flying open one by one, at the end of chapters 4, 6 and 8. City aethernet, ferries, airships, duties and Return when you are knocked out always work. \"Travel on foot\" in the settings switches this off.\n- Cities are hubs, with the shop and your den. Any other aetheryte is a checkpoint, where your team can rest.\n- FFXIV's named places are areas, each with its own levels. Their names appear as you walk in.\n- Keepers who already play keep everything: kith, levels, items and sigils. Each sigil counts as a finished chapter. Without any you begin with the opening of the story, but your kith can already grow to level 16.\n- Elders are fairer to every first companion. If you lose to one, it holds back a little more each time you come back.\n- After chapter 8 kith can grow to level 100. The story of the far lands is still to come.\n- For finding out: /kith travel and /kith thickets tell what is going on.\n- Everyone in a shared world needs this version.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot1.png",
@@ -26,11 +26,11 @@
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot4.png",
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot5.png"
     ],
-    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.5.1/Kithlight.zip",
-    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.5.1/Kithlight.zip",
-    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.5.1/Kithlight.zip",
+    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.6.0/Kithlight.zip",
+    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.6.0/Kithlight.zip",
+    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.6.0/Kithlight.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798662856
+    "LastUpdate": 1798681198
   }
 ]
