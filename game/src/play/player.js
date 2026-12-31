@@ -6,6 +6,8 @@ export class Player extends Actor {
   walk(dt, input, others) {
     const ix = input.x, iz = input.z; if (!ix && !iz) { this.anim = "idle"; this.pushing = 0; return 0; }
     const run = input.holding("run") !== !!this.game.settings.alwaysRun || input.push > 1, speed = run ? RUN : WALK; this.face = facing(ix, iz);
+    // Straight across: both ways step to the next pixel at the same moment, or the ground would shiver in little stairs.
+    if (Math.abs(Math.abs(ix) - Math.abs(iz)) < .01) { const f = v => v - Math.floor(v), want = ix * iz > 0 ? f(this.x * 24) : 1 - f(this.x * 24); let d = want - f(this.z * 24); d -= Math.round(d); this.z += d / 24 * Math.min(1, dt * 12); }
     const went = this.game.ground.move(this, ix * speed * dt, iz * speed * dt, others); this.anim = went > speed * dt * .25 ? run ? "run" : "walk" : "idle"; this.stepOn(went, run);
     if (went < speed * dt * .4) { this.pushing += dt; if (this.pushing > .16) { const to = this.game.ground.landing(this, ix, iz); if (to) { this.pushing = 0; this.game.run(this.hop(to)); } } } else this.pushing = 0;
     return went;
