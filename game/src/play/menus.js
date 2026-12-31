@@ -1,5 +1,5 @@
 // What the pages of the interface do: the satchel, the shop, the den and the title. Each shows a page, waits for { do: ... } and does it.
-import { getMove, getSpecies } from "../rules/data.js"; import { cleanName, displayName, heal, knowableMoves, maxHp } from "../rules/kith.js"; import { buy, count, forSale, take } from "../rules/shop.js"; import { levelCap } from "../rules/save.js"; import { fresh, pack, unpack } from "./save.js";
+import { getMove, getSpecies } from "../rules/data.js"; import { cleanName, displayName, heal, knowableMoves, maxHp } from "../rules/kith.js"; import { buy, count, forSale, take } from "../rules/shop.js"; import { levelCap } from "../rules/save.js"; import { fresh, pack, unpack } from "./save.js"; import { anyLook, mendLook } from "./keeper-look.js";
 const inside = (l, i) => Number.isInteger(i) && i >= 0 && i < l.length, up = s => s.team.some(k => k.hp > 0);
 /** Everything that can be done with what you carry, from any page. Gives a word to show when it couldn't be, "" when it was, undefined for something else. */
 export function doIt(game, a) {
@@ -48,6 +48,6 @@ export function* title(game) {
   }
 }
 function* maker(game) {
-  const p = game.keeperColours ?? { skin: ["fair"], hair: ["chestnut"], coat: ["lake"] }, any = l => l[Math.floor(game.random() * l.length)], look = { body: any([0, 1]), hair: any(["tousled", "bob", "tail", "braid", "curls", "crop"]), skin: any(p.skin), hue: any(p.hair), coat: any(p.coat) }; let name = "";
-  for (;;) { const a = yield* game.ask("maker", { look, name }); if (a.look) Object.assign(look, a.look); if (a.name !== undefined) name = a.name; if (a.do === "back" || a.do === "close") { game.hide("maker"); return null; } if (a.do === "done") return { name, look }; }
+  let look = anyLook(() => game.random(), game.keeperChoices), name = "";
+  for (;;) { const a = yield* game.ask("maker", { look, name }); if (a.look) look = mendLook(a.look); if (a.name !== undefined) name = a.name; if (a.do === "back" || a.do === "close") { game.hide("maker"); return null; } if (a.do === "done") return { name, look }; }
 }
