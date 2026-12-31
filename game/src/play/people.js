@@ -5,7 +5,7 @@ export const present = (d, game) => (!d.when || game.has(d.when)) && (!d.until |
 class Person extends Actor {
   constructor(game, def, o = {}) { super(game, { sheet: def.sheet, id: def.id, x: def.x, z: def.z, face: def.face, anim: def.anim, r: def.id === "cat" ? .22 : .3, ...o }); this.def = def; this.leg = 0; this.wait = 1 + game.random() * 2; this.home = def.face ?? "s"; this.stuck = 0; this.rest = def.anim ?? "idle"; }
   update(dt) {
-    this.fade(dt); const g = this.game, p = g.player, walk = this.def.walk; if (this.scripted) return; if (this.speaking) { this.anim = "talk"; return; }
+    this.fade(dt); const g = this.game, p = g.player, walk = this.def.walk; if (this.scripted) return; if (this.speaking) { this.anim = (this.talked -= dt) > 0 ? "talk" : this.rest; return; }
     const near = Math.hypot(p.x - this.x, p.z - this.z); this.wait -= dt;
     if (walk && near >= 1.15) {
       if (this.wait > 0) { this.anim = this.rest; return; } const [x, z] = walk[(this.leg + 1) % walk.length];

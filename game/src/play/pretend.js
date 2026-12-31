@@ -7,3 +7,5 @@ export function pretendEngine() {
   return api;
 }
 export const pretendAudio = () => { const played = []; return { played, unlock() {}, play(n) { played.push(n); if (played.length > 200) played.shift(); }, step() {}, voice() {}, music(n) { this.now = n; }, volume() {}, pause() {} }; };
+/** An interface that shows nothing. A test answers through game.pages. */
+export const pretendUi = () => ({ notes: [], shown: [], show(page) { this.shown.push(page); if (this.shown.length > 200) this.shown.shift(); }, hide() {}, hud(h) { this.last = h; }, note(n) { this.notes.push(n); }, press() {}, point() {}, device() {}, draw() {}, buttons: () => [] });
