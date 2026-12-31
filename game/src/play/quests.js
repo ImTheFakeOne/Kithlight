@@ -1,8 +1,10 @@
 // Runs world/story.js. Where you are in it is nothing but flags: "on:<quest>" begun, "<quest>.<step>" done, "<quest>" over.
 import { QUESTS, LINES, KEEPERS, KEEPSAKES } from "../world/story.js"; import { MAPS } from "../world/index.js"; import { speak, askFor, NAMES } from "./talk.js"; import { over } from "./routine.js";
-import { allSpecies, items, lanterns } from "../rules/data.js"; import { createKith, createTeam, displayName } from "../rules/kith.js"; import { addKith } from "../rules/save.js"; import { give } from "../rules/shop.js";
+import { allSpecies, items, lanterns } from "../rules/data.js"; import { addXp, createKith, createTeam, displayName, xpForLevel } from "../rules/kith.js"; import { addKith, levelCap } from "../rules/save.js"; import { give } from "../rules/shop.js";
 const byName = Object.fromEntries(allSpecies.map(s => [s.name.toLowerCase(), s.no])), TIRED = "Your kith are worn out. Have a rest first.";
 export const itemName = (key, n = 1) => { const i = [...items, ...lanterns].find(x => x.key === key); return i ? i.name + (n > 1 ? "s" : "") : KEEPSAKES[key]?.[0] ?? key; };
+// How strong the road expects you to be after each part of the story. Whoever is behind learns up to two levels then, so that nobody has to go round in circles.
+const ROAD = { "first-light": 5, "good-morning-post": 6, "two-short": 7, "one-nil": 8 };
 const UP_NEXT = { foot: "Take the north road, the Dawdle", sit: "Go on up to the Sit", bridge: "Go on north, to the top bridge", brambles: "Follow the road to its end" };
 export class Quests {
   constructor(game) { this.game = game; this.still = 0; }
@@ -17,7 +19,7 @@ export class Quests {
   count(q, s) { return this.game.save.counts[`${q.id}.${s.id}`] ?? 0; }
   /** The line on screen, and where it points: { quest, text, map, x, z }. The next part of the story if none is under way. */
   tracker() {
-    const a = this.now().find(x => !x.q.side), n = !a && QUESTS.find(q => !q.side && this.ready(q)), b = a ?? (n ? null : this.now()[0]);
+    const mine = this.now().find(x => x.q.id === this.game.save.track), a = mine ?? this.now().find(x => !x.q.side), n = !a && QUESTS.find(q => !q.side && this.ready(q)), b = a ?? (n ? null : this.now()[0]);
     if (b) { const { q, s } = b; return { quest: q.name, text: s.tracker + (s.count > 1 ? ` (${this.count(q, s)}/${s.count})` : ""), ...this.place(q, s) }; } if (!n) return null;
     const t = n.start.talk, at = n.start.reach ? MAPS[n.map].marks[n.start.reach] : t ? this.person(t, n.map) : null; return { quest: n.name, text: UP_NEXT[n.start.reach] ?? (t ? `Find ${NAMES[t]}${n.map === "dawdle" ? ", up the Dawdle" : ""}` : n.name), map: n.map, x: at?.[0], z: at?.[1] };
   }
@@ -36,7 +38,12 @@ export class Quests {
     const g = this.game; if (s.take) g.save.keepsakes = g.save.keepsakes.filter(k => k !== s.take); if (s.say?.length) yield* speak(g, s.say, vars); if (s.give) { g.save.keepsakes.push(s.give); g.audio.play("Pickup"); yield* speak(g, [`You have the ${itemName(s.give)}.`]); }
     if (s.card) yield* g.card(s.card.title, s.card.text); g.set(`${q.id}.${s.id}`); g.changed(); if (q.steps.every(x => g.has(`${q.id}.${x.id}`))) yield* this.end(q); else { g.audio.play("Pickup"); yield* this.enter(q); }
   }
-  *end(q) { const g = this.game, r = q.rewards ?? {}, l = []; g.set(q.id); if (r.glimmer) { give(g.save, "glimmer", r.glimmer); l.push(`${r.glimmer} glimmer`); } for (const [k, n] of Object.entries(r.items ?? {})) { give(g.save, k, n); l.push(n > 1 ? `${n} ${itemName(k, n)}` : `a ${itemName(k)}`); } g.changed(); g.audio.play("Win"); g.note({ kind: "done", title: q.name, text: l.length ? `You get ${l.join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "" }); yield .4; }
+  *end(q) { const g = this.game, r = q.rewards ?? {}, l = []; g.set(q.id); if (r.glimmer) { give(g.save, "glimmer", r.glimmer); l.push(`${r.glimmer} glimmer`); } for (const [k, n] of Object.entries(r.items ?? {})) { give(g.save, k, n); l.push(n > 1 ? `${n} ${itemName(k, n)}` : `a ${itemName(k)}`); } yield* this.taught(q); g.changed(); g.audio.play("QuestDone"); g.note({ kind: "done", title: q.name, text: l.length ? `You get ${l.join(", ").replace(/, ([^,]*)$/, " and $1")}.` : "" }); yield .4; }
+  /** What the whole team learned on the way. */
+  *taught(q) {
+    const g = this.game, to = ROAD[q.id], out = []; if (!to) return; for (const k of g.save.team) { const lv = k.level; if (lv >= to) continue; const r = addXp(k, xpForLevel(k.species, Math.min(to, lv + 2)) - k.xp, levelCap(g.save)); if (r.levelsGained) out.push(`${displayName(k)} is level ${k.level}`); }
+    if (out.length) { g.audio.play("LevelUp"); g.engine.burst("motes", g.player.x, g.player.y + .6, g.player.z, { count: 16 }); yield* speak(g, [`Everybody learned something on the way. ${out.join(", ").replace(/, ([^,]*)$/, " and $1")} now.`]); }
+  }
   // --- what happens in the world ---
   /** Looked at every step while you walk. Gives something to run, or null. */
   watch(dt) {
@@ -61,7 +68,8 @@ export class Quests {
     const r = yield* this.battle(who); if (r.won) { g.set(flag); if (!again) yield* speak(g, k.win); } else if (r.lost) { yield* speak(g, k.lose); yield* g.lostTo(); }
   }
   *duel(who, q, s) { const g = this.game; if (!g.able()) return yield* speak(g, [{ who: who.id, text: "Yours look worn out. Go and have a sit!" }]); if ((yield* askFor(g, "Ready?", ["Ready!", "Not yet."], { who: who.id })) !== 0) return; const r = yield* this.battle(who); if (r.won) { g.set(who.def.keeper.flag); yield* this.done(q, s); } else if (r.lost) { yield* speak(g, s.lost ?? []); yield* g.lostTo(); } }
-  *battle(who) { const k = who.def.keeper; return yield* this.game.fight({ foes: createTeam(k.team.map(([species, level]) => ({ species, level }))), wild: false, who, prize: this.game.has(k.flag) ? Math.ceil(k.prize / 3) : k.prize, rival: NAMES[who.id] }); }
+/** Whoever has beaten you twice comes a level lower from then on, two at most. They'd never say. */
+  *battle(who) { const g = this.game, k = who.def.keeper, key = `lost:${who.id}`, ease = Math.max(0, Math.min(2, (g.save.counts[key] ?? 0) - 1)); const r = yield* g.fight({ foes: createTeam(k.team.map(([species, level]) => ({ species, level: Math.max(2, level - ease) }))), wild: false, who, prize: g.has(k.flag) ? Math.ceil(k.prize / 3) : k.prize, rival: NAMES[who.id] }); if (r.lost) g.save.counts[key] = (g.save.counts[key] ?? 0) + 1; return r; }
   /** You walk up to a kith that belongs to the story. */
   *meet(a) {
     const g = this.game; for (const { q, s } of this.now()) {

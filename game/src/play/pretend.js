@@ -6,6 +6,6 @@ export function pretendEngine() {
     setSheet() {}, setAtlas() {}, walkers() {}, stir: note("stir"), burst: note("burst"), addLight: o => ({ ...o, remove() {} }), shake() {}, flash() {}, fade() {}, openGate: note("openGate"), project: (x, y, z, o = {}) => { const [a, b] = api.at ?? [0, 0]; o.x = (x - a) * 24 + 320; o.y = (z - y - b) * 24 + 180; return o; }, heightAt: (x, z) => map ? h(x, z) : 0, solid: () => false, render() {}, dispose() {} };
   return api;
 }
-export const pretendAudio = () => { const played = []; return { played, unlock() {}, play(n) { played.push(n); if (played.length > 200) played.shift(); }, step() {}, voice() {}, music(n) { this.now = n; }, volume() {}, pause() {} }; };
+export const pretendAudio = () => { const played = []; return { played, unlock() {}, play(n) { played.push(n); if (played.length > 200) played.shift(); }, step() {}, voice() {}, music(n) { this.now = n; }, ambience() {}, volume() {}, pause() {} }; };
 /** An interface that shows nothing. A test answers through game.pages. */
-export const pretendUi = () => ({ notes: [], shown: [], show(page) { this.shown.push(page); if (this.shown.length > 200) this.shown.shift(); }, hide() {}, hud(h) { this.last = h; }, note(n) { this.notes.push(n); }, press() {}, point() {}, device() {}, draw() {}, buttons: () => [] });
+export const pretendUi = () => ({ notes: [], shown: [], show(page) { this.shown.push(page); if (this.shown.length > 200) this.shown.shift(); }, hide() {}, hud(h) { this.last = h; }, note(n) { this.notes.push(n); }, press() {}, hint(id) { this.hinted = [...(this.hinted ?? []), id]; }, unhint() {}, point() {}, device() {}, draw() {}, buttons: () => [] });
