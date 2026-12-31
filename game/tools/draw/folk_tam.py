@@ -86,11 +86,11 @@ def held(b, g, side):
     """The rod: butt under the elbow, tip high and a little back; the line comes down again to the handle, with a red and white float."""
     if side == 1: return
     a = g.limb[-1]; x, y = a["wrist"][0] + a["dir"][0] * 1.5, a["wrist"][1] + a["dir"][1] * 1.5 + .2; k = g.p.k; sw = [.2, .5, .1, -.4, -.3, 0][k % 6] * (1 if g.p.walk else .25)
-    lean = dict(s=-2.4, se=-3.0, e=-4.2, ne=1.6, n=2.4)[g.face]; T = (x + lean * 1.15 + sw, y - 35); B = (x - lean * .22, y + 6.6)
+    lean = dict(s=-2.6, se=-11.5, e=7.5, ne=1.8, n=2.6)[g.face]; T = (x + lean * 1.15 + sw, y - 35); B = (x - lean * .22, y + 6.6)
     m = (x + lean * .42, y - 15); b.lay(Form("cane", line=.3, shade=.12).tube([B, (x, y), m, T], [.62, .56, .42, .27]))
     b.lay(Form("leather", shade=0, line=.2).band((x - lean * .16, y + 4.8), (x - lean * .05, y + 1.8), .8, .75))
     for t in (.3, .62): c = (x + lean * (t * 1.05), y - 34 * t); b.lay(Form("main", line=.15, shade=0, bias=.04).band((c[0], c[1] + .5), (c[0], c[1] - .3), .62))
-    s = -1 if g.face in ("s", "se", "e") else 1; F = (T[0] + s * 1.9 + sw * 1.4, T[1] + 13.5); b.lay(Form("line", line=0, shade=0).tube([T, (T[0] + s * 1.3 + sw, T[1] + 6), F], [.2, .2, .2], n=12)); b.dab(F[0], F[1], ".a.\naab\nbbb\nwww\n.w.", dict(a=("fly", 5), b=("fly", 3), w=("jersey", 8)))
+    s = -1 if g.face in ("s", "se") else 1; F = (T[0] + s * 1.9 + sw * 1.4, T[1] + 13.5); b.lay(Form("line", line=0, shade=0).tube([T, (T[0] + s * 1.3 + sw, T[1] + 6), F], [.28, .28, .28], n=12)); b.dab(F[0], F[1], ".a.\naab\nbbb\nwww\n.w.", dict(a=("fly", 5), b=("fly", 3), w=("jersey", 8)))
 def collar(b, g):
     P, f = g.chest, g.face; J = lambda k=0: Form("jersey", bias=k, line=.34)
     if f == "s":
@@ -108,7 +108,7 @@ def on_head(b, g):
     """The hat sits on the back of the head: from in front you see under its brim, from behind you see all of it."""
     own_hair(b, g, "tam", _crop); P, f = g.head, g.face; R = lambda k=0, **q: Form("reed", bias=k, **q); fl = ".a.\nab.\n.bc\n.b.\n.b."; D_ = dict(a=("fly", 7), b=("fly", 5), c=("fly", 2))
     if f in ("s", "se"):
-        x = 0 if f == "s" else -1.3; crown = ((-5.1 + x, 11, 1), (-5.3 + x, 7.4), (-3.9 + x, 4.4), (-.4 + x, 3.3), (3.2 + x, 4), (5 + x, 7), (5.1 + x, 10.6, 1)); band = P((-5.1 + x, 9.2), (x, 8.2), (5.1 + x, 9)); F = (-3.6 + x, -1.9 + x, -.2 + x)
+        x = 0 if f == "s" else -1.3; crown = ((-5.1 + x, 11, 1), (-5.3 + x, 7.4), (-3.9 + x, 4.4), (-.4 + x, 3.3), (3.2 + x, 4), (5 + x, 7), (5.1 + x, 10.6, 1)); band = P((-5.2 + x, 8.5), (x, 7.4), (5.1 + x, 8.2)); F = (-3.6 + x, -1.9 + x, -.2 + x)
         brim = ((-12.2, 14.4), (-8, 10.8), (0, 9), (8, 10.4), (12, 13), (9.4, 14.2), (5, 12.9), (0, 12.1), (-5, 13.4), (-9.6, 15.6)) if f == "s" else ((-13, 16), (-9.4, 12.2), (-2, 9.6), (5.6, 9.2), (10.4, 10.4), (9, 12.1), (4.4, 12.2), (-.4, 12.8), (-5, 14.8), (-10, 17.4)); up = ((-12, 14.2), (-7.6, 11.2), (0, 9.5), (7.6, 10.8), (11.6, 12.8)) if f == "s" else ((-12.8, 15.8), (-9, 12.6), (-2, 10.1), (5.4, 9.7), (10, 10.6))
     elif f == "e":
         crown = ((-7.4, 14, 1), (-7.9, 9.8), (-6.4, 6.2), (-3, 4.2), (.6, 4.6), (2.6, 7), (3.4, 10.6, 1)); band = P((-7.3, 12), (-2.2, 9.6), (3, 9)); F = (-4.6, -2.8, -1)
@@ -118,6 +118,6 @@ def on_head(b, g):
         crown = ((-5.3 + x, 14.6, 1), (-5.5 + x, 9.4), (-3.8 + x, 5.6), (-.4 + x, 4.3), (3.2 + x, 5.2), (5.2 + x, 9), (5.3 + x, 14.2, 1), (x, 15.8)); band = P((-5.3 + x, 13), (x, 14.4), (5.2 + x, 12.6)); F = ()
     c = R(0, line=.36, shade=.2).shape(P(*crown), 4.4, .85); ys = (5.6, 7.2) if up else (7.2, 9.2, 11)
     for y in ys: c.fold(P((crown[1][0] - .4, y + (2 if f == "e" else .3)), ((crown[1][0] + crown[-2][0]) / 2, y + (.4 if f == "e" else -.5 if up else 1)), (crown[-2][0] + .6, y)), .22, -.28, 0)
-    b.lay(c); b.lay(Form("main", line=.3, shade=.1, bias=.02).tube(band, [.8, .85, .8]))
-    for q in F: X, Y = P((q, 7 if f != "e" else 10.2 - (q + 4.6) * .45))[0]; b.dab(X, Y, fl, D_)
+    b.lay(c); b.lay(Form("main", line=.3, shade=.1, bias=.02).tube(band, [.95, 1, .95]))
+    for q in F: X, Y = P((q, 5.9 if f != "e" else 10.2 - (q + 4.6) * .45))[0]; b.dab(X, Y, fl, D_)
     if up: b.lay(R(-.2, line=.5, shade=.26).shape(P(*brim), 1.8, .5)); b.lay(R(.06, line=.1, shade=0).tube(P(*up), [.4, .55, .6, .55, .4]))
