@@ -8,11 +8,13 @@ Everything is our own: words, looks, names, people. We follow how the genre work
 - Patches of strange growth that only Keepers see, standing in FFXIV's fields. The look follows the land: tall lantern grass, reeds, glowing fern, ember brush, frost bloom, crystal scrub, mist bells, sea holly. Never plain green tall grass out of another game.
 - **Hidden meetings happen only here.** Walking inside makes the growth sway and, by distance walked, gives a chance of a wild battle. Standing still never does. After a meeting there is a breather. The zone's own table decides who, with the thicket's kind leaning it a little.
 - Wild kith you can see live in and round the thickets, in smaller numbers in the open. You can still walk up to them. The zone's rare find favours thickets.
-- Placed from zone, instance and seed alone, so everybody sees the same ones, always in the same places: players learn where they are. Never on a road-like slope, in water, inside walls, round an aetheryte, or in cities.
+- Placed from the zone alone, never the clock or the instance, so everybody sees the same ones, always in the same places: players learn where they are. Never on a road-like slope, in water, inside walls, round an aetheryte, or in cities.
+- Where they stand is laid out along the likely ways between FFXIV's named places (`Land.cs`, made by `tests/WildsTest/land.py`), 45 to 80 yalms apart, with two spares for every one. The game looks at the ground from fixed points and drops what doesn't fit: no floor, steep, broken, walled, water, or as level as a pond. A spare stands only where its betters nearby don't. So everybody ends up with the same ones.
+- Hidden meetings come from your own steps and are yours alone. Nothing about them is sent.
 - A thicket must be avoidable: there is always a way round. No string of forced fights.
 
 ## 2. Areas
-- FFXIV's own named places are our areas. Coming into one shows its name, its levels and what may live there. Each zone is a stretch of road between hubs with a level band (`Zones`).
+- FFXIV's own named places are our areas (`Areas.cs`): you are in the one whose middle is nearest. `Wilds.Here` and `Wilds.Entered` tell the rest of Kithlight. Coming into one shows its name, its levels and what may live there. Each zone is a stretch of road between hubs with a level band (`Zones`).
 - An area ahead of the story is open to walk in, but says so clearly (kith too strong to follow you). Nothing stops the player's own FFXIV character.
 
 ## 3. Hubs and checkpoints
