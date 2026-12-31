@@ -69,6 +69,10 @@ class Form:
         """A sleeve, leg, lock or strap: a line with a half width at each point."""
         c = curve([p[:2] for p in pts], False, n); r = np.interp(np.linspace(0, len(pts) - 1, len(c)), range(len(pts)), r) * S; d, u, w = along(c, r.max() + 3); L = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))]; rr = np.interp(u, L / max(1e-6, L[-1]), r)
         on = d <= rr; h = np.sqrt(np.maximum(0, (rr + .5) ** 2 - d ** 2)) * puff; s.h[w] = np.where(on & (~s.on[w] | (h > s.h[w])), h, s.h[w]); s.on[w] |= on; return s
+    def band(s, a, b, r0, r1=None, puff=.95):
+        """A cuff or a strap round a limb: straight ends, round across. From a to b, half widths r0 and r1."""
+        a, b = np.array(a[:2], float), np.array(b[:2], float); r1 = r0 if r1 is None else r1; v = (b - a) / max(np.hypot(*(b - a)), .01); n = np.array([-v[1], v[0]])
+        t = Form(s.mat).tube([tuple(a - v * 3), tuple(a), tuple(b), tuple(b + v * 3)], [r0, r0, r1, r1], puff); k = Form(s.mat).shape([(*(a - n * r0), 1), (*(b - n * r1), 1), (*(b + n * r1), 1), (*(a + n * r0), 1)], 1); on = t.on & k.on; s.h = np.where(on, t.h, s.h); s.on |= on; return s
     def fold(s, pts, w, d, taper=1):
         """A fold: a ridge (d > 0) or a valley (d < 0), w units wide, dying away towards both ends (taper 1), only its end (2) or not at all (0)."""
         e, u, k = along(curve(pts, False), w * S * 3.2 + 1); t = np.sin(np.pi * np.clip(u, 0, 1)) ** .6 if taper == 1 else (1 - u) ** .7 if taper == 2 else 1.; s.h[k] += d * S * t * np.exp(-(e / (w * S)) ** 2); return s
