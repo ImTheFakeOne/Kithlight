@@ -49,8 +49,8 @@ def hailfellow(pose='idle', t=0.):
         if pose == 'attack': el, ha = [(C(sd * 24, 44, -4), C(sd * 20, 57, -6)), (C(sd * 24, 48, -4), C(sd * 15, 63, -4)), (C(sd * 22, 32, 10), C(sd * 12, 24, 18)), (C(sd * 23, 30, 6), C(sd * 17, 20, 10))][i % 4]
         elif pose == 'hurt': el, ha = C(sd * 25, 36, 4), C(sd * 24, 47, 7)
         elif pose == 'faint': el, ha = C(sd * 23, 29, 2), C(sd * 23, 19, 4)
-        elif sd > 0 and idle: el, ha = C(24.5, 38.5, 3), C(27 + 3.4 * wv, 51 - .5 * abs(wv), 5)
-        else: s_ = np.sin(w2 + (0 if sd > 0 else np.pi)) * walk; el, ha = C(sd * 23, 29.5, 1 + 1.5 * s_), C(sd * 21, 19.5 + abs(s_), 5 + 4.5 * s_)
+        elif sd > 0 and idle: el, ha = C(24.5, 37.5, 9), C(23.5 + 3.4 * wv, 49 - .5 * abs(wv), 17)
+        else: s_ = np.sin(w2 + (0 if sd > 0 else np.pi)) * walk; el, ha = C(sd * 23, 29.5, -4 + 3 * s_), C(sd * 21.5, 19.5 + abs(s_), -9 * idle + 8.5 * s_)
         g = f'arm{sd}'; b.loft([sh, mix(sh, el, .55) + [0, .8, 0], el], [5.2, 5.0, 4.0], None, 'scud', n=12, m=18, up=(0, 0, 1), group=g); b.ball(el, [4.4, 4.2, 4.3], 'scud', group=g); b.loft([el, mix(el, ha, .5), ha], [4.1, 4.4, 4.6], None, 'scud', n=12, m=18, up=(0, 0, 1), group=g, bias=.05)
         d = unit(ha - el); side = unit(np.cross(d, [0, 0, 1.])); heap(b, ha + d * 1.0, (5.2, 5.0, 4.6), 'heap', 6, 4, g + 'h', low=.1, bump=.36)
         for k, (x, l) in enumerate(((-3.1, 4.4), (.1, 5.6), (3.3, 4.2))): q = ha + d * 3.6 + side * x; b.loft([q, q + d * l * .6 + side * x * .10 + [0, 0, 1.0], q + d * l + side * x * .12 + [0, 0, 1.6]], [2.4, 2.3, 1.5], None, 'heap', n=9, m=11, up=(0, 0, 1), group=f'{g}f{k}', bias=.03)
