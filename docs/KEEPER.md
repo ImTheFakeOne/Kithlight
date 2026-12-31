@@ -25,13 +25,13 @@ hero: bodies, heads, movement, the tool that joins parts, outfit 1. sprites: out
 Each works in his own files under game/tools/draw/ (`outfit_<n>.py`, `hair.py`, `beard.py`) so nothing collides; hero owns form.py and keeper.py.
 
 ## The files, exactly (creator)
-`python3 game/tools/keeper/bake.py` makes all of them from the drawings in `game/tools/draw` and `game/art/face`, into `game/art/keeper/` with its own `atlas.json`. After a change to one part only that one is needed: `bake.py m2-1`, `bake.py hair-5-f beard-3-m`, `bake.py face` (after `game/tools/faces/export.py`). What is missing there is not offered in the game; nothing in the code changes. `node game/tests/keeper.mjs` checks every sheet and how they join, `node game/tests/keeper.mjs keeper/m2-1` one of them.
+`python3 game/tools/keeper/bake.py` makes all of them from the drawings in `game/tools/draw` and `game/art/face`, into `game/art/keeper/` with its own `atlas.json`. After a change to one part only that one is needed: `bake.py m2-1`, `bake.py hair-5-f beard-3-m`, `bake.py missing` goes on after a stopped bake, `bake.py face` (after `game/tools/faces/export.py`). What is missing there is not offered in the game; nothing in the code changes. `node game/tests/keeper.mjs` checks every sheet and how they join, `node game/tests/keeper.mjs keeper/m2-1` one of them.
 
 **Colours:** `game/art/keeper.json`, written by `game/tools/keeper/colours.py`: `base` (eight steps for each zone) and `line` (its outline) are taken from `ZONES` in `game/tools/draw/form.py`; the choices in `options` are kept there. The outline follows the choice: its darkest step at 56 in 100. The portraits are painted with ramps of their own; `bake.py` turns each step into the nearest of ours. Every pixel is fully opaque or fully empty. Eyebrows are `hair`, the iris is `eyes`.
 
 | Atlas name | How many | Frames |
 | --- | --- | --- |
-| `keeper/<m1 m2 m3 f1 f2 f3>-<1..10>` | 60 | `faces: 5`, `dense: 2`, `foot: [x, y]`, `head`, `anims`: idle, walk, run, hold, throw, sit, talk. Only idle and walk are drawn; the others show rows of those, until they have their own (`ANIMS` in bake.py) |
+| `keeper/<m1 m2 m3 f1 f2 f3>-<1..10>` | 60 | `faces: 5`, `dense: 2`, `foot: [x, y]`, `head`, `anims`: idle, walk, run, hold, throw, sit, talk |
 | `keeper/hair-<1..10>-<m f>`, `keeper/beard-<1..10>-<m f>` | 40 | `faces: 5`, `dense: 2`, `head`, `anims`: `rest` and, if it moves, `sway`; `under` for the layer behind the body |
 | `portrait/keeper-head-<m f>` | 2 | 128x128, `moods`: plain, glad, sad, cross |
 | `portrait/keeper-hair-<1..10>-<m f>`, `portrait/keeper-beard-<1..10>-<m f>`, `portrait/keeper-collar-<1..10>`, `portrait/keeper-ground` | 51 | 128x128, in their place on the picture; one frame, or one for each mood; `under` for a layer behind the head |
@@ -40,7 +40,7 @@ Each works in his own files under game/tools/draw/ (`outfit_<n>.py`, `hair.py`, 
 - `head` of a body: `{ "idle": [ [[x, y], one for each frame], one list for each face ], "walk": ... }`, the crown, in pixels from the frame's own corner. Animations that share rows share their points.
 - `head` of a hair or beard: `[x, y]`, the pixel of its own frame that lies on the crown.
 - `under: n` means that the same frames, n rows further down, are the layer behind the body.
-- `rest` is shown while standing, sitting and talking, `sway` while walking, running and throwing, spread over the frames of the body. An animation with the body's own name comes before both.
+- `rest` is shown while standing, sitting and talking, `sway` while walking, running and throwing, spread over the frames of the body. An animation with the body's own name (`run`) comes before both.
 - A collar or beard may have `-m` and `-f`, or neither.
-- Body frames at most 116 high: with rows of its own for every movement, a finished sheet has to stay within 4096, the most some phones can take.
+- Body frames at most 117 high: 35 rows of them just fit 4096, the most some phones can take. Where hair makes a finished sheet higher than the machine can take, talking, sitting and the like show the standing rows.
 - Order: hair under, body with outfit, beard, hair over. In a portrait: ground, collar under, hair under, head, collar, beard, hair over.

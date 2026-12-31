@@ -1,15 +1,16 @@
 """Turns the drawings into what the game loads: game/art/keeper/*.png and atlas.json, in the format of docs/KEEPER.md.
-python3 game/tools/keeper/bake.py                       everything: 60 figures, 40 heads of hair and beards, the portraits (some minutes)
+python3 game/tools/keeper/bake.py                       everything: 60 figures, 40 heads of hair and beards, the portraits (many minutes)
+python3 game/tools/keeper/bake.py missing               what the atlas hasn't got yet, after a bake that was stopped
 python3 game/tools/keeper/bake.py m2-1 hair-5-f face    only these ('face' is every portrait part); the rest of the atlas stays
 Figures, hair and beards are drawn by game/tools/draw, portraits by game/tools/faces (run its export.py first: this reads game/art/face)."""
 import json, os, sys, glob, re
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')                    # one process a core is enough
 import numpy as np
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); ART = os.path.join(HERE, "../../art"); OUT = os.path.join(ART, "keeper"); sys.path.insert(0, os.path.join(HERE, "../draw")); sys.path.insert(0, HERE)
 import colours
 def loop(row, frames, fps, go=True): return dict(row=row, frames=frames, fps=fps, loop=go)
-# Two movements are drawn so far. The others show the nearest of them, until they have rows of their own.
-ANIMS = dict(idle=loop(0, 4, 3.5), walk=loop(5, 6, 9), run=loop(5, 6, 12), hold=loop(0, 4, 4), throw=loop(0, 4, 9, False), sit=loop(0, 4, 3), talk=loop(0, 2, 5))
+MOVING = ("walk", "run", "throw")                                          # as in game/src/play/keeper-look.js: hair shows `sway` for these, `rest` for the others
 def save(name, rows):
     """Rows of frames as one picture with a palette: exact colours, small files."""
     h, w = rows[0][0].shape[:2]; n = max(map(len, rows)); a = np.zeros((h * len(rows), w * n, 4), np.uint8)
@@ -24,26 +25,37 @@ def trim(frames, foot, even=True):
     on = np.any([f[..., 3] > 0 for f in frames], 0); ys, xs = np.where(on.any(1))[0], np.where(on.any(0))[0]
     if not len(ys): return foot[0] - 1, foot[1] - 1, foot[0] + 1, foot[1] + 1
     m = max(foot[0] - xs[0], xs[-1] + 1 - foot[0]); return foot[0] - m, ys[0], foot[0] + m, ys[-1] + 1
-def spot(K, g): ox, oy = g.head_at; return int(K.CX + ox * K.S), int(K.GY - 94 + oy * K.S)            # the crown, on the drawing board
+def spot(K, g): ox, oy = g.head_at; return int(K.CX + ox * K.S), int(K.GY + K.CROWN + oy * K.S)            # the crown, on the drawing board
 def figure(body, n):
     import keeper as K
-    fr, at = {}, {}
-    for a in ("idle", "walk"):
+    fr, at, anims = {}, {}, {}
+    for j, (a, m) in enumerate(K.FRAMES.items()):
+        anims[a] = loop(j * 5, m, K.FPS[a], a != "throw")
         for f in K.FACES:
-            for i in range(K.FRAMES[a]): g = K.Figure(body, f, a, i); fr[a, f, i] = np.array(K.body(g, K.outfit(n)).done()); at[a, f, i] = spot(K, g)
-    x0, y0, x1, y1 = trim(list(fr.values()), (K.CX, K.GY)); rows = [[fr[a, f, i][y0:y1, x0:x1] for i in range(K.FRAMES[a])] for a in ("idle", "walk") for f in K.FACES]
-    return f"keeper/{body}-{n}", dict(image=save(f"{body}-{n}", rows), w=int(x1 - x0), h=int(y1 - y0), foot=[int(K.CX - x0), int(K.GY - y0)], faces=5, dense=2, anims=ANIMS, head={a: [[[int(at[a, f, i][0] - x0), int(at[a, f, i][1] - y0)] for i in range(K.FRAMES[a])] for f in K.FACES] for a in ("idle", "walk")})
+            for i in range(m): g = K.Figure(body, f, a, i); fr[a, f, i] = np.array(K.body(g, K.outfit(n)).done()); at[a, f, i] = spot(K, g)
+    x0, y0, x1, y1 = trim(list(fr.values()), (K.CX, K.GY)); rows = [[fr[a, f, i][y0:y1, x0:x1] for i in range(m)] for a, m in K.FRAMES.items() for f in K.FACES]
+    return f"keeper/{body}-{n}", dict(image=save(f"{body}-{n}", rows), w=int(x1 - x0), h=int(y1 - y0), foot=[int(K.CX - x0), int(K.GY - y0)], faces=5, dense=2, anims=anims, head={a: [[[int(at[a, f, i][0] - x0), int(at[a, f, i][1] - y0)] for i in range(m)] for f in K.FACES] for a, m in K.FRAMES.items()})
 def on_head(kind, n, sex):
-    """Hair or a beard, moved so that the head point is always the same pixel. What never moves is kept once."""
+    """Hair or a beard, moved so that the head point is always the same pixel. What never moves is kept once, and a movement gets rows of its own only where it differs from resting or walking."""
     import keeper as K
-    draw, home, sets = K.style(kind, n), (K.CX, K.GY - 94), {}
-    for layer in ("over", "under"):
-        for a in ("idle", "walk"):
+    draw, home, sets, L = K.style(kind, n), (K.CX, K.GY + K.CROWN), {}, ("over", "under")
+    def get(layer, a, f, i): g = K.Figure(sex + "2", f, a, i); x, y = spot(K, g); return np.roll(np.array(K.on_head(g, draw, layer)), (home[1] - y, home[0] - x), (0, 1))
+    probe = [("idle", 0), ("idle", 2), ("walk", 0), ("walk", 3), ("run", 1), ("sit", 0)]; seen = {(l, f): [get(l, a, f, i) for a, i in probe] for l in L for f in K.FACES}; still = all(np.array_equal(v[0], q) for v in seen.values() for q in v)
+    for layer in L:
+        blank = not any(q[..., 3].any() for f in K.FACES for q in seen[layer, f])
+        for a, m in K.FRAMES.items():
             for f in K.FACES:
-                for i in range(K.FRAMES[a]): g = K.Figure(sex + "2", f, a, i); x, y = spot(K, g); sets[layer, a, f, i] = np.roll(np.array(K.on_head(g, draw, layer)), (home[1] - y, home[0] - x), (0, 1))
-    under = any(v[..., 3].any() for k, v in sets.items() if k[0] == "under"); layers = ["over"] + ["under"] * under; still = lambda a: all(np.array_equal(sets[l, a, f, 0], sets[l, a, f, i]) for l in layers for f in K.FACES for i in range(K.FRAMES[a])); same = still("idle") and still("walk") and all(np.array_equal(sets[l, "idle", f, 0], sets[l, "walk", f, 0]) for l in layers for f in K.FACES)
-    x0, y0, x1, y1 = trim(list(sets.values()), home); how = [("idle", 1 if still("idle") else 4)] + ([] if same else [("walk", 1 if still("walk") else 6)]); rows = [[sets[l, a, f, i][y0:y1, x0:x1] for i in range(c)] for l in layers for a, c in how for f in K.FACES]; p = [int(home[0] - x0), int(home[1] - y0)]
-    return f"keeper/{kind}-{n}-{sex}", dict(image=save(f"{kind}-{n}-{sex}", rows), w=int(x1 - x0), h=int(y1 - y0), foot=p, head=p, faces=5, dense=2, anims={"rest": loop(0, how[0][1], 3.5), **({} if same else {"sway": loop(5, how[1][1], 9)})}, **({"under": 5 * len(how)} if under else {}))
+                for i in range(m): sets[layer, a, f, i] = seen[layer, f][0] if still or blank else get(layer, a, f, i)
+    under = any(v[..., 3].any() for k, v in sets.items() if k[0] == "under"); layers = L[:1 + under]
+    many = lambda a: 1 if all(np.array_equal(sets[l, a, f, 0], sets[l, a, f, i]) for l in layers for f in K.FACES for i in range(K.FRAMES[a])) else K.FRAMES[a]
+    like = lambda a, b, c: all(np.array_equal(sets[l, a, f, i], sets[l, b, f, i * c // K.FRAMES[a] % c]) for l in layers for f in K.FACES for i in range(K.FRAMES[a]))
+    how = [("rest", "idle", many("idle"))]
+    if not like("walk", "idle", how[0][2]): how.append(("sway", "walk", many("walk")))
+    for a in K.FRAMES:
+        q = how[1] if a in MOVING and len(how) > 1 and how[1][0] == "sway" else how[0]
+        if a not in ("idle", "walk") and not like(a, q[1], q[2]): how.append((a, a, many(a)))
+    x0, y0, x1, y1 = trim(list(sets.values()), home); rows = [[sets[l, a, f, i][y0:y1, x0:x1] for i in range(c)] for l in layers for _, a, c in how for f in K.FACES]; p = [int(home[0] - x0), int(home[1] - y0)]
+    return f"keeper/{kind}-{n}-{sex}", dict(image=save(f"{kind}-{n}-{sex}", rows), w=int(x1 - x0), h=int(y1 - y0), foot=p, head=p, faces=5, dense=2, anims={k: loop(j * 5, c, K.FPS[a], a != "throw") for j, (k, a, c) in enumerate(how)}, **({"under": 5 * len(how)} if under else {}))
 def shades():
     """The portraits have ramps of their own, from nearly black: each of their steps goes to the step of ours (outline first) that is nearest, never two to the same."""
     base = json.load(open(os.path.join(ART, "face/face.json")))["base"]; rgb = lambda c: np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], float); out = {}
@@ -64,12 +76,12 @@ def job(a):
     try: return f(*x)
     except Exception as e: return "-".join(map(str, x[:3])), f"{type(e).__name__}: {e}"
 if __name__ == "__main__":
-    only = sys.argv[1:]; os.makedirs(OUT, exist_ok=True); to = shades(); jobs = {f"{b}{i}-{n}": (figure, f"{b}{i}", n) for n in range(1, 11) for b in "mf" for i in (1, 2, 3)}; jobs.update({f"{k}-{n}-{s}": (on_head, k, n, s) for k in ("hair", "beard") for n in range(1, 11) for s in "mf"}); want = [j for k, j in jobs.items() if not only or k in only]
-    if not only or "face" in only: want += [(portrait, os.path.basename(f)[:-4], to) for f in sorted(glob.glob(os.path.join(ART, "face/*.png")))]
+    only = sys.argv[1:]; os.makedirs(OUT, exist_ok=True); to = shades(); jobs = {f"{k}-{n}-{s}": (on_head, k, n, s) for k in ("hair", "beard") for n in range(1, 11) for s in "mf"}; jobs.update({f"{b}{i}-{n}": (figure, f"{b}{i}", n) for n in range(1, 11) for b in "mf" for i in (2, 1, 3)}); path = os.path.join(OUT, "atlas.json"); old = json.load(open(path)) if os.path.exists(path) else {}; rest = only == ["missing"]; want = [j for k, j in jobs.items() if not only or k in only or rest and f"keeper/{k}" not in old]
+    if not only or "face" in only or rest and "portrait/keeper-head-m" not in old: want += [(portrait, os.path.basename(f)[:-4], to) for f in sorted(glob.glob(os.path.join(ART, "face/*.png")))]
     from multiprocessing import Pool
-    path = os.path.join(OUT, "atlas.json"); old = json.load(open(path)) if os.path.exists(path) else {}; key = lambda k: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", k)]; bad = []
+    key = lambda k: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", k)]; bad = []
     def write(): open(path, "w").write("{\n" + ",\n".join(f'"{k}": {json.dumps(old[k], separators=(",", ":"))}' for k in sorted(old, key=key)) + "\n}\n")
-    with Pool() as p:
+    with Pool(int(os.environ.get('JOBS', os.cpu_count()))) as p:
         for name, d in p.imap_unordered(job, want):
             if isinstance(d, str): bad.append(name); print(f"  not baked, {name}: {d}", flush=True); continue        # the old one stays, or it isn't offered
             old[name] = d; write()
