@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Kithlight: the interface kit</title><style>body{margin:0;background:#46844a}canvas{image-rendering:pixelated;position:absolute;left:0;top:0}</style><canvas id="c"></canvas>
+<script type="module">
+import { createKit } from '../src/ui/kit.js';
+const c = document.getElementById('c'), s = 3; c.width = 640; c.height = 360; c.style.width = '1920px'; const kit = createKit({ overlay: c, size: { w: 640, h: 360, scale: s } }, { base: '../', key: n => ({ ok: 'E', back: 'Esc', prev: 'Q', next: 'R' }[n] ?? n) }); await kit.ready; window.kit = kit;
+const draw = () => {
+  kit.begin(1 / 60); kit.panel('paper', 10, 10, 300, 90, { lift: 2 }); kit.text('Hodge’s cart loses a wheel, and you need a bed: just the one night. Olá, você está à vontade? Ça va, señor Müller!', 20, 18, { w: 280 });
+  kit.panel('leather', 10, 110, 300, 120, { lift: 2 }); kit.panel('paper', 20, 120, 120, 60); kit.panel('note', 150, 120, 70, 60); kit.panel('slot', 20, 190, 60, 30); kit.panel('lit', 85, 190, 60, 30); kit.panel('well', 150, 190, 60, 30); kit.panel('night', 230, 120, 60, 60);
+  kit.panel('tag', 330, 10, 120, 20); kit.text('Hodge Tolliver', 348, 13, { color: 'light', shadow: 'ink1' }); kit.panel('dark', 330, 40, 140, 40); kit.text('North to the Sit', 338, 46, { color: 'light' }); kit.text('0 of 3 found', 338, 62, { color: 'earth6', font: 'small' }); kit.panel('brass', 480, 10, 90, 20); kit.panel('frame', 480, 40, 72, 72); kit.portrait('hodge', 484, 44);
+  kit.button('a', 330, 100, 90, 18, { label: 'Continue' }); kit.button('b', 330, 122, 90, 18, { label: 'New' }); kit.button('c', 330, 144, 90, 18, { label: 'Fire', icon: 'fire', sub: 'x3' }); kit.button('d', 330, 166, 90, 18, { label: 'Not yet', off: true }); kit.button('e', 440, 122, 110, 18, { label: 'Paper Lantern', icon: 'paper', sub: '10', style: 'paper' });
+  kit.bar(330, 200, 80, 6, .8); kit.bar(330, 210, 80, 6, .4); kit.bar(330, 220, 80, 6, .1, { from: .3 }); kit.bar(330, 230, 80, 6, .6, { color: 'stamina' }); kit.bar(330, 240, 80, 4, .6, { color: 'xp' });
+  kit.tabs('t', 10, 250, 420, 22, ['team', 'book', 'bag', 'map', 'quests', 'settings', 'saves'].map(k => ({ key: k, label: k[0].toUpperCase() + k.slice(1), icon: 'tab-' + k })), 'team'); kit.keys(10, 290, [['ok', 'Choose'], ['back', 'Close'], ['prev+next', 'Pages']]);
+  let x = 10; for (const n of ['physical', 'mystic', 'support', 'lock', 'prismatic', 'night', 'day', 'friend', 'star', 'swap', 'lamp']) { kit.icon(n, x, 320); x += 16; } kit.text('Floating words', 250, 320, { color: 'light', outline: 'ink1' }); kit.sprite('kith/1', 450, 240, { foot: true }); kit.text('Bigger', 480, 200, { font: 'big' }); kit.end(); requestAnimationFrame(draw);
+}; draw(); kit.press('down');
+</script>
