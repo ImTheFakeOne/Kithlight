@@ -381,7 +381,7 @@ public sealed class KithGame : IDisposable
         if (b.Elder is { } e && b.Result == 0)
         {
             Save.Sigils |= 1 << e.Index; var (g, light, n) = Shop.SigilPrize(Save, e.Level); Save.Glimmer += g; Shop.Give(Save, light, n); Toast($"{e.Name} gives you {g} glimmer and {(n > 1 ? $"{n} {Lanterns.Get(light).Name}s" : $"the {Lanterns.Get(light).Name}")}.", Ui.Gold); Host.Play(Sfx.Evolve); Announce(e.SigilName, $"{Save.SigilCount} of 8 sigils"); var a = b.Foe;
-            Say(e.Name, a, () => { a.Hidden = true; Elder = null; }, Zones.Yields[e.Index], Save.SigilCount >= 8 ? "That was the last of us. The whole road is lit now, Keeper. Walk it as slowly as you like." : $"The next to seek is {Zones.Elders.First(x => !Save.HasSigil(x.Index)).Name}, in {Zones.Elders.First(x => !Save.HasSigil(x.Index)).ZoneName}.");
+            Say(e.Name, a, () => { a.Hidden = true; Elder = null; }, Zones.Yields[e.Index], Save.SigilCount >= 8 ? "That was the last of us eight, Keeper. The road goes on, though, and further than we were told." : $"The next to seek is {Zones.Elders.First(x => !Save.HasSigil(x.Index)).Name}, in {Zones.Elders.First(x => !Save.HasSigil(x.Index)).ZoneName}.");
             Tale.ElderBeaten();
         }
         Flush(true);

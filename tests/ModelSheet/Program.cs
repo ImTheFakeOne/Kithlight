@@ -15,6 +15,29 @@ void Sheet(string name, int cols, List<(int id, float yaw, KithPose pose, bool p
     r.Save(Path.Combine(outDir, name), SS);
 }
 var rest = new KithPose { Time = 1.1f };
+// The people of the story beside Tallow and a rival, all at one scale: front, turned, side, back, as a 60 pixel shape, and in the talk window.
+void People(string name, (float Yaw, float Time)[] rows, bool extras, int[]? who = null)
+{
+    var cast = who ?? new[] { 100, 112, 140, 141, 142, 143 };
+    const int W = 300, H = 380; int hs = rows.Length * H; var r = new Raster(cast.Length * W * SS, (hs + (extras ? 110 + 260 : 0)) * SS); r.Fill((x, y) => y < hs * SS ? new Vector3(.62f, .74f, .80f) * (1.05f - y % (H * SS) / (float)(H * SS) * .25f) : y < (hs + 110) * SS ? new Vector3(.75f, .78f, .72f) : new Vector3(.12f, .13f, .20f)); var fr = new MeshFrame();
+    void Draw(int id, float x, float y, float w, float h, Vector3 cam, Vector3 aim, float fov, float yaw, float time, bool flat)
+    {
+        var v = new RenderView { CameraPos = cam, Origin = new Vector2(x, y) * SS, Size = new Vector2(w, h) * SS, ViewProj = Matrix4x4.CreateLookAt(cam, aim, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(fov, w / h, .05f, 100) };
+        var st = new RenderStyle { LightDir = new(.5f, 1, .7f), LightColor = new(1.02f, .96f, .87f), Ambient = new(.58f, .59f, .69f), Alpha = 1, Flash = flat ? 1 : 0, FlashColor = new(.08f, .10f, .14f) }; if (!KithRenderer.Build(KithModels.Get(id), new KithPose { Time = time }, Matrix4x4.CreateRotationY(yaw), v, st, fr)) return;
+        for (int k = 0; k < fr.IndexCount; k += 3) { int a = fr.Indices[k], b = fr.Indices[k + 1], c = fr.Indices[k + 2]; r.Tri(fr.Pos[a], fr.Pos[b], fr.Pos[c], fr.Color[a], fr.Color[b], fr.Color[c], clip: new(x * SS, y * SS, (x + w) * SS, (y + h) * SS)); }
+    }
+    for (int i = 0; i < cast.Length; i++)
+    {
+        for (int j = 0; j < rows.Length; j++) Draw(cast[i], i * W, j * H, W, H, new(0, 1.35f, 6.2f), new(0, .95f, 0), .37f, rows[j].Yaw, rows[j].Time, false); if (!extras) continue;
+        for (int j = 0; j < 3; j++) Draw(cast[i], i * W + j * 100, hs + 20, 100, 70, new(0, 2.2f, 30), new(0, .95f, 0), 1.75f * 70 / 60 / 30, j * 1.57f + .3f, 1.1f, true); var (cam, aim) = KithModels.Sitting(KithModels.Get(cast[i])); Draw(cast[i], i * W + 62, hs + 132, 176, 206, cam, aim, .60f, .32f, 1.1f, false);
+    }
+    r.Save(Path.Combine(outDir, name), SS);
+}
+People("models_story.png", [(0, 0), (.6f, 0), (1.57f, 0), (3.14f, 0)], true);
+People("models_story_habits.png", [(.5f, 1.25f), (.3f, 2.35f), (.5f, 4.4f), (-1.57f, .1f)], false);
+People("models_lamp.png", [(0, 0), (.6f, 1), (1.57f, 2), (3.14f, 3), (4.7f, 4)], true, [100, 144, 145, 142]);
+Console.WriteLine(string.Join(", ", Enumerable.Range(140, 6).Prepend(112).Prepend(100).Select(i => $"{i}: {KithModels.Get(i).V.Length}v {KithModels.Get(i).I.Length / 3}t {KithModels.Get(i).Height:0.00}y")));
+if (args.Contains("story")) return;
 Sheet("models_all.png", 6, Enumerable.Range(1, 24).Select(i => (i, .55f, rest, false, false)).ToList());
 Sheet("models_new.png", 6, Enumerable.Range(25, 12).Select(i => (i, .55f, rest, false, false)).ToList());
 Sheet("models_back.png", 6, Enumerable.Range(25, 12).Select(i => (i, 2.6f, rest, false, false)).ToList());

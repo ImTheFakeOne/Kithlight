@@ -1,10 +1,12 @@
 using System.Numerics;
 namespace Kithlight.Core.Models;
 
-public enum Anim { None, Body, Leg, Head, Tail, WingL, WingR, Orbit, Wave, Hover }
+public enum Anim { None, Body, Leg, Head, Tail, WingL, WingR, Orbit, Wave, Hover, /*people: hanging things, a fixed turn, and one habit each*/ Swing, Turn, Tap, Lookout, Reach, Tug, Nod }
 public struct Part { public int Parent; public Vector3 Pivot; public Anim Anim; public float Amp, Phase; }
 public struct Vtx { public Vector3 P, N, C; public float Glow, Bias; public int Part; }
-public sealed class KithMesh { public required Vtx[] V; public required ushort[] I; public required Part[] Parts; public float Height; public float Hover; }
+public sealed class KithMesh { public required Vtx[] V; public required ushort[] I; public required Part[] Parts; public float Height; public float Hover; /// <summary>How high the face is, for a portrait of somebody tall. 0 shows all of them.</summary>
+    public float Face; /// <summary>A thing that never moves, not even to breathe.</summary>
+    public bool Still; }
 
 /// <summary>Sculpts models out of simple rounded and faceted shapes. Feet at y=0, facing +Z, sizes in yalms.</summary>
 public sealed class MeshBuilder
@@ -112,6 +114,18 @@ public sealed class MeshBuilder
         }
         return this;
     }
+    /// <summary>A curved piece of cloth seen from both sides: `f` gives the point for u and v from 0 to 1, coloured from c0 to c1 along v.</summary>
+    public MeshBuilder Cloth(Func<float, float, Vector3> f, int nu, int nv, uint c0, uint c1)
+    {
+        for (int side = -1; side < 2; side += 2)
+        {
+            int b = v.Count; for (int i = 0; i <= nv; i++) for (int j = 0; j <= nu; j++) { float x = j / (float)nu, y = i / (float)nv; var n = Vector3.Normalize(Vector3.Cross(f(x + .02f, y) - f(x - .02f, y), f(x, y + .02f) - f(x, y - .02f))) * side; Add(f(x, y) + n * .004f, n, Vector3.Lerp(Rgb(c0), Rgb(c1), y), 0); }
+            for (int i = 0; i < nv; i++) for (int j = 0; j < nu; j++) { int p = b + i * (nu + 1) + j, q = p + nu + 1; Tri(p, p + 1, q); Tri(p + 1, q + 1, q); }
+        }
+        return this;
+    }
+    /// <summary>The highest point so far. Build(Top) keeps a sculpt at the size it was made.</summary>
+    public float Top => v.Max(x => x.P.Y);
     public static void Sides(Action<float> f) { f(-1); f(1); }
     public KithMesh Build(float height)
     {

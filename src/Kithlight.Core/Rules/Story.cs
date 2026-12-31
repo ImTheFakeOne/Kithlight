@@ -24,13 +24,13 @@ public static partial class Story
     [
         new("tallow", "Tallow", 100, new(132, "Gridania Aetheryte Plaza"), 0,
             ["Mind the thickets. They don't bite, but the residents have opinions.", "I'm not waiting for anybody. I'm just standing still, in the direction of the door.", "Keep it low, that lantern. Humour me."]),
-        new("etta", "Etta Quick", 114, new(129, "The Octant"), 0xF2C14E,
+        new("etta", "Etta Quick", 140, new(129, "The Octant"), 0xF2C14E,
             ["Can't stop. Well, I've stopped. Can't stay stopped.", "Three laps of the harbour before breakfast. Dash did four. Show-off.", "Is that your walking speed? No, it's nice. It's very nice."]),
-        new("maud", "Maud Quick", 112, new(129, "Hawkers' Round"), 0x8FA9C4,
+        new("maud", "Maud Quick", 141, new(129, "Hawkers' Round"), 0x8FA9C4,
             ["If it's dirty, put it there. If it's clean, what do you want?", "Wipe your feet. Yes, I know we're outdoors.", "I've a hook by my door that nothing hangs on. Mind your head on it."]),
-        new("pace", "Ambrose Pace", 120, new(130, "Emerald Avenue"), 0xB9C2CC,
+        new("pace", "Ambrose Pace", 142, new(130, "Emerald Avenue"), 0xB9C2CC,
             ["You are standing on my line. No, stay, I shall measure around you.", "Boots, string, patience. I have two yards of patience remaining.", "A road isn't finished when it is built. It is finished when it is used."]),
-        new("hodge", "Hodge Tolliver", 115, new(132, "Airship Landing"), 0xA9825A,
+        new("hodge", "Hodge Tolliver", 143, new(132, "Airship Landing"), 0xA9825A,
             ["Morning! And good morning to your friend there. Other side? Good morning to your other side.", "Anything going to Gridania? I'm in Gridania, so that'd be quick.", "I see them all the time. That one's a beauty. Is it a beauty?"]),
     ];
 
