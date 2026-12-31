@@ -75,7 +75,7 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
   kit.sprite = (name, x, y, o = {}) => {
     const d = atlas[name]; if (!d) return false; let pic = o.picture ?? pictureOf(d); if (!pic) return false; const a = d.anims[o.anim ?? 'idle'] ?? d.anims.idle, n = a.frames, f = o.frame ?? (a.loop === false ? Math.min(n - 1, Math.floor((o.t ?? 0) * a.fps)) : Math.floor((o.t ?? kit.t) * a.fps) % n), face = o.face ?? 's', s = o.scale ?? 1, row = a.row + (d.faces > 1 ? FACES[face] : 0), z = sizeOf(d), ink = kit.ink;
     x = Math.round(x); y = Math.round(y); if (o.foot) { x = Math.round((x - z.foot[0] * s) * ink) / ink; y = Math.round((y - z.foot[1] * s) * ink) / ink; } if (o.shade) { const k = 'shade' + (d.image ?? name) + o.shade; if (!tinted.has(k)) tinted.set(k, flat(pic, o.shade)); pic = tinted.get(k); } if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
-    if (MIRROR[face]) { ctx.save(); ctx.translate(x + z.w * s, y); ctx.scale(-1, 1); put(ctx, pic, d, f * d.w, row * d.h, 0, 0, ink, s); ctx.restore(); } else put(ctx, pic, d, f * d.w, row * d.h, x, y, ink, s); ctx.globalAlpha = 1; return true;
+    if (MIRROR[face]) { ctx.save(); ctx.translate(x + z.w * s, y); ctx.scale(-1, 1); put(ctx, pic, d, ((a.col ?? 0) + f) * d.w, row * d.h, 0, 0, ink, s); ctx.restore(); } else put(ctx, pic, d, ((a.col ?? 0) + f) * d.w, row * d.h, x, y, ink, s); ctx.globalAlpha = 1; return true;
   };
   /** 'fire', 'paper', 'tab-bag', 'kith-3' ... or with its folder: 'icon24/paper'. */
   kit.icon = (name, x, y, o = {}) => { if (OWN[name]) { ctx.drawImage(ownOne(name), Math.round(x), Math.round(y)); return true; } return kit.sprite(name.includes('/') ? name : 'icon/' + name, x, y, o); };

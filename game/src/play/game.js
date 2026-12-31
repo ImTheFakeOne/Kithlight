@@ -130,7 +130,11 @@ export class Game {
   // --- drawing, between the last step and the next ---
   draw(a, dt) {
     const p = this.player, s = p?.sprite; if (p && !this.battle) { p.show(a); this.follower?.show(a); this.people.show(a); this.wild.show(a); for (const x of this.actors) x.show(a); this.aim(dt); const w = [{ x: s.x, z: s.z, r: .5 }]; if (this.follower) w.push({ x: this.follower.sprite.x, z: this.follower.sprite.z, r: .4 }); for (const b of this.wild.all) if (w.length < 14) w.push({ x: b.sprite.x, z: b.sprite.z, r: .35 }); this.engine.walkers(this.mode === "title" ? w.slice(1) : w); }
-    if (p) this.engine.render(dt); if (this.battle?.draw && this.engine.overlay) { const c = this.engine.overlay; const g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height); this.battle.draw(g); } else { if (this.mode === "walk") this.ui.teach?.(this, dt); this.ui.hud(this.mode === "title" ? null : this.hud()); this.ui.draw(dt); }
+    this.shine(); if (p) this.engine.render(dt); if (this.battle?.draw && this.engine.overlay) { const c = this.engine.overlay; const g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height); this.battle.draw(g); } else { if (this.mode === "walk") this.ui.teach?.(this, dt); this.ui.hud(this.mode === "title" ? null : this.hud()); this.ui.draw(dt); }
+  }
+  /** The Keeper's lantern: from dusk on it throws a small warm pool of light, on the road and in a battle. */
+  shine() {
+    const e = this.engine, k = this.battle ? this.battle.me : this.mode === "walk" ? this.player?.sprite : null, l = this.lantern ??= e.addLight({ x: 0, y: 0, z: 0, colour: "#ffa648", radius: 3.7, flicker: .3, power: 0 }), night = Math.min(1, (e.sky?.night ?? 0) * 1.4); l.power = k && !k.hidden ? 1.1 * night * (k.alpha ?? 1) : 0; if (l.power) { l.x = k.x; l.z = k.z + .25; l.y = (k.y ?? e.heightAt(k.x, k.z)) + .8; }
   }
   /** What lies over the world while you walk. */
   hud() {
