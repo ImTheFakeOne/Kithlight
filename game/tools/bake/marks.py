@@ -110,6 +110,50 @@ yyyyhyyyy.
 .yyg.gyg..
 .yg...gg..
 ..........""", {"y": "fire3", "h": "fire4", "g": "gold2"}, "gold1"),
+"done": ("""
+..rrrrrr..
+.rpprrrrr.
+rprrrrrwrr
+rprrrrwwrr
+rrwrrwwrrd
+rrwwwwrrrd
+rrrwwrrrdd
+drrrrrrrd.
+.drrrrdd..
+..dddd....""", {"r": "roof3", "p": "roof4", "d": "roof2", "w": "light"}, "roof1"),
+"quest": ("""
+....rr....
+.wwwrrwww.
+.wwwwwwww.
+.wkkkkkkw.
+.wwwwwwww.
+.wkkkkwww.
+.wwwwwwww.
+.wkkkwsss.
+.wwwwwss..
+.wwwwws...""", {"w": "earth6", "k": "earth4", "s": "earth5", "r": "fire1"}, "earth2"),
+"bin": ("""
+...dddd...
+hhhhhmmmmm
+dddddddddd
+.hmdmmdmd.
+.hmdmmdmd.
+.hmdmmdmd.
+.hmdmmdmd.
+.hmdmmdmd.
+.hmdmmdmd.
+..mmmmdd..""", {"h": "slate4", "m": "slate3", "d": "slate2"}, "slate1"),
+"name": ("""
+.......pp.
+......pppp
+.....ssppp
+....yyssp.
+...yhyyss.
+..yhyyyg..
+.whyyyg...
+.wwyyg....
+.kwwg.....
+kk........""", {"p": "rose3", "s": "slate4", "y": "fire3", "h": "fire4", "g": "fire2", "w": "skin5", "k": "ink3"}, "earth1"),
 }
 TABS = {
 "team": ("""
@@ -217,4 +261,90 @@ wwwwsgggswwwww
 ..rrrrddrrrd..
 ..rrdd..ddrd..
 ..dd......dd..""", {"r": "roof3", "p": "roof4", "d": "roof2", "y": "fire3", "h": "fire4"}, "roof1"),
+}
+# 24x24, for the satchel. Rows may stop early; each drawing is centred.
+KEEP = {
+"cup": ("""
+.....w......w
+....w......w
+....w......w
+.....w......w
+.....w......w
+.............
+.llllllllllll
+lkkkkkkkkkkkkl
+lkttttttttttkl
+mllllllllllllmddd
+mhhmmmmmmmmmmd..dd
+mhhmmmmmmmmmmd...d
+mhmmmmmmmmmmmd...d
+.dhmmmmmmmmmmd...d
+..dhmmmmmmmmmd..dd
+.dhmmmmmmmmmmdddd
+mhhmmmmmmmmmdd
+mhhmmmmmmmmddd
+mmmmmmmmmmdddd
+.dddddddddddd""", {"w": "snow", "l": "slate4", "k": "earth1", "t": "earth3", "m": "slate3", "h": "snow", "d": "slate2"}, "slate1"),
+"map": ("""
+..wwwwwww....wwwwwww
+.wwwwwwwwssswwwwwwwww
+.wwbbbwwwsssswwpppwww
+.wbbbbbwwssswwwwwwpww
+.wwbbbbwssssswwbbwwpw
+..wwbwwwsssswwbbbbwpw
+.wwwwwpwsspswwwbbwwww
+.wwwpwwwssswpwwwwwww
+.wwpwwwssssswwpwwwwww
+.wwwwwwwsswswwwwpwwww
+.wwgggwwssswwwwwwpwww
+..wwgggwssssswwwwwwww
+.wwwwgwwsssswwwbbbwww
+.wwwwwwwssswwwwwbbbbw
+.wwwwwwwssssswwwwwww
+..wwww.wwsswwwww.www
+....b...........b
+................b""", {"w": "stone6", "s": "stone5", "b": "slate4", "g": "mint3", "p": "skin5"}, "stone2"),
+"glove": ("""
+......gg
+...gg.hgd.gg
+...hgdhgdhgd
+gg.hgdhgdhgd
+hgdhgdhgdhgd
+hgdhgdhgdhgd...gg
+hgdhgdhgdhgd..hgd
+hggggggggggd.hggd
+hggggggggggdhggd
+hggggggggggggggd
+hgggyyggggggggd
+hggyhyyggggggd
+hgggyyygggggd
+.hgggyggggggd
+.hggggyggggd
+.rrrrrrrrrrr
+.rprprprprpr
+.rrrrrrrrrrr
+.rprprprprpr
+.dddddddyddd
+........y""", {"g": "grass3", "h": "grass5", "d": "grass2", "y": "fire3", "r": "roof3", "p": "roof4"}, "pine1"),
+"wheel-pin": ("""
+....yyyy
+..yyhhyygg
+..yhhyyygg
+yyhhyyyyyggg
+gggggggggggg
+....yhyg
+....yhyg
+....yhyg
+....yhyg
+....yhyg
+....yhyg
+....ykkssss
+....ykks..ss
+....yhyg...s
+....yhygs..s
+....yhygssss
+....yhyg
+....yhyg
+.....yg
+.....yg""", {"y": "fire3", "h": "fire4", "g": "gold2", "k": "earth1", "s": "slate4"}, "earth1"),
 }
