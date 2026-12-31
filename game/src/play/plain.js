@@ -1,4 +1,5 @@
 // A plain interface, enough to play and to test with: the game's own font, one kind of window. The finished one is in src/ui.
+import { put } from "../ui/fine.js";
 const INK = "#fff7d6", DIM = "#b9b09f", BACK = "#2e2238", EDGE = "#dda277", MARK = "#ffbd4a";
 export async function loadFont(base = "") { const get = async n => { const f = await (await fetch(`${base}art/${n}.json`)).json(), im = new Image(); im.src = `${base}art/${n}.png`; await im.decode(); return { ...f, im, tints: new Map() }; }; const [big, small] = await Promise.all([get("font"), get("font-small")]); return { big, small }; }
 export function plainUi(engine, font, atlas = {}, base = "") {
@@ -8,7 +9,7 @@ export function plainUi(engine, font, atlas = {}, base = "") {
   const text = (s, x, y, col = INK, f = font.big) => { const t = tinted(f, col); x = Math.round(x); y = Math.round(y); for (const ch of String(s)) { const a = f.glyphs[ch]; if (a && ch !== " ") g.drawImage(t, a[0], a[1], a[2], f.height, x, y, a[2], f.height); x += (ch === " " ? f.space : a?.[2] ?? f.space) + (f.gap ?? 1); } return x; };
   const wrap = (s, w, f = font.big) => { const l = []; let line = ""; for (const word of String(s).split(" ")) { const t = line ? line + " " + word : word; if (wide(t, f) > w && line) { l.push(line); line = word; } else line = t; } l.push(line); return l; };
   const panel = (x, y, w, h) => { x = Math.round(x); y = Math.round(y); g.fillStyle = BACK; g.fillRect(x + 1, y, w - 2, h); g.fillRect(x, y + 1, w, h - 2); g.fillStyle = EDGE; g.fillRect(x + 2, y + 1, w - 4, 1); g.fillRect(x + 2, y + h - 2, w - 4, 1); g.fillRect(x + 1, y + 2, 1, h - 4); g.fillRect(x + w - 2, y + 2, 1, h - 4); };
-  const pic = (key, x, y, frame = 0) => { const a = atlas[key]; if (!a) return false; let im = pics.get(a.image); if (!im) { im = new Image(); im.src = base + a.image; pics.set(a.image, im); } if (im.complete && im.naturalWidth) g.drawImage(im, frame * a.w, a.anims.idle.row * a.h, a.w, a.h, Math.round(x), Math.round(y), a.w, a.h); return true; };
+  const pic = (key, x, y, frame = 0) => { const a = atlas[key]; if (!a) return false; let im = pics.get(a.image); if (!im) { im = new Image(); im.src = base + a.image; pics.set(a.image, im); } if (im.complete && im.naturalWidth) put(g, im, a, frame * a.w, a.anims.idle.row * a.h, Math.round(x), Math.round(y), engine.size.ink); return true; };
   // One list for every page: what can be chosen, and what is done then.
   const open = new Map(); let hud = {}, notes = []; const top = () => [...open.values()].at(-1);
   function rows(page, d) {
@@ -28,7 +29,7 @@ export function plainUi(engine, font, atlas = {}, base = "") {
     press(n) { const w = top(); if (!w) return; const l = w.rows.length; if (n === "up" && l) w.i = (w.i + l - 1) % l; else if (n === "down" && l) w.i = (w.i + 1) % l; else if (n === "ok") act(w); else if (n === "back") { if (w.page === "talk") { if (!l || w.shown < w.data.text.length) act(w); } else if (w.page === "card") act(w); else if (w.page !== "title") w.act({ do: "close" }); } },
     point(kind, x, y) { const w = top(); if (!w) return; const h = w.hits.find(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h); if (h) w.i = h.i; if (kind === "down" && (h || !w.rows.length || w.page === "talk" && w.shown < w.data.text.length)) act(w); }, hud(h) { hud = h ?? {}; },
     draw(dt) {
-      const W = c.width, H = c.height; g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false; const h = hud;
+      const W = engine.size.w, H = engine.size.h; g.clearRect(0, 0, W, H); g.imageSmoothingEnabled = false; const h = hud;
       if (!hud.dark && !hud.tracker && !hud.area) { /* the title */ } if (h.watch) { g.fillStyle = BACK; g.fillRect(h.watch.x - 12, h.watch.y, 24, 4); g.fillStyle = MARK; g.fillRect(h.watch.x - 11, h.watch.y + 1, 22 * h.watch.part, 2); } if (h.prompt) { const s = h.prompt.key; panel(h.prompt.x - wide(s) / 2 - 5, h.prompt.y - 14, wide(s) + 10, 16); text(s, h.prompt.x - wide(s) / 2, h.prompt.y - 12, MARK); }
       if (h.tracker) { text(h.tracker.quest, 9, 7, MARK, font.small); text(h.tracker.text, 9, 17, INK, font.small); h.tracker.hints?.forEach((l, i) => text("- " + l, 9, 29 + i * 11, DIM, font.small)); } if (h.glimmer !== undefined) { const s = `${Math.floor(h.hour)}:00   ${h.glimmer}`; text(s, W - wide(s, font.small) - 9, 7, INK, font.small); }
       if (h.touch) { for (const b of buttons()) { g.globalAlpha = .7; g.fillStyle = BACK; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.globalAlpha = 1; text(b.label, b.x - 3, b.y - 6); } if (h.stick) { g.globalAlpha = .5; g.fillStyle = INK; g.beginPath(); g.arc(h.stick.x + h.stick.dx / 2, h.stick.y + h.stick.dy / 2, 14, 0, 7); g.fill(); g.globalAlpha = 1; } }

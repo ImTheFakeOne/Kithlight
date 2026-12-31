@@ -5,6 +5,7 @@
 // Input goes in as words: kit.press('up' 'down' 'left' 'right' 'ok' 'back' 'prev' 'next'), kit.point('move' 'down' 'up' 'wheel' 'leave', x, y, dy), kit.device('keys' 'pad' 'mouse' 'touch').
 // Colours are names out of art/palette.json, or any CSS colour.
 import { paint, OWN } from './cloth.js';
+import { put, sizeOf } from './fine.js';
 
 const FACES = { s: 0, se: 1, e: 2, ne: 3, n: 4, nw: 3, w: 2, sw: 1 }, MIRROR = { nw: 1, w: 1, sw: 1 }, inside = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -13,7 +14,7 @@ export const makeCanvas = (w, h) => { const c = document.createElement('canvas')
 
 const ARROWS = { left: '←', right: '→', up: '↑', down: '↓' };
 export function createKit(engine, { base = '', key = n => n, sound = () => {} } = {}) {
-  const kit = { t: 0, dt: 0, W: 640, H: 360, touch: 15, level: 0, kind: 'keys', key: n => key(n) ?? ARROWS[n] ?? n, sound }, colours = {}, fonts = {}, pictures = new Map(), tinted = new Map(), lines = new Map(), panels = new Map();
+  const kit = { t: 0, dt: 0, W: 640, H: 360, ink: 1, touch: 15, level: 0, kind: 'keys', key: n => key(n) ?? ARROWS[n] ?? n, sound }, colours = {}, fonts = {}, pictures = new Map(), tinted = new Map(), lines = new Map(), panels = new Map();
   let ctx = null, atlas = {}, events = [], hits = [], last = [], cur = '', top = '', focus = null, fire = null, sideOf = 0, held = null, words = new Set(), reveal = false, regions = new Map(), region = null, drag = null, lamp = null, glow = 0, order = [], wish = null, wishes = 0, ghosts = new Map(); const remembered = new Map(), clips = [];
   const at = f => base + f;
 
@@ -72,13 +73,13 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
   // ---------- pictures ----------
   /** A frame of a sheet out of the atlas. o: anim, face, t (seconds), frame, foot (x,y is where it stands), scale (whole), alpha, picture (another drawing of the same sheet), shade (one flat colour). */
   kit.sprite = (name, x, y, o = {}) => {
-    const d = atlas[name]; if (!d) return false; let pic = o.picture ?? pictureOf(d); if (!pic) return false; const a = d.anims[o.anim ?? 'idle'] ?? d.anims.idle, n = a.frames, f = o.frame ?? (a.loop === false ? Math.min(n - 1, Math.floor((o.t ?? 0) * a.fps)) : Math.floor((o.t ?? kit.t) * a.fps) % n), face = o.face ?? 's', s = o.scale ?? 1, row = a.row + (d.faces > 1 ? FACES[face] : 0);
-    x = Math.round(x); y = Math.round(y); if (o.foot) { x -= d.foot[0] * s; y -= d.foot[1] * s; } if (o.shade) { const k = 'shade' + (d.image ?? name) + o.shade; if (!tinted.has(k)) tinted.set(k, flat(pic, o.shade)); pic = tinted.get(k); } if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
-    if (MIRROR[face]) { ctx.save(); ctx.translate(x + d.w * s, y); ctx.scale(-1, 1); ctx.drawImage(pic, f * d.w, row * d.h, d.w, d.h, 0, 0, d.w * s, d.h * s); ctx.restore(); } else ctx.drawImage(pic, f * d.w, row * d.h, d.w, d.h, x, y, d.w * s, d.h * s); ctx.globalAlpha = 1; return true;
+    const d = atlas[name]; if (!d) return false; let pic = o.picture ?? pictureOf(d); if (!pic) return false; const a = d.anims[o.anim ?? 'idle'] ?? d.anims.idle, n = a.frames, f = o.frame ?? (a.loop === false ? Math.min(n - 1, Math.floor((o.t ?? 0) * a.fps)) : Math.floor((o.t ?? kit.t) * a.fps) % n), face = o.face ?? 's', s = o.scale ?? 1, row = a.row + (d.faces > 1 ? FACES[face] : 0), z = sizeOf(d), ink = kit.ink;
+    x = Math.round(x); y = Math.round(y); if (o.foot) { x = Math.round((x - z.foot[0] * s) * ink) / ink; y = Math.round((y - z.foot[1] * s) * ink) / ink; } if (o.shade) { const k = 'shade' + (d.image ?? name) + o.shade; if (!tinted.has(k)) tinted.set(k, flat(pic, o.shade)); pic = tinted.get(k); } if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
+    if (MIRROR[face]) { ctx.save(); ctx.translate(x + z.w * s, y); ctx.scale(-1, 1); put(ctx, pic, d, f * d.w, row * d.h, 0, 0, ink, s); ctx.restore(); } else put(ctx, pic, d, f * d.w, row * d.h, x, y, ink, s); ctx.globalAlpha = 1; return true;
   };
   /** 'fire', 'paper', 'tab-bag', 'kith-3' ... or with its folder: 'icon24/paper'. */
   kit.icon = (name, x, y, o = {}) => { if (OWN[name]) { ctx.drawImage(ownOne(name), Math.round(x), Math.round(y)); return true; } return kit.sprite(name.includes('/') ? name : 'icon/' + name, x, y, o); };
-  kit.iconSize = name => OWN[name] ? [OWN[name].w, OWN[name].h] : (d => d ? [d.w, d.h] : [0, 0])(atlas[name.includes('/') ? name : 'icon/' + name]);
+  kit.iconSize = name => OWN[name] ? [OWN[name].w, OWN[name].h] : (d => d ? [sizeOf(d).w, sizeOf(d).h] : [0, 0])(atlas[name.includes('/') ? name : 'icon/' + name]);
   function ownOne(name) { const k = 'own' + name; let c = tinted.get(k); if (!c) { const o = OWN[name]; c = makeCanvas(o.w, o.h); const g = c.getContext('2d'); o.art.forEach((r, y) => [...r].forEach((q, x) => { if (q !== '.') { g.fillStyle = kit.colour(o.key[q]); g.fillRect(x, y, 1, 1); } })); tinted.set(k, c); } return c; }
   kit.portrait = (name, x, y, o = {}) => { const n = name.startsWith('portrait/') ? name : 'portrait/' + name, d = atlas[n]; return !!d && kit.sprite(n, x, y, { ...o, frame: d.moods?.[o.mood ?? 'plain'] ?? 0 }); };
 
@@ -187,7 +188,7 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
 
   // ---------- a frame ----------
   kit.begin = (dt, { clear = true } = {}) => {
-    const s = engine.size, c = engine.overlay; ctx = kit.ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false; kit.dt = Math.min(.1, dt); kit.t += kit.dt; kit.W = c.width; kit.H = c.height; const dpr = globalThis.devicePixelRatio || 1; kit.touch = Math.ceil(44 * dpr / (s.scale || 1)); if (clear) ctx.clearRect(0, 0, kit.W, kit.H);
+    const s = engine.size, c = engine.overlay; ctx = kit.ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false; kit.dt = Math.min(.1, dt); kit.t += kit.dt; kit.ink = s.ink ?? 1; kit.W = c.width / kit.ink; kit.H = c.height / kit.ink; const dpr = globalThis.devicePixelRatio || 1; kit.touch = Math.ceil(44 * dpr / (s.scale || 1)); if (clear) ctx.clearRect(0, 0, kit.W, kit.H);
     hits = []; words.clear(); fire = null; sideOf = 0; cur = ''; order = ['']; lamp = null; kit.missed = false; kit.tried = null; clips.length = 0; region = null; if (kit.watch) kit.watch.length = 0;
     // One press a frame, so that nothing is pressed on a page that isn't there yet.
     while (events.length) { const e = events.shift(); if (e.kind) { pointed(e); if (fire !== null || kit.missed) break; continue; } if (e.n === 'up' || e.n === 'down' || e.n === 'left' || e.n === 'right') { go(e.n); if (focus === null) words.add(e.n); break; } if (e.n === 'ok') { const h = last.find(h => h.id === focus && h.layer === top); if (h) hit(h); else words.add('ok'); break; } words.add(e.n); break; }
