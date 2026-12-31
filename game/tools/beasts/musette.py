@@ -30,9 +30,9 @@ def musette(pose='idle', t=0.):
         # the face: two shallow dishes of cream, with a dark rim, meeting at the beak
         c = h(s * 2.45, -.1, 3.35); o = unit(h(s * .34, 0, 1) - h(0, 0, 0)); side = unit(np.cross([0, 1, 0], o)); up = np.cross(o, side); X = np.linspace(-1, 1, 11); bow = np.sqrt(np.maximum(0, 1 - X**2))
         b.loft([c + side * 3.55 * x - o * .55 for x in X], bow * 1.0, bow * 4.05, 'rosedark', n=16, m=16, up=tuple(up), group='rim'); b.loft([c + side * 3.05 * x - o * .20 for x in X], bow * .95, bow * 3.5, 'cream', n=16, m=20, up=tuple(up), group='dish', tex=lambda q, c=c, side=side, up=up: q['L'] + .02 - .10 * smooth(-np.hypot((q['p'] - c) @ side, (q['p'] - c) @ up), -2.3, -1.3))
-        sh = 1. if pose == 'sleep' or (pose == 'faint' and k > 0) else .45 if pose == 'hurt' else 0; ec = c - side * s * .30 * 1 + o * .35 + up * .05; eye(b, ec, 1.50, o, 'owleye', 'owlpit', pupil=None, lid='cream', shut=sh)
-        if sh < .7: b.ball(ec + o * 1.0, [.68, .74, .55], 'owlpit')
-        lock(b, h(s * .5, 1.7, 5.0), h(s * 5.5, 3.1, 2.4), .95, 'cream', sag=.5, thick=.5, out=fw, group=f'brow{s}', bias=.06)                                                        # the brow, a pale feather from beak to temple
+        sh = 1. if pose == 'sleep' or (pose == 'faint' and k > 0) else .45 if pose == 'hurt' else 0; ec = c - side * s * .30 * 1 + o * .35 + up * .0; eye(b, ec, 1.62, o, 'owleye', 'owlpit', pupil=None, lid='cream', shut=sh)
+        if sh < .7: b.ball(ec + o * 1.0, [.78, .84, .55], 'owlpit')
+        lock(b, h(s * .7, 2.7, 4.7), h(s * 5.6, 2.3 + .7 * (s > 0), 2.4), .85, 'cream', sag=.5, thick=.5, out=fw, group=f'brow{s}', bias=.06)                                                        # the brow, a pale feather from beak to temple
         # horns of feather, one straight, one crooked
         fl = .4 * np.sin(w + s) * (idle or fly); bk = 1.8 if pose in ('hurt', 'attack') else 2.6 if lie else 0
         for j, (dx, ln, wd) in enumerate(((0, 1.0, 1.35), (1.0, .72, 1.1))): e0 = h(s * (3.3 + dx), 3.9 - dx * .5, .6); e1 = h(s * (4.9 + dx * 1.2 + bk * .4), 7.4 * ln + .8 - bk * .5, -.3 - bk * .5); e2 = h(s * (5.0 + dx * 1.6 + bk * .8) + (1.8 if s > 0 else -.4) + fl, (10.6 if s < 0 else 10.0) * ln - bk * 1.6, -1.6 - bk); b.loft([e0, e1, e2], [wd, wd * .85, .12], [wd * .55, wd * .4, .1], 'rose' if j == 0 else 'rosedark', n=12, m=12, up=fw, bias=.02)

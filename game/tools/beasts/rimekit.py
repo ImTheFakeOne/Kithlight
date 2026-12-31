@@ -45,6 +45,7 @@ def rimekit(pose='idle', t=0.):
             if lie or (pose == 'faint' and k > 0): foot = V(s * (x + .6), 0, (8.6 if front else -3.4) + s * .6)
             hp = V(s * (3.0 if front else 2.7), Y + (.4 if front else 1.0), z0 - (.4 if front else 0) + (fz if front else 0)); (foreleg if front else hindleg)(b, hp, foot, 1.62 if front else 1.45, 'rime', 'rime', fold, tex=fur(9, 3, .03))
             paw(b, foot, (s * .12, 0, 1), 2.15 if front else 2.0, 'rimedeep', 'ice', group=f'p{s}{front}', wide=1.05, bias=.06)
+            if lie and not front: b.loft([hp + [s * .8, 1.4, -.8], V(s * 4.4, 3.6, -5.8), V(s * 4.5, 2.2, -2.6)], [1.8, 2.6, 1.6], [3.0, 3.5, 2.0], 'rime', n=16, m=18, up=(0, 0, 1), group=f'hn{s}', bias=.02)
     # tail: thick as a cat's of the snows, frost at the end
     c1, c2 = .8 * np.sin(w) * (idle or walk), 1.3 * np.sin(w - .9) * (idle or walk); up = 0 if not lie else -1
     T = [[0, Y + 1.6, -9.2], [c1 * .4, Y + 2.2, -13.0], [c1, Y + 5.2, -15.8], [c2, Y + 9.4, -16.2], [c2 * 1.2, Y + 12.4, -14.4]] if not (lie or pose == 'faint') else [[0, Y + .6, -9.2], [2.6, 2.8, -12.2], [6.8, 2.2, -10.0], [9.2, 2.2, -4.4], [9.0, 2.2, 1.4]]

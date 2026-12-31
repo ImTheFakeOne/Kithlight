@@ -6,6 +6,8 @@ from pen import *
 import look, bake
 #          file, size of the board (w, h, foot from the top) in units, grow, the portrait: (yaw, scale, x and y of its middle)
 WHO = {14: ('rimekit', (84, 62, 44), 1.0, (32, 2.5, 5, 18.5)), 16: ('dimmoth', (92, 74, 56), .84, (30, 2.5, .5, 17.5)), 18: ('glintlet', (84, 70, 52), 1.0, (32, 2.35, 0, 14.6)),
+       15: ('rimelynx', (120, 92, 66), .92, (30, 2.05, 10.5, 20.5)), 17: ('umbrimoth', (124, 104, 82), .84, (28, 1.75, .5, 25)), 19: ('halorbit', (112, 104, 80), .88, (32, 1.75, 0, 22.5)),
+       32: ('portcullin', (124, 92, 64), 1.0, (34, 1.7, 9.5, 15)), 34: ('mirecap', (112, 92, 68), .92, (32, 1.8, 3, 17.5)), 36: ('reverowl', (124, 112, 84), .88, (32, 2.15, .5, 27)),
        31: ('latchling', (100, 72, 50), 1.16, (34, 2.33, 7.5, 11)), 33: ('gillcap', (76, 60, 44), 1.0, (32, 2.45, 1, 11.8)), 35: ('musette', (84, 72, 54), .92, (32, 2.75, .5, 18))}
 GROUND = (122, 150, 90, 255)
 def make(no, pose='idle', t=0.):
@@ -17,6 +19,12 @@ class Alone:                                               # one process: the ma
     def map(s, f, jobs, chunksize=1): return map(f, jobs)
 def note(new):
     p = bake.ART / 'atlas.json'; a = json.loads(p.read_text()); a.update(new); p.write_text('{\n' + ',\n'.join(f' {json.dumps(k)}: {json.dumps(v, separators=(",", ":"))}' for k, v in a.items()) + '\n}\n')
+def fold(no, e):
+    """A sheet higher than 4096 is put in two halves side by side; the movements of the second begin at column 6."""
+    if e['h'] * 30 <= 4096: return e
+    f = bake.ART / f'kith-{no:03}.png'; S = np.array(Image.open(f).convert('RGBA')); w, h = e['w'], e['h']; O = np.zeros((h * 15, w * 10, 4), np.uint8); O[:, :w * 6] = S[:h * 15]; O[:, w * 6:] = S[h * 15:, :w * 4]; bake.few(O).save(f, optimize=True)
+    for m in ('hurt', 'faint', 'sleep'): e['anims'][m] = dict(row=e['anims'][m]['row'] - 15, col=6, **{k: v for k, v in e['anims'][m].items() if k != 'row'})
+    return e
 def bust(no, px, zoom=None):
     """The portrait, and with a zoom of its own the little icon: the same creature in the same light, nearer."""
     yaw, z, x, y = WHO[no][3]; z = z if zoom is None else zoom; b = make(no); u = px // 2
@@ -45,7 +53,7 @@ if __name__ == '__main__':
             y += r[0].height
         z = int(a[1]); S.resize((S.width * z, S.height * z), 0).convert('RGB').save(a[0])
     if what == 'sheet':
-        for n in map(int, a): e = bake.sheet(n, Alone()); note({f'kith/{n}': e}); print(n, e['w'], e['h'], e['foot'], f'{time.time() - c:.0f}s', flush=True)
+        for n in map(int, a): e = fold(n, bake.sheet(n, Alone())); note({f'kith/{n}': e}); print(n, e['w'], e['h'], e['foot'], f'{time.time() - c:.0f}s', flush=True)
     if what == 'face':
         for n in map(int, a):
             bake.few(bust(n, 128)).save(bake.ART / f'portrait-kith-{n:03}.png', optimize=True); bake.few(icon(n)).save(bake.ART / f'icon-kith-{n:03}.png', optimize=True); note({f'portrait/kith-{n}': one(f'art/portrait-kith-{n:03}.png', 128, 128, [64, 128]), f'icon/kith-{n}': one(f'art/icon-kith-{n:03}.png', 48, 48, [24, 48])})
