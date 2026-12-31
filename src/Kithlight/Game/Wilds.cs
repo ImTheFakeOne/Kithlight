@@ -70,7 +70,7 @@ public sealed class Wilds
             if (job is null) { job = Next(); if (job is null) break; step = -1; layer = 0; top = 1300; } var p = job; var t = p.Site.Thicket; int n = p.Side; float gap = side(p);
             if (step < 0)
             {
-                if (!stage.Ground(new Vector3(t.X, top, t.Z), top + 1300, out var floor)) { Refuse(p, layer == 0 ? 0 : fault); continue; } mid = floor.Y; heights = new float[n * n]; Array.Fill(heights, float.NaN); heights[n / 2 * n + n / 2] = mid; step = 0; if (Host.Wet(floor)) Deeper(p, 3); continue;
+                if (!stage.Ground(new Vector3(t.X, top, t.Z), top + 1300, out var floor)) { Refuse(p, layer == 0 ? 0 : fault); continue; } mid = floor.Y; if (Host.Wet(floor)) { Refuse(p, 3); continue; } heights = new float[n * n]; Array.Fill(heights, float.NaN); heights[n / 2 * n + n / 2] = mid; step = 0; continue;
             }
             var order = Order(n); if (step < order.Length)
             {
@@ -81,7 +81,7 @@ public sealed class Wilds
         }
         Rays = (int)(stage.Rays - since);
     }
-    /// <summary>This floor won't do. Perhaps it was a roof, or a bridge: there may be another below.</summary>
+    /// <summary>This floor is too broken up. Perhaps it was a roof, a bridge or a treetop: there may be another below. Never after water, or thickets would grow at the bottom of lakes.</summary>
     void Deeper(Patch p, int why) { if (layer == 0) fault = why; if (++layer < 3) { top = mid - 3; step = -1; } else Refuse(p, fault); }
     void Refuse(Patch p, int why)
     {
@@ -93,9 +93,9 @@ public sealed class Wilds
         var t = p.Site.Thicket; int n = p.Side, c = n / 2; float gap = side(p); int all = 0, good = 0; double sy = 0, sxy = 0, szy = 0, sxx = 0, szz = 0, sxz = 0, sx = 0, sz = 0; float lo = float.MaxValue, hi = float.MinValue; for (int i = 0; i < n * n; i++) { float x = (i % n - c) * gap, z = (i / n - c) * gap; if (x * x + z * z > t.Radius * t.Radius) continue; all++; float y = heights[i]; if (float.IsNaN(y)) continue; good++; y -= mid; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); sx += x; sz += z; sy += y; sxx += x * x; szz += z * z; sxz += x * z; sxy += x * y; szy += z * y; }
         if (good < all * .72f) { Deeper(p, 2); return; } sxx -= sx * sx / good; szz -= sz * sz / good; sxz -= sx * sz / good; sxy -= sx * sy / good; szy -= sz * sy / good; double det = Math.Max(1e-6, sxx * szz - sxz * sxz), ax = (sxy * szz - szy * sxz) / det, az = (szy * sxx - sxy * sxz) / det, a0 = (sy - ax * sx - az * sz) / good, off = 0;
         for (int i = 0; i < n * n; i++) { float x = (i % n - c) * gap, z = (i / n - c) * gap; if (x * x + z * z > t.Radius * t.Radius || float.IsNaN(heights[i])) continue; double e = heights[i] - mid - (a0 + ax * x + az * z); off += e * e; }
-        if (Math.Sqrt(ax * ax + az * az) > .42 || Math.Sqrt(off / good) > .6) { Deeper(p, 1); return; }
+        if (Math.Sqrt(ax * ax + az * az) > .42 || Math.Sqrt(off / good) > .6) { Refuse(p, 1); return; }
         // Nothing that grows is level to the last hair: that is the top of water, or a floor somebody laid.
-        if (hi - lo < .012f || Wet(t, gap, n)) { Deeper(p, 3); return; } p.Ground = heights; p.Floor = mid; Settle(p, Is.Standing); job = null;
+        if (hi - lo < .012f || Wet(t, gap, n)) { Refuse(p, 3); return; } p.Ground = heights; p.Floor = mid; Settle(p, Is.Standing); job = null;
     }
     bool Wet(Thicket t, float gap, int n) { int c = n / 2, half = c / 2 + 1; foreach (var (x, z) in new[] { (half, 0), (-half, 0), (0, half), (0, -half) }) { float y = heights[(c + z) * n + c + x]; if (!float.IsNaN(y) && Host.Wet(new(t.X + x * gap, y, t.Z + z * gap))) return true; } return false; }
     /// <summary>Height of the ground at a spot in a thicket, or NaN where nothing grows.</summary>
@@ -190,7 +190,7 @@ public sealed class Wilds
     /// <summary>One look a frame: can the camera see this part of a thicket? The painted picture has no depth of its own.</summary>
     void Peek()
     {
-        if (Rays >= RaysPerFrame) return; var eye = Host.View.CameraPos; Patch? pick = null; int cell = 0; double oldest = Clock - .35; foreach (var p in near) { if (p.State != Is.Standing || Flat(eye, p.Site.Thicket.X, p.Site.Thicket.Z) > 48) continue; for (int k = 0; k < 5; k++) if (p.Looked[k] < oldest) { oldest = p.Looked[k]; pick = p; cell = k; } } if (pick is null) return; var t = pick.Site.Thicket; pick.Looked[cell] = Clock; float x = t.X + spots[cell].X * t.Radius, z = t.Z + spots[cell].Y * t.Radius, y = Height(pick, x, z); pick.Seen[cell] = !float.IsNaN(y) && stage.Clear(eye, new(x, y + .7f, z)); Rays++; peek++;
+        if (Rays >= RaysPerFrame) return; var eye = Host.View.CameraPos; Patch? pick = null; int cell = 0; double oldest = Clock - .6; foreach (var p in near) { if (p.State != Is.Standing || Flat(eye, p.Site.Thicket.X, p.Site.Thicket.Z) > 48) continue; for (int k = 0; k < 5; k++) if (p.Looked[k] < oldest) { oldest = p.Looked[k]; pick = p; cell = k; } } if (pick is null) return; var t = pick.Site.Thicket; pick.Looked[cell] = Clock; float x = t.X + spots[cell].X * t.Radius, z = t.Z + spots[cell].Y * t.Radius, y = Height(pick, x, z); pick.Seen[cell] = !float.IsNaN(y) && stage.Clear(eye, new(x, y + .7f, z)); Rays++; peek++;
     }
     readonly List<(Vector2 Lo, Vector2 Hi, float Far)> people = new();
     void Ink(ImDrawListPtr dl, bool front)

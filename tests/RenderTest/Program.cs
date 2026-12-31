@@ -1,6 +1,6 @@
 using System.Diagnostics; using System.Numerics; using Kithlight.Core.Models; using Kithlight.Render; using TerraFX.Interop.DirectX; using TerraFX.Interop.Windows; using static TerraFX.Interop.DirectX.DXGI_FORMAT;
 /// <summary>Draws kith into a made-up scene with real Direct3D, checks the result by numbers, and saves pictures to look at.</summary>
-static unsafe class Program
+static unsafe partial class Program
 {
     static int bad, good; static string dir = "../out"; static Rig rig = null!; static Scene day = null!, night = null!; static readonly Vector3 Home = new(1873.4f, 42.7f, -2961.8f); const int W = 1280, H = 720;
     static void Ok(bool ok, string what) { if (ok) good++; else bad++; Console.WriteLine($"{(ok ? "  ok  " : " FAIL ")} {what}"); }
@@ -31,7 +31,7 @@ static unsafe class Program
     static int Main(string[] args)
     {
         if (args is ["numbers"]) { Arriving.Numbers(Ok); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0; } if (args.Length > 0) dir = args[0]; Directory.CreateDirectory(dir); Arriving.Numbers(Ok); rig = new Rig(); Console.WriteLine($"Device: {rig.Kind}"); var sw = Stopwatch.StartNew(); day = new Scene(Home); night = new Scene(Home, true); WorldRenderer r; try { r = new WorldRenderer(rig.D); } catch (Exception e) { Console.WriteLine(e.Message); return 1; } Console.WriteLine($"Shaders compiled in {sw.ElapsedMilliseconds} ms");
-        Pictures(r); Hiding(r); Fading(r); Ground(r); Formats(r); Apart(r); Far(r); States(r); Sizes(r); Window(r); Arrives(r); Enemies(r); r.Dispose(); Leaks(); foreach (var m in rig.Complaints().Distinct().Take(20)) Ok(false, "Direct3D: " + m); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); Speed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
+        Pictures(r); Hiding(r); Fading(r); Ground(r); Formats(r); Apart(r); Far(r); States(r); Sizes(r); Window(r); Arrives(r); Enemies(r); Thicket(r); r.Dispose(); Leaks(); foreach (var m in rig.Complaints().Distinct().Take(20)) Ok(false, "Direct3D: " + m); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); Speed(r); ThicketSpeed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
     }
 
     static void Pictures(WorldRenderer r)
@@ -162,7 +162,7 @@ static unsafe class Program
             else if (kind == 2) { var two = stackalloc ID3D11RenderTargetView*[3]; two[0] = r1; two[1] = null; two[2] = r2; c->OMSetRenderTargetsAndUnorderedAccessViews(3, two, dsvRead, 4, 1, &u, &none); c->PSSetShaderResources(0, 1, &sz); c->PSSetShaderResources(1, 1, &sz); c->PSSetShaderResources(2, 1, &sz); c->VSSetShaderResources(2, 1, &sz); } // Depth read and bound at once, and a write view
             else { c->OMSetRenderTargets(0, null, null); c->CSSetUnorderedAccessViews(2, 1, &u2, &none); }
         }
-        var f = Few(day); Vector4[]? want = null;
+        var f = Few(day); f.Thickets.Add(Patch(day, Kithlight.Core.ThicketKind.FrostBloom, .4f, .6f, 5)); f.Walkers.Add(new(Home, .3f)); Vector4[]? want = null;
         for (int kind = 0; kind < 4; kind++) foreach (bool apart in new[] { false, true })
         {
             // In the last case the picture itself is being written by a compute shader.
@@ -189,7 +189,7 @@ static unsafe class Program
 
     static void Leaks()
     {
-        rig.C->ClearState(); var shot = new Shot(day, new(1.6f, 2.5f, 8.6f), new(.7f, .75f, -1.2f), 640, 360, ss: 1); var z = shot.Depth(tw: 640, th: 360); var pic = shot.Picture(); void Once() { using var r = new WorldRenderer(rig.D); Paint(r, shot, pic, z, 1, Few(day)); r.DrawApart(rig.C, 640, 360, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, Few(day)); } Once(); rig.C->ClearState(); rig.Finish(); uint d0 = Rig.Refs(rig.D), c0 = Rig.Refs(rig.C), p0 = Rig.Refs(pic), z0 = Rig.Refs(z); GC.Collect(); long m0 = Process.GetCurrentProcess().PrivateMemorySize64; for (int i = 0; i < 12; i++) Once(); rig.C->ClearState(); rig.Finish(); GC.Collect(); long m1 = Process.GetCurrentProcess().PrivateMemorySize64;
+        rig.C->ClearState(); var shot = new Shot(day, new(1.6f, 2.5f, 8.6f), new(.7f, .75f, -1.2f), 640, 360, ss: 1); var z = shot.Depth(tw: 640, th: 360); var pic = shot.Picture(); WorldFrame Grown() { var f = Few(day); f.Thickets.Add(Patch(day, Kithlight.Core.ThicketKind.MistBells, .4f, .6f, 5)); return f; } void Once() { using var r = new WorldRenderer(rig.D); Paint(r, shot, pic, z, 1, Grown()); r.DrawApart(rig.C, 640, 360, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, Grown()); } Once(); rig.C->ClearState(); rig.Finish(); uint d0 = Rig.Refs(rig.D), c0 = Rig.Refs(rig.C), p0 = Rig.Refs(pic), z0 = Rig.Refs(z); GC.Collect(); long m0 = Process.GetCurrentProcess().PrivateMemorySize64; for (int i = 0; i < 12; i++) Once(); rig.C->ClearState(); rig.Finish(); GC.Collect(); long m1 = Process.GetCurrentProcess().PrivateMemorySize64;
         Ok(d0 == Rig.Refs(rig.D) && c0 == Rig.Refs(rig.C) && p0 == Rig.Refs(pic) && z0 == Rig.Refs(z), $"12 renderers made and thrown away: device {d0}>{Rig.Refs(rig.D)}, context {c0}>{Rig.Refs(rig.C)}, picture {p0}>{Rig.Refs(pic)}, depth {z0}>{Rig.Refs(z)} holds, memory {(m1 - m0) / 1048576.0:+0.0;-0.0} MB"); Free((nint)pic, (nint)z);
     }
 }

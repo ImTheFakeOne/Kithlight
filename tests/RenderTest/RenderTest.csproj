@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><LangVersion>latest</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks><PlatformTarget>x64</PlatformTarget><NoWarn>$(NoWarn);CA1416</NoWarn></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Kithlight.Core/Kithlight.Core.csproj" /><Compile Include="../common/Raster.cs" /><Compile Include="../../src/Kithlight/Render/WorldFrame.cs;../../src/Kithlight/Render/WorldRenderer.cs;../../src/Kithlight/Render/Gpu.cs;../../src/Kithlight/Render/Shaders.cs;../../src/Kithlight/Render/Arrival.cs" />
+    <ProjectReference Include="../../src/Kithlight.Core/Kithlight.Core.csproj" /><Compile Include="../common/Raster.cs" /><Compile Include="../../src/Kithlight/Render/WorldFrame.cs;../../src/Kithlight/Render/WorldRenderer.cs;../../src/Kithlight/Render/ThicketPainter.cs;../../src/Kithlight/Render/ThicketShaders.cs;../../src/Kithlight/Render/ThicketShapes.cs;../../src/Kithlight/Render/ThicketSketch.cs;../../src/Kithlight/Render/Gpu.cs;../../src/Kithlight/Render/Shaders.cs;../../src/Kithlight/Render/Arrival.cs" />
     <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DALAMUD_HOME)/TerraFX.Interop.Windows.dll</HintPath></Reference>
   </ItemGroup>
 </Project>
