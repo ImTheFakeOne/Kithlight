@@ -23,15 +23,17 @@ export function anyLook(random, have = ALL, keep = {}) {
   return { body, hair: random() < .05 || !full.length ? 0 : any(full), beard: body[0] === "m" && beards.length && random() < .6 ? any(beards) : 0, outfit: any(have.outfit), colours: { skin: any(have.colours.skin), hair: any(random() < .15 || !grown.length ? hairs : grown), beard: null, eyes: any(have.colours.eyes), main, trim: any(others.length ? others : have.colours.trim), leather: any(have.colours.leather), metal: any(have.colours.metal) } };
 }
 
-const FACES = { s: 0, se: 1, e: 2, ne: 3, n: 4, nw: 3, w: 2, sw: 1 }, WEST = new Set(["nw", "w", "sw"]), MOVING = new Set(["walk", "run", "throw"]);
+const STEPS = 9, OWN = 1 + ZONES.length * STEPS, FACES = { s: 0, se: 1, e: 2, ne: 3, n: 4, nw: 3, w: 2, sw: 1 }, WEST = new Set(["nw", "w", "sw"]), MOVING = new Set(["walk", "run", "throw"]);
 const rgba = c => (255 << 24 | parseInt(c.slice(5, 7), 16) << 16 | parseInt(c.slice(3, 5), 16) << 8 | parseInt(c.slice(1, 3), 16)) >>> 0; // as a page keeps a pixel in memory
+/** The outline that belongs to a ramp: its darkest step, darker still. */
+const darker = c => { const v = rgba(c); return (255 << 24 | (v >> 16 & 255) * .56 << 16 | (v >> 8 & 255) * .56 << 8 | (v & 255) * .56) >>> 0; };
 const makeCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
 /** A cache that forgets what was not asked for longest. */
 function shelf(most) { const m = new Map(); return { get(k) { const v = m.get(k); if (v !== undefined) { m.delete(k); m.set(k, v); } return v; }, put(k, v) { m.set(k, v); if (m.size > most) m.delete(m.keys().next().value); return v; }, clear: () => m.clear(), get size() { return m.size; } }; }
-/** atlas: art/atlas.json. extra: the stand-ins, used only where the atlas has nothing. pal: art/keeper.json. */
+/** atlas: art/atlas.json. extra: the Keeper's own atlas, art/keeper/atlas.json; a sheet of the same name in the big one comes first. pal: art/keeper.json. */
 export function createKeeper({ atlas, extra = null, pal, base = "" }) {
   const parts = { ...extra, ...Object.fromEntries(Object.entries(atlas).filter(([k]) => /^(portrait\/)?keeper/.test(k))) }, pictures = new Map(), frames = shelf(1600), figures = shelf(700), faces = shelf(260), luts = shelf(160), fixed = new Map(), scratch = makeCanvas(1, 1), pen = scratch.getContext("2d", { willReadFrequently: true });
-  const zoneOf = new Map(); ZONES.forEach((z, i) => pal.base[z].forEach((c, j) => zoneOf.set(rgba(c), 1 + i * 8 + j))); const sheetOf = n => parts[n] ?? null, bodyName = l => `keeper/${l.body}-${l.outfit}`, bit = (what, n, sex) => [`${what}-${n}-${sex}`, `${what}-${n}`].find(k => parts[k]) ?? null;
+  const zoneOf = new Map(); ZONES.forEach((z, i) => [...pal.base[z], ...(pal.line ? [pal.line[z]] : [])].forEach((c, j) => zoneOf.set(rgba(c), 1 + i * STEPS + j))); const sheetOf = n => parts[n] ?? null, bodyName = l => `keeper/${l.body}-${l.outfit}`, bit = (what, n, sex) => [`${what}-${n}-${sex}`, `${what}-${n}`].find(k => parts[k]) ?? null;
 
   // ---------- what there is ----------
   const bodies = BODIES.filter(b => ALL.outfit.some(n => parts[`keeper/${b}-${n}`])), both = (what, n) => ["m", "f"].every(s => !bodies.some(b => b[0] === s) || bit(`keeper/${what}`, n, s));
@@ -42,15 +44,15 @@ export function createKeeper({ atlas, extra = null, pal, base = "" }) {
 
   // ---------- pictures ----------
   const load = src => { let p = pictures.get(src); if (!p) { const i = new Image(); p = { image: i, ok: false, bad: false }; p.ready = new Promise(r => { i.onload = () => { p.ok = true; r(p); }; i.onerror = () => { p.bad = true; console.warn("the Keeper: no " + src); r(p); }; }); i.src = base + src; pictures.set(src, p); } return p; };
-  /** One frame of a sheet, as numbers: 0 nothing, 1..64 a step of a zone, from 65 on a colour of the sheet's own. */
+  /** One frame of a sheet, as numbers: 0 nothing, then nine for each zone (its eight steps and its outline), from OWN on a colour of the sheet's own. */
   function cut(name, row, f) {
     const k = `${name}|${row}|${f}`; let c = frames.get(k); if (c !== undefined) return c; const d = sheetOf(name), p = load(d.image); if (!p.ok) return null; const w = d.w, h = d.h; if ((f + 1) * w > p.image.width || (row + 1) * h > p.image.height) return frames.put(k, null) && null; if (scratch.width < w || scratch.height < h) { scratch.width = Math.max(scratch.width, w); scratch.height = Math.max(scratch.height, h); }
     pen.clearRect(0, 0, w, h); pen.drawImage(p.image, f * w, row * h, w, h, 0, 0, w, h); const px = new Uint32Array(pen.getImageData(0, 0, w, h).data.buffer), ix = new Uint16Array(w * h); let own = fixed.get(d.image); if (!own) fixed.set(d.image, own = { list: [], at: new Map() }); let last = 0, was = 0, x0 = w, x1 = -1, y0 = h, y1 = -1;
-    for (let i = 0; i < px.length; i++) { const v = px[i]; if (v >>> 24 < 128) continue; if (v !== last) { last = v; was = zoneOf.get(v) ?? own.at.get(v); if (was === undefined) { was = 65 + own.list.length; own.at.set(v, was); own.list.push((v | 0xff000000) >>> 0); } } ix[i] = was; const x = i % w, y = (i - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    for (let i = 0; i < px.length; i++) { const v = px[i]; if (v >>> 24 < 128) continue; if (v !== last) { last = v; was = zoneOf.get(v) ?? own.at.get(v); if (was === undefined) { was = OWN + own.list.length; own.at.set(v, was); own.list.push((v | 0xff000000) >>> 0); } } ix[i] = was; const x = i % w, y = (i - x) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     return frames.put(k, { ix, w, h, x0, x1, y0, y1, own: own.list });
   }
-  function lutOf(l) { const k = ZONES.map(z => l.colours[z] ?? "").join("."); let t = luts.get(k); if (t) return t; t = new Uint32Array(65); ZONES.forEach((z, i) => { const follow = z === "beard" && !l.colours.beard, from = pal.options[follow ? "hair" : z], set = from[follow ? l.colours.hair : l.colours[z]] ?? pal.base[z]; set.forEach((c, j) => { t[1 + i * 8 + j] = rgba(c); }); }); return luts.put(k, t); }
-  function stamp(out, W, H, c, X, Y, lut) { if (!c) return; const { ix, w, own } = c; for (let y = Math.max(c.y0, -Y); y <= c.y1 && y + Y < H; y++) { let i = y * w + c.x0, o = (y + Y) * W + c.x0 + X; for (let x = c.x0; x <= c.x1; x++, i++, o++) { const v = ix[i], q = x + X; if (v && q >= 0 && q < W) out[o] = v < 65 ? lut[v] : own[v - 65]; } } }
+  function lutOf(l) { const k = ZONES.map(z => l.colours[z] ?? "").join("."); let t = luts.get(k); if (t) return t; t = new Uint32Array(OWN); ZONES.forEach((z, i) => { const follow = z === "beard" && !l.colours.beard, from = pal.options[follow ? "hair" : z], set = from[follow ? l.colours.hair : l.colours[z]] ?? pal.base[z]; set.forEach((c, j) => { t[1 + i * STEPS + j] = rgba(c); }); if (pal.line) t[1 + i * STEPS + 8] = set.join() === pal.base[z].join() ? rgba(pal.line[z]) : darker(set[0]); }); return luts.put(k, t); }
+  function stamp(out, W, H, c, X, Y, lut) { if (!c) return; const { ix, w, own } = c; for (let y = Math.max(c.y0, -Y); y <= c.y1 && y + Y < H; y++) { let i = y * w + c.x0, o = (y + Y) * W + c.x0 + X; for (let x = c.x0; x <= c.x1; x++, i++, o++) { const v = ix[i], q = x + X; if (v && q >= 0 && q < W) out[o] = v < OWN ? lut[v] : own[v - OWN]; } } }
 
   // ---------- the figure ----------
   /** Where the hair sits in a frame of a body. Animations that share rows share their points. */
@@ -77,11 +79,11 @@ export function createKeeper({ atlas, extra = null, pal, base = "" }) {
   const animOf = (raw, anim) => { const d = sheetOf(bodyName(fit(raw))); return d?.anims[anim] ?? d?.anims.idle ?? { frames: 1, fps: 1 }; };
 
   // ---------- the face ----------
-  const facesOf = l => { const s = sexOf(l), n = `portrait/keeper-head-${s}`; return { head: parts[n] ? n : null, hair: l.hair ? bit("portrait/keeper-hair", l.hair, s) : null, beard: l.beard ? bit("portrait/keeper-beard", l.beard, s) : null, collar: bit("portrait/keeper-collar", l.outfit, s) }; };
+  const facesOf = l => { const s = sexOf(l), n = `portrait/keeper-head-${s}`; return { head: parts[n] ? n : null, hair: l.hair ? bit("portrait/keeper-hair", l.hair, s) : null, beard: l.beard ? bit("portrait/keeper-beard", l.beard, s) : null, collar: bit("portrait/keeper-collar", l.outfit, s), ground: parts["portrait/keeper-ground"] ? "portrait/keeper-ground" : null }; };
   /** The portrait, 128x128. Null while a picture is still on its way, or if there is none. */
   function face(raw, mood = "plain") {
     const l = fit(raw), P = facesOf(l); if (!P.head) return null; const k = `${lookId(l)}|${mood}`; let c = faces.get(k); if (c) return c; if (!there(Object.values(P)) || load(sheetOf(P.head).image).bad) return null; const d = sheetOf(P.head), m = d.moods?.[mood] ?? 0, im = new ImageData(d.w, d.h), out = new Uint32Array(im.data.buffer), lut = lutOf(l);
-    const lay = (n, under) => { if (!n) return; const q = sheetOf(n); if (under && !q.under) return; const a = q.anims.idle ?? q.anims.rest, many = a.frames > 1 ? q.moods?.[mood] ?? m : 0; stamp(out, d.w, d.h, cut(n, a.row + (under ? q.under : 0), Math.min(many, a.frames - 1)), 0, 0, lut); }; lay(P.hair, true); lay(P.beard, true); lay(P.collar, true); lay(P.head, false); lay(P.collar, false); lay(P.beard, false); lay(P.hair, false); c = makeCanvas(d.w, d.h); c.getContext("2d").putImageData(im, 0, 0); return faces.put(k, c);
+    const lay = (n, under) => { if (!n) return; const q = sheetOf(n); if (under && !q.under) return; const a = q.anims.idle ?? q.anims.rest, many = a.frames > 1 ? q.moods?.[mood] ?? m : 0; stamp(out, d.w, d.h, cut(n, a.row + (under ? q.under : 0), Math.min(many, a.frames - 1)), 0, 0, lut); }; lay(P.ground, false); lay(P.collar, true); lay(P.hair, true); lay(P.beard, true); lay(P.head, false); lay(P.collar, false); lay(P.beard, false); lay(P.hair, false); c = makeCanvas(d.w, d.h); c.getContext("2d").putImageData(im, 0, 0); return faces.put(k, c);
   }
 
   // ---------- a whole sheet ----------
@@ -97,5 +99,5 @@ export function createKeeper({ atlas, extra = null, pal, base = "" }) {
   async function portrait(raw) { const l = fit(raw), P = facesOf(l); if (!P.head) return null; await need(l); const d = sheetOf(P.head), moods = d.moods ?? { plain: 0 }, n = Math.max(...Object.values(moods)) + 1, canvas = makeCanvas(d.w * n, d.h), g = canvas.getContext("2d"); for (const [m, i] of Object.entries(moods)) { const c = face(l, m); if (!c) return null; g.drawImage(c, i * d.w, 0); } return { canvas, def: { image: `made:face.${lookId(l)}`, w: d.w, h: d.h, foot: d.foot ?? [d.w >> 1, d.h], faces: 1, anims: { idle: { row: 0, frames: n, fps: 1, loop: true } }, moods, ...(d.dense ? { dense: d.dense } : {}) } }; }
   return { pal, have, parts, fit, need, figure, animOf, face, sheet, portrait, names: pal.names, colourOf: (zone, name, i = 5) => pal.options[zone][name]?.[i] ?? pal.base[zone][i] };
 }
-/** Reads keeper.json and the stand-ins, if there are any, and gives the above. */
-export async function openKeeper(atlas, base = "", pal = null) { const json = async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${f} (${r.status})`); return r.json(); }; pal ??= await json("art/keeper.json"); const extra = pal.standIns ? await json(pal.standIns).catch(() => null) : null; return createKeeper({ atlas, extra, pal, base }); }
+/** Reads keeper.json and the Keeper's own atlas, and gives the above. */
+export async function openKeeper(atlas, base = "", pal = null) { const json = async f => { const r = await fetch(base + f); if (!r.ok) throw new Error(`${f} (${r.status})`); return r.json(); }; pal ??= await json("art/keeper.json"); const extra = pal.sheets ? await json(pal.sheets).catch(() => null) : null; return createKeeper({ atlas, extra, pal, base }); }

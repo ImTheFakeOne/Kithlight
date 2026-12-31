@@ -8,13 +8,13 @@ export function createWardrobe(kit, keeper) {
     keeper, have: keeper.have, names: keeper.names, fit: keeper.fit,
     /** Standing with its feet at x, y. o: anim, face, t or frame, scale. */
     figure(look, x, y, o = {}) { const f = keeper.figure(look, o.anim, o.face, frameOf(look, o)), s = o.scale ?? 1; if (f) put(f.canvas, x - f.x * s, y - f.y * s, s); return !!f; },
-    /** Its head in the middle of a box. dy moves it down. */
-    head(look, x, y, w, h, o = {}) { const f = keeper.figure(look, 'idle', o.face ?? 's', 0); kit.clip(x, y, w, h, () => { if (f) put(f.canvas, x + (w >> 1) - f.head[0], y + (h >> 1) - f.head[1] + (o.dy ?? 0)); else wait(x, y, w, h); }); return !!f; },
+    /** Its head in the middle of a box. dy moves it down. The head point is the crown, a head is about 24 high. */
+    head(look, x, y, w, h, o = {}) { const f = keeper.figure(look, 'idle', o.face ?? 's', 0); kit.clip(x, y, w, h, () => { if (f) put(f.canvas, x + (w >> 1) - f.head[0], y + (h >> 1) - 11 - f.head[1] + (o.dy ?? 0)); else wait(x, y, w, h); }); return !!f; },
     /** All of it in a box, or from the crown down if the box is lower. */
-    whole(look, x, y, w, h, o = {}) { const f = keeper.figure(look, 'idle', o.face ?? 's', 0); kit.clip(x, y, w, h, () => { if (f) put(f.canvas, x + (w >> 1) - f.x, y + Math.max(h - 6 - f.y, 18 - f.head[1])); else wait(x, y, w, h); }); return !!f; },
+    whole(look, x, y, w, h, o = {}) { const f = keeper.figure(look, 'idle', o.face ?? 's', 0); kit.clip(x, y, w, h, () => { if (f) put(f.canvas, x + (w >> 1) - f.x, y + Math.max(h - 6 - f.y, 10 - f.head[1])); else wait(x, y, w, h); }); return !!f; },
     face(look, x, y, mood = 'plain') { const c = keeper.face(look, mood); if (c) put(c, x, y); return !!c; },
     /** The middle of the face, for a small frame. */
-    closeUp(look, x, y, w, h, mood) { const c = keeper.face(look, mood); if (c) kit.clip(x, y, w, h, () => put(c, x + Math.round((w - c.width) / 2), y + Math.round(h * .5 - c.height * .46))); else W.head(look, x, y, w, h); return true; },
+    closeUp(look, x, y, w, h, mood) { const c = keeper.face(look, mood), s = kit.ink > 1 ? .5 : 1; if (c) kit.clip(x, y, w, h, () => put(c, x + Math.round((w - c.width * s) / 2), y + Math.round(h * .5 - c.height * s * .46), s)); else W.head(look, x, y, w, h); return true; },
     /** A colour to choose: its light, its middle and its shade. */
     chip(zone, name, x, y, w, h) {
       const k = `${zone}|${name}|${w}|${h}`; let c = chips.get(k); if (!c) {

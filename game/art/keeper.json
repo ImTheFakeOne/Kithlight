@@ -1,15 +1,25 @@
 {
- "about": "Zones: each has one base ramp of eight exact colours, dark to light, used by nothing else in any sheet of the Keeper. The game swaps them for the ramp of a choice in options. Written by game/tools/keeper/colours.py; the files are described in docs/KEEPER.md.",
- "standIns": "art/keeper/stand-in.json",
+ "about": "Zones: each has one base ramp of eight exact colours, dark to light, used by nothing else in any sheet of the Keeper. line is its outline. The game swaps them for the ramp of a choice in options, and the line for the darkest of that, at 56 in 100. Written by game/tools/keeper/colours.py; the files are described in docs/KEEPER.md.",
+ "sheets": "art/keeper/atlas.json",
  "base": {
-  "skin": ["#542a31", "#78413b", "#955645", "#b17253", "#c78b65", "#daa47a", "#e9be94", "#f6d6ac"],
-  "hair": ["#24141a", "#3d2323", "#52302a", "#683f2f", "#805236", "#986740", "#b48453", "#cf9f66"],
-  "beard": ["#221a10", "#3c301d", "#514228", "#6a5735", "#836e46", "#9c8557", "#baa477", "#d6c294"],
-  "eyes": ["#10202a", "#1a3844", "#24505d", "#35717e", "#54969e", "#78bcbd", "#a8d9d5", "#d3f3ea"],
-  "main": ["#141c3a", "#1c294f", "#233662", "#2e4876", "#415f8b", "#56779f", "#7493b2", "#8facc4"],
-  "trim": ["#211c28", "#302a37", "#3f3744", "#524953", "#665c62", "#7a7070", "#90857d", "#a49989"],
-  "leather": ["#2c1a22", "#412727", "#55332d", "#6f4333", "#8a583c", "#a56f47", "#c18e5d", "#dbab72"],
-  "metal": ["#1e2536", "#303a4c", "#424e62", "#5c6a7e", "#79899a", "#98a9b5", "#c2cfd2", "#e8f2ee"]
+  "skin": ["#5a2c32", "#7a4039", "#985945", "#b3714f", "#cb8b62", "#dea57a", "#ecbd92", "#f8dab2"],
+  "hair": ["#2c181d", "#432628", "#5b3830", "#744b34", "#8d5f3b", "#a67645", "#bf8f56", "#d8ac70"],
+  "beard": ["#2d191f", "#44272a", "#5c3932", "#754c36", "#8e603d", "#a77747", "#c09058", "#d9ad72"],
+  "eyes": ["#141b28", "#22303f", "#33495c", "#476479", "#5f8096", "#7d9cae", "#a0b9c6", "#c8dae0"],
+  "main": ["#131b38", "#1b294f", "#253a68", "#324e80", "#456796", "#5f83ab", "#7f9fbe", "#a5bed2"],
+  "trim": ["#221d29", "#322c3a", "#443d4a", "#585059", "#6e6568", "#867c79", "#a0968e", "#bcb2a6"],
+  "leather": ["#2b1a22", "#42282a", "#5a3830", "#744b38", "#906144", "#ac7a52", "#c79666", "#e0b683"],
+  "metal": ["#1c2332", "#2e3848", "#445061", "#5f6d7d", "#7f8e9b", "#a3b1ba", "#c7d2d6", "#eaf3f0"]
+ },
+ "line": {
+  "skin": "#2f1620",
+  "hair": "#190d15",
+  "beard": "#190d16",
+  "eyes": "#0b0d14",
+  "main": "#0b1022",
+  "trim": "#15111b",
+  "leather": "#190e16",
+  "metal": "#10131f"
  },
  "options": {
   "skin": {

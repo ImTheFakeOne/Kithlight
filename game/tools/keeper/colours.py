@@ -1,14 +1,16 @@
 """Writes game/art/keeper.json: the Keeper's colour zones, every choice of colour, and the words for the choices.   python3 game/tools/keeper/colours.py
-base: eight exact colours for each zone, dark to light, kept for that zone in every sheet of the Keeper. options: the same eight steps in another colour.
-Change a colour here and run it again. Never change `base` once sheets have been drawn with it."""
-import json, os
+base: eight exact colours for each zone, dark to light, kept for that zone in every sheet of the Keeper, and line: its outline. Both come from game/tools/draw/form.py.
+options: the same eight steps in another colour; the outline of a choice is its darkest step, darker still. Change a colour here and run it again."""
+import json, os, re
 import numpy as np
 def ramp(keys, n=8):
     """Hand-picked steps, dark to light, and even ones between them."""
     r = np.array([[int(c[i:i + 2], 16) for i in (0, 2, 4)] for c in keys.split()], float); t = np.linspace(0, len(r) - 1, n); i = np.minimum(t.astype(int), len(r) - 2); f = (t - i)[:, None]
     return ["#%02x%02x%02x" % tuple(int(v) for v in c) for c in np.round(np.sqrt(r[i] ** 2 * (1 - f) + r[i + 1] ** 2 * f))]
-BASE = dict(skin="542a31 8d4e41 bd7d59 deaa7f f6d6ac", hair="24141a 4b2b29 724631 9d6b42 cf9f66", beard="221a10 4a3b24 74603b a28a5b d6c294", eyes="10202a 1f4552 3b7f8c 7fc4c4 d3f3ea",
-            main="141c3a 20305c 33507f 5a7ca4 8facc4", trim="211c28 393240 5a505a 7f7473 a49989", leather="2c1a22 4d2e2b 7a4a36 ab7449 dbab72", metal="1e2536 3a4559 66768a 9fb0bb e8f2ee")
+def drawn():
+    """What the figures are drawn with: the zones of game/tools/draw/form.py, each its outline and then its eight colours."""
+    t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../draw/form.py")).read(); return {z: ["#" + c for c in re.findall(r'"([0-9a-f]{6})"', r)] for z, r in re.findall(r'^zone\("(\w+)", (.*?)\)', t, re.M)}
+ZONES = ["skin", "hair", "beard", "eyes", "main", "trim", "leather", "metal"]; DRAWN = drawn(); BASE = {z: DRAWN[z][1:] for z in ZONES}; LINE = {z: DRAWN[z][0] for z in ZONES}
 SKIN = dict(porcelain="6e3f45 b07568 dda68c f6d0b4 fff0dd", fair="5a2c32 96564a c98a68 ebba92 fbe0bd", rosy="5c2733 9c5049 cf8068 eeac8d fcd6bb", sand="54302c 8c5a40 bd8a5e deb684 f5dcae", honey="4c2a24 85502f b57c43 d8a662 f2d08f", olive="3d2c24 6d5136 9a7a4e c1a26c e2cb98",
             tan="46232a 774034 a66a47 cd9565 eabf8c", bronze="3c1f22 6a3a2b 96603a bd8851 deb07a", brown="331a20 5a2f29 824c37 a86f4b cb9870", umber="2a171c 4a2824 6b3f30 8e5b42 b48264", deep="1f1219 3a2022 55322b 75493a 9c6d55", dusk="170f18 2c1b22 43292b 5f3e3a 855e54")
 HAIR = dict(chestnut="24141a 4b2b29 724631 9d6b42 cf9f66", umber="170f15 2e1c1d 482e29 66463a 8f6a54", ink="0c0d16 171925 262a3a 414759 727b8c", straw="4a3022 7d5a30 b18a44 d9b667 f5e0a0", honey="3c2119 6e4122 a16a2f cb9548 efc87a", copper="33121a 64241f 9b4527 cb7239 f0ac69", auburn="250d17 4a1a1f 742f29 a04d38 cf835d",
@@ -26,10 +28,10 @@ NAMES = dict(zones=dict(skin="Skin", hair="Colour", beard="Colour", eyes="Eyes",
              outfit=["", "Road Warden", "Forester", "Border Guard", "Courier", "Quarryman", "Riverman", "Drover", "Scholar", "Duellist", "Pilgrim"])
 make = lambda d: {k: ramp(v) for k, v in d.items()}
 cloth = make(CLOTH); trim = {k: cloth[k] for k in ["ash", "bone", "oat", "soot", "slate", "lake", "pine", "moss", "mustard", "rust", "brick", "wine", "plum", "rose"]}
-pal = dict(about="Zones: each has one base ramp of eight exact colours, dark to light, used by nothing else in any sheet of the Keeper. The game swaps them for the ramp of a choice in options. Written by game/tools/keeper/colours.py; the files are described in docs/KEEPER.md.",
-           standIns="art/keeper/stand-in.json", base=make(BASE), options=dict(skin=make(SKIN), hair=make(HAIR), beard=make(HAIR), eyes=make(EYES), main=cloth, trim=trim, leather=make(LEATHER), metal=make(METAL)), names=NAMES)
-flat = [c for r in pal["base"].values() for c in r]; assert len(set(flat)) == 64, "two zones share a colour"
+pal = dict(about="Zones: each has one base ramp of eight exact colours, dark to light, used by nothing else in any sheet of the Keeper. line is its outline. The game swaps them for the ramp of a choice in options, and the line for the darkest of that, at 56 in 100. Written by game/tools/keeper/colours.py; the files are described in docs/KEEPER.md.",
+           sheets="art/keeper/atlas.json", base=BASE, line=LINE, options=dict(skin=make(SKIN), hair=make(HAIR), beard=make(HAIR), eyes=make(EYES), main=cloth, trim=trim, leather=make(LEATHER), metal=make(METAL)), names=NAMES)
+flat = [c for r in pal["base"].values() for c in r] + list(pal["line"].values()); assert len(set(flat)) == 72, "two zones share a colour"
 if __name__ == "__main__":
     out = os.path.join(os.path.dirname(__file__), "../../art/keeper.json"); line = lambda d: "{\n" + ",\n".join(f'  "{k}": {json.dumps(v)}' for k, v in d.items()) + "\n }"
-    s = "{\n" + ",\n".join(f' "{k}": ' + (line(v) if k in ("base", "names") else "{\n" + ",\n".join(f'  "{z}": ' + "{\n" + ",\n".join(f'   "{n}": {json.dumps(r)}' for n, r in o.items()) + "\n  }" for z, o in v.items()) + "\n }" if k == "options" else json.dumps(v)) for k, v in pal.items()) + "\n}\n"
+    s = "{\n" + ",\n".join(f' "{k}": ' + (line(v) if k in ("base", "line", "names") else "{\n" + ",\n".join(f'  "{z}": ' + "{\n" + ",\n".join(f'   "{n}": {json.dumps(r)}' for n, r in o.items()) + "\n  }" for z, o in v.items()) + "\n }" if k == "options" else json.dumps(v)) for k, v in pal.items()) + "\n}\n"
     json.loads(s); open(out, "w").write(s); print({k: len(v) for k, v in pal["options"].items()})
