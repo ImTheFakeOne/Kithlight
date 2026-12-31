@@ -53,13 +53,13 @@ public sealed class Wilds
         if (orders.TryGetValue(side, out var o)) return o; int c = side / 2; float D(int i) { float x = i % side - c, z = i / side - c; return MathF.Sqrt(x * x + z * z); }
         return orders[side] = Enumerable.Range(0, side * side).Where(i => D(i) > 0 && D(i) <= c + 1.3f).OrderBy(D).ThenBy(i => i).Select(i => { int x = i % side, z = i / side; int best = c * side + c; float by = 99; for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { int nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= side || nz >= side) continue; int n = nz * side + nx; float off = D(n) + .1f * (Math.Abs(dx) + Math.Abs(dz)); if (n != i && D(n) < D(i) - .01f && off < by) { by = off; best = n; } } return (i, best, D(i) / c); }).ToArray();
     }
-    Patch? Next()
+    Patch? Next() { foreach (var p in near) if (First(p) is { } first) return first; return null; }
+    /// <summary>What has to be decided before this one can be, all the way down: a spare may only be judged once every better place near it has been. Otherwise it would matter which way you came from.</summary>
+    Patch? First(Patch p)
     {
-        foreach (var p in near)
-        {
-            if (p.State != Is.Unknown || p.Next > Clock) continue; bool wait = false; foreach (var b in p.Site.Before) { var q = Of(b); if (q.State == Is.Standing) { Settle(p, Is.No); wait = true; break; } if (q.State == Is.Unknown) { wait = true; if (q.Next <= Clock) return q; } } if (!wait) return p;
-        }
-        return null;
+        if (p.State != Is.Unknown || p.Next > Clock) return null; bool wait = false; Patch? before = null;
+        foreach (var b in p.Site.Before) { var q = Of(b); if (q.State == Is.Standing) { Settle(p, Is.No); return null; } if (q.State == Is.Unknown) { wait = true; before ??= First(q); } }
+        return wait ? before : p;
     }
     /// <summary>For /kith thickets and the log: how many stand, why others don't, and the nearest few with how far above or below you they are.</summary>
     public IEnumerable<string> Report()
@@ -119,7 +119,7 @@ public sealed class Wilds
     bool Ready => g.Free && g.Trade is null && g.Invitation is null && !Host.Mounted && g.Save.Started && Clock >= g.IdleUntil && g.Save.Team.Exists(k => k.Hp > 0);
     void Walk(float dt)
     {
-        var you = Host.PlayerPos; var by = you - last; by.Y = 0; float go = known ? by.Length() : 0; last = you; known = true; if (go > 1 && go > 14 * dt) go = 0; // carried off, not walked
+        var you = Host.PlayerPos; var by = you - last; by.Y = 0; float go = known ? by.Length() : 0; if (known && go < .4f) go = 0; /* trembling on the spot isn't walking: it only counts once you are a step away */ else { if (go > 1 && go > 14 * dt + .4f) go = 0; /* carried off, not walked */ last = you; known = true; }
         if (g.Battle is not null) { fought = true; coming = null; return; } if (fought) { fought = false; steps.Rest(); }
         Patch? here = null; foreach (var p in near) if (p.State == Is.Standing && p.Site.Thicket.Holds(you.X, you.Z) && Height(p, you.X, you.Z) is var y && MathF.Abs(y - you.Y) < 2.5f) { here = p; break; } Inside = here?.Site.Thicket; string id = Inside?.Id ?? ""; if (id != was) { was = id; if (id != "" && g.Save.Started) SteppedIn?.Invoke(id); }
         if (coming is { } c)

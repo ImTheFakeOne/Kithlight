@@ -18,6 +18,17 @@ static class LiveTests
     /// <summary>Ends the battle that is going on, won: everyone across from you is worn out, and the rules see to the rest.</summary>
     static void Win() { Until(() => g.Battle is null, 60, () => { if (g.Battle is { Engine: { } e } b && b.Result < 0 && b.Choosing) { foreach (var f in b.Foes) f.Hp = 0; b.Fought.UnionWith([0, 1]); b.Result = 0; b.Queue.Clear(); b.Wait = 0; } F(); }); }
 
+    /// <summary>Hammers F for some seconds beside whoever was just talked to. Only talking to the right person in the right place may get the story any further.</summary>
+    static string Mash(float seconds = 2.5f)
+    {
+        for (float t = 0; t < seconds; t += .05f)
+        {
+            if (N is not { } n) return ""; var s = n.Do; string who = Journey.Person(s); var spot = h.Places_.Where(p => s.At.Place == "" ? p.Aetheryte : Journey.Plain(p.Key) == Journey.Plain(s.At.Place)).ToList(); bool land = s.At.Territory == 0 || s.At.Territory == h.Territory, right = who != "" && land && (s.At.Territory == 0 || spot.Any(p => Vector2.Distance(new(p.X, p.Z), new(h.PlayerPos.X, h.PlayerPos.Z)) < 26)) || s.Kind == StepKind.Rest && land || s.Kind == StepKind.Reach && land;
+            if (g.Learning.Count > 0) g.Learn(4); if (g.Satchel.Open) g.Satchel.Close(); if (!g.Prompt.StartsWith("Approach") && !g.Prompt.StartsWith("Challenge") && !(who != "" && s.Kind == StepKind.BeatRival && right)) h.Down.Add(GameKey.Interact); Frame(); if (g.Battle is { Kind: BattleKind.Rival } && !right) return $"{At}: F alone began a battle";
+            if (!right && (N is not { } m || m.Quest != n.Quest || m.Step != n.Step || m.Done != n.Done)) return $"F alone got past {n.Quest.Id} step {n.Step} ({s.Kind} {s.Target} in {Journey.ZoneName(s.At.Territory)}), now {At}";
+        }
+        return "";
+    }
     /// <summary>Plays one step the way a person would. Says what went wrong, or nothing.</summary>
     static string Step()
     {
@@ -55,7 +66,7 @@ static class LiveTests
     {
         var bad = new List<string>(); foreach (uint home in new uint[] { 148, 140, 134, 131 })
         {
-            seen.Clear(); New(home); string w = Begin(); if (w == "" && g.Save.LevelCap != 10) w = $"limit {g.Save.LevelCap} in the prologue"; int steps = 0; while (w == "" && N is not null && steps++ < 300) { if (home != 140 && N.Quest.Side == false && Journey.Offered(g.Save).FirstOrDefault() is { } side) w = Take(side); if (w == "") w = Step(); } if (w != "") { bad.Add($"from {Journey.ZoneName(home)}: {w}"); continue; } var c = Journey.Current(g.Save); for (int i = 0; i < 1200; i++) { F(); Frame(); } /* hear everybody out */ Console.WriteLine($"  from {Journey.ZoneName(home)}: {steps} steps, {Journey.Book.Quests.Count(q => q.Side && (!q.Id.Contains('@') || q.Id.EndsWith(g.Save.Journey.Home)) && Journey.Done(g.Save, q.Id))} side quests, {g.Save.SigilCount} sigils, limit {g.Save.LevelCap}, open {Journey.Opened(g.Save)}, {(c is null ? "to the end" : $"as far as chapter {c.Number}")}");
+            seen.Clear(); New(home); string w = Begin(); if (w == "" && g.Save.LevelCap != 10) w = $"limit {g.Save.LevelCap} in the prologue"; int steps = 0; while (w == "" && N is not null && steps++ < 300) { if (home != 140 && N.Quest.Side == false && Journey.Offered(g.Save).FirstOrDefault() is { } side) w = Take(side); if (w == "") w = Mash(); if (w == "" && N is not null) w = Step(); if (w == "") w = Mash(.8f); } if (w != "") { bad.Add($"from {Journey.ZoneName(home)}: {w}"); continue; } var c = Journey.Current(g.Save); for (int i = 0; i < 1200; i++) { F(); Frame(); } /* hear everybody out */ Console.WriteLine($"  from {Journey.ZoneName(home)}: {steps} steps, {Journey.Book.Quests.Count(q => q.Side && (!q.Id.Contains('@') || q.Id.EndsWith(g.Save.Journey.Home)) && Journey.Done(g.Save, q.Id))} side quests, {g.Save.SigilCount} sigils, limit {g.Save.LevelCap}, open {Journey.Opened(g.Save)}, {(c is null ? "to the end" : $"as far as chapter {c.Number}")}");
             foreach (var q in Journey.Book.Quests.Where(q => Journey.Done(g.Save, q.Id) && (!q.Id.Contains('@') || q.Id.EndsWith(g.Save.Journey.Home)))) for (int i = -1; i <= q.Steps.Length; i++) foreach (var page in Story.Lines(q.Id, i)) { string text = Tale.Speaker(page).Text.Replace("{name}", "Ana"); int cut = text.IndexOf('{'); if (cut > 0) text = text[..cut]; else if (cut == 0) text = text[(text.IndexOf('}') + 1)..]; string by = Tale.Speaker(page).Name; if (by == "") { var at = q.Steps[Math.Clamp(i, 0, q.Steps.Length - 1)]; string p = Journey.Person(at); by = i < 0 || at.Kind != StepKind.Elder && p == "" ? "Tallow" : at.Kind == StepKind.Elder ? i == q.Steps.Length ? "Tallow" : Journey.ElderOf(q, at)!.Name : Story.People.First(x => x.Id == p).Name; } if (!seen.Any(x => x.StartsWith(by + "> ") && x.Contains(text))) bad.Add($"{q.Id} {i} was {(seen.FirstOrDefault(x => x.Contains(text)) is { } other ? $"said by {other.Split('>')[0]}, not {by}" : "never said")}: {page[..Math.Min(50, page.Length)]}"); }
             string file = Path.Combine(dir, "saves", "Ana_Reed@Lich.json"); int done = g.Save.Journey.Finished.Count; g.Leave(); if (h.Allowed != Travel.All) bad.Add("leaving Kithlight didn't give travel back"); if (SaveStore.Load(file).Journey.Finished.Count != done) bad.Add("the story wasn't saved"); g.Dispose();
         }

@@ -35,7 +35,8 @@ public sealed class Battle
     public readonly BattleAction?[] Plan = new BattleAction?[2]; /// <summary>A move, item or lantern waiting for you to say who it goes to.</summary>
     public BattleAction? Pending; /// <summary>Your last choice has gone out, and the other Keeper is still thinking.</summary>
     public bool Waiting;
-    readonly KithGame g; readonly bool[] alone = new bool[2]; readonly float[] sized = new float[2]; readonly Dictionary<int, (int Hp, int Max)> health = new(); readonly List<(float In, BattleEvent E)> soon = new(); string used = ""; public Battle(KithGame game) => g = game;
+    readonly KithGame g; readonly bool[] alone = new bool[2]; readonly float[] sized = new float[2]; readonly Dictionary<int, (int Hp, int Max)> health = new(); readonly List<(float In, BattleEvent E)> soon = new(); string used = ""; /// <summary>Where it began: that is where a quest counts it, even if you leave before the last words.</summary>
+    public readonly uint Land; public Battle(KithGame game) { g = game; Land = game.Host.Territory; }
 
     public Actor Ally => Spots[0][0].A; public Actor Foe => Spots[1][0].A; public Spot At(int side, int slot) => Spots[side][slot]; public IEnumerable<Spot> All => Spots.SelectMany(s => s);
     /// <summary>The spot a target number means, seen from your side: 0 and 1 yours, 2 and 3 theirs.</summary>
