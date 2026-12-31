@@ -54,7 +54,9 @@ class Figure:
         if anim == "hold" and face == "ne": p.hands[1] = (3, 13 * max(m["sh"], .85), p.hands[1][2])   # out to the side, or the back would hide the light
         mix = {"s": 0, "n": 0, "se": .35, "ne": .35, "e": 1}[face]; g._k = [(24, (m["neck"] + m["sh"]) / 2), (28, m["sh"]), (31.5, m["ch"]), (36.3, m["wa"]), (40.5, m["hi"]), (51, m["he"])]; g._k = [(y, k_ * (1 - mix) + (1 + (m["dep"] - 1) * (1 if y < 38 else .7)) * mix) for y, k_ in g._k]
         for side in (1, -1): g._arm(side); g._leg(side)
-        ox, oy = p.lean * g.turn * .2 + (p.tilt * 1.35 + p.back) * FWD[face][0], p.bob - p.breath - m["up"] - .9 + (p.tilt * 1.35 + p.back) * FWD[face][1]; ox *= g.size; oy = 60 - (60 - 24.8 - oy) * g.size - 24.8; g.head_at = (round(ox * S) / S, round(oy * S) / S)     # whole pixels, so hair fits in every frame
+        ox, oy = p.lean * g.turn * .2 + (p.tilt * 1.35 + p.back) * FWD[face][0], p.bob - p.breath - m["up"] - .9 + (p.tilt * 1.35 + p.back) * FWD[face][1]; 
+        if g.size != 1: ox *= g.size; oy = 60 - (60 - 24.8 - oy) * g.size - 24.8
+        g.head_at = (round(ox * S) / S, round(oy * S) / S)     # whole pixels, so hair fits in every frame
     def wide(g, y): return float(np.interp(y, [a for a, _ in g._k], [b for _, b in g._k]))
     def _tip(g, y, i): return (g.p.tilt * max(0, 38 - y) / 10 + g.p.back) * FWD[g.face][i]
     def _y(g, y, br=0.):

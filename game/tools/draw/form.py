@@ -58,7 +58,7 @@ def _calm(t, part, free, small):
                 for k in range(n): t[st[k, 0], st[k, 1]] = v
 def grow(a): o = a.copy(); o[1:] |= a[:-1]; o[:-1] |= a[1:]; o[:, 1:] |= a[:, :-1]; o[:, :-1] |= a[:, 1:]; return o
 class Form:
-    def __init__(s, mat, line=.34, shade=.17, bias=0.): s.mat, s.line, s.shade, s.bias = mat, line, shade, bias; s.on = np.zeros((H, W), bool); s.h = np.zeros((H, W)); s.add = np.zeros((H, W)); s.spec = np.zeros((H, W))
+    def __init__(s, mat, line=.34, shade=.17, bias=0.): s.mat, s.line, s.shade, s.bias = mat, line, shade, bias; s.on = np.zeros((H, W), bool); s.h = np.zeros((H, W)); s.add = np.zeros((H, W)); s.spec = np.zeros((H, W)); s.past = None
     def shape(s, pts, full=3., puff=.85, soft=1.2):
         """A closed outline, rounded over from its edge for `full` units."""
         c = curve(pts); x, y = px(c[:, 0], c[:, 1]); w = window(np.column_stack([x, y]), 6); hh, ww = s.on[w].shape; y0, x0 = w[0].start, w[1].start
@@ -72,7 +72,7 @@ class Form:
     def band(s, a, b, r0, r1=None, puff=.95):
         """A cuff or a strap round a limb: straight ends, round across. From a to b, half widths r0 and r1."""
         a, b = np.array(a[:2], float), np.array(b[:2], float); r1 = r0 if r1 is None else r1; v = (b - a) / max(np.hypot(*(b - a)), .01); n = np.array([-v[1], v[0]])
-        t = Form(s.mat).tube([tuple(a - v * 3), tuple(a), tuple(b), tuple(b + v * 3)], [r0, r0, r1, r1], puff); k = Form(s.mat).shape([(*(a - n * r0), 1), (*(b - n * r1), 1), (*(b + n * r1), 1), (*(a + n * r0), 1)], 1); on = t.on & k.on; s.h = np.where(on, t.h, s.h); s.on |= on; return s
+        t = Form(s.mat).tube([tuple(a - v * 3), tuple(a), tuple(b), tuple(b + v * 3)], [r0, r0, r1, r1], puff); k = Form(s.mat).shape([(*(a - n * r0), 1), (*(b - n * r1), 1), (*(b + n * r1), 1), (*(a + n * r0), 1)], 1); on = t.on & k.on; s.h = np.where(on, t.h, s.h); s.on |= on; s.past = np.where(t.on, t.h, 0 if s.past is None else s.past); return s      # past its straight ends the round goes on, so they do not darken
     def fold(s, pts, w, d, taper=1):
         """A fold: a ridge (d > 0) or a valley (d < 0), w units wide, dying away towards both ends (taper 1), only its end (2) or not at all (0)."""
         e, u, k = along(curve(pts, False), w * S * 3.2 + 1); t = np.sin(np.pi * np.clip(u, 0, 1)) ** .6 if taper == 1 else (1 - u) ** .7 if taper == 2 else 1.; s.h[k] += d * S * t * np.exp(-(e / (w * S)) ** 2); return s
@@ -88,6 +88,7 @@ class Form:
         return None if not len(y) else np.s_[max(0, y[0] - pad):y[-1] + pad + 1, max(0, x[0] - pad):x[-1] + pad + 1]
     def light(s, w):
         on = s.on[w]; h = np.where(on, s.h[w], 0); ho = np.where(on, h, nd.uniform_filter(h, 3) / np.maximum(nd.uniform_filter(on.astype(float), 3), 1e-6) * .6)
+        if s.past is not None: ho = np.where(~on & (s.past[w] > 0), s.past[w], ho)
         gx = nd.convolve(ho, [[1, 0, -1], [2, 0, -2], [1, 0, -1]]) / 8; gy = nd.convolve(ho, [[1, 2, 1], [0, 0, 0], [-1, -2, -1]]) / 8
         n = np.stack([-gx, -gy, np.ones_like(gx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); lam = np.maximum(n @ SUN, 0); half = SUN + [0, 0, 1]; half /= np.linalg.norm(half); s.spec = np.maximum(n @ half, 0)
         return .20 + .78 * lam + .10 * np.clip(n @ np.array([.70, .45, .3]), 0, 1) + s.add[w] + s.bias + MATS[ID[s.mat]]["bias"]
