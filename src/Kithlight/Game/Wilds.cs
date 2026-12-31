@@ -61,6 +61,15 @@ public sealed class Wilds
         }
         return null;
     }
+    /// <summary>For /kith thickets and the log: how many stand, why others don't, and the nearest few with how far above or below you they are.</summary>
+    public IEnumerable<string> Report()
+    {
+        var you = Host.PlayerPos; int up = patches.Values.Count(p => p.State == Is.Standing); yield return $"Zone {g.Zone?.Territory ?? 0}, area {(Here is { } h ? $"{NameOf(h)} ({h.Key})" : "none")}. Thickets looked at {Decided}: {up} stand, refused {Refused[0]} for no floor, {Refused[1]} steep, {Refused[2]} broken or walled, {Refused[3]} water or level floor.";
+        foreach (var p in patches.Values.Where(p => p.State == Is.Standing).OrderBy(p => Flat(you, p.Site.Thicket.X, p.Site.Thicket.Z)).Take(5)) { var t = p.Site.Thicket; yield return $"{t.Id} {t.Kind}: {Flat(you, t.X, t.Z):0} yalms away at {t.X:0}, {t.Z:0}, floor {p.Floor:0.0}, {p.Floor - you.Y:+0.0;-0.0;0} from your feet."; }
+    }
+    double tellAt; int told = -1;
+    /// <summary>One line for the log when a good few more have been looked at.</summary>
+    public string? News() { if (g.Zone is null || Clock < tellAt || Decided == told || Decided < told + 12 && told >= 0) return null; tellAt = Clock + 60; told = Decided; return "Thickets. " + Report().First(); }
     void Settle(Patch p, Is to) { p.State = to; Decided++; }
     void Feel()
     {
@@ -120,7 +129,7 @@ public sealed class Wilds
         if (!Ready) return; if (!steps.Step(go, here is not null) || here is null) return;
         // A sway ahead of you, a rustle, and a moment to take it in
         float yaw = go > .001f ? MathF.Atan2(by.X, by.Z) : Host.PlayerRot; Vector3 at = you; foreach (float turn in new[] { .35f, -.35f, .9f, -.9f, 1.7f, -1.7f, 2.6f, -2.6f }) { var q = you + new Vector3(MathF.Sin(yaw + turn), 0, MathF.Cos(yaw + turn)) * 3.4f; if (here.Site.Thicket.Holds(q.X, q.Z) && Height(here, q.X, q.Z) is var h && !float.IsNaN(h)) { at = q with { Y = h }; break; } }
-        bool night = Host.EorzeaHour is < 6 or >= 18; coming = (Beat, Spawner.Meet(g.Zone!, here.Site.Thicket, night, luck.NextInt64()), here, at); here.At = at; here.Stir = 1; Host.Play(Sfx.Soft); stage.Burst(at + new Vector3(0, .5f, 0), Tones(here.Site.Thicket.Kind).Tip, 9, 1.3f, .05f, .8f, 2, 2.4f);
+        bool night = Host.EorzeaHour is < 6 or >= 18; coming = (Beat, Spawner.Meet(g.Zone!, here.Site.Thicket, night, luck.NextInt64()), here, at); here.At = at; here.Stir = 1; Host.Play(Sfx.Step); stage.Burst(at + new Vector3(0, .5f, 0), Tones(here.Site.Thicket.Kind).Tip, 9, 1.3f, .05f, .8f, 2, 2.4f);
     }
     void Pounce(WildSpawn who, Vector3 at)
     {
