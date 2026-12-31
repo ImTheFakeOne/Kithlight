@@ -2,7 +2,7 @@
 import { Bot, shelf } from "./bot.mjs"; import { QUESTS } from "../src/world/story.js"; import { createKith } from "../src/rules/kith.js"; const { title } = await import("../src/play/menus.js"); const { pack, unpack } = await import("../src/play/save.js");
 const later = (await import("../src/play/fight-later.js")).fight, real = await import("../src/battle/index.js").then(m => m.fight, () => null), fight = process.argv.includes("--rules") || !real ? later : real;
 let bad = 0, n = 0; const ok = (c, what) => { n++; if (!c) { bad++; console.log("  WRONG " + what); } }, part = async (name, f) => { const t = Date.now(); try { await f(); console.log(`${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); } catch (e) { bad++; console.log(`  FAILED ${name}: ${e.stack.split("\n").slice(0, 5).join("\n")}`); } };
-const store = shelf(); let b = new Bot({ fight, store }), g = b.game; const lv = () => g.save.team.map(k => k.level + "/" + k.hp).join(" ");
+const store = shelf(); let b = new Bot({ fight, store, seed: +(process.argv.find(a => /^\d+$/.test(a)) ?? 1) }), g = b.game; const lv = () => g.save.team.map(k => k.level + "/" + k.hp).join(" ");
 const rest = () => { if (g.map.id !== "dawdle") return; b.go(18, 58, { avoid }); b.answers = ["Catch"]; g.player.look(18, 55.5); b.tick(); b.go(18, 57.2, { near: .4, avoid }); g.player.face = "n"; b.tick(); b.press("ok"); b.through(); };
 const avoid = (x, z) => g.wild.thicketAt(x, z) || g.wild.all.some(a => Math.hypot(a.x - x, a.z - z) < 1.6);
 /** Goes somewhere through whatever comes. */

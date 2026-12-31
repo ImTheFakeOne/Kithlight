@@ -60,7 +60,7 @@ export class Stage {
       // A held breath on a hit: everything stops, for a few hundredths of a second.
       if (this.freeze > 0) { const n = Math.min(this.freeze, dt); this.freeze -= n; dt -= n; for (const s of this.sprites) s.speed = this.freeze > 0 ? 0 : 1; if (dt <= 1e-9) break; }
       const n = Math.min(dt, 1 / 30, this.wait > 1e-9 ? this.wait : 1); dt -= n; this.dt = n; this.time += n; this.fx.step(n); for (const l of this.lines) l.t += n;
-      for (let k = 0; k < this.tweens.length; k++) { const w = this.tweens[k]; w.t += n; const q = Math.min(1, w.t / w.dur); w.f(q >= 1 ? 1 : w.how(q)); if (q >= 1) { this.tweens.splice(k--, 1); w.then?.(); } }
+      for (let k = 0; k < this.tweens.length; k++) { const w = this.tweens[k]; w.t += n; const k0 = w.t / w.dur, q = k0 > 1 - 1e-6 ? 1 : k0; /* a rounding hair must not let it end after whoever waits for it */ w.f(q >= 1 ? 1 : w.how(q)); if (q >= 1) { this.tweens.splice(k--, 1); w.then?.(); } }
       this.wait -= n; if (this.wait > 1e-9) continue; this.wait = 0; let r, give;
       for (let j = 0; j < 400; j++) { if (this.until) { give = this.until(); if (!give) break; this.until = null; } r = this.gen.next(give); give = undefined; if (r.done) { this.outcome = r.value; this.close(); break; } if (typeof r.value === 'number') { if (r.value > 0) { this.wait = r.value; break; } } else if (typeof r.value === 'function') this.until = r.value; else break; }
     }
@@ -180,11 +180,11 @@ export class Stage {
   /** The throw: a high arc, the lid opens, the light draws it in, it shivers, and then it stays lit or goes out. */
   *throwLantern(events, i) {
     const e = events[i], f = this.fighter(e.side, e.slot), key = e.moveKey, colour = getLantern(key).colour, tones = [C.amber, colour, '#ffe88c', '#fff7d6'], eng = this.engine; this.spent(key); this.say(e.text); if (!f) return i; const me = this.me ?? { x: f.x - 6, z: f.z + 3 };
-    me.sprite?.play('throw'); if (me.sprite) me.sprite.anim = 'idle'; yield .16; this.audio.play('lantern-throw'); const l = this.lamp = { key, colour, x: me.x + .3, z: me.z, lift: 1, open: 0, glow: .6, tilt: 0, bright: e.critical }, x0 = l.x, z0 = l.z, x1 = f.home.x - .05, z1 = f.home.z + .35;
+    me.sprite?.play('throw'); if (me.sprite) me.sprite.anim = 'idle'; yield .16; this.tween(.3, t => { f.plate = 1 - t; }); this.audio.play('lantern-throw'); const l = this.lamp = { key, colour, x: me.x + .3, z: me.z, lift: 1, open: 0, glow: .6, tilt: 0, bright: e.critical }, x0 = l.x, z0 = l.z, x1 = f.home.x - .05, z1 = f.home.z + .35;
     const at = () => { const q = eng.project(l.x, eng.heightAt(l.x, l.z) + l.lift, l.z, {}); return { x: q.x, y: q.y, mid: 6 }; }; l.at = at; let trail = 0;
     yield* this.move(.42, t => { l.x = x0 + (x1 - x0) * t; l.z = z0 + (z1 - z0) * t; l.lift = 1 + .7 * t + Math.sin(t * Math.PI) * 1.9; l.tilt = Math.sin(t * 16) * 4; if (t > trail) { trail += .16; const q = at(); this.fx.add(.3, (p, k) => p.dot(q.x + Math.sin(k * 9) * 2, q.y - 5 + k * 6, k < .5 ? '#fff7d6' : colour, k < .4 ? 2 : 1)); } }, 'line');
     l.tilt = 0; this.audio.play(e.critical ? 'lantern-bright' : 'lantern-open'); this.audio.duck(.6, 1); this.tween(.12, t => { l.open = t; }); l.glow = 1; this.shine({ x: l.x, z: l.z }, colour, 1.2, 1.1, e.critical ? 8 : 5.5); eng.fade?.(.22, '#1d1626'); if (e.critical) { this.fx.ringOut(at, tones, 54, .6); eng.flash?.(.25, '#fff7d6'); this.tween(.15, t => { if (t >= 1) eng.flash?.(0); }); }
-    this.fx.pullIn(f.where, at, colour, .5); f.sprite.tint = [1.35, 1.2, .8]; this.tween(.2, t => { f.sprite.glow = t; }); const s = f.sprite; yield* this.move(.42, t => { s.alpha = 1 - t; f.plate = 1 - t; f.lift = t * .8; }, 'in'); f.lift = 0; s.hidden = true; this.tween(.08, t => { l.open = 1 - t; }); this.fx.ringOut(at, tones, 16, .3); yield .1;
+    this.fx.pullIn(f.where, at, colour, .5); f.sprite.tint = [1.35, 1.2, .8]; this.tween(.2, t => { f.sprite.glow = t; }); const s = f.sprite; yield* this.move(.42, t => { s.alpha = 1 - t; f.plate = 0; f.lift = t * .8; }, 'in'); f.lift = 0; s.hidden = true; this.tween(.08, t => { l.open = 1 - t; }); this.fx.ringOut(at, tones, 16, .3); yield .1;
     const h0 = l.lift; yield* this.move(.18, t => { l.lift = h0 * (1 - t); }, 'in'); this.burst('dust', l, { count: 5 }, .05); this.audio.play('Soft'); yield* this.move(.12, t => { l.lift = Math.sin(t * Math.PI) * .18; }, 'line'); l.lift = 0; yield .12;
     for (;;) {
       const q = events[++i]; if (!q) break; if (q.text) this.say(q.text);
@@ -227,7 +227,7 @@ export class Stage {
   // --- Painting ---
   draw(ctx, W = this.engine.size.w, H = this.engine.size.h) {
     if (this.shut) return; const p = new Pix(ctx, W, H), t = this.time; this.p = p;
-    if (this.lamp) { const l = this.lamp, q = l.at(); if (!(l.gone > 0 && Math.floor(l.gone * 9) % 2)) { p.box(q.x - 5, q.y + 1 + l.lift * 24, 10, 2, 'rgba(29,22,38,.45)'); if (l.open > .4) for (let j = 0; j < 26; j++) { const w = 5 + j * .55; if ((j + (t * 40 | 0)) % 3) p.box(q.x - w, q.y - 15 - j, w * 2, 1, j < 12 ? 'rgba(255,247,214,.5)' : 'rgba(255,232,140,.28)'); } p.lantern(q.x, q.y, l.colour, l); } }
+    if (this.lamp) { const l = this.lamp, q = l.at(); if (!(l.gone > 0 && Math.floor(l.gone * 9) % 2)) { p.box(q.x - 5, q.y + 1 + l.lift * 24, 10, 2, 'rgba(29,22,38,.45)'); if (l.open > .3 && l.lift > .3) { const H = Math.round((l.lift * 24 + 6) * l.open); for (let j = 0; j < H; j++) { const w = 4 + j * .42, y = Math.round(q.y - 3 + j), thin = j / H; for (let i = -Math.round(w); i < w; i++) { const X = Math.round(q.x) + i, edge = Math.abs(i) / w; if ((X + y) & 1 && (thin > .25 || edge > .6) || edge > .75 && (X & 1)) continue; p.box(X, y, 1, 1, edge < .45 ? C.light : '#ffe88c'); } } } p.lantern(q.x, q.y, l.colour, l); } }
     const marks = this.menu.marks(); this.seat(W, H); this.menu.drawRings(p, marks); for (const f of this.out) if (f.plate > .5 && this.showPlates > .5 && !this.xp) this.plate(p, f, marks); this.fx.draw(p, false); this.fx.draw(p, true); if (marks) this.menu.drawMarks(p, marks);
     if (this.xp) this.drawXp(p); if (this.menu.quiet) this.caption(p); this.menu.draw(p); if (this.iris.r < 1) this.drawIris(p);
   }
