@@ -22,11 +22,11 @@ public static class Ways
     /// <summary>The way to take next: over the fewest borders, and of those the least walking. Null when you are there, or nobody knows a way.</summary>
     public static Way? Next(uint from, float x, float z, uint to, bool foot = false)
     {
-        var left = Steps(to, foot); if (from == to || !left.ContainsKey(from)) return null; Way? best = null; float least = float.MaxValue;
+        var left = Steps(to, foot); if (from == to || !left.ContainsKey(from)) return null; Way? best = null; float least = float.MaxValue; var walk = new Dictionary<Way, float>();
         foreach (var w in All) if (w.From == from && Fits(w)) { float d = Apart(w.X, w.Z, x, z) + Rest(w); if (d < least) (best, least) = (w, d); } return best;
         bool Fits(Way w) => !(foot && w.Pass) && left.TryGetValue(w.To, out int n) && n == left[w.From] - 1;
         // Nobody tells where exactly you come out, but it is where the way back begins
-        float Rest(Way w) { if (w.To == to) return 0; float short_ = float.MaxValue; foreach (var b in All) if (b.From == w.To && b.To == w.From) foreach (var o in All) if (o.From == w.To && Fits(o)) short_ = MathF.Min(short_, Apart(b.X, b.Z, o.X, o.Z) + Rest(o)); return short_ == float.MaxValue ? 500 : short_; }
+        float Rest(Way w) { if (w.To == to) return 0; if (walk.TryGetValue(w, out float had)) return had; float few = float.MaxValue; foreach (var b in All) if (b.From == w.To && b.To == w.From) foreach (var o in All) if (o.From == w.To && Fits(o)) few = MathF.Min(few, Apart(b.X, b.Z, o.X, o.Z) + Rest(o)); return walk[w] = few == float.MaxValue ? 500 : few; }
     }
     static float Apart(float a, float b, float c, float d) => MathF.Sqrt((a - c) * (a - c) + (b - d) * (b - d));
 
@@ -64,6 +64,8 @@ public static class Ways
         new(1185, 962, 124, 141, "", By.Ferry), new(1185, 1187, -279, 86), new(1185, 1188, -311, 130), new(1185, 1188, 167, 163), new(1185, 1189, -429, -14), new(1185, 1190, 51, -444),
         // Solution Nine
         new(1186, 1191, -1, 302),
+        // Wolves' Den Pier
+        new(250, 135, 82, 42, "Moraby Drydocks Landing", By.Boat),
         // Middle La Noscea
         new(134, 129, -44, 162, "Zephyr Gate"), new(134, 135, 208, 288, "La Thagran Checkpoint"), new(134, 137, -165, -734), new(134, 138, -374, -602),
         // Central Shroud
@@ -73,7 +75,7 @@ public static class Ways
         // Central Thanalan
         new(141, 130, -118, 344, "Gate of Nald"), new(141, 131, 0, 560, "Gate of Thal"), new(141, 140, -414, 100), new(141, 145, 455, -189), new(141, 146, 230, 664, "Sagolii Gate"), new(141, 147, -28, -504),
         // Lower La Noscea
-        new(135, 128, -51, 116, "Tempest Gate"), new(135, 134, 226, -346), new(135, 137, 570, -527), new(135, 137, 695, -390), new(135, 138, -84, 850, "Candlekeep Quay", By.Boat),
+        new(135, 128, -51, 116, "Tempest Gate"), new(135, 134, 226, -346), new(135, 137, 570, -527), new(135, 137, 695, -390), new(135, 138, -84, 850, "Candlekeep Quay", By.Boat), new(135, 250, 416, 696, "Moraby Drydocks Landing", By.Boat),
         // North Shroud
         new(154, 133, 456, 196, "Yellow Serpent Gate"), new(154, 148, 7, 519), new(154, 155, -396, 158),
         // East Shroud

@@ -15,7 +15,7 @@ static class RuleTests
     {
         var s = n.Do; uint t = s.At.Territory == 0 ? 148 : s.At.Territory; string who = Journey.Person(s); int kith = s.Target is "" or "starter" ? 10 : GameData.AllSpecies.FirstOrDefault(x => Journey.Suits(s.Target, x.No))?.No ?? 10; if (s.Kind == StepKind.Befriend && s.Target == "starter") { Choose(d); return Journey.Sync(d); }
         if (s.Kind == StepKind.Elder) { d.Sigils |= 1 << Journey.ElderOf(n.Quest, s)!.Index; return Journey.Sync(d); } if (s.Kind == StepKind.Bring) { string w = Journey.Wanted(s); if (Journey.IsItem(w)) Shop.Give(d, w, s.Count); else if (!Journey.Has(d, s)) { int no = GameData.AllSpecies.First(x => Journey.Suits(w, x.No)).No; if (d.Team.Count >= 6) { d.Den.Add(d.Team[^1]); d.Team.RemoveAt(d.Team.Count - 1); } d.Team.Add(KithFactory.Create(no, 5, 1)); } }
-        return Journey.Report(d, new Deed(s.Kind, who != "" ? 9999u : t, who != "" ? who : s.Kind == StepKind.Reach ? s.At.Place : "", kith));
+        return Journey.Report(d, new Deed(s.Kind, who != "" ? 9999u : t, who != "" ? who : s.Kind is StepKind.Reach or StepKind.Rest ? s.At.Place : "", kith));
     }
     /// <summary>Plays to the end of the written story. Returns what went wrong, or nothing.</summary>
     public static SaveData End = new();

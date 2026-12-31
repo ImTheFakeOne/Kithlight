@@ -65,8 +65,8 @@ public sealed partial class Stage(IGameHost host)
 {
     readonly List<Spark> sparks = new(); readonly List<Floating> floats = new(); readonly List<Actor> order = new(); readonly MeshFrame shade = new(); public double Time; RenderView view; Random rng = new(3);
 
-    /// <summary>Drawn with the scene, once behind everyone (false) and once in front (true). Place 0 belongs to BattleFx, 1 to LanternShow, 2 to Wilds. While Filling is set they add to that instead of painting, and depth decides what is in front.</summary>
-    public readonly Action<ImDrawListPtr, bool>?[] Painters = new Action<ImDrawListPtr, bool>?[3];
+    /// <summary>Drawn with the scene, once behind everyone (false) and once in front (true). Place 0 belongs to BattleFx, 1 to LanternShow, 2 to Wilds, 3 to Tale. While Filling is set they add to that instead of painting, and depth decides what is in front.</summary>
+    public readonly Action<ImDrawListPtr, bool>?[] Painters = new Action<ImDrawListPtr, bool>?[4];
     public bool Project(Vector3 w, out Vector2 s) => Project(host.View, w, out s);
     static bool Project(in RenderView v, Vector3 w, out Vector2 s)
     {
