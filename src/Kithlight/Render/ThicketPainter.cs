@@ -21,7 +21,7 @@ sealed unsafe class ThicketPainter : IDisposable
         new(5.4f, 2.8f, .72f, .60f, new(.03f, .10f, .11f), .74f, 0, new(.24f, .92f, .80f, .36f), .52f, .13f, new(.50f, 1, .86f, .018f), .9f, .22f, true, .55f, .35f), // glowing fern: spores
         new(9.0f, 3.1f, .82f, .35f, new(.12f, .06f, .05f), .74f, .3f, new(1, .38f, .10f, .34f), .66f, .17f, new(1, .56f, .16f, .017f), 1, .30f, true, 1.1f, .25f), // ember brush: sparks
         new(9.0f, 4.0f, .66f, .40f, new(.62f, .74f, .86f), .50f, 1, new(.56f, .84f, 1, .30f), .55f, .13f, new(.92f, .98f, 1, .018f), .9f, .22f, false, .5f, .45f), // frost bloom: rime
-        new(10f, 3.0f, .74f, .13f, new(.17f, .13f, .21f), .72f, .2f, new(.68f, .46f, 1, .36f), .46f, .16f, new(.86f, .78f, 1, .015f), .9f, .16f, true, .4f, .20f), // crystal scrub: glints
+        new(12f, 3.4f, .74f, .20f, new(.17f, .13f, .21f), .72f, .2f, new(.68f, .46f, 1, .36f), .46f, .16f, new(.86f, .78f, 1, .015f), .9f, .16f, true, .4f, .20f), // crystal scrub: glints
         new(7.0f, 2.6f, .92f, .70f, new(.07f, .13f, .11f), .68f, 0, new(.66f, .64f, 1, .32f), .74f, .13f, new(.88f, .92f, 1, .70f), .13f, .40f, false, .35f, .50f), // mist bells: mist
         new(8.0f, 3.3f, .78f, .40f, new(.20f, .24f, .25f), .60f, .3f, new(.42f, .60f, 1, .30f), .62f, .14f, new(.86f, .92f, 1, .016f), .7f, .08f, false, .5f, .50f), // sea holly
     ];
