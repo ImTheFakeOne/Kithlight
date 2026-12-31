@@ -4,7 +4,7 @@
   "InternalName": "Kithlight",
   "AssemblyVersion": "0.4.0.0",
   "Punchline": "Befriend, raise and battle original creatures in the FFXIV world.",
-  "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith roam the real zones, rival Keepers wait on the roads, and eight Elders guard the old aetherytes. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
+  "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith hide in thickets that only you can see, a story leads you across the real zones on foot, and eight Elders wait at the end of its chapters. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "Tags": ["game", "creatures", "multiplayer"],

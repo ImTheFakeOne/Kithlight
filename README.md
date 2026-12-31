@@ -6,7 +6,7 @@ An original creature-collecting game that runs inside FFXIV as a Dalamud plugin.
 
 | | |
 | --- | --- |
-| ![The lantern shop](images/shot2.png)<br>Buying lanterns at an aetheryte | ![A lantern thrown to a wild kith](images/shot3.png)<br>Will the light hold? |
+| ![The lantern shop](images/shot2.png)<br>Buying lanterns in a city | ![A lantern thrown to a wild kith](images/shot3.png)<br>Will the light hold? |
 | ![An Elder by its aetheryte](images/shot4.png)<br>An Elder, waiting for a good challenge | ![The field book](images/shot5.png)<br>The field book, filling up |
 
 *Pictures come from the test harness: the grey figure and plain field stand in for your character and the real zone.*
@@ -29,14 +29,21 @@ Built for Dalamud 15 (API level 15). After a major FFXIV patch it may need rebui
 
 | Key | Does |
 | --- | --- |
-| Your normal FFXIV controls | Walk, jump, mount, teleport |
+| Your normal FFXIV controls | Walk and jump. The story opens mounts, teleport and flying later |
 | F | Approach, talk, continue |
-| Tab | Satchel: team, den, field book, other Keepers, shop, settings |
+| Tab | Satchel: team, journal, den, field book, other Keepers, shop, settings |
 | 1-4, 5, 6 | In battle: moves, rest, lanterns |
 | 7, 8, 9 | In battle: swap, items, leave or go back |
 | Esc | Back one step |
 
 If real combat, a duty, a cutscene or an NPC conversation begins, Kithlight steps aside and FFXIV's interface returns.
+
+## The journey
+
+- **Thickets** grow in the fields: patches of strange plants that only Keepers can see. Walk through one and a hidden kith may jump out. Others roam in the open, and you can walk up to them.
+- **The story** has eight chapters. Your journal (Tab) and the tracker below the map tell you what to do and where to go. Each chapter ends with an Elder and lets your kith grow further. At the limit they earn no xp until the story moves on.
+- **On foot.** Mounts open after chapter 4, teleport after chapter 6 and flying after chapter 8. City aethernet, ferries and airships always work, and so does everything in duties. To switch this off, use "Travel on foot" in the settings.
+- **Cities** have the shop and your den. Any other aetheryte is a checkpoint where your team can rest.
 
 ## How battles work
 
@@ -51,7 +58,7 @@ Tallow, the small light who meets you at the start, explains the basics the firs
 
 ## Finding new friends
 
-Tire out a wild kith, then toss it a lantern. The light flickers up to three times. If it holds, the kith stays with you. If not, the lantern is gone and you can try another next turn. Low Vigor, bad conditions and the right lantern all help, and rare kith are harder to win over. Buy lanterns at any aetheryte, or find them lying in the fields.
+Tire out a wild kith, then toss it a lantern. The light flickers up to three times. If it holds, the kith stays with you. If not, the lantern is gone and you can try another next turn. Low Vigor, bad conditions and the right lantern all help, and rare kith are harder to win over. Buy lanterns in any city, or find them lying in the fields.
 
 ## Playing with other people
 
@@ -90,6 +97,9 @@ GitHub builds and tests it, publishes a release, and updates `repo.json`. Dalamu
 - `src/Kithlight.Core/Rules/World.cs`: zones, levels, Elders, spawns, rivals
 - `src/Kithlight.Core/Models/KithModels.cs`: 3D sculpts
 - `src/Kithlight/Game/KithGame.cs`: story, encounters, rewards
-- `src/Kithlight/DalamudHost.cs`: everything that touches FFXIV
+- `src/Kithlight.Core/Rules/Story.cs`: the story, its people and quests
+- `src/Kithlight.Core/Rules/Journey.cs`: how quests, chapters and level limits work
+- `src/Kithlight.Core/Rules/Thickets.cs`: where thickets grow
+- `src/Kithlight/DalamudHost.cs`, `Travel.cs`: everything that touches FFXIV
 
-FFXIV's terms don't allow third-party tools. Kithlight reads from the game and draws into its picture on your own PC. It never sends anything to Square Enix's servers, but the usual plugin caution applies: don't talk about it in game chat.
+FFXIV's terms don't allow third-party tools. Kithlight reads from the game, draws into its picture, and stops mount and teleport presses while the story keeps them closed, all on your own PC. It never sends anything to Square Enix's servers, but the usual plugin caution applies: don't talk about it in game chat.

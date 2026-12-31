@@ -42,7 +42,7 @@ When work needs a skill nobody here has, the producer writes a new role in `.cla
 ## House rules
 
 - **Original work only.** Names, creatures, moves, art, text and music are invented here. We can love a genre without copying a game in it.
-- Kithlight runs inside FFXIV and only draws over it. It never sends anything to Square Enix's servers.
+- Kithlight runs inside FFXIV. It draws into its picture, and refuses mount and teleport presses on the player's own PC while the story keeps them closed. It never sends anything to Square Enix's servers and never writes to the game's memory.
 - Say what is proven and what is a guess. Nobody on the team except the director can see the real game.
 - Core mechanics before new systems, and fixes the director reports before both.
 - Keep updates small enough to understand.

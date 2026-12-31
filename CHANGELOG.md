@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0
+- The world is Kithlight's own now. Thickets grow in every zone: eight kinds of strange plants that only Keepers can see, always in the same places for everybody. Walk through one and somebody may jump out. There is always a way round.
+- Wild kith you can see live mostly in and around the thickets. The zone's rare finds like it there best.
+- A story: eight chapters, with people to meet, side quests, and a mystery about who put the lamps out. Follow it in the new journal in your satchel, or by the tracker below the map. It shows the way, also to the next zone.
+- Your kith can only grow as far as your light reaches, and each chapter makes it reach further. At the limit they earn no xp until the story moves on.
+- You travel on foot. Mounts, teleport and flying open one by one, at the end of chapters 4, 6 and 8. City aethernet, ferries, airships, duties and Return when you are knocked out always work. "Travel on foot" in the settings switches this off.
+- Cities are hubs, with the shop and your den. Any other aetheryte is a checkpoint, where your team can rest.
+- FFXIV's named places are areas, each with its own levels. Their names appear as you walk in.
+- Keepers who already play keep everything: kith, levels, items and sigils. Each sigil counts as a finished chapter. Without any you begin with the opening of the story, but your kith can already grow to level 16.
+- After chapter 8 kith can grow to level 100. The story of the far lands is still to come.
+- For finding out: /kith travel and /kith thickets tell what is going on.
+- Everyone in a shared world needs this version.
+
 ## 0.5.1
 - Fixed: kith were invisible with "Kith in the world" on. They were drawn too early in FFXIV's frame, and everything after that covered them.
 - Kithlight now checks that kith really appear on your screen. If they don't, it changes to another way of drawing by itself and says so in the settings.
