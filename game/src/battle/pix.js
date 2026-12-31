@@ -1,5 +1,5 @@
 // Hard pixels on the small picture: letters, panels, beads, discs, lines. Everything is a whole pixel, and nothing here needs a browser until it draws.
-import { paint } from '../ui/cloth.js';
+import { paint } from '../ui/cloth.js'; import { part, sizeOf } from '../ui/fine.js';
 const INK = '#1d1626', isPage = typeof document !== 'undefined';
 export const C = { ink: INK, plum: '#2e2238', dusk: '#47344d', paper: '#f1d9a2', cream: '#f6f0dc', light: '#fff7d6', tan: '#dcb578', earth: '#966544', bark: '#6e4739', gold: '#ffbd4a', amber: '#f58432', red: '#d9482f', rose: '#ee8ba8', green: '#6ea84e', leaf: '#a2c95a', deep: '#2f6145', blue: '#4fb3cc', sea: '#29528a', ice: '#8fdcdc', stone: '#928b8c', grey: '#6c6673', wine: '#9c3a3c' };
 /** Four tones for every element, dark to bright, all from the master palette. */
@@ -20,7 +20,7 @@ const fonts = { huge: null, big: null, small: null }, pictures = new Map(), clot
 let loading = null; export let artReady = !isPage;
 export function loadArt(base = '', known = null) { return loading ??= load(base, known).finally(() => { artReady = true; }); }
 async function load(base, known) { if (!isPage) return; await loadFonts(base); try { palette = (await (await fetch(base + 'art/palette.json')).json()).colors; } catch { /* plain boxes */ } try { atlas = known ?? await (await fetch(base + 'art/atlas.json')).json(); const files = new Set(Object.entries(atlas).filter(([k]) => /^icon(24)?\//.test(k)).map(([, d]) => d.image)); await Promise.all([...files].map(async f => { const im = new Image(); im.src = base + f; await im.decode(); pictures.set(f, im); })); } catch { /* names and plain shapes will do */ } }
-const find = name => { const d = atlas[name], im = d && pictures.get(d.image); return im ? { im, w: d.w, h: d.h, y: d.anims.idle.row * d.h } : null; };
+const find = name => { const d = atlas[name], im = d && pictures.get(d.image); return im ? { im, d, y: d.anims.idle.row * d.h, ...sizeOf(d) } : null; };
 /** Loads the letters once. Until then, or without them, plain canvas text stands in. */
 export async function loadFonts(base = '') {
   if (!isPage) return; await Promise.all([['huge', 'art/font-big'], ['big', 'art/font'], ['small', 'art/font-small']].map(async ([k, at]) => {
@@ -33,7 +33,8 @@ export function widthOf(s, size = 'small') { const f = fonts[size]; s = String(s
 export function wrap(s, w, size = 'small', most = 9) { const out = []; let line = ''; for (const word of String(s).split(' ')) { const t = line ? line + ' ' + word : word; if (line && widthOf(t, size) > w) { out.push(line); line = word; } else line = t; } if (line) out.push(line); if (out.length > most) { out.length = most; out[most - 1] += '...'; } return out; }
 
 export class Pix {
-  constructor(ctx, w, h) { this.g = ctx; this.w = w; this.h = h; ctx.imageSmoothingEnabled = false; }
+  /** ink: how many pixels the canvas has under each of ours, see src/ui/fine.js. */
+  constructor(ctx, w, h, ink = 1) { this.g = ctx; this.w = w; this.h = h; this.ink = ink ?? 1; ctx.imageSmoothingEnabled = false; }
   box(x, y, w, h, c) { if (w <= 0 || h <= 0) return; this.g.fillStyle = c; this.g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
   dot(x, y, c, s = 1) { this.g.fillStyle = c; this.g.fillRect(Math.round(x - (s - 1) / 2), Math.round(y - (s - 1) / 2), s, s); }
   /** y is the top of a capital letter. align: 0 left, .5 middle, 1 right. edge: a colour for a one-pixel outline. */
@@ -44,7 +45,7 @@ export class Pix {
     if (edge) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) put(edge, a, b); put(c, 0, 0); return w;
   }
   /** A picture from the atlas, its corner at x,y. False if it isn't there. */
-  icon(name, x, y, dim = false) { const q = find(name); if (!q) return false; this.picture(q.im, 0, q.y, q.w, q.h, x, y, dim); return true; }
+  icon(name, x, y, dim = false) { const q = find(name); if (!q) return false; const f = part(q.im, q.d, 0, q.y, this.ink); if (dim) this.g.globalAlpha = .45; this.g.drawImage(f.pic, f.x, f.y, f.w, f.h, Math.round(x), Math.round(y), f.w / f.r, f.h / f.r); this.g.globalAlpha = 1; return true; }
   /** The heavy numbers that jump off a hit. */
   number(s, x, y, c, edge = INK) { s = String(s); const w = s.length * 7 - 1; x = Math.round(x - w / 2); y = Math.round(y); const put = (col, dx, dy) => { this.g.fillStyle = col; [...s].forEach((ch, i) => { const r = DIGITS[ch]; if (r) r.forEach((row, j) => { for (let k = 0; k < 6; k++) if (row[k] === '#') this.g.fillRect(x + i * 7 + k + dx, y + j + dy, 1, 1); }); }); }; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 2; b++) if (a || b) put(edge, a, b); put(c, 0, 0); }
   /** One of the interface's own materials (src/ui/cloth.js), made to measure and kept. False without the palette. */
@@ -67,10 +68,9 @@ export class Pix {
   /** A pool of lantern light round somebody's feet. It goes behind the body: b is { l, r, top } of what is drawn there. */
   halo(x, y, r, c, turn = 0, b = null) { const n = Math.ceil(r * 6.3); for (const [g, col] of [[1, INK], [0, null]]) for (let i = 0; i < n; i++) { const a = i / n * 6.2832, X = Math.round(x + Math.cos(a) * r), Y = Math.round(y + 1 + Math.sin(a) * r * .4); if (b && Y < y + 1 && X > x - b.l && X < x + b.r) continue; const k = (i / n * 8 + turn) % 1; if (!col && !g) this.box(X, Y, 2, 1, k < .6 ? c[3] : c[2]); else this.box(X - 1, Y - 1, 4, 3, col); } }
   line(x0, y0, x1, y1, c, t = 1) { x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1); this.g.fillStyle = c; const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, o = t >> 1; let e = dx + dy; for (let i = 0; i < 2000; i++) { this.g.fillRect(x0 - o, y0 - o, t, t); if (x0 === x1 && y0 === y1) break; const q = 2 * e; if (q >= dy) { e += dy; x0 += sx; } if (q <= dx) { e += dx; y0 += sy; } } }
-  picture(im, sx, sy, w, h, x, y, dim = false) { if (!im) return; if (dim) this.g.globalAlpha = .45; this.g.drawImage(im, sx, sy, w, h, Math.round(x), Math.round(y), w, h); this.g.globalAlpha = 1; }
   /** A lantern, foot at x,y. open 0..1 lifts the lid, glow 0..1 lights it, tilt -2..2 sways it. */
   lantern(x, y, colour, { open = 0, glow = 1, tilt = 0, key = null } = {}) {
-    const q = key && find('icon24/' + key); if (q) { x = Math.round(x) - 12; y = Math.round(y) - q.h + 1; const lid = Math.round(open * 4), cut = 9; this.g.globalAlpha = 1; for (let j = 0; j < q.h; j++) { const dx = Math.round(tilt * (1 - j / q.h)); this.g.drawImage(q.im, 0, q.y + j, q.w, 1, x + dx, y + j - (j < cut ? lid : 0), q.w, 1); } if (glow < .5) { this.g.globalAlpha = .55; this.g.globalCompositeOperation = 'source-over'; for (let j = 0; j < q.h; j++) if (j & 1) this.g.drawImage(q.im, 0, q.y + j, 1, 1, x, y, 1, 1); this.g.globalAlpha = 1; } return; }
+    const q = key && find('icon24/' + key); if (q) { x = Math.round(x) - 12; y = Math.round(y) - q.h + 1; const f = part(q.im, q.d, 0, q.y, this.ink), lid = Math.round(open * 4), cut = 9; this.g.globalAlpha = 1; for (let j = 0; j < q.h; j++) { const dx = Math.round(tilt * (1 - j / q.h)); this.g.drawImage(f.pic, f.x, f.y + j * f.r, f.w, f.r, x + dx, y + j - (j < cut ? lid : 0), q.w, 1); } if (glow < .5) { this.g.globalAlpha = .55; this.g.globalCompositeOperation = 'source-over'; for (let j = 0; j < q.h; j++) if (j & 1) this.g.drawImage(f.pic, f.x, f.y + j * f.r, 1, 1, x, y, 1, 1); this.g.globalAlpha = 1; } return; }
     x = Math.round(x); y = Math.round(y); const row = (j, a, w, c) => this.box(x + a + Math.round(tilt * (j / 11)), y - j, w, 1, c), hot = glow > .5 ? C.light : glow > .15 ? C.gold : C.dusk, lid = Math.round(open * 4);
     row(0, -4, 8, INK); row(1, -4, 8, C.bark); for (let j = 2; j < 9; j++) { row(j, -5, 10, INK); row(j, -4, 8, glow > .15 ? colour : C.dusk); if (j > 2 && j < 8) row(j, -2, 4, hot); } row(9 + lid, -5, 10, INK); row(10 + lid, -4, 8, C.earth); row(11 + lid, -3, 6, C.bark); row(12 + lid, -1, 2, INK); row(13 + lid, -2, 1, INK); row(13 + lid, 1, 1, INK); row(14 + lid, -1, 2, INK);
   }
