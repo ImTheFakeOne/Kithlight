@@ -24,6 +24,7 @@ export function readPixels(src) { const im = src.image || src; if (im.data && !i
 export const makeShared = () => ({
   time: { value: 0 }, beat: { value: 0 }, sun: { value: new THREE.Vector3(-.62, .7, .35).normalize() }, shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() }, shadowOn: { value: 1 }, wind: { value: 1 },
   walkers: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, -99)) }, stirs: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)) }, nightGlow: { value: 0 }, clear: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }, clearWide: { value: new Float32Array(6) },
+  fine: { value: 2 }, worldDepth: { value: null }, worldShape: { value: null }, // for the figures: how many of their pixels go into one of the world's, and what the world has drawn
 });
 export const HEAD = `precision highp float; precision highp int; precision highp sampler2D;`;
 export const VERT = HEAD + `
