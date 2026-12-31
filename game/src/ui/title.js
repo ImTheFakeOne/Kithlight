@@ -1,7 +1,6 @@
 // The title over the living town, and making your Keeper.
 import { makeCanvas } from './kit.js';
 import { MAPS } from '../world/index.js';
-import { timeOf } from '../rules/spawn.js';
 import { phone } from './hud.js';
 import { settingsPage, savesPage } from './journal.js';
 const ease = t => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3, BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -74,7 +73,7 @@ function under(kit, p, ui) { const S = p.state, W = Math.min(kit.W - 16, 600), H
 export function close(kit, x, y, act) { const s = phone(kit) ? 30 : 17, X = x - s + 3, Y = y - 5, f = kit.area('close', X, Y, s, s, { nav: false }); kit.panel('brass', X, Y + (f.down ? 1 : 0), s, s); kit.middle('×', X, Y - 1 + (f.down ? 1 : 0), s, s, { color: 'ink2' }); if (f.pressed) act(); }
 export const place = s => MAPS[s.map]?.name ?? 'on the road';
 /** Where a save is, and at what time of day: 'Bidewell, evening'. */
-export const where = s => `${place(s)}, ${{ morning: 'morning', day: 'daytime', dusk: 'evening', night: 'night' }[timeOf(s.hour ?? 12)]}`;
+export const where = s => `${place(s)}, ${(h => h < 5 || h >= 20 ? 'night' : h < 9 ? 'morning' : h < 16 ? 'daytime' : 'evening')(s.hour ?? 12)}`;
 export const since = s => { const m = Math.floor((s ?? 0) / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 
 // ---------- making your Keeper ----------
