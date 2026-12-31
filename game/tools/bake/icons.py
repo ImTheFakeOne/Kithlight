@@ -1,6 +1,7 @@
 """Hand-drawn small things: element icons and emotes, 12x12 item icons. Digits are steps of a ramp, letters are palette colours; an outline is added. Merges its entries into art/atlas.json."""
 import json, os
 from PIL import Image
+from marks import MARKS, TABS
 G = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "art"); P = json.load(open(G + "/palette.json")); C = P["colors"]
 rgb = lambda h: tuple(int(h[i:i+2], 16) for i in (1, 3, 5)) + (255,)
 ELEMENTS = {
@@ -307,6 +308,12 @@ for k, (t, m) in ITEMS.items():
     dark = {"w": "ink2"}; first = min((C[v] for v in m.values()), key=light); ink = {"paper": C["ink2"], "glass": C["water1"], "silver": C["slate1"], "moonlit": C["violet1"], "dawn": C["rose1"], "patient": C["pine1"], "kindred": C["ink2"], "cradle": C["earth1"], "everlight": C["gold1"], "salve": C["ink3"], "tonic": C["slate1"], "starbell": C["gold1"], "glimmer": C["gold1"]}[k]
     px = {(x + 1, y + 1): C[m[c]] for y, l in enumerate(rows(t)) for x, c in enumerate(l) if c != "."}; S.paste(outlined(px, 12, 12, lambda c: ink), (0, n * 12)); A["icon/" + k] = entry("icons-small.png", 12, 12, n); n += 1
 save(S, "icons-small.png")
+for name, sheet, size in (("icons-marks.png", MARKS, 12), ("icons-tabs.png", TABS, 16)):
+    M = Image.new("RGBA", (size, size * len(sheet)), (0, 0, 0, 0))
+    for j, (k, (t, m, ink)) in enumerate(sheet.items()):
+        assert all(len(l) == size - 2 for l in rows(t)), (k, rows(t))
+        px = {(x + 1, y + 1): C[m[c]] for y, l in enumerate(rows(t)) for x, c in enumerate(l) if c != "."}; M.paste(outlined(px, size, size, lambda c: C[ink]), (0, j * size)); A["icon/" + ("tab-" if size == 16 else "") + k] = entry(name, size, size, j)
+    save(M, name)
 # Lanterns in the air and on the ground: the same small drawings, turned by quarters and leaned row by row
 def lean(im, k):
     o = Image.new("RGBA", im.size, (0, 0, 0, 0))
