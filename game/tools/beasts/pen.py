@@ -7,7 +7,7 @@ HOW TO USE IT (figures of any kind, people too)
   b.loft(points, widths, heights, 'coat')   cross sections along a curved spine: trunks, limbs, heads, plates (arc=(.2,.8) draws only the upper shell).
   b.horn(points, radius, 'horn')            tapers to a point.   b.ball(centre, radii, 'x')   an ellipsoid.
         group='trunk'  parts with one group flow into each other without a line.   bias=.05  a little lighter or darker.
-        tex=lambda q: q['L'] + ...  paints on the light; may return (light, material numbers or -1). q has u (along), v (round, .5 is the ridge), p (place), n, L.
+        tex=lambda q: q['L'] + ...  paints on the light; may return (light, material numbers or -1). q has u (along), v (round, .5 is the ridge), p (place), n, L, z (-1 far from us, 1 near).
   img = draw(b, yaw, w, h, foot, dense=2)   RGBA array, dense * w wide. Yaws of the five faces are in YAW. foot is in units, from the top left.
   python3 look.py out.png 3 2 40,76         shows kith 2 in two facings three times enlarged; bake.py writes the sheets.
 
@@ -119,10 +119,11 @@ def draw(body, yaw, w, h, foot, dense=2, least=None, even=1.4):
     sky /= np.maximum(tot, 1e-6); wrap = np.maximum((lam + .22) / 1.22, 0); L = (.05 + .30 * (n[:, 1] * .5 + .5)) * (.25 + .75 * sky) + wrap * (.10 + .62 * sun) + .16 * smooth(n @ unit(np.array([.75, -.35, .45])), .70, 1)
     parts = body.parts[1:]; mat = np.array([0] + [p['mat'] for p in parts])[pi]; spec = np.maximum(n @ unit(SUN + eye), 0) * (sun > .5); g, tg = np.array([m.gloss for m in MATS])[mat], np.array([m.tight for m in MATS])[mat]
     L = L + np.array([0] + [p['bias'] for p in parts])[pi] + g * smooth(spec, tg, tg + (1 - tg) * .75)
+    mid, half = (o[:, 2].max() + o[:, 2].min()) / 2, max((o[:, 2].max() - o[:, 2].min()) / 2, 1e-6)
     for q in np.unique(pi):
         t = body.parts[q]['tex']
         if t:
-            i = np.where(pi == q)[0]; r = t(dict(u=o[i, 6], v=o[i, 7], p=o[i, 8:11], n=n[i], L=L[i]))
+            i = np.where(pi == q)[0]; r = t(dict(u=o[i, 6], v=o[i, 7], p=o[i, 8:11], n=n[i], L=L[i], z=(o[i, 2] - mid) / half))
             if isinstance(r, tuple): L[i], m2 = r; mat[i] = np.where(m2 >= 0, m2, mat[i])
             else: L[i] = r
     # one form and one material for each pixel
