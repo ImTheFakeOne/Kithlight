@@ -30,6 +30,8 @@ public sealed class Tale(KithGame g)
     public TaleWay? Way { get; private set; }
     /// <summary>The current step has taken so long that there is another way: whoever it is about, or Tallow, waits by any aetheryte.</summary>
     public bool OtherWay => Next is { } n && n.Do.Kind != StepKind.Elder && Out(n.Quest);
+    /// <summary>Everybody is nearly worn out: resting comes before anything the story asks.</summary>
+    public bool Tired => Save.Started && g.Battle is null && Save.Team.Count > 0 && Save.Team.All(k => k.Hp < KithFactory.MaxHp(k) * .35f);
     /// <summary>Follows a quest in the tracker, or the main one again if it is followed already.</summary>
     public void Follow(string questId) { Save.Journey.Tracked = Save.Journey.Tracked == questId ? "" : questId; Changed(); }
 
@@ -64,7 +66,7 @@ public sealed class Tale(KithGame g)
     public void RivalBeaten(Sight r)
     {
         if (battle is not { } b || b.S != r) { Tell(StepKind.BeatRival); return; } battle = null; if (Journey.Active(Save).FirstOrDefault(x => Journey.Id(x) == b.Quest) is not { } q) return; string who = Journey.Person(Journey.At(Save, q).Do);
-        if (g.Talk is { } t && folk.FirstOrDefault(f => f.P.Id == who) is { } f) { t.Who = f.A; t.Done = null; if (Last(q) && Fill(Words(q, q.Steps.Length)) is { Length: > 0 } thanks) Play(thanks, f.P.Name, f.A, null); } Show(Journey.Report(Save, new Deed(StepKind.BeatRival, Host.Territory, who), q), q);
+        if (g.Talk is { } t && folk.FirstOrDefault(f => f.P.Id == who) is { } f) { g.Talk = null; if (Last(q) && Fill(Words(q, q.Steps.Length)) is { Length: > 0 } thanks) Play(thanks, f.P.Name, f.A, null); } Show(Journey.Report(Save, new Deed(StepKind.BeatRival, Host.Territory, who), q), q);
     }
     /// <summary>The sigil is already in the save.</summary>
     public void ElderBeaten() => Show(Journey.Sync(Save));
@@ -94,7 +96,7 @@ public sealed class Tale(KithGame g)
         if (!Save.Started) return; if (zone != Host.Territory) { zone = Host.Territory; inZone = 0; looked = g.Clock; folk.Clear(); posts.Clear(); tries.Clear(); stood.Clear(); watching = ""; nextLook = 0; } inZone += dt;
         if (g.Clock > nextLook)
         {
-            float gone = (float)Math.Min(.6, g.Clock - looked); looked = g.Clock; nextLook = g.Clock + .5; Journey.Settle(Save, Host.Territory); if (Save.Journey.Returning) { if (g.Free) Return(); } else { Show(Journey.Sync(Save)); Hint(); } Strand(gone); if (g.Battle is null) { Reach(); Watch(gone); } Gather(); Posts(); Point();
+            float gone = (float)Math.Min(.6, g.Clock - looked); looked = g.Clock; nextLook = g.Clock + .5; Journey.Settle(Save, Host.Territory); if (Save.Journey.Returning) { if (g.Free) Return(); } else { Show(Journey.Sync(Save)); } Strand(gone); if (g.Battle is null) { Reach(); Watch(gone); } Gather(); Posts(); Point();
             if (g.Clock > nextWait) { nextWait = g.Clock + 10; foreach (var q in Journey.Active(Save).ToList()) { var n = Journey.At(Save, q); if (n.Do.Kind == StepKind.Elder && Journey.ElderOf(q, n.Do)?.Territory == Host.Territory) Journey.Within(Save, q); else Journey.Wait(Save, q, 10); } }
         }
         if (talking && g.Talk is null) closed = g.Clock; talking = g.Talk is not null;
@@ -110,11 +112,9 @@ public sealed class Tale(KithGame g)
     {
         var j = Save.Journey; j.Returning = false; Journey.Settle(Save, Host.Territory); var news = Journey.Sync(Save); var c = Journey.Current(Save); if (c is not null) g.Announce(c.Name, Name(c));
         string[] w = j.Skipped && Story.Lines("returning", 1) is { Length: > 0 } brief ? brief : Story.Lines("returning", 0); if (j.Skipped && c is not null) w = [.. w, .. Story.Lines("sofar", c.Number)]; w = Fill(w);
-        Say(w.Length > 0 ? w : ["There you are, Keeper. While you were out walking, the land has begun to tell its story, and you're in it. Nothing of yours has changed. Your kith and your sigils count.", "From now on your kith grow as the story does. Follow the note in the corner, and I'll whisper when it matters."]);
+        if (w.Length > 0) { int at = Math.Max(0, Array.FindLastIndex(w, x => x.Contains("kith grow") || x.Contains("kith will grow"))); w[at] += $" They can reach level {Save.LevelCap} for now."; } Say(w.Length > 0 ? w : ["There you are, Keeper. While you were out walking, the land has begun to tell its story, and you're in it. Nothing of yours has changed. Your kith and your sigils count.", "From now on your kith grow as the story does. Follow the note in the corner, and I'll whisper when it matters."]);
         var q = First(); Show(news, q); if (q is not null) Show(Journey.Report(Save, new Deed(StepKind.Talk, Host.Territory, "tallow"), q), q); Changed();
     }
-    /// <summary>Tallow mentions a side quest, once, when you are in the land it begins in. Those of chapters long past are left for you to find.</summary>
-    void Hint() { int now = Journey.Current(Save)?.Number ?? 99; if (Journey.Offered(Save).FirstOrDefault(q => q.Chapter == now && q.Steps[0].At.Territory == Host.Territory && !Save.Journey.Told.Contains(Journey.Id(q))) is { } q) { Save.Journey.Told.Add(Journey.Id(q)); Whisper(Words(q, -1)); Changed(); } }
     static string Name(Chapter c) => c.Number <= 0 ? "Prologue" : $"Chapter {c.Number}";
     bool Active(StepKind k) => Save.Started && Journey.Active(Save).Any(q => Journey.At(Save, q).Do.Kind == k);
     static float Flat(Vector3 a, Vector3 b) { a -= b; return MathF.Sqrt(a.X * a.X + a.Z * a.Z); }
@@ -125,10 +125,10 @@ public sealed class Tale(KithGame g)
     {
         if (news.Count == 0) return; Changed(); foreach (var n in news) switch (n.Kind)
         {
-            case NewsKind.Started when Save.Started: g.Toast($"New {(n.Quest!.Side ? "side " : "")}quest: {n.Quest.Name}", Ui.Gold); if (n.Quest != said && !n.Quest.Side) Whisper(Words(n.Quest, -1)); break;
-            case NewsKind.Progress: { var s = n.Quest!.Steps[n.Step]; g.Toast($"{s.Tracker}, {Journey.At(Save, n.Quest).Done} of {s.Count}"); break; }
-            case NewsKind.Step: walked.Clear(); watched.Clear(); if (!Save.Started) break; Host.Play(Sfx.Pickup); if (n.Quest != said && n.Quest!.Steps[n.Step] is var d && d.Kind != StepKind.Elder && Journey.Person(d) == "") Whisper(Words(n.Quest, n.Step)); break;
-            case NewsKind.Finished: Host.Play(Sfx.LevelUp); g.Toast($"{n.Quest!.Name}: finished.{Reward(n)}", Ui.Gold); if (n.Quest != said) Whisper(Words(n.Quest, n.Quest.Steps.Length)); break;
+            case NewsKind.Started when Save.Started: if (n.Quest != said && !n.Quest!.Side) Whisper(Words(n.Quest, -1)); break;
+            case NewsKind.Progress: Host.Play(Sfx.Pickup); break; /* the tracker counts */
+            case NewsKind.Step: walked.Clear(); watched.Clear(); if (!Save.Started) break; Host.Play(Sfx.Pickup); if (n.Quest != said && n.Quest!.Steps[n.Step] is var d && d.Kind != StepKind.Elder && Journey.Person(d) == "" && Tells(n.Quest, n.Step)) Whisper(Words(n.Quest, n.Step)); break;
+            case NewsKind.Finished: Host.Play(Sfx.LevelUp); if (Reward(n) is { Length: > 0 } pay) g.Toast(pay, Ui.Gold); if (n.Quest != said) Whisper(Words(n.Quest, n.Quest.Steps.Length)); break;
             case NewsKind.ChapterDone: { pause = true; var c = n.Chapter!; Host.Play(Sfx.Evolve); /* the chapter ending in Journal.cs says the rest */ foreach (var way in new[] { Travel.Mount, Travel.Teleport, Travel.Fly }) if ((c.Opens & way) != 0) Whisper(Story.Lines("opens", (int)way)); break; }
             case NewsKind.ChapterBegun: break; // so is this
         }
@@ -136,7 +136,7 @@ public sealed class Tale(KithGame g)
     static string Reward(JourneyNews n)
     {
         var l = new List<string>(); if (n.Glimmer > 0) l.Add($"{n.Glimmer} glimmer"); foreach (var (item, count) in n.Gifts ?? []) { string name = Lanterns.Is(item) ? Lanterns.Get(item).Name : (Shop.Items.FirstOrDefault(i => i.Key == item)?.Name ?? item).ToLowerInvariant(); l.Add(count == 1 ? $"a {name}" : $"{count} {name}s"); }
-        return l.Count == 0 ? "" : $" You get {(l.Count == 1 ? l[0] : string.Join(", ", l.SkipLast(1)) + " and " + l[^1])}.";
+        return l.Count == 0 ? "" : $"You get {(l.Count == 1 ? l[0] : string.Join(", ", l.SkipLast(1)) + " and " + l[^1])}.";
     }
     /// <summary>What the tracker says about a step.</summary>
     static string Line(NextStep n) => n.Do.Count > 1 && n.Do.Kind != StepKind.Bring ? $"{n.Do.Tracker}, {n.Done} of {n.Do.Count}" : n.Do.Tracker;
@@ -145,16 +145,16 @@ public sealed class Tale(KithGame g)
     {
         if (Next is not { } n) return null; string who = Journey.Person(n.Do), at = who == "" && n.Do.Kind is not (StepKind.Reach or StepKind.Rest) && n.Do.At.Territory == Host.Territory ? "" : Where(n.Do.At); var elder = n.Do.Kind == StepKind.Elder ? Journey.ElderOf(n.Quest, n.Do) : null; if (elder is not null) at = $"{elder.ZoneName}, level {elder.Level}, by the aetheryte";
         string ask = Stuck(n.Quest) ? "If no ship will take you, " : "", name = Story.People.FirstOrDefault(p => p.Id == who)?.Name ?? "they"; if (OtherWay) at = who == "" ? ask == "" ? "Or ask Tallow, by any aetheryte" : ask + "ask Tallow by any aetheryte" : ask == "" ? $"{name} will meet you by any aetheryte" : $"{ask}{name} will meet you by any aetheryte"; else if (Visitor is { } v && elder == v) at = ask == "" ? $"{v.Name} has come to meet you, by any aetheryte in the fields" : $"{ask}{v.Name} will meet you by any aetheryte in the fields";
-        else if (Way is { } w) at = w.Left > 1 ? $"{w.Text}. {w.Left - 1} more to {Final(n)}" : w.Text; else if (Zone(n) is var z && z != 0 && z != Host.Territory) at = $"By aetheryte, to {Final(n)}"; return (Line(n), at == "" ? n.Quest.Name : at);
+        else if (Way is { } w) at = w.Left > 1 ? $"{w.Text}\n{w.Left - 1} more to {Final(n)}" : $"{w.Text}\n{Final(n)}"; else if (Zone(n) is var z && z != 0 && z != Host.Territory) at = lost ? $"By aetheryte\n{Final(n)}" : Final(n); return (Line(n), at == "" ? n.Quest.Name : at);
     }
     /// <summary>The land a step is in, or 0 when it may be anywhere.</summary>
     static uint Zone(NextStep n) => n.Do.Kind == StepKind.Elder && Journey.ElderOf(n.Quest, n.Do) is { } e ? e.Territory : n.Do.At.Territory;
     static string Final(NextStep n) => Journey.Where(new(Zone(n), n.Do.At.Place));
-    /// <summary>The words for one exit. The last one names the place itself, not only the land.</summary>
-    string Through(Way w, NextStep n)
+    /// <summary>The words for one exit.</summary>
+    string Through(Way w)
     {
-        string to = w.To == Zone(n) ? Final(n) : Journey.ZoneName(w.To), by = w.Place == "" ? "" : Find(w.Place) is { } p ? p.Name.Split('\n')[0].Trim() : w.Place;
-        return w.By switch { By.Airship => $"By airship to {to}", By.Road => by == "" ? $"On foot to {to}" : w.Place.Contains("Lift") ? $"By {by}, to {to}" : $"Through the {by}, to {to}", _ => $"By boat to {to}" };
+        string to = Journey.ZoneName(w.To), by = w.Place == "" ? "" : Find(w.Place) is { } p ? p.Name.Split('\n')[0].Trim() : w.Place;
+        return w.By switch { By.Airship => $"By airship to {to}", By.Road => by == "" ? $"On foot to {to}" : w.Place.Contains("Lift") ? $"By {by} to {to}" : $"Through the {by} to {to}", _ => $"By boat to {to}" };
     }
 
     // --- Somebody no ship will take ---
@@ -172,6 +172,8 @@ public sealed class Tale(KithGame g)
 
     // --- Words ---
     static string[] Words(Quest q, int step) => Story.Lines(q.Id, step) ?? [];
+    /// <summary>Whether Tallow says something when a step without a person is done. Only what was found out: a place, a thicket, or something seen. A fight won or a rest says enough by itself, and so does everything in the first quests, where the tracker leads by the hand.</summary>
+    public static bool Tells(Quest q, int step) => q.Steps[step].Kind is StepKind.Reach || q.Steps[step].Kind is StepKind.Thicket or StepKind.Watch && !(q.Chapter == 0 && Journey.Id(q) is "p-light" or "p-carter");
     static bool Last(Quest q, int step) => step == q.Steps.Length - 1; bool Last(Quest q) => Last(q, Journey.StepOf(Save, q));
     string[] Fill(string[] pages) { string kith = Save.Team.Count > 0 ? KithFactory.DisplayName(Save.Team[0]) : "your kith"; return pages.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Replace("{name}", Host.Name.Split(' ')[0]).Replace("{kith}", kith)).ToArray(); }
     void Whisper(string[] pages) { var w = Fill(pages); if (w.Length > 0) Say(w); }
@@ -183,10 +185,13 @@ public sealed class Tale(KithGame g)
     /// <summary>Who a page says it is from, and the page without that. "" when it doesn't say.</summary>
     public static (string Name, string Text) Speaker(string page) { foreach (var n in names) if (page.Length > n.Length + 2 && page.StartsWith(n, StringComparison.Ordinal) && page[n.Length] == ':') return (n, page[(n.Length + 2)..]); return ("", page); }
     /// <summary>Lets pages be said one after another. "Name: " in front of one hands over to somebody else.</summary>
-    void Play(string[] pages, string speaker, Actor? who, Action? done, int from = 0)
+    void Play(string[] pages, string speaker, Actor? who, Action? done, int from = 0, bool joins = false)
     {
         if (from >= pages.Length) { string last = from == 0 ? "" : Speaker(pages[^1]).Name; if (last == "") last = speaker; done?.Invoke(); /* Tallow goes on without closing the box, unless a chapter has just ended */ if (last == "Tallow" && !pause && scenes.Count > 0 && g.Talk is null && g.Battle is null && Speaker(scenes.Peek()[0]).Name is "" or "Tallow") Speak(); return; } (string Name, Actor? Who, string Text) Page(int i) { var (name, text) = Speaker(pages[i]); if (name == "" || name == speaker) return (speaker, who, text); Actor Face(int model) => new() { Model = model, Pos = Host.PlayerPos }; return (name, Story.People.FirstOrDefault(p => p.Name == name) is { } p ? folk.FirstOrDefault(f => f.P.Id == p.Id)?.A ?? Face(p.Model) : g.Elder is { } e && e.E.Name == name ? e.A : Face(Zones.Elders.First(x => x.Name == name).Species), text); }
-        var a = Page(from); var said = new List<string> { a.Text }; int to = from + 1; while (to < pages.Length && Page(to) is var b && b.Name == a.Name) { said.Add(b.Text); to++; } g.Say(a.Name, a.Who, () => Play(pages, speaker, who, done, to), [.. said]); if (who is not null) g.Talk!.Leash = true;
+        var a = Page(from); var said = new List<string> { a.Text }; int to = from + 1; while (to < pages.Length && Page(to) is var b && b.Name == a.Name) { said.Add(b.Text); to++; }
+        // Tallow has the last word: what the talk was for happens now, so that whatever he says about that goes on in the same box.
+        if (joins && to >= pages.Length && a.Name == "Tallow" && done is not null) { done(); done = null; if (!pause && speaking is null && g.Talk is null && g.Battle is null && scenes.Count > 0 && scenes.All(s => s.All(p => Speaker(p).Name is "" or "Tallow"))) { speaking = [.. scenes.SelectMany(s => s)]; scenes.Clear(); said.AddRange(speaking.Select(p => Speaker(p).Text)); done = () => speaking = null; } if (g.Battle is not null) return; }
+        g.Say(a.Name, a.Who, () => Play(pages, speaker, who, done, to, joins), [.. said]); if (who is not null) g.Talk!.Leash = true;
     }
 
     // --- Talking to people ---
@@ -196,13 +201,13 @@ public sealed class Tale(KithGame g)
     {
         if (!Look(f)) return; string me = f.P.Name; if (Save.Journey.Met.Add(f.P.Id)) { Changed(); if (Save.Journey.Skipped && Fill(Story.Lines("meet:" + f.P.Id, 0)) is { Length: > 0 } first) { Save.Journey.Met.Remove(f.P.Id); Play(first, me, f.A, () => { Save.Journey.Met.Add(f.P.Id); TalkTo(f); }); return; } }
         var small = Story.Idle(f.P.Id, Journey.Current(Save)?.Number ?? 99) ?? []; string[] idle = small.Length > 0 ? [small[(int)(g.Clock / 7) % small.Length]] : ["Walk softly, Keeper."]; if (f.For is not { } q) { Play(Fill(idle), me, f.A, null); return; }
-        if (f.Offers) { var hello = Fill([.. Save.Journey.Told.Add(Journey.Id(q)) ? Words(q, -1).Select(l => "Tallow: " + l) : [], .. Words(q, 0), .. Last(q, 0) ? Words(q, 1) : []]); Play(hello.Length > 0 ? hello : Fill([q.Summary]), me, f.A, () => { if (!Journey.Offered(Save).Contains(q)) return; var news = Journey.Start(Save, q); news.AddRange(Journey.Report(Save, new Deed(StepKind.Talk, Host.Territory, f.P.Id), q)); Show(news, q); }); return; }
+        if (f.Offers) { var hello = Fill([.. Save.Journey.Told.Add(Journey.Id(q)) ? Words(q, -1).Select(l => "Tallow: " + l) : [], .. Words(q, 0), .. Last(q, 0) ? Words(q, 1) : []]); Play(hello.Length > 0 ? hello : Fill([q.Summary]), me, f.A, () => { if (!Journey.Offered(Save).Contains(q)) return; var news = Journey.Start(Save, q); news.AddRange(Journey.Report(Save, new Deed(StepKind.Talk, Host.Territory, f.P.Id), q)); Show(news, q); }, 0, true); return; }
         int step = Journey.StepOf(Save, q); bool Still() => Save.Journey.Under.ContainsKey(Journey.Id(q)) && Journey.StepOf(Save, q) == step; if (f.Helps) { var w = Fill(Story.Lines("otherway", 0) ?? []); Play(w.Length > 0 ? w : ["That one is being difficult, isn't it? Leave it with me. I know a way round, and nobody will mind."], me, f.A, () => { if (Still()) Show(Journey.SeeTo(Save, q)); }); return; }
         // Only a step that is about this person can be done by talking to them.
         var n = Journey.At(Save, q); if (n.Do.Kind is not (StepKind.Talk or StepKind.Bring or StepKind.BeatRival) || Journey.Person(n.Do) != f.P.Id) { Play(Fill(idle), me, f.A, null); return; }
         var pages = Fill(Words(q, n.Step)); var thanks = Last(q, n.Step) ? Fill(Words(q, q.Steps.Length)) : [];
         if (n.Do.Kind == StepKind.BeatRival) { Fight(f, q, pages.Length > 0 ? pages : Fill(idle)); return; } if (n.Do.Kind == StepKind.Bring && !Journey.Has(Save, n.Do)) { Play(Fill(idle), me, f.A, () => g.Toast($"{me} is still waiting: {n.Do.Tracker}")); return; }
-        pages = [.. pages, .. thanks]; Play(pages.Length > 0 ? pages : Fill(idle), me, f.A, () => { if (Still()) Show(Journey.Report(Save, new Deed(n.Do.Kind, Host.Territory, f.P.Id), q), q); });
+        pages = [.. pages, .. thanks]; Play(pages.Length > 0 ? pages : Fill(idle), me, f.A, () => { if (Still()) Show(Journey.Report(Save, new Deed(n.Do.Kind, Host.Territory, f.P.Id), q), q); }, 0, true);
     }
     void Fight(Folk f, Quest q, string[] pages)
     {
@@ -253,11 +258,11 @@ public sealed class Tale(KithGame g)
     }
     void Point()
     {
-        Mark = null; Way = null; lost = false; if (Next is not { } n) return; string who = Journey.Person(n.Do); uint to = Zone(n); if (folk.FirstOrDefault(f => f.Next) is { } f) { Mark = new(f.A.Pos, f.P.Name, true, true); return; } if (n.Do.Kind == StepKind.Elder && g.Elder is { } e) { Mark = new(e.A.Pos, e.E.Name, true, true); return; }
+        Mark = null; Way = null; lost = false; if (Tired) { if (Target(new(Host.Territory), out _) is { } rest0) Mark = new(rest0, Host.Places.Where(p => p.Aetheryte).OrderBy(p => Flat(new(p.X, 0, p.Z), rest0)).Select(p => p.Name.Split('\n')[0].Trim()).FirstOrDefault() ?? "Aetheryte", Host.Aetheryte is not null, false); return; } if (Next is not { } n) return; string who = Journey.Person(n.Do); uint to = Zone(n); if (folk.FirstOrDefault(f => f.Next) is { } f) { Mark = new(f.A.Pos, f.P.Name, true, true); return; } if (n.Do.Kind == StepKind.Elder && g.Elder is { } e) { Mark = new(e.A.Pos, e.E.Name, true, true); return; }
         if (to != 0 && to != Host.Territory)
         {
             var you = Host.PlayerPos; bool foot = Save.Journey.Ashore != 0 && Ways.Left(Host.Territory, to, true) > 0; if (Ways.Next(Host.Territory, you.X, you.Z, to, foot) is not { } w) { lost = Host.FieldZone || Journey.Cities.ContainsKey(Host.Territory); return; }
-            Way = new(w, Ways.Left(Host.Territory, to, foot), Through(w, n)); if (!Stuck(n.Quest)) Mark = new(new(w.X, you.Y, w.Z), (w.By switch { By.Road => "To ", By.Airship => "Airship to ", _ => "Boat to " }) + Journey.ZoneName(w.To), false, false); else if (Target(new(Host.Territory), out _) is { } rest) Mark = new(rest, "Aetheryte", Host.Aetheryte is not null, false); return;
+            Way = new(w, Ways.Left(Host.Territory, to, foot), Through(w)); if (!Stuck(n.Quest)) Mark = new(new(w.X, you.Y, w.Z), (w.By switch { By.Road => "To ", By.Airship => "Airship to ", _ => "Boat to " }) + Journey.ZoneName(w.To), false, false); else if (Target(new(Host.Territory), out _) is { } rest) Mark = new(rest, "Aetheryte", Host.Aetheryte is not null, false); return;
         }
         if (n.Do is { Kind: StepKind.Reach } && posts.FirstOrDefault(p => p.Light == LampLight.Blinking && p.L.Place == n.Do.At.Place) is { } lamp) { Mark = new(lamp.A.Pos, Find(n.Do.At.Place)?.Name.Split('\n')[0].Trim() ?? "", true, false); return; }
         bool here = to == Host.Territory; if (here && (who != "" || n.Do.Kind is StepKind.Reach or StepKind.Rest or StepKind.Elder) && Target(n.Do.At, out bool by) is { } at) Mark = new(at, who != "" ? Story.People.FirstOrDefault(p => p.Id == who)?.Name ?? "" : by ? "Aetheryte" : Find(n.Do.At.Place)?.Name.Split('\n')[0].Trim() ?? "", by && Host.Aetheryte is not null, false);

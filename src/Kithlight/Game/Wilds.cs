@@ -121,7 +121,7 @@ public sealed class Wilds
     {
         var you = Host.PlayerPos; var by = you - last; by.Y = 0; float go = known ? by.Length() : 0; if (known && go < .4f) go = 0; /* trembling on the spot isn't walking: it only counts once you are a step away */ else { if (go > 1 && go > 14 * dt + .4f) go = 0; /* carried off, not walked */ last = you; known = true; }
         if (g.Battle is not null) { fought = true; coming = null; return; } if (fought) { fought = false; steps.Rest(); }
-        Patch? here = null; foreach (var p in near) if (p.State == Is.Standing && p.Site.Thicket.Holds(you.X, you.Z) && Height(p, you.X, you.Z) is var y && MathF.Abs(y - you.Y) < 2.5f) { here = p; break; } Inside = here?.Site.Thicket; string id = Inside?.Id ?? ""; if (id != was) { was = id; if (id != "" && g.Save.Started) SteppedIn?.Invoke(id); }
+        Patch? here = null; if (!Host.Mounted) foreach (var p in near) if (p.State == Is.Standing && p.Site.Thicket.Holds(you.X, you.Z) && Height(p, you.X, you.Z) is var y && MathF.Abs(y - you.Y) < 2.5f) { here = p; break; } Inside = here?.Site.Thicket; string id = Inside?.Id ?? ""; if (id != was) { was = id; if (id != "" && g.Save.Started) SteppedIn?.Invoke(id); }
         if (coming is { } c)
         {
             if (!Ready || Flat(you, c.In.Site.Thicket.X, c.In.Site.Thicket.Z) > c.In.Site.Thicket.Radius + 5) { coming = null; return; } c.In.Stir = 1; c.In.At = c.At; coming = c with { Wait = c.Wait - dt }; if (c.Wait - dt <= 0) { coming = null; Pounce(c.Who, c.At); } return;
@@ -157,7 +157,7 @@ public sealed class Wilds
     /// <summary>Notes where you have just rested, and says so the first time.</summary>
     public void Remember()
     {
-        var you = Host.PlayerPos; string key = "", name = ""; float by = 60; foreach (var p in Host.Places) if (p.Aetheryte && Flat(you, p.X, p.Z) is var d && d < by) { by = d; key = p.Key; name = p.Name; } if (key == "") foreach (var a in Areas.In(Host.Territory)) if (a.Aetheryte && Flat(you, a.X, a.Z) is var d && d < by) { by = d; key = name = a.Key; } if (key == "") key = name = Host.ZoneName; if (key == "" || !g.Save.Journey.Checkpoints.Add($"{Host.Territory}:{key}")) return; g.Touch(); if (Checkpoint) g.Announce(name == "" ? key : name, "Checkpoint. You can always rest here.");
+        var you = Host.PlayerPos; string key = "", name = ""; float by = 60; foreach (var p in Host.Places) if (p.Aetheryte && Flat(you, p.X, p.Z) is var d && d < by) { by = d; key = p.Key; name = p.Name; } if (key == "") foreach (var a in Areas.In(Host.Territory)) if (a.Aetheryte && Flat(you, a.X, a.Z) is var d && d < by) { by = d; key = name = a.Key; } if (key == "") key = name = Host.ZoneName; if (key == "" || !g.Save.Journey.Checkpoints.Add($"{Host.Territory}:{key}")) return; g.Touch(); if (Checkpoint && g.Save.Journey.Checkpoints.Count == 1) g.Announce(name == "" ? key : name, "Checkpoint. You can always rest at an aetheryte.");
     }
 
     // --- Seeing them ---

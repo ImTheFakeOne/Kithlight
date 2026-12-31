@@ -228,7 +228,7 @@ public static class Journey
                 bool over = Done(d, q.Id), on = j.Under.ContainsKey(Id(q)); if (!over && !on) { if (!q.Side && state != TaleState.Done) more++; continue; } int at = on ? StepOf(d, q) : q.Steps.Length;
                 quests.Add(new(Id(q), q.Name, q.Summary, q.Side, over ? TaleState.Done : TaleState.Now, q.Steps.Take(at + 1).Select((s, i) => new JournalStep(s.Tracker, Where(s.At), i < at ? Need(s) : At(d, q).Done, Need(s), i < at ? TaleState.Done : TaleState.Now)).ToList(), q.Glimmer, q.Gifts ?? []));
             }
-            int cap = state == TaleState.Now ? LevelCap(d) : c.LevelCap; all.Add(new(c.Number, c.Name, state, cap, Math.Max(j.Floor, state == TaleState.Now ? CapAfter(Book.Chapters.Count(x => j.Chapters.Contains(x.Number)) + 1) : CapAfter(done + 1)), c.Opens, Zones.Elders.FirstOrDefault(e => e.Index == c.Elder), quests, more)); done++;
+            int cap = state == TaleState.Now ? LevelCap(d) : Math.Max(j.Floor, c.LevelCap); all.Add(new(c.Number, c.Name, state, cap, Math.Max(j.Floor, state == TaleState.Now ? CapAfter(Book.Chapters.Count(x => j.Chapters.Contains(x.Number)) + 1) : CapAfter(done + 1)), c.Opens, Zones.Elders.FirstOrDefault(e => e.Index == c.Elder), quests, more)); done++;
         }
         return all;
     }

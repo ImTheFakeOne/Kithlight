@@ -213,7 +213,7 @@ public sealed class Satchel(KithGame g)
     int lesson;
     void Battles()
     {
-        float s = ui.S; if (ui.Button(R(264, 788, 320, 46), lesson == 0 ? "Next: conditions and stats" : "Back to the basics", true, Ui.Gold, 18, false, "", "", A)) lesson = 1 - lesson; if (ui.Button(R(1214, 788, 262, 46), "Got it", true, Ui.Green, 18, false, "", "", A)) { Close(); return; } if (lesson == 1) { Glossary(); return; } Title("How battles work", "The basics. You can always come back to this page."); for (int i = 0; i < Lessons.Length; i++)
+        float s = ui.S; if (ui.Button(R(264, 788, 320, 46), lesson == 0 ? "Next: conditions and stats" : "Back to the basics", true, Ui.Gold, 18, false, "", "", A)) lesson = 1 - lesson; if (ui.Button(R(1214, 788, 262, 46), "Got it", true, Ui.Green, 18, false, "", "", A)) { Close(); return; } if (lesson == 1) { Glossary(); return; } Title("How battles work", "Kith hide in thickets, the strange growth in the fields. Walk through one, and somebody may jump out at you."); for (int i = 0; i < Lessons.Length; i++)
         {
             var b = R(264 + i % 3 * 408, 92 + i / 3 * 338, 396, 328); ui.Rect(b, Ui.Ink2, A * .95f, 14); ui.Frame(b, Ui.Gold, A * .25f, 14); var top = new Box(b.X + 16 * s, b.Y + 46 * s, b.W - 32 * s, 62 * s); ui.Text(Lessons[i].T, new(b.X + 16 * s, b.Y + 12 * s), 20, Ui.Gold, A); ui.Rect(top, Ui.Ink, A * .8f, 9); Sketch(i, top); float y = top.Max.Y + 12 * s; foreach (var l in Lessons[i].Lines) { ui.D.AddCircleFilled(new(b.X + 21 * s, y + 9 * s), 3 * s, Ui.C(Ui.Gold, A), 10); y = ui.Para(l, new(b.X + 34 * s, y), 16.5f, b.W - 50 * s, Ui.Cream, A, 6, 0, 1.2f) + 7 * s; }
         }
