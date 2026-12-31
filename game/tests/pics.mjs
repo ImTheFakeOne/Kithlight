@@ -1,0 +1,10 @@
+// node game/tests/pics.mjs <folder> [part]   Plays with real keys in a real browser and saves pictures.
+import { open } from "./shot.mjs"; import fs from "node:fs"; const [, , out = "/tmp/pics", only] = process.argv; fs.mkdirSync(out, { recursive: true }); const wait = ms => new Promise(r => setTimeout(r, ms));
+const s = await open("index.html?debug", 1280, 720), p = s.page, pic = n => p.screenshot({ path: `${out}/${n}.png` }), key = async (k, ms = 60) => { await p.keyboard.down(k); await wait(ms); await p.keyboard.up(k); await wait(60); }, js = f => p.evaluate(f), until = async (f, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await js(f)) return true; await wait(100); } throw new Error("waited for " + f); };
+const talk = async () => { await wait(400); for (let i = 0; i < 80 && await js("KITH.busy||KITH.pages.size>0"); i++) { await key("KeyE"); await wait(150); } };
+/** Puts the player somewhere at once, for pictures. */
+const at = (map, x, z, face = "s", hour) => js(`(()=>{const g=KITH;${hour === undefined ? "" : `g.save.hour=${hour};`}g.run((function*(){yield* g.enter(${JSON.stringify(map)},[${x},${z}],${JSON.stringify(face)});g.dark=0;})())})()`).then(() => until("!KITH.busy||KITH.pages.size>0")).then(() => wait(1200));
+try {
+  await until("window.KITH&&KITH.pages.size>0"); await wait(1500); await pic("00-title"); await key("KeyE"); await wait(700); await key("KeyE"); if (!only) { await until("KITH.mode==='walk'"); await wait(2500); await pic("01-start"); await talk(); await key("ArrowUp", 2500); await pic("02-walk"); await at("bidewell", 28, 30, "n"); await pic("03-square"); await at("bidewell", 14, 24.5, "n", 21); await pic("04-night"); await at("resthouse", 6, 5, "n"); await pic("05-inside"); await at("dawdle", 23, 92, "n", 10); await pic("06-thicket"); }
+} catch (e) { console.log("FAILED", e.message); await pic("failed"); }
+console.log(await js("JSON.stringify([KITH.mode,KITH.map?.id,KITH.save.flags,KITH.engine.stats])")); console.log([...new Set(s.log)].filter(l => !/favicon|404|FAILED|GL Driver/.test(l)).join("\n")); await s.close();
