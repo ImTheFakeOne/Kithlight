@@ -1,4 +1,4 @@
-"""python3 check_outfits.py <folder> [outfits=2,3,4,5]: draws outfits on every body, facing, movement and frame. Looks for colours outside the zones, half-clear pixels,
+"""python3 check_outfits.py <folder> [outfits=2,3,4,5] [anim=sit,run]: draws outfits on every body, facing, movement and frame. Looks for colours outside the zones, half-clear pixels,
 anything cut off by the board, crumbs that hang loose, and base colours left behind after recolouring; saves sheets to look at."""
 import sys, os; from multiprocessing import Pool; from keeper import *
 hx = lambda c: tuple(int(c[i:i+2], 16) for i in (0, 2, 4)); ALL = {hx(c) for z in ZONES.values() for c in z}; DYE = ["main", "trim", "leather", "metal", "skin", "eyes"]
@@ -14,9 +14,9 @@ def work(a):
     if crumbs: bad.append(f"loose crumbs {crumbs}")
     return a, bad, A
 if __name__ == "__main__":
-    out = sys.argv[1]; os.makedirs(out, exist_ok=True); L = [int(x) for x in (sys.argv[2].split("=")[1] if len(sys.argv) > 2 else "2,3,4,5").split(",")]; jobs = [(o, q, f, m, k) for o in L for q in BODIES for f in FACES for m in FRAMES for k in range(FRAMES[m])]
+    out = sys.argv[1]; os.makedirs(out, exist_ok=True); O = dict(a.split("=") for a in sys.argv[2:]); L = [int(x) for x in O.get("outfits", "2,3,4,5").split(",")]; MOVES = O["anim"].split(",") if "anim" in O else list(FRAMES); jobs = [(o, q, f, m, k) for o in L for q in BODIES for f in FACES for m in MOVES for k in range(FRAMES[m])]
     with Pool(2) as p: res = {a: (bad, A) for a, bad, A in p.imap_unordered(work, jobs, 8)}
-    print(len(res), "pictures;", "movements", dict(FRAMES)); faults = [(a, b) for a, (b, _) in sorted(res.items()) if b]; print(len(faults), "with faults"); [print(*a, *b) for a, b in faults[:24]]
+    print(len(res), "pictures;", "movements", {m: FRAMES[m] for m in MOVES}); faults = [(a, b) for a, (b, _) in sorted(res.items()) if b]; print(len(faults), "with faults"); [print(*a, *b) for a, b in faults[:24]]
     base = {z: [hx(c) for c in ZONES[z][1:]] for z in ZONES}; left = 0; missing = []
     for a, (_, A) in res.items():
         rgb = A[..., :3].astype(int) @ [65536, 256, 1]; on = A[..., 3] > 0
@@ -28,6 +28,7 @@ if __name__ == "__main__":
                 for u, v in zip(olds, tint(z, t)): n[rgb == u] = v[0] * 65536 + v[1] * 256 + v[2]
                 left += int((np.isin(n, olds) & on).sum())
     print("old colour left behind after dyeing each zone three ways:", left, "pixels; outfits lacking a zone somewhere:", sorted(set(missing)))
+    if not {"idle", "walk"} <= set(MOVES): sys.exit()
     B = (4, 8, 132, 152); w, h = B[2] - B[0], B[3] - B[1]
     for o in L:
         S = Image.new("RGBA", (w * 6, h * 5), (123, 151, 92, 255)); W_ = Image.new("RGBA", (w * 6, h * 5), (123, 151, 92, 255)); D = Image.new("RGBA", (w * 12, h * 1), (123, 151, 92, 255))
