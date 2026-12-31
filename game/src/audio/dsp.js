@@ -15,7 +15,7 @@ export function loudest(o, sr, win = .1) {
 }
 
 const WAVES = {
-  sine: [1], soft: [1, .28, .1], reed: [1, .34, .52, .16, .24, .07, .1], tri: [1, 0, -.111, 0, .04, 0, -.02], saw: [1, .5, .333, .25, .2, .166, .143, .125, .11, .1], pulse: [1, .7, .33, 0, -.2, -.23, -.14, 0, .11, .14], hollow: [1, 0, .5, 0, .28, 0, .14], glass: [1, 0, 0, .3, 0, 0, .12],
+  sine: [1], soft: [1, .28, .1], reed: [1, .34, .52, .16, .24, .07, .1], tri: [1, 0, -.111, 0, .04, 0, -.02], saw: [1, .5, .333, .25, .2, .166, .143, .125, .11, .1], pulse: [1, .7, .33, 0, -.2, -.23, -.14, 0, .11, .14], brass: [1, .62, .4, .25, .16, .1, .07, .05], hollow: [1, 0, .5, 0, .28, 0, .14], glass: [1, 0, 0, .3, 0, 0, .12],
 };
 const tables = new Map();
 /** One turn of a wave, kept as a table. Partials above what this pitch can hold are left out, so nothing folds back as a whine. */

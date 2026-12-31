@@ -193,20 +193,20 @@ export function compile(name) {
       const at = u => { const b = Math.floor(u / per), c = bars[b]; return c[Math.min(c.length - 1, Math.floor((u - b * per) / (per / c.length)))]; };
       const melody = (l, part, pan, wet) => { const voice = pick(l[0]), shift = l[3] || 0, notes = tune(l[1], per); if (notes.length && notes.at(-1).t >= bars.length * per) throw new Error(name + ": more tune than chords"); for (const n of notes) { const strong = n.t % per === 0 ? 1.08 : n.t % 2 ? .92 : 1; put(u0 + n.t, voice === "horn" && n.len < 2 ? n.len * .8 : n.len * .97, voice, n.midi + shift, l[2] * strong, pan, wet, part); } return notes; };
       if (s.lead) {
-        const notes = melody(s.lead, "lead", 0, .3), shift = s.lead[3] || 0; if (s.twin) for (const n of notes) put(u0 + n.t, n.len * .97, s.twin[0], n.midi + shift + s.twin[1], s.twin[2], .15, .4, "twin");
-        if (s.under) for (const n of notes) if (n.len >= 2) { const c = at(n.t); if (!c) continue; for (let d = 3; d <= 9; d++) if (c.tones.includes((n.midi - d) % 12)) { put(u0 + n.t, n.len * .95, s.under[0], n.midi + shift - d, s.under[1] * 1.2, -.25, .25, "under"); break; } }
+        const notes = melody(s.lead, "lead", 0, .3), shift = s.lead[3] || 0; if (s.twin) for (const n of notes) put(u0 + n.t, n.len * .97, s.twin[0], n.midi + shift + s.twin[1], s.twin[2], .3, .25, "twin");
+        if (s.under) for (const n of notes) if (n.len >= 2) { const c = at(n.t); if (!c) continue; for (let d = 3; d <= 9; d++) if (c.tones.includes((n.midi - d) % 12)) { put(u0 + n.t, n.len * .95, s.under[0], n.midi + shift - d, s.under[1] * 1.2, -.3, .25, "under"); break; } }
       }
       if (s.second) melody(s.second, "second", .5, .8);
       bars.forEach((cs, b) => cs.forEach((c, k) => {
         if (!c) { voicing = pads = null; return; } const w = per / cs.length, u = u0 + b * per + k * w; voicing = spread(c, voicing, s.harpUp ? 60 : 55); const root = near(c.bass, 38), fifth = near((c.root + 7) % 12 === c.bass ? c.root : (c.tones.includes((c.root + 7) % 12) ? c.root + 7 : c.root + 6) % 12, 38), third = near(c.tones[1], 38);
-        if (s.pad) { pads = spread(c, pads, 55); for (let i = 0; i < 3; i++) put(u, w * .96, "pad", pads[i], s.pad * .27, [-.45, 0, .45][i], .35, "pad"); }
+        if (s.pad) { pads = spread(c, pads, 55); for (let i = 0; i < 3; i++) put(u, w * .96, "pad", pads[i], s.pad * .27, [-.3, 0, .3][i], i === 1 ? .3 : .25, "pad"); }
         const till = (x, f = 0) => b >= f && b < (x ?? 1e9);
         for (let e = 0; e < w; e++) {
           const i = k * w + e, h = s.harp && till(s.harpTill) && s.harp[i]; if (h && h !== ".") put(u + e, 1.4, "harp", voicing[+h], .44 * (i === 0 ? 1.15 : 1), i & 2 ? .3 : -.3, .25, "harp");
           const g = s.bass && till(s.bassTill, s.bassFrom) && (e === 0 ? "R" : s.bass[i]); if (g && g !== ".") { let l = 1; while (e + l < w && (s.bass[i + l] ?? ".") === ".") l++; put(u + e, l * .92, "bass", { R: root, 8: root + 12, 5: fifth, 3: third }[g], .5 * (i === 0 ? 1.1 : .92), 0, 0, "bass"); }
         }
       }));
-      if (s.drums) for (const [d, pat] of Object.entries(s.drums)) if (pat) for (let b = 0; b < Math.min(bars.length, s.drumsTill ?? 1e9); b++) { if (s.once?.includes(d) && b) break; const fill = b % 8 === 7 && p.urgent && d === "snap"; for (let i = 0; i < per; i++) { const v = +(fill && i >= per - 2 ? 3 : pat[i]) || 0; if (v) put(u0 + b * per + i, .5, d, 0, v / 4 * DRUM[d], PLACE[d] || 0, .08, "drums"); } }
+      if (s.drums) for (const [d, pat] of Object.entries(s.drums)) if (pat) for (let b = 0; b < Math.min(bars.length, s.drumsTill ?? 1e9); b++) { if (s.once?.includes(d) && b) break; const fill = b % 8 === 7 && p.urgent && d === "snap"; for (let i = 0; i < per; i++) { const v = +(fill && i >= per - 2 ? 3 : pat[i]) || 0; if (v) put(u0 + b * per + i, .5, d, 0, v / 4 * DRUM[d], PLACE[d] || 0, 0, "drums"); } }
       b0 += bars.length;
     }
     passes.push(ev.sort((a, b) => a.t - b.t));
@@ -214,8 +214,8 @@ export function compile(name) {
   }
   const level = LEVEL[name] ?? 1; for (const l of passes) for (const e of l) e.vel *= level; const out = { name, kin: p.kin, bpm: p.bpm, beats: p.beats, beat: 60 / p.bpm, bar, seconds, once: !!p.once, urgent: !!p.urgent, loopFrom: (p.loopFrom || 0) * bar, loopLen: seconds - (p.loopFrom || 0) * bar, starts, passes, echo: p.echo, key: LETTER[p.key], scale: p.scale }; cache.set(name, out); return out;
 }
-const DRUM = { kick: .5, thud: .5, low: .6, tom: .4, brush: .2, snap: .32, tick: .09, shake: .13, open: .1, block: .16, clap: .2, crash: .16 }, PLACE = { tick: .35, shake: -.4, block: .45, tom: -.2, crash: .2 };
+const DRUM = { kick: .5, thud: .5, low: .6, tom: .4, brush: .2, snap: .32, tick: .09, shake: .13, open: .1, block: .16, clap: .2, crash: .16 }, PLACE = { tick: .3, shake: -.3, block: .3, tom: -.3, crash: .3 };
 /** Evens the pieces out: measured by game/tests/listen.mjs. */
-export const LEVEL = { title: 0.603, town: 0.626, "town-night": 0.723, road: 0.655, "road-night": 0.745, inside: 0.666, battle: 0.538, rival: 0.518, elder: 0.485, etta: 0.599, won: 0.642, friend: 0.701, rest: 0.636, lamp: 0.641, lost: 0.566}; // set by: node tests/music-check.mjs --level
+export const LEVEL = { title: 0.6, town: 0.625, "town-night": 0.724, road: 0.653, "road-night": 0.745, inside: 0.666, battle: 0.529, rival: 0.511, elder: 0.479, etta: 0.598, won: 0.639, friend: 0.704, rest: 0.64, lamp: 0.642, lost: 0.563}; // set by: node tests/music-check.mjs --level
 /** The notes of a piece from its beginning, pass after pass, for ever (or once). */
 export function* notes(c) { for (let k = 0; ; k++) { const base = k * c.loopLen; for (const e of c.passes[k & 1]) if (!k || e.t >= c.loopFrom - 1e-6) yield { ...e, t: e.t + base }; if (c.once) return; } }

@@ -32,7 +32,7 @@ export const VOICES = {
   bell: { rel: .7, after: 3, make: (sr, f) => { const d = 1.0 * (880 / f) ** .3; return { data: ring(sr, f, [[1, 1, d], [2.002, .3, d * .55], [3.006, .16, d * .35], [4.98, .09, d * .12], [7.1, .04, d * .05]], Math.min(2.4, d * 2.6), .002) }; } },
   bass: { rel: .09, after: 1, make: (sr, f) => ({ data: ring(sr, f, [[1, 1, .9], [2, .62, .55], [3, .3, .32], [4, .14, .2], [5, .07, .12]], 1.5, .006) }) },
   reed: { hold: true, rel: .12, make: (sr, f) => held(sr, f, { layers: [["reed", 0, 1]], attack: .035, lead: .22, loop: .6, vib: .13, breath: .1, bloom: .7 }) },
-  horn: { hold: true, rel: .09, make: (sr, f) => held(sr, f, { layers: [["saw", 0, .62], ["pulse", 1, .4]], attack: .012, lead: .16, loop: .7, vib: .07, bloom: .5 }) },
+  horn: { hold: true, rel: .09, make: (sr, f) => held(sr, f, { layers: [["brass", 0, .7], ["reed", 1, .35]], attack: .012, lead: .16, loop: .7, vib: .07, bloom: .5 }) },
   pad: { hold: true, rel: .55, make: (sr, f) => held(sr, f, { layers: [["soft", 0, .8], ["tri", 1, .3], ["tri", -1, .3]], attack: .28, lead: .3, loop: 1 }) },
   // The far lamp: a bell heard through a wood
   far: { rel: 1.2, after: 3, make: (sr, f) => ({ data: ring(sr, f, [[1, 1, 1.4], [2.002, .1, .5], [.5, .12, 1.2]], 3, .03) }) },
@@ -45,9 +45,8 @@ export const DRUMS = {
   block: sr => ring(sr, 820, [[1, 1, .03], [1.52, .5, .02], [2.7, .2, .01]], .16, .001), clap: sr => { const o = hiss(sr, .2, .2, .6, .045, 16); for (const s of [.011, .021]) { const k = Math.round(s * sr); for (let i = o.length - 1; i >= k; i--) o[i] += o[i - k] * .5; } return o; },
   crash: sr => add(hiss(sr, 1.3, .45, .9, .33, 17), ring(sr, 3110, [[1, .1, .3], [1.34, .1, .25], [1.71, .08, .2]], 1.3), .5),
 };
-const even = m => Math.round(m / 2) * 2;
-/** Which sample a note uses: every second semitone is made, the ones between play it a touch faster. */
-export const sampleOf = (voice, midi) => DRUMS[voice] ? { key: voice, rate: 1 } : { key: voice + ":" + even(midi), rate: 2 ** ((midi - even(midi)) / 12) };
+/** Which sample a note uses. Every semitone has its own: a sample played at its own speed costs a browser less than half of a stretched one. */
+export const sampleOf = (voice, midi) => DRUMS[voice] ? voice : voice + ":" + midi;
 /** Makes the sample for a key, at an even level. */
 export function makeSample(key, sr) {
   const [v, m] = key.split(":"); if (DRUMS[v]) { const data = DRUMS[v](sr), p = peak(data); for (let i = 0; i < data.length; i++) data[i] /= p; return { data }; }

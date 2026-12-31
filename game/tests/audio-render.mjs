@@ -4,9 +4,9 @@ export const SR = 32000; const kept = new Map(); export const sample = k => { le
 export function render(name, { seconds, parts, from = 0 } = {}) {
   const c = compile(name), len = seconds ?? c.seconds + (c.once ? 1.5 : 0), n = Math.ceil(len * SR), L = new Float32Array(n), R = new Float32Array(n), E = new Float32Array(n);
   for (const e of notes(c)) {
-    if (e.t - from >= len) break; if (e.t < from || parts && !parts.includes(e.part)) continue; const { key, rate } = sampleOf(e.voice, e.midi), s = sample(key), v = VOICES[e.voice], d = s.data, s0 = Math.round((e.t - from) * SR);
+    if (e.t - from >= len) break; if (e.t < from || parts && !parts.includes(e.part)) continue; const key = sampleOf(e.voice, e.midi), s = sample(key), v = VOICES[e.voice], d = s.data, s0 = Math.round((e.t - from) * SR);
     const hold = v ? (v.hold ? e.len : e.len * v.after) : 9, rel = v ? v.rel : .02, end = Math.min(n - s0, Math.ceil((hold + rel) * SR)), a = (e.pan + 1) * Math.PI / 4, gl = Math.cos(a) * e.vel, gr = Math.sin(a) * e.vel, H = hold * SR, Q = rel * SR, l0 = s.loop && s.loop[0] * SR, l1 = s.loop && s.loop[1] * SR; let p = 0;
-    for (let i = 0; i < end; i++) { if (s.loop) { if (p >= l1) p -= l1 - l0; } else if (p >= d.length - 1) break; const k = p | 0, y = d[k], z = d[k + 1] ?? d[Math.round(l0) + k + 1 - d.length] ?? 0; let x = y + (z - y) * (p - k); if (i > H) x *= 1 - (i - H) / Q; L[s0 + i] += x * gl; R[s0 + i] += x * gr; E[s0 + i] += x * e.vel * e.wet; p += rate; }
+    for (let i = 0; i < end; i++) { if (s.loop) { if (p >= l1) p -= l1 - l0; } else if (p >= d.length - 1) break; const k = p | 0, y = d[k], z = d[k + 1] ?? d[Math.round(l0) + k + 1 - d.length] ?? 0; let x = y + (z - y) * (p - k); if (i > H) x *= 1 - (i - H) / Q; L[s0 + i] += x * gl; R[s0 + i] += x * gr; E[s0 + i] += x * e.vel * e.wet; p++; }
   }
   const D = Math.round(c.echo[0] * SR), wet = c.echo[1], one = new Float32Array(n), two = new Float32Array(n); let lp = 0; const k = 1 - Math.exp(-2 * Math.PI * ECHO.cut / SR);
   for (let i = 0; i < n; i++) { const x = (i >= D ? E[i - D] + two[i - D] * ECHO.back : 0); lp += (x - lp) * k; one[i] = lp; two[i] = i >= D ? one[i - D] : 0; L[i] += (one[i] * .8 + two[i] * .3) * wet; R[i] += (one[i] * .3 + two[i] * .8) * wet; }
