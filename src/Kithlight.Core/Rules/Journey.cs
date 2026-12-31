@@ -22,6 +22,8 @@ public sealed class JourneyState
     public HashSet<int> Chapters { get; set; } = new();
     /// <summary>Seconds played at the current step without getting any further, by quest id. -1: it can be done, and needs no other way.</summary>
     public Dictionary<string, int> Waited { get; set; } = new();
+    /// <summary>Side quests Tallow has already mentioned.</summary>
+    public HashSet<string> Told { get; set; } = new();
     /// <summary>Where the story began for this Keeper, see Story.HomeOf. Empty until it has.</summary>
     public string Home { get; set; } = "";
     /// <summary>Has stood in the old lands. Until then nobody is kept from teleporting there.</summary>
@@ -195,7 +197,7 @@ public static class Journey
     /// <summary>Mends a state that was damaged, or written by another version with other quests. What it doesn't know it leaves alone.</summary>
     public static void Repair(SaveData d)
     {
-        var j = d.Journey ??= new(); j.Under ??= new(); j.Counts ??= new(); j.Finished ??= new(); j.Chapters ??= new(); j.Waited ??= new(); j.Checkpoints ??= new(); j.Areas ??= new(); j.Tracked ??= ""; j.Home ??= "";
+        var j = d.Journey ??= new(); j.Under ??= new(); j.Counts ??= new(); j.Finished ??= new(); j.Chapters ??= new(); j.Waited ??= new(); j.Told ??= new(); j.Checkpoints ??= new(); j.Areas ??= new(); j.Tracked ??= ""; j.Home ??= "";
         foreach (var k in j.Under.Keys.Where(j.Finished.Contains).ToList()) j.Under.Remove(k); foreach (var q in Book.Quests.Where(q => !q.Side && j.Chapters.Contains(q.Chapter))) j.Under.Remove(Id(q));
         foreach (var k in j.Under.Keys.ToList()) j.Under[k] = Math.Max(0, j.Under[k]); foreach (var k in j.Counts.Keys.ToList()) j.Counts[k] = Math.Max(0, j.Counts[k]);
     }
