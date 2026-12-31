@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>A corner of the town</title><style>body{margin:0;background:#1d1626;display:flex;flex-direction:column;gap:6px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script><div id="v"></div>
+<script type="module">
+import { view } from './places-view.js';
+const rows = ['gggggggggggggggggggggggggggg','gggggggggggggggggggggggggggg','ggggggggggggggggggggggggmggg','gggggggggggggggggggggggmmmgg','ggggggggggggggggggggggggmmgg','gggggggggggggggggggggggggggg','gggggggggggggggggggggggggggg','ggggggggggggggggggggggggpggg','ggggcccccccccgggggggggppppgg','pppccccccccccccccccpppppgggg','ppppcccccccccccccpppppgggggg','pppppccccccccccppppggggggggg','gggpppcccccppppppggggggggggg','gggggggppppppgggggggggmmgggg','ggggggggppppggggggggmmmmmggg','gggggggggpppgggggggggmmmgggg','ggggggggppppgggggggggggggggg'], L = { g:'grass', p:'path', c:'cobble', m:'meadow' };
+const props = [{ kind:'house-rest', x:7.5, z:5 }, { kind:'tree-great', x:18.5, z:7.4 }, { kind:'lamp-dead', x:13.4, z:9.6, lit:true }, { kind:'figure', x:8.6, z:9.6 }, { kind:'figure', x:14.6, z:10.6 }, { kind:'bush', x:12.2, z:7.6, seed:1 }, { kind:'bush', x:1.9, z:7.8, seed:0 }, { kind:'bush', x:22.8, z:5.6, seed:2 }];
+for (let i = 0; i < 6; i++) props.push({ kind:'fence', x:14.5 + i, z:13.5, seed:i % 3 }); for (let i = 0; i < 4; i++) props.push({ kind:'fence', x:2.5 + i, z:14, seed:i % 3 });
+for (const [x, z, s] of [[15.3,12.8,0],[16.6,12.9,1],[18,12.7,2],[19,13,3],[3,13.3,4],[4.4,13.4,5],[5.6,13.2,0],[11.6,8,1],[22,12,2],[23.4,13.2,0]]) props.push({ kind:'flowers', x, z, seed:s });
+const map = { w:28, h:17, at:(x, z) => L[rows[z][x]], props };
+for (const time of ['day', 'dusk']) view(document.getElementById('v'), map, { time, scale:3, w:1920, h:1017, cx:13.5, cz:6.3 });
+</script>
