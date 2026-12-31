@@ -1,5 +1,5 @@
 """Outfit 5, the Quarryman: a wide leather apron that flares to the knee, cloth wound round the waist, sleeves rolled over bare forearms, short thick gloves,
-and a great stone hammer slung across the back, its head over the lantern shoulder."""
+and a great stone hammer slung across the back, its head over the right shoulder, away from the lantern."""
 from cut import *
 GLOVES = "leather"
 def leg(b, g, side):
@@ -11,8 +11,8 @@ def arm(b, g, side):
     b.lay(F("leather", d + .02).tube([Q, tuple(e), tuple(e + (0, .9))], [1.7 * r, 1.9 * r, 1.55 * r])); band(b, E, Q, .82, 1.06, 2.15 * r, 1.85 * r, "leather", d + .04)
 def torso(b, g): trunk(b, g, "main", 6, 37)
 def _hammer(b, g):
-    """Handle from the right hip to past the left shoulder; a block of dressed iron on the end, banded, one face chipped."""
-    P, w = g.chest, g.sway * .35; lo, hi, k = dict(s=((-4.6, 37.5), (10.8, 19.8), 1), se=((-4.4, 37.5), (9.2, 20.0), .94), e=((-4.4, 39), (-6.6, 20.2), .82), ne=((4.6, 38), (-8.2, 20.2), .94), n=((5.6, 38), (-10.6, 19.8), 1))[g.face]
+    """Handle from the left hip to past the right shoulder, clear of the raised lantern; a block of dressed iron on the end, banded, one face chipped."""
+    P, w = g.chest, g.sway * .35; lo, hi, k = dict(s=((4.6, 37.5), (-10.8, 19.8), 1), se=((4.0, 37.5), (-9.4, 19.8), .94), e=((-4.4, 39), (-6.6, 20.2), .82), ne=((-4.4, 37.4), (8.8, 20.0), .94), n=((-5.2, 37.4), (10.6, 19.8), 1))[g.face]
     lo, hi = P((lo[0] + w, lo[1]))[0], P((hi[0] + w, hi[1]))[0]; v = np.array(hi) - lo; v = v / np.hypot(*v); n = np.array([-v[1], v[0]]); c = np.array(hi); at = lambda *q: [(*(c + v * a * k + n * s * k), *r) for a, s, *r in q]
     b.lay(F("leather", .08).tube([lo, mix(lo, hi, .5), tuple(c + v * 2.6 * k)], [.8, .8, .75])); b.lay(F("metal", .0, line=.42, shade=.2).shape(at((-2.2, -4.2, 1), (2.0, -4.4, 1), (2.6, -3.4), (2.5, 3.2), (2.0, 4.0, 1), (-2.2, 4.2, 1), (-2.5, 0)), 2.0, .9)); b.lay(F("metal", -.14, line=.2, shade=0).tube(at((-2.4, -1.1), (2.5, -1.1)), [.34, .34])); b.lay(F("metal", -.14, line=.2, shade=0).tube(at((-2.4, 1.2), (2.5, 1.2)), [.34, .34]))
 def _harness(b, g, back_):
@@ -21,7 +21,7 @@ def _harness(b, g, back_):
         for s in (-1, 1): b.lay(F("leather", .03 if s < 0 else 0, line=.36, shade=.18).tube(P((-s * 4.4 * k, 25), (0, 30.4), (s * 4.4 * k, 35.4)), [1.1] * 3))
 def back(b, g):
     _hammer(b, g)
-    if g.face in ("ne", "n"): X, Y = g.chest((.4 if g.face == "n" else .2, 29.4))[0]; b.lay(F("leather", .04, line=.36, shade=.16).tube([(X - 2.4, Y - .9), (X + 2.6, Y + 1.7)], [1.0, 1.0])); b.dab(X, Y - .6, "cddb\nd==b\nd==a\nbbba", BK)
+    if g.face in ("ne", "n"): X, Y = g.chest((.4 if g.face == "n" else .2, 29.4))[0]; b.lay(F("leather", .04, line=.36, shade=.16).tube([(X + 2.4, Y - .9), (X - 2.6, Y + 1.7)], [1.0, 1.0])); b.dab(X, Y - .6, "cddb\nd==b\nd==a\nbbba", BK)
 def _wrap(b, g):
     """Cloth wound twice round the waist, a narrow belt and a ring over it."""
     f, P = g.face, g.hips; a, e = dict(s=(-6, 6), se=(-5, 5.4), e=(-3.9, 4.1), ne=(-5.1, 5.6), n=(-5.6, 5.6))[f]; sag = .6 if f in ("s", "se") else 0; m = (a + e) / 2
