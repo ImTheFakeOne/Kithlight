@@ -1,11 +1,13 @@
-"""Outfit 4, the Courier: a short fitted jacket, soft boots over the knee, one heavy satchel, and a scarf that never quite catches up."""
+"""Outfit 4, the Courier: a short fitted jacket, soft tall boots turned down at the knee, one heavy satchel, and a scarf that never quite catches up."""
 from cut import *
 GLOVES = "leather"
-def leg(b, g, side): leg_boot(b, g, side, "trim", 0, -.02, 0, .24, .97)
+def leg(b, g, side):
+    leg_boot(b, g, side, "trim", .02, .0, 0, 0, .97); l = g.leg[side]; K, A, k, d = l["knee"], l["ankle"], l["r"], l["dim"]
+    b.lay(F("boot", d, line=.2, shade=0).tube([K, l["shin"](.34)], [2.3 * k, 2.12 * k]).fold([(K[0] - 2.2, K[1] + 2.6), (K[0] + 2, K[1] + 3.2)], .5, -.5).fold([(K[0] - 2.2, K[1] + 3.8), (K[0] + 2, K[1] + 4.2)], .5, .4)); band(b, K, A, -.10, .16, 2.7 * k, 2.85 * k, "leather", d + .02)
 def arm(b, g, side): sleeve_(b, g, side, "main", .95, .84); a = g.limb[side]; r = arm_k(g); band(b, a["elbow"], a["wrist"], .74, 1.06, 2.05 * r, 1.75 * r, "leather", a["dim"] + .02)
 def _tail(b, g, x, m):
     """Two ends of one long scarf: at rest they slip off the shoulder and hang, on the move they lift and stream."""
-    P, w = g.chest, g.sway; l = min(1., max(0, g.air - .1) * 1.15); D = lambda *r: P(*[(x + m * c, v) for c, v in r]); rest = ((0, 0), (4, -.5), (7.4, 1.3), (9, 5.4), (9.3, 10)); run = ((0, 0), (4, -.7), (7.6, .2), (10.8, -.6 - w * .8), (14, 1.2 + w * .8))
+    P, w = g.chest, g.sway; l = min(1., max(0, g.air - .1) * 1.15); D = lambda *r: P(*[(x + m * c, v) for c, v in r]); rest = ((0, 0), (4, -.5), (7.4, 1.3), (9, 5.4), (9.3, 10)); run = ((0, 0), (3.8, -1.1), (7.2, -.4 - w * .4), (10.2, 2.0 - w * .9), (12.6, 5.2 + w * .5))
     for k, br, y in ((.74, -.13, 1.7), (1, 0, 0)):
         q = [((u[0] * (1 - l) + v[0] * l) * k, 25.6 + y * (1 if i else .6) + (u[1] * (1 - l) + v[1] * l) * k) for i, (u, v) in enumerate(zip(rest, run))]
         f = F("trim", br, shade=.15).tube(D(*q), [1.5, 1.7, 1.85, 2.0, 2.15]); d = lambda o: D(*[(c - o * .5 * (1 - l), v + o * (.25 + .7 * l)) for c, v in q]); f.fold(d(.5), .5, -.75, 0).fold(d(-.7), .45, .45, 0); b.lay(f)
