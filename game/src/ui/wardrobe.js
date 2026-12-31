@@ -1,5 +1,6 @@
 // The Keeper you made, drawn by the kit. keeper comes from play/keeper-look.js, a look is { body, hair, beard, outfit, colours }. One pixel of the drawing is one pixel of the interface, or `scale` of them.
 import { makeCanvas } from './kit.js';
+import { put as fine, sizeOf } from './fine.js';
 export function createWardrobe(kit, keeper) {
   const wait = (x, y, w, h) => { for (let i = 0; i < 3; i++) kit.rect(x + (w >> 1) - 7 + i * 6, y + (h >> 1), 2, 2, 'earth4', Math.floor(kit.t * 4) % 3 === i ? 1 : .4); };
   const put = (c, x, y, s = 1) => kit.ctx.drawImage(c, Math.round(x), Math.round(y), c.width * s, c.height * s), chips = new Map();
@@ -14,7 +15,7 @@ export function createWardrobe(kit, keeper) {
     whole(look, x, y, w, h, o = {}) { const f = keeper.figure(look, 'idle', o.face ?? 's', 0); kit.clip(x, y, w, h, () => { if (f) put(f.canvas, x + (w >> 1) - f.x, y + Math.max(h - 6 - f.y, 10 - f.head[1])); else wait(x, y, w, h); }); return !!f; },
     face(look, x, y, mood = 'plain') { const c = keeper.face(look, mood); if (c) put(c, x, y); return !!c; },
     /** The middle of the face, for a small frame. */
-    closeUp(look, x, y, w, h, mood) { const c = keeper.face(look, mood), s = kit.ink > 1 ? .5 : 1; if (c) kit.clip(x, y, w, h, () => put(c, x + Math.round((w - c.width * s) / 2), y + Math.round(h * .5 - c.height * s * .46), s)); else W.head(look, x, y, w, h); return true; },
+    closeUp(look, x, y, w, h, mood) { const c = keeper.face(look, mood), d = c && { w: c.width, h: c.height, foot: [0, 0], dense: 2 }; if (c) kit.clip(x, y, w, h, () => { const z = sizeOf(d); fine(kit.ctx, c, d, 0, 0, x + Math.round((w - z.w) / 2), y + Math.round(h * .5 - z.h * .46), kit.ink); }); else W.head(look, x, y, w, h); return true; },
     /** A colour to choose: its light, its middle and its shade. */
     chip(zone, name, x, y, w, h) {
       const k = `${zone}|${name}|${w}|${h}`; let c = chips.get(k); if (!c) {
