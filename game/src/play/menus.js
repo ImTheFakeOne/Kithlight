@@ -40,7 +40,7 @@ export function* shop(game, d) {
 /** A new skill and no room for it. Gives the place to forget, or -1. */
 export function* learn(game, kith, move) { const a = yield* game.ask("learn", { kith, move: getMove(move), name: displayName(kith) }); game.hide("learn"); return a.do === "forget" ? a.index : -1; }
 export function* title(game) {
-  let extra = {}; game.tune(1); game.dark = 0;
+  let extra = {}; game.mode = "title"; game.tune(1); if (!game.player) yield* game.backdrop(); game.dark = 0;
   for (;;) {
     const saves = game.saves.list(), last = saves.reduce((b, d, i) => d && (b < 0 || d.saved > saves[b].saved) ? i : b, -1), a = yield* game.ask("title", { saves, last, kept: game.saves.kept, settings: game.settings, ...extra }); extra = {};
     if (a.do === "new") { const slot = a.slot ?? Math.max(0, saves.findIndex(d => !d)), who = yield* maker(game); if (!who) continue; game.saves.clear(slot); yield* game.darken(.5); game.hide("title"); game.hide("maker"); return yield* game.play(fresh(cleanName(who.name) || "Keeper", who.look), slot); }

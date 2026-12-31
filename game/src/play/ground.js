@@ -44,11 +44,11 @@ export class Ground {
     // Walking straight at a corner: slip round it instead of stopping.
     if (hit && went < want * .35 && (Math.abs(dx) < want * .3 || Math.abs(dz) < want * .3)) {
       const side = Math.abs(dx) < Math.abs(dz) ? [1, 0] : [0, 1], ux = dx / want, uz = dz / want;
-      for (const s of [1, -1]) if ([.2, .35, .5].some(w => this.clear(b, b.x + side[0] * s * w + ux * .3, b.z + side[1] * s * w + uz * .3))) { b.x += side[0] * s * want * .75; b.z += side[1] * s * want * .75; this.push(b, others); b.y = this.y(b.x, b.z); went = Math.hypot(b.x - x0, b.z - z0); break; }
+      for (const s of [1, -1]) if ([.2, .35, .5, .65].some(w => this.clear(b, b.x + side[0] * s * w + ux * .3, b.z + side[1] * s * w + uz * .3, others))) { b.x += side[0] * s * want * .75; b.z += side[1] * s * want * .75; this.push(b, others); b.y = this.y(b.x, b.z); went = Math.hypot(b.x - x0, b.z - z0); break; }
     }
     return went;
   }
-  clear(b, x, z) { if (!this.openAt(Math.floor(x), Math.floor(z)) || Math.abs(this.y(x, z) - b.y) > STEP) return false; const t = { x, z, r: b.r, y: this.y(x, z) }; this.push(t); return Math.hypot(t.x - x, t.z - z) < .02; }
+  clear(b, x, z, others) { if (!this.openAt(Math.floor(x), Math.floor(z)) || Math.abs(this.y(x, z) - b.y) > STEP) return false; const t = { x, z, r: b.r, y: this.y(x, z) }; this.push(t, others?.filter(o => o !== b)); return Math.hypot(t.x - x, t.z - z) < .02; }
   /** Where you would land if you hopped off the edge in front of you, or null. */
   landing(b, dx, dz) {
     for (const d of [1, 1.35, 1.7]) { const x = b.x + dx * d, z = b.z + dz * d, X = Math.floor(x), Z = Math.floor(z); if (!this.openAt(X, Z) || !this.walk.free(X, Z)) continue; const y = this.y(x, z), fall = b.y - y; if (fall < .9 || fall > 2.2) continue; const t = { x, z, y, r: b.r }; this.push(t); if (Math.hypot(t.x - x, t.z - z) > .35 || !this.reach(t.x, t.z)) continue; return { x: t.x, z: t.z, y: this.y(t.x, t.z) }; }
