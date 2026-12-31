@@ -15,6 +15,7 @@ function turf(p, r, o = {}) {
   for (const [x, y] of spots(r, 14, 12)) p.set(x, y, G[4]);
 }
 const FL = { white: [0xfff7d6, 0xffbd4a, 0xdcd3b8], rose: [0xee8ba8, 0xffe88c, 0xc2528a], blue: [0xc5a5e3, 0xfff7d6, 0x8f6cc4], gold: [0xffe88c, 0xf58432, 0xffbd4a] };
+const CLOVER = [['.a.a.', 'aabaa', '.bcb.', '.aca.', '..b..'], ['aa.', 'aab', '.bc'], ['.aa.', 'abba', '.bc.']];
 const bloom = (p, x, y, k, big) => { const c = FL[k]; big ? p.stamp(x, y, ['.a.', 'aba', '.c.'], { a: c[0], b: c[1], c: c[2] }) : p.stamp(x, y, ['aa', 'ac'], { a: c[0], c: c[2] }); p.set(x + 1, y + (big ? 3 : 2), G[2]); };
 function pebbles(p, r, n, gap, c) { for (const [x, y] of spots(r, n, gap)) { const w = r.int(2, 4); p.rect(x, y, w, 1, c[1]); p.rect(x - (w > 2 ? 1 : 0), y + 1, w + (w > 2 ? 2 : 0), 1, c[0]); p.rect(x, y + 2, w, 1, c[2]); } }
 function streaks(p, r, n, c, a = 4, b = 10) { for (const [x, y] of spots(r, n, 7)) { const w = r.int(a, b); p.rect(x, y, w, 1, c); if (w > 6) p.rect(x + 2, y + 1, w - 4, 1, c); } }
@@ -64,7 +65,7 @@ export function paintGround({ w, h, at, seed = 1 }) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const cx = Math.floor(x / 24), cz = Math.floor(y / 24), here = C(cx, cz); let v = here;
     if (!hard(here)) { // corners round off and lines wander: sample a soft blob of the neighbourhood
       const a = C(cx - 1, cz), b = C(cx + 1, cz), c = C(cx, cz - 1), d = C(cx, cz + 1); if (a !== here || b !== here || c !== here || d !== here || C(cx - 1, cz - 1) !== here || C(cx + 1, cz - 1) !== here || C(cx - 1, cz + 1) !== here || C(cx + 1, cz + 1) !== here) {
-        const jx = (n1(x / 13, y / 13) - .5) * 13 + (n2(x / 5, y / 5) - .5) * 5, jy = (n2(x / 13 + 9, y / 13) - .5) * 13 + (n1(x / 5, y / 5 + 9) - .5) * 5, X = (x + .5 + jx) / 24, Y = (y + .5 + jy) / 24, votes = new Map(); const X0 = Math.floor(X - .5), Y0 = Math.floor(Y - .5), fu = X - .5 - X0, fv = Y - .5 - Y0;
+        const jx = (n1(x / 46, y / 46) - .5) * 26 + (n2(x / 11, y / 11) - .5) * 3, jy = (n2(x / 46 + 9, y / 46) - .5) * 26 + (n1(x / 11, y / 11 + 9) - .5) * 3, X = (x + .5 + jx) / 24, Y = (y + .5 + jy) / 24, votes = new Map(); const X0 = Math.floor(X - .5), Y0 = Math.floor(Y - .5), fu = X - .5 - X0, fv = Y - .5 - Y0;
         for (const [i, j, q] of [[0, 0, (1 - fu) * (1 - fv)], [1, 0, fu * (1 - fv)], [0, 1, (1 - fu) * fv], [1, 1, fu * fv]]) { let k = C(X0 + i, Y0 + j); if (hard(k)) k = here; votes.set(k, (votes.get(k) || 0) + q); } let best = -1; for (const [k, q] of votes) if (q > best) { best = q; v = k; } } }
     own[y * W + x] = v; }
   const pics = names.map(n => (PAINT[n] || PAINT.grass).map((_, k) => groundPix(n, k)));
@@ -75,8 +76,13 @@ export function paintGround({ w, h, at, seed = 1 }) {
     if (SOFT.has(n)) { if ((dn < me && dn >= 0)) out.set(x, y, G[1]); else if (rk(x, y + 2) < me && rk(x, y + 2) >= 0) out.set(x, y, G[2]); else if ((lf < me && lf >= 0) || (rt < me && rt >= 0)) out.set(x, y, G[2]); else if (up < me && up >= 0) out.set(x, y, G[4]); }
     else if (up > me && up < 20 && SOFT.has(nm(x, y - 1))) out.set(x, y, shade(out.get(x, y))); else if (rk(x, y - 2) > me && rk(x, y - 2) < 20 && SOFT.has(nm(x, y - 2)) && (x + y) % 2) out.set(x, y, shade(out.get(x, y)));
     else if (n === 'cobble' && ((dn < me && dn >= 0) || (rt < me && rt >= 0))) out.set(x, y, T[1]); }
-  const r = rng(seed + 99); // tufts and stray stones along the borders
-  for (let i = 0; i < W * H / 260; i++) { const x = r.int(3, W - 8), y = r.int(5, H - 6), a = nm(x, y), b = nm(x + 2, y + 5); if (!a || !b || a === b) continue; if (SOFT.has(a) && !SOFT.has(b) && RANK[b] < 20 && RANK[b] > 1) out.stamp(x, y + 1, r.pick(BLADES), { a: G[4], b: G[3], c: G[2] }, r.chance(.5)); else if (SOFT.has(b) && !SOFT.has(a) && RANK[a] > 1 && RANK[a] < 20) out.stamp(x, y + 3, r.pick(BLADES), { a: G[4], b: G[3], c: G[2] }, r.chance(.5)); }
+  const r = rng(seed + 99), soft = (x, y) => SOFT.has(nm(x, y)), rim = (x, y) => { const b = nm(x, y); return b && !SOFT.has(b) && RANK[b] < 20 && RANK[b] > 1; }, blade = (x, y, d) => out.stamp(x, y, r.pick(BLADES), d ? { a: G[3], b: G[2], c: G[1] } : { a: G[4], b: G[3], c: G[2] }, r.chance(.5));
+  // long grass, clover and flowers gather in patches; between them it stays calm
+  for (let i = 0; i < W * H / 46; i++) { const x = r.int(3, W - 8), y = r.int(3, H - 7); if (nm(x, y) !== 'grass' || nm(x + 5, y + 4) !== 'grass') continue; const q = n1(x / 64 + 3, y / 52), k = n2(x / 40 + 20, y / 34);
+    if (q > .68) blade(x, y, r.chance(.72)); else if (k > .74 && i % 2) { const c = r.pick(CLOVER); out.stamp(x, y, c, { a: G[4], b: G[3], c: G[2] }); if (r.chance(.12)) bloom(out, x + 1, y - 1, 'white'); } else if (q < .2 && i % 5 === 0) bloom(out, x, y, k > .5 ? 'white' : 'gold'); }
+  // grass hangs over the rims, small stones lie along them
+  for (let y = 4; y < H - 6; y++) for (let x = 4; x < W - 7; x++) { if (!soft(x, y)) { if (rim(x, y) && r.chance(.014) && (soft(x, y - 5) || soft(x - 5, y) || soft(x + 6, y) || soft(x, y + 5)) && nm(x, y) !== 'field') { const t = nm(x, y) === 'cobble' ? 0 : 1, w = r.int(2, 4); out.rect(x, y, w, 1, T[4 - (t ^ 1)]); out.rect(x - 1, y + 1, w + 1, 1, T[3 - (t ^ 1)]); out.rect(x, y + 2, w, 1, T[1]); } continue; }
+    if (n3(x / 38, y / 38 + 30) < .5) continue; if (rim(x, y + 2) && r.chance(.3)) blade(x - 2, y + r.int(0, 2), r.chance(.3)); else if (rim(x, y - 2) && r.chance(.2)) blade(x - 2, y - 3, r.chance(.4)); else if ((rim(x + 2, y) || rim(x - 2, y)) && r.chance(.13)) blade(x - 2, y - 2, r.chance(.4)); }
   return out.canvas();
 }
 const DARK = new Map(); for (const k of ['path', 'stone', 'brown', 'water']) R[k].forEach((c, i) => DARK.set(c, R[k][Math.max(0, i - 1)])); DARK.set(P[0], E[1]);
