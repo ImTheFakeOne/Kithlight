@@ -172,7 +172,7 @@ export class Stage {
     else { if (e.status !== 'None') this.fx.land(FX[e.status] ?? 'None', 1, f.where, 1); this.audio.play(e.status !== 'None' ? e.status : 'hit-weak', { pan: this.pan(e.side), volume: .7 }); }
     yield next?.kind === 'Damage' && move && next.moveKey === e.moveKey ? .07 : next?.kind === 'Faint' ? .2 : move ? .3 : .24;
   }
-  *shift(e, f, next) { this.say(e.text); f?.see(e.view); const up = e.value > 0; if (f && e.value) { this.fx.lift(f.where, up, up ? GOOD : POOR, Math.abs(e.value) * 2); this.fx.word(f.where, `${SHORT[e.stat]} ${up ? '+' : ''}${e.value}`, up ? '#d6e27e' : '#c5a5e3', { up: next?.kind === 'StatChange' && next.side === e.side && next.slot === e.slot ? 9 : 0, dur: .9 }); this.audio.play(up ? 'boost' : 'drop', { pan: this.pan(e.side) }); } yield next?.kind === 'StatChange' ? .12 : .28; }
+  *shift(e, f, next) { this.say(e.text); f?.see(e.view); const up = e.value > 0; if (f && e.value) { this.fx.lift(f.where, up, up ? GOOD : POOR, Math.abs(e.value) * 2); this.fx.word(f.where, `${SHORT[e.stat]} ${up ? '+' : ''}${e.value}`, up ? '#d6e27e' : '#fbc6c4', { up: next?.kind === 'StatChange' && next.side === e.side && next.slot === e.slot ? 9 : 0, dur: .9 }); this.audio.play(up ? 'boost' : 'drop', { pan: this.pan(e.side) }); } yield next?.kind === 'StatChange' ? .12 : .28; }
   *blocked(e, f) {
     this.say(e.text); if (!f) { yield .3; return; } f.see(e.view); if (e.status === 'Veiled') { this.fx.word(f.where, 'Missed', '#fff7d6'); this.audio.play('guard', { pan: this.pan(e.side) }); yield* this.move(.3, t => { f.ox = Math.sin(t * Math.PI) * .5 * (f.side ? 1 : -1); f.sprite.alpha = 1 - Math.sin(t * Math.PI) * .7; }, 'line'); f.ox = 0; f.sprite.alpha = 1; return; }
     const cold = f.conds.some(c => c.status === 'Frozen'); this.fx.land(cold ? 'Ice' : 'Mind', 1, f.where, 1); yield* this.move(.28, t => { f.ox = Math.sin(t * 30) * .05; }, 'line'); f.ox = 0;
@@ -208,22 +208,25 @@ export class Stage {
   }
   *growth(after) {
     const rows = after.filter(x => x.kind === 'Xp').map(x => ({ team: x.team, kith: x.kith, from: x.from, to: x.to, gain: x.value, xp: x.from.xp, level: x.from.level, species: after.find(y => y.kind === 'Grown' && y.kith === x.kith)?.species.from ?? x.kith.species, flash: 0 }));
+    // A new form is fetched while the bars fill, and plates keep up with whoever grows.
+    for (const x of after) if (x.kind === 'Grown') this.add({ sheet: 'kith/' + x.species.to, x: this.ground.x, z: this.ground.z }).hidden = true;
+    const renew = x => { const f = this.sides[0].find(q => q && q.view.teamIndex === x.team); if (!f) return; const k = x.kith, max = x.stats ? x.stats.to[0] : f.view.maxHp; f.view = { ...f.view, name: displayName(k), level: k.level, maxHp: Math.max(max, k.hp), hp: k.hp }; f.aim('hp', k.hp); };
     if (rows.length) { this.xp = rows; this.lines = []; yield .22; const ups = rows.reduce((n, x) => Math.max(n, x.to.level - x.from.level), 0); let beep = 0, before = rows.map(x => x.level); const dur = .75 + Math.min(3, ups) * .25; this.tween(dur, t => { rows.forEach((x, i) => { x.xp = x.from.xp + (x.to.xp - x.from.xp) * t; while (x.level < x.to.level && x.xp >= xpForLevel(x.species, x.level + 1)) x.level++; if (t >= 1) x.level = x.to.level; if (x.level > before[i]) { before[i] = x.level; x.flash = this.time; this.audio.play('level-up'); } }); if (this.time - beep > .06) { beep = this.time; this.audio.play('xp', { pitch: 1 + t }); } }, 'both'); yield dur + .25; }
     for (const x of after) {
       const row = rows.find(r => r.kith === x.kith); if (x.kind === 'Xp') continue;
-      if (x.kind === 'LevelUp') { if (row) { row.stats = x.stats; row.shown = this.time; } this.audio.play('level-up'); yield* this.tell(x.text, this.battle.fought.has(x.team) ? .9 : .35); if (row) row.stats = null; }
+      if (x.kind === 'LevelUp') { renew(x); if (row) { row.stats = x.stats; row.shown = this.time; } this.audio.play('level-up'); yield* this.tell(x.text, this.battle.fought.has(x.team) ? .9 : .35); if (row) row.stats = null; }
       else if (x.kind === 'Learned') { this.audio.play('new-skill'); yield* this.tell(x.text, .8); }
       else if (x.kind === 'MovesFull') { this.audio.play('new-skill'); const keep = this.xp; this.xp = null; const n = this.pilot ? this.pilot(this, x) : yield* this.menu.forget(x.kith, x.move); this.xp = keep; if (Number.isInteger(n) && n >= 0 && n < 4) { const old = getMove(x.kith.moves[n]).name; x.kith.moves[n] = x.move; yield* this.tell(`${displayName(x.kith)} forgets ${old}, and learns ${getMove(x.move).name}.`, .7); } }
-      else if (x.kind === 'Grown') { this.xp = null; yield* this.grow(x); this.xp = rows; if (row) row.species = x.species.to; }
+      else if (x.kind === 'Grown') { this.xp = null; yield* this.grow(x, renew); this.xp = rows; if (row) row.species = x.species.to; }
       else { if (x.kind === 'Sigil') { this.audio.play('new-skill'); if (this.me) this.fx.ringOut(() => this.spotOf(this.me), WARM, 40, .8); } yield* this.tell(x.text, .6); }
     }
     this.xp = null; if (rows.length) yield .15;
   }
   spotOf(o, tall = 38) { const q = this.engine.project(o.x, this.engine.heightAt(o.x, o.z), o.z, {}); return { x: q.x, y: q.y, mid: tall / 2 }; }
-  *grow(x) {
+  *grow(x, renew) {
     let f = this.sides[0].find(q => q && this.battle.activeIndex(0, q.slot) === x.team); if (!f) { const slot = this.sides[0][0] ? this.ground.own[1] && !this.sides[0][1] ? 1 : -1 : 0; if (slot < 0) { this.audio.play('grow'); yield* this.tell(x.text, .9); return; } const v = { ...this.battle.view(0, 0) ?? {}, species: x.species.from, hp: 1, stamina: 1, conditions: [], teamIndex: -9 }; f = this.sides[0][slot] = new Fighter(this, 0, slot, v, this.ground.own[slot]); f.sprite.alpha = 0; yield* this.move(.2, t => { f.sprite.alpha = t; }); }
     this.audio.play('grow'); this.audio.duck(.5, 1.6); this.shine(f, '#fff7d6', 1.3, 1.8, 7); for (let k = 0; k < 7; k++) { f.sprite.flash = 1; this.fx.glow(f.where, WARM, .4); yield .16 - k * .015; f.sprite.flash = k < 6 ? 0 : 1; yield .1 - k * .012; }
-    f.sprite.setSheet?.('kith/' + x.species.to); f.sp = getSpecies(x.species.to); f.tall = 22 + f.sp.height * 17; this.fx.ringOut(f.where, WARM, 52, .7); this.burst('motes', f, { count: 30 }); this.engine.flash?.(.3, '#fff7d6'); this.bump(2); yield .12; this.engine.flash?.(0); yield* this.move(.25, t => { f.sprite.flash = 1 - t; }); this.audio.kith(x.species.to); f.sprite.play('attack'); yield* this.tell(x.text, 1.1);
+    f.sprite.setSheet?.('kith/' + x.species.to); f.sized = false; renew(x); f.sp = getSpecies(x.species.to); f.tall = 22 + f.sp.height * 17; this.fx.ringOut(f.where, WARM, 52, .7); this.burst('motes', f, { count: 30 }); this.engine.flash?.(.3, '#fff7d6'); this.bump(2); yield .12; this.engine.flash?.(0); yield* this.move(.25, t => { f.sprite.flash = 1 - t; }); this.audio.kith(x.species.to); f.sprite.play('attack'); yield* this.tell(x.text, 1.1);
   }
 
   // --- Painting ---
