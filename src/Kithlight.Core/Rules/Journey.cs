@@ -22,6 +22,14 @@ public sealed class JourneyState
     public HashSet<int> Chapters { get; set; } = new();
     /// <summary>Seconds played at the current step without getting any further, by quest id. -1: it can be done, and needs no other way.</summary>
     public Dictionary<string, int> Waited { get; set; } = new();
+    /// <summary>However few chapters are done, kith can grow this far: what a Keeper from before the story already had.</summary>
+    public int Floor { get; set; }
+    /// <summary>Chapters were skipped because of sigils, so some people of the story are still strangers.</summary>
+    public bool Skipped { get; set; }
+    /// <summary>People of the story this Keeper has talked to.</summary>
+    public HashSet<string> Met { get; set; } = new();
+    /// <summary>The land where no airship or ferry would take them, or 0. Until they get away from it, the story comes to them.</summary>
+    public uint Ashore { get; set; }
     /// <summary>Side quests Tallow has already mentioned.</summary>
     public HashSet<string> Told { get; set; } = new();
     /// <summary>Where the story began for this Keeper, see Story.HomeOf. Empty until it has.</summary>
@@ -77,7 +85,9 @@ public static class Journey
     /// <summary>The chapter being told: the first that isn't finished. Null when the written story is over.</summary>
     public static Chapter? Current(SaveData d) { foreach (var c in Book.Chapters) if (!d.Journey.Chapters.Contains(c.Number)) return c; return null; }
     /// <summary>How far kith can grow right now. It goes by how many chapters are finished, so that a Keeper who once earned sigils out of order keeps the limit they had.</summary>
-    public static int LevelCap(SaveData d) => CapAfter(Book.Chapters.Count(c => d.Journey.Chapters.Contains(c.Number)));
+    public static int LevelCap(SaveData d) => Math.Max(d.Journey.Floor, CapAfter(Book.Chapters.Count(c => d.Journey.Chapters.Contains(c.Number))));
+    /// <summary>The chapter whose end lets kith grow further, or null when nothing holds them back. Nearly always the one being told.</summary>
+    public static Chapter? LiftedBy(SaveData d) { int cap = LevelCap(d), done = Book.Chapters.Count(c => d.Journey.Chapters.Contains(c.Number)); foreach (var c in Book.Chapters) if (!d.Journey.Chapters.Contains(c.Number) && CapAfter(++done) > cap) return c; return null; }
     static int CapAfter(int done) => done < Book.Chapters.Length ? Book.Chapters[done].LevelCap : OpenCap;
     public static Travel Opened(SaveData d) { if (Current(d) is null) return Travel.All; var t = Travel.None; foreach (var c in Book.Chapters) if (d.Journey.Chapters.Contains(c.Number)) t |= c.Opens; return t; }
     /// <summary>The chapter whose end opens a way of travelling, or null if none does.</summary>
@@ -158,7 +168,8 @@ public static class Journey
         {
             // Whoever a step names may have come to meet the player, so it matters who it was and not where.
             StepKind.Talk => s.Target == x.Target, StepKind.Bring => Person(s) == x.Target, StepKind.BeatRival => Person(s) != "" ? Person(s) == x.Target : here,
-            StepKind.Befriend when s.Target == "starter" => false, StepKind.Win or StepKind.Befriend or StepKind.Watch => here && Suits(s.Target, x.Species), StepKind.Reach => here && Plain(s.At.Place) == Plain(x.Target), _ => here,
+            StepKind.Befriend when s.Target == "starter" => false, StepKind.Win or StepKind.Befriend or StepKind.Watch => here && Suits(s.Target, x.Species), StepKind.Reach => here && Plain(s.At.Place) == Plain(x.Target),
+            StepKind.Rest => here && (s.At.Place == "" || x.Target == "" || Plain(s.At.Place) == Plain(x.Target)), _ => here,
         };
     }
     /// <summary>Who a step is about, or "": the one to talk to, bring something to or beat.</summary>
@@ -189,15 +200,17 @@ public static class Journey
     public static void Within(SaveData d, Quest q) => d.Journey.Waited[Id(q)] = -1;
 
     // --- Saves ---
-    /// <summary>For a Keeper from before the story. The prologue is behind them, every sigil counts as its chapter done, and nothing they have changes. Their next step is the first quest of the first chapter they haven't done.</summary>
+    /// <summary>For a Keeper from before the story. Nothing they have changes, and their kith can grow as far as before. Every sigil counts as its chapter done, and then the prologue is behind them too.
+    /// Without any sigil they are told the story from the beginning, only that they needn't choose a first companion: they have one.</summary>
     public static void Credit(SaveData d)
     {
-        if (!d.Started && d.Sigils == 0) return; foreach (var c in Book.Chapters) if (c.Elder < 0 ? c.Number <= 0 : d.HasSigil(c.Elder)) d.Journey.Chapters.Add(c.Number); d.Journey.Returning = true;
+        if (!d.Started && d.Sigils == 0) return; var j = d.Journey; bool any = d.SigilCount > 0; if (any) foreach (var c in Book.Chapters) if (c.Elder < 0 ? c.Number <= 0 : d.HasSigil(c.Elder)) j.Chapters.Add(c.Number);
+        j.Returning = true; j.Skipped = any; j.Floor = Math.Max(j.Floor, CapAfter(d.SigilCount + 1));
     }
     /// <summary>Mends a state that was damaged, or written by another version with other quests. What it doesn't know it leaves alone.</summary>
     public static void Repair(SaveData d)
     {
-        var j = d.Journey ??= new(); j.Under ??= new(); j.Counts ??= new(); j.Finished ??= new(); j.Chapters ??= new(); j.Waited ??= new(); j.Told ??= new(); j.Checkpoints ??= new(); j.Areas ??= new(); j.Tracked ??= ""; j.Home ??= "";
+        var j = d.Journey ??= new(); j.Under ??= new(); j.Counts ??= new(); j.Finished ??= new(); j.Chapters ??= new(); j.Waited ??= new(); j.Told ??= new(); j.Met ??= new(); j.Floor = Math.Clamp(j.Floor, 0, OpenCap); j.Checkpoints ??= new(); j.Areas ??= new(); j.Tracked ??= ""; j.Home ??= "";
         foreach (var k in j.Under.Keys.Where(j.Finished.Contains).ToList()) j.Under.Remove(k); foreach (var q in Book.Quests.Where(q => !q.Side && j.Chapters.Contains(q.Chapter))) j.Under.Remove(Id(q));
         foreach (var k in j.Under.Keys.ToList()) j.Under[k] = Math.Max(0, j.Under[k]); foreach (var k in j.Counts.Keys.ToList()) j.Counts[k] = Math.Max(0, j.Counts[k]);
     }
@@ -215,7 +228,7 @@ public static class Journey
                 bool over = Done(d, q.Id), on = j.Under.ContainsKey(Id(q)); if (!over && !on) { if (!q.Side && state != TaleState.Done) more++; continue; } int at = on ? StepOf(d, q) : q.Steps.Length;
                 quests.Add(new(Id(q), q.Name, q.Summary, q.Side, over ? TaleState.Done : TaleState.Now, q.Steps.Take(at + 1).Select((s, i) => new JournalStep(s.Tracker, Where(s.At), i < at ? Need(s) : At(d, q).Done, Need(s), i < at ? TaleState.Done : TaleState.Now)).ToList(), q.Glimmer, q.Gifts ?? []));
             }
-            int cap = state == TaleState.Now ? LevelCap(d) : c.LevelCap; all.Add(new(c.Number, c.Name, state, cap, state == TaleState.Now ? CapAfter(Book.Chapters.Count(x => j.Chapters.Contains(x.Number)) + 1) : CapAfter(done + 1), c.Opens, Zones.Elders.FirstOrDefault(e => e.Index == c.Elder), quests, more)); done++;
+            int cap = state == TaleState.Now ? LevelCap(d) : c.LevelCap; all.Add(new(c.Number, c.Name, state, cap, Math.Max(j.Floor, state == TaleState.Now ? CapAfter(Book.Chapters.Count(x => j.Chapters.Contains(x.Number)) + 1) : CapAfter(done + 1)), c.Opens, Zones.Elders.FirstOrDefault(e => e.Index == c.Elder), quests, more)); done++;
         }
         return all;
     }

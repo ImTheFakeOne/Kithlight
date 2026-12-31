@@ -124,7 +124,7 @@ public sealed class Journal(KithGame g)
     /// <summary>Said of a kith that has filled your light. Nothing is wrong with it.</summary>
     public const string Waiting = "Waiting for your light to grow";
     /// <summary>What holds the limit where it is, or nothing once the story lets kith grow all the way.</summary>
-    public string Why => g.Save.LevelCap < BattleRules.MaxLevel && Journey.Current(g.Save) is { } c ? $"until {Until(c.Number)} is finished" : "";
+    public string Why => Journey.LiftedBy(g.Save) is { } c ? $"until {Until(c.Number)} is finished" : "";
 
     // --- Aetherytes ---
     string at = ""; double nextAt; bool met;
