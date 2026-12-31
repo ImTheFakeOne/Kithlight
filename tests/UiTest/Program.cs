@@ -1,4 +1,4 @@
-using System.Diagnostics; using System.Numerics; using System.Text.RegularExpressions; using Dalamud.Bindings.ImGui; using Kithlight.Core; using Kithlight.Core.Models; using Kithlight.Core.Net; using Kithlight.Game;
+using System.Diagnostics; using System.Numerics; using System.Text.RegularExpressions; using Dalamud.Bindings.ImGui; using Kithlight.Core; using Kithlight.Core.Models; using Kithlight.Core.Net; using Kithlight.Game; using Spot = Kithlight.Game.Spot;
 // Draws every Kithlight screen at several window sizes and interface sizes, and checks each one for overlaps, clipped words and stray click areas.
 //   dotnet run -c Release                      checks only, plus a few pictures
 //   SHOT='battle.*3440.*1.0' dotnet run ...    saves the matching pictures to tests/out/ui_*.png  (names look like battle_3440x1440_1.0)
