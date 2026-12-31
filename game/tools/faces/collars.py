@@ -185,6 +185,8 @@ def pilgrim(f, u):
 
 LIST = [warden, forester, guard, courier, quarryman, riverman, drover, scholar, duellist, pilgrim]
 def collar(n, who):
-    u, f = new(), new(); LIST[n - 1](f, u)
+    u, f = new(), new(); LIST[n - 1](f, u); 
+    if n == 1:   # the lantern hangs below him: a little of its light on the collar's edge and the plates
+        lantern(f, 'main', [(50, 94), (55, 101), (61, 108)], (.3, .7, .3), 0); h = (f.m == f.id('metal')) & (YY > 108) & (XX < 24) & (f.v > 7.4); f.m[h] = f.id('lamp'); f.v[h] = 3.6
     for x0, y0, y1, v in ((86, 84, 130, 1),): edge(f, 'main trim leather metal', x0, y0, y1, v)
     return done(u), done(f)

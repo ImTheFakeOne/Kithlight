@@ -22,14 +22,21 @@ def neck(f, who):
 def brow(mood, near, calm, glad):
     """Sorrow lifts the inner end of the brow, anger drives it down."""
     if mood in ('plain', 'glad'): return glad if mood == 'glad' else calm
-    t = lambda x: (x - 50) / 19 if near else (88 - x) / 12; return [(x, y + (1.1 - 3.4 * t(x) if mood == 'sad' else -1.3 + 3.9 * t(x))) for x, y in calm]
+    t = lambda x: (x - 50) / 19 if near else (88 - x) / 12; return [(x, y + (1.6 - 4.6 * t(x) if mood == 'sad' else -1.3 + 3.9 * t(x))) for x, y in calm]
 
 def furrow(f, mood):
     if mood == 'cross': f.line(-1.6, [(70.4, 42), (70.8, 46)], (.4, .8), 'skin'); f.line(-1.6, [(74.4, 42.4), (74.4, 46)], (.4, .8), 'skin'); f.add(-.8, [(50, 46), (70, 47), (69, 51), (53, 50)], 2, 'skin')
 
 def mouth(mood, p):
-    mid = p[2][1]; k = {'sad': 1.5, 'cross': .7}.get(mood)
+    mid = p[2][1]; k = {'sad': 2.1, 'cross': .7}.get(mood)
     return p if k is None else [(x, mid - .5 + k * (abs(x - 73.6) / 8.6) ** 1.6) for x, y in p]
+
+def lids(f, who, drop=1.5):
+    """Upper lids come down and the outer corners with them: eyes that look at the ground."""
+    for lash, w in (([(53.4, 52.6), (56.6, 50), (61, 49.1), (64.8, 50.3), (67, 53)], 1.05), ([(77.4, 52.6), (79, 50.2), (82.2, 49.2), (85.4, 50.6), (86, 52.4)], .9)):
+        if who == 'f': lash = [(x + (1 if w > 1 else -.6), y - .7) for x, y in lash]
+        low = [(x, y + drop * k) for (x, y), k in zip(lash, (.7, 1, 1.1, .9, .3))]; c = f.mask([(x, y - 1.2) for x, y in lash] + low[::-1])[0] >= .5; h = c & f.on('white eyes skin'); f.m[h] = f.id('skin'); f.v[h] = 3.6 if w > 1 else 2.3
+        f.lock('skin', low, (.5, w, w * 1.05, .6), 0, .3); f.line(-.9, [(x, y + 3.4 + drop * .6) for x, y in lash[1:]], (.3, .6, .3), 'skin')
 
 def man_face(f, mood):
     s = 'skin'; glad = mood == 'glad'
@@ -71,14 +78,14 @@ def man_eye(f, near, mood):
         f.lock('skin', [(53.4, 52.2), (56.6, 50), (61, 49.1), (64.8, 50.3), (67, 53)], (.5, 1, 1.1, .7), 0, .3)
         f.line(-1.5, [(53.4, 49.6), (57.6, 47.6), (62, 47.3), (66.4, 49.4)], (.4, .7, .5), s); f.line(-1.2, [(56, 54.7 - up), (61, 54.9 - up), (66.2, 53.9)], (.4, .7, .4), s); f.line(.9, [(56, 56.4 - up), (61, 56.7 - up), (65.8, 55.6)], (.5, .8, .5), s)
         f.pixel('white', 5, [(60, 50)]); f.pixel('white', 4, [(57, 51), (58, 51)])
-        f.lock('hair', brow(mood, near, [(50, 45.8), (55, 43), (61, 42.8), (66.4, 44.8), (69.4, 46.8)], [(50, 45), (55, 41.8), (61, 41.4), (66.4, 43.6), (69.4, 45.6)]), (.5, 1.5, 1.9, 1.7, .7), 1.4, 1.1, .5)
+        b = brow(mood, near, [(50, 45.8), (55, 43), (61, 42.8), (66.4, 44.8), (69.4, 46.8)], [(50, 45), (55, 41.8), (61, 41.4), (66.4, 43.6), (69.4, 45.6)]); f.lock('hair', b, (.5, 1.5, 1.9, 1.7, .7), .5, .9, .3); f.line(0, [(x, y - .7) for x, y in b][1:-1], (.5, .8, .5), 'hair', to=3.9 if near else 3.2)
     else:
         f.shape('white', 2.2, [(77.8, 52.4), (79.4, 50.6), (82, 50), (84.8, 51.2), (85.2, 52.6), (82, 53.3 - up)])
         f.shape('eyes', 2.3, [(80.4, 48), (83.4, 48), (84, 51), (83.2, 54), (81, 54), (80, 51)], on='white'); f.spot(1.4, 81.4, 53, 1.8, 1.6, 0, 'eyes'); f.spot(-3.4, 82.4, 51.3, 1.4, 1.5, 0, 'eyes', 2)
         f.lock('skin', [(77.4, 52.4), (79, 50.2), (82.2, 49.2), (85.4, 50.6), (86, 52)], (.5, .95, .95, .6), 0, .3)
         f.line(-1.1, [(78.2, 48.6), (82, 47.4), (86, 48.6)], (.4, .7, .4), s); f.line(-.9, [(78.4, 54), (82, 54.5 - up), (85.8, 53)], (.4, .6, .4), s)
         f.pixel('white', 4, [(81, 50)])
-        f.lock('hair', brow(mood, near, [(75.6, 46.4), (79.6, 44.2), (84.2, 43.2), (87.8, 45)], [(75.6, 45.2), (79.6, 42.8), (84.2, 42), (87.8, 44)]), (.9, 1.6, 1.4, .5), .8, .9, .3)
+        b = brow(mood, near, [(75.6, 46.4), (79.6, 44.2), (84.2, 43.2), (87.8, 45)], [(75.6, 45.2), (79.6, 42.8), (84.2, 42), (87.8, 44)]); f.lock('hair', b, (.9, 1.6, 1.4, .5), .5, .9, .3); f.line(0, [(x, y - .7) for x, y in b][1:-1], (.5, .8, .5), 'hair', to=3.9 if near else 3.2)
 
 def woman_face(f, mood):
     s = 'skin'; glad = mood == 'glad'
@@ -96,7 +103,7 @@ def woman_face(f, mood):
     f.spot(1.5, 76.8, 60, 2.6, 2.4, 0, s); f.spot(1, 71.6, 61.4, 2.5, 2.3, 0, s); f.line(-1.7, [(68.8, 58.4), (67.8, 61), (69.2, 63.6)], (.5, .8, .5), s); f.line(-1.2, [(69.6, 47), (70, 52), (70.6, 56)], (.9, .5), s)
     f.line(-3.4, [(70.6, 64.2), (73.4, 63.8)], (.7, .7), s); f.line(-2.4, [(76.4, 64.4), (78.6, 63.6)], (.5, .6), s); f.line(-1.3, [(69.4, 64.8), (74, 65.2), (78, 64.4)], (.7, .8), s)
     # lips: full, closed; the near corner is about to say something
-    y = {'glad': -.8, 'sad': 1, 'cross': .5}.get(mood, 0)
+    y = {'glad': -.8, 'sad': 1.4, 'cross': .5}.get(mood, 0)
     f.shape(s, 2.7, [(64.6, 71.2 + y), (70.2, 68.3), (73.8, 69.4), (76.8, 68.4), (81.6, 70.8 + y), (77, 72.4), (70, 72.6)])
     f.shape(s, 3.6, [(65.8, 71.6 + y), (70, 71.8), (74, 72.2), (78, 71.8), (81, 71.2 + y), (78.4, 75.4), (73.4, 76.8), (68.6, 75.4)]); f.spot(2.2, 71.8, 74.2, 3.8, 1.4, 0, s); f.add(-1.1, [(75, 71), (82, 70), (80, 76), (75, 77)], 1.5, s)
     f.line(0, [(63.8, 70.6 + y * 2), (67, 71.6), (73.8, 72.1), (78, 71.5), (81.8, 70.4 + y)], (.45, .65, .45), s, to=.6); f.line(-1.4, [(69, 78.2), (73.4, 79), (77.6, 78.2)], (.5, 1, .5), s); f.spot(.9, 73, 81.6, 4.4, 2, 0, s)
@@ -112,27 +119,32 @@ def woman_eye(f, near, mood):
         f.lock(s, [(52.6, 49.8), (55.4, 50.6), (58, 49.2), (62, 48.4), (65.8, 49.8), (67.8, 52.6)], (.4, .9, 1.2, 1.2, .7), 0, .3)
         f.line(-1.4, [(55, 48), (59, 46.4), (63, 46.2), (67, 48.4)], (.4, .7, .5), s); f.line(-1, [(57, 54 - up), (62, 54.3 - up), (67, 53.3)], (.4, .6, .4), s); f.line(.8, [(57, 55.8 - up), (62, 56.1 - up), (66.4, 55)], (.5, .8, .5), s)
         f.pixel('white', 5, [(61, 50)]); f.pixel('white', 4, [(58, 51), (59, 51)])
-        f.lock('hair', brow(mood, near, [(50.6, 45.4), (54.6, 41.8), (60, 40.6), (65.6, 42.6), (69, 44.8)], [(50.6, 44), (54.6, 40.4), (60, 39.4), (65.6, 41.8), (69, 44)]), (.4, .9, 1.25, 1.2, .6), 1.8, 1, .4)
+        b = brow(mood, near, [(50.6, 45.4), (54.6, 41.8), (60, 40.6), (65.6, 42.6), (69, 44.8)], [(50.6, 44), (54.6, 40.4), (60, 39.4), (65.6, 41.8), (69, 44)]); f.lock('hair', b, (.4, .85, 1.1, 1.05, .5), .5, .9, .3); f.line(0, [(x, y - .7) for x, y in b][1:-1], (.5, .8, .5), 'hair', to=3.9 if near else 3.2)
     else:
         f.shape('white', 2.2, [(77, 51.8), (78.6, 50), (81.2, 49.4), (84, 50.6), (84.2, 52), (81.2, 52.7 - up)])
         f.shape('eyes', 1.9, [(79.8, 47), (82.8, 47), (83.4, 50.4), (82.6, 53.4), (80.4, 53.4), (79.4, 50.4)], on='white'); f.spot(1.9, 80.8, 52.4, 1.8, 1.6, 0, 'eyes'); f.spot(-3.4, 81.8, 50.7, 1.4, 1.5, 0, 'eyes', 2)
         f.lock(s, [(76.6, 51.8), (78.2, 49.6), (81.4, 48.5), (84.6, 49.8), (85.8, 51)], (.5, .95, 1, .6), 0, .3); f.line(-1, [(77.6, 47.8), (81.2, 46.6), (85, 47.8)], (.4, .6, .4), s); f.line(-.8, [(77.6, 53.2), (81, 53.8 - up), (84.8, 52.4)], (.4, .5, .4), s); f.pixel('white', 4, [(80, 50)])
-        f.lock('hair', brow(mood, near, [(75.6, 45), (79.4, 42.4), (83.4, 41.6), (86.4, 43.4)], [(75.6, 44), (79.4, 41), (83.4, 40.4), (86.4, 42.4)]), (.7, 1.2, 1.1, .4), .9, .8, .3)
+        b = brow(mood, near, [(75.6, 45), (79.4, 42.4), (83.4, 41.6), (86.4, 43.4)], [(75.6, 44), (79.4, 41), (83.4, 40.4), (86.4, 42.4)]); f.lock('hair', b, (.7, 1.2, 1.1, .4), .5, .9, .3); f.line(0, [(x, y - .7) for x, y in b][1:-1], (.5, .8, .5), 'hair', to=3.9 if near else 3.2)
 
-def dusk(f):
+def dusk(f, also=None):
     """Cool light behind, along the far border of what is on the canvas: strongest in the middle of a run."""
-    fig = f.m != 0; right = np.zeros((N, N), int)
+    fig = f.m != 0; own = fig; fig = fig if also is None else fig | also; right = np.zeros((N, N), int)
     for k in (1, 2, 3): right += np.pad(~fig, ((0, 0), (0, k)))[:, k:] & fig
-    far = np.cumsum(fig[:, ::-1], 1)[:, ::-1] <= 5; top = fig & (np.cumsum(fig, 0) == 1); return right * far, top
+    far = np.cumsum(fig[:, ::-1], 1)[:, ::-1] <= 5; top = fig & (np.cumsum(fig, 0) == 1); return right * far * own, top & own
 
-def edge(f, mats, x0, y0, y1, v):
-    right, top = dusk(f); k = 1.6 * np.sin(np.pi * np.clip((YY - y0) / (y1 - y0), 0, 1)); z = f.on(mats) & (XX > x0) & (YY > y0) & (YY < y1); a = z & ((right == 3) | top); b = z & (right == 2) & (k > .8)
+def edge(f, mats, x0, y0, y1, v, also=None):
+    right, top = dusk(f, also); k = 1.6 * np.sin(np.pi * np.clip((YY - y0) / (y1 - y0), 0, 1)); z = f.on(mats) & (XX > x0) & (YY > y0) & (YY < y1); a = z & ((right == 3) | top); b = z & (right == 2) & (k > .8)
     f.m[a] = f.id('rim'); f.v[a] = (v + k)[a]; f.m[b] = f.id('rim'); f.v[b] = (v + k - 1.4)[b]
+
+def lantern(f, mats, pts, w, v=1.6):
+    """A line of lantern light on an edge that faces it, strongest in its middle."""
+    t, a, c = f.ribbon(pts, w); h = (c > .45) & f.on(mats); f.m[h] = f.id('lamp'); f.v[h] = (v + 1.9 * np.sin(np.pi * t))[h]
 
 def new(): return Face(ALL, SOFT)
 def done(f): f.keep = np.isin(f.m, [f.id(k) for k in ('white', 'eyes', 'metal', 'glow')]); return f.tidy()
 
 def head(who, mood='plain'):
     n = new(); neck(n, who); f = new(); (man_face if who == 'm' else woman_face)(f, mood); furrow(f, mood); g = man_eye if who == 'm' else woman_eye; g(f, True, mood); g(f, False, mood)
+    if mood == 'sad': lids(f, who)
     edge(f, 'skin', 80, 53, 68, .6); edge(f, 'skin', 76, 10, 40, .4)
     h = f.m == 0; f.m[h] = n.m[h]; f.v[h] = n.v[h]; return done(f)
