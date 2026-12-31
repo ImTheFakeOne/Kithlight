@@ -1,0 +1,7 @@
+// node game/tests/play.mjs   Plays the game from the title on, with no picture. Quick, and the same every time.
+import { Bot } from "./bot.mjs"; const { title } = await import("../src/play/menus.js"); const fight = await import("../src/battle/index.js").then(m => m.fight, async () => (await import("../src/play/fight-later.js")).fight);
+let bad = 0, n = 0; const ok = (c, what) => { n++; if (!c) { bad++; console.log("  WRONG " + what); } }, part = async (name, f) => { const t = Date.now(); try { await f(); console.log(`${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); } catch (e) { bad++; console.log(`  FAILED ${name}: ${e.stack.split("\n").slice(0, 4).join("\n")}`); } };
+const b = new Bot({ fight }), g = b.game;
+await part("the title, and a new Keeper", () => { g.run(title(g)); b.answers = []; b.through(); ok(g.mode === "walk", "walking after the title"); ok(g.map.id === "bidewell", "in Bidewell"); ok(g.has("on:one-night"), "the first quest has begun"); ok(b.said.some(s => s.startsWith("hodge:")), "Hodge spoke"); });
+await part("over the bridge, to a bed", () => { b.leave("resthouse"); ok(g.map.id === "resthouse", "inside"); b.talk("posy"); b.through(); ok(g.has("one-night.bed"), "asked for a bed"); b.leave("bidewell"); b.talk("tallow"); b.through(); ok(g.has("one-night"), "met Tallow"); ok(g.has("on:stowaways"), "three stowaways"); });
+console.log(bad ? `${bad} wrong` : `all ${n} right`); process.exit(bad ? 1 : 0);
