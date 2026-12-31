@@ -241,16 +241,16 @@ export default {
     // the bottom meadow
     ...many("tree-oak", [28.5, 72.5], [14.5, 70.5]), { kind: "boulder", x: 15, z: 81 }, ...many("rock", [31.5, 74.5], [18.5, 71.5]), ...many("flowers", [23.5, 75.5], [17.5, 77.5], [29.5, 80.5], [25.5, 72.5]), { kind: "log", x: 25, z: 77.5 },
     ...many("reeds", [38.5, 81.5], [38.5, 74.5], [37.5, 73.5]), { kind: "stepping-stone", x: 38.5, z: 77.5, id: "stones" }, ...many("stepping-stone", [39.5, 77.5], [40.5, 77.5], [41.5, 77.5]), { kind: "sign", x: 27.5, z: 69.5, text: "sign-stairs" },
-    { kind: "stair", x: 25, z: 65, w: 4, d: 2, up: "n" }, { kind: "stair", x: 7.5, z: 65, w: 3, d: 2, up: "n" },
+    { kind: "stair", x: 25, z: 64.5, w: 4, d: 1, up: "n" }, { kind: "stair", x: 7.5, z: 64.5, w: 3, d: 1, up: "n" },
     // the Sit: halfway, and higher than you'd think
     { kind: "firepit", x: 18, z: 55.5, id: "sit-fire" }, ...many("bench", [16, 57.5], [20.5, 54.5, 90], [28, 58.5]), { kind: "well", x: 12, z: 56 }, { kind: "tree-oak", x: 10.5, z: 54.5 }, { kind: "sign", x: 21.5, z: 52.5, text: "sign-fork" }, ...many("flowers", [14.5, 60.5], [29.5, 55.5], [30.5, 57.5]), { kind: "log", x: 23, z: 61.5 },
     // west: the plain road, and the dead lamp
     { kind: "lamp-dead", x: 8.5, z: 41.5, id: "road-lamp" }, ...many("rock", [7.5, 40.5], [9.5, 43.5]), ...many("flowers", [10.5, 39.5], [8.5, 38.5]), ...many("mushrooms", [3.5, 33.5], [5.5, 31.5]), { kind: "stump", x: 5.5, z: 34.5 }, { kind: "log", x: 14, z: 48.5, turn: 90 },
     // east: the Hollow
-    { kind: "stair", x: 30, z: 49, w: 2, d: 3, up: "w" }, { kind: "sign", x: 28.5, z: 51.5, text: "sign-hollow" }, ...many("mushrooms", [32.5, 45.5], [39.5, 44.5], [31.5, 38.5], [36.5, 33.5]), ...many("stump", [34.5, 47.5], [38.5, 37.5]), { kind: "boulder", x: 32, z: 36 }, ...many("tree-pine", [30.5, 42.5], [37.5, 48.5], [39.5, 41.5]), { kind: "log", x: 38, z: 35.5 },
-    { kind: "waterfall", x: 42.5, z: 28.5, w: 3, d: 1, y: 1 }, ...many("reeds", [40.5, 32.5], [38.5, 33.5]), { kind: "stair", x: 34, z: 29, w: 2, d: 2, up: "n" },
+    { kind: "stair", x: 29.5, z: 49.5, w: 1, d: 3, up: "w" }, { kind: "sign", x: 28.5, z: 51.5, text: "sign-hollow" }, ...many("mushrooms", [32.5, 45.5], [39.5, 44.5], [31.5, 38.5], [36.5, 33.5]), ...many("stump", [34.5, 47.5], [38.5, 37.5]), { kind: "boulder", x: 32, z: 36 }, ...many("tree-pine", [30.5, 42.5], [37.5, 48.5], [39.5, 41.5]), { kind: "log", x: 38, z: 35.5 },
+    { kind: "waterfall", x: 42.5, z: 28.5, w: 3, d: 1, y: 1 }, ...many("reeds", [40.5, 32.5], [38.5, 33.5]), { kind: "stair", x: 34, z: 28.5, w: 2, d: 1, up: "n" },
     // the bridge over the Natter
-    { kind: "bridge-stone", x: 24, z: 17.5, w: 4, d: 5, y: 2 }, ...many("bush", [18.5, 21.5], [31.5, 21.5]), { kind: "bench", x: 30, z: 20.5 }, ...many("tree-birch", [19.5, 20.5], [32.5, 23.5]), { kind: "stair", x: 24, z: 14, w: 4, d: 2, up: "n" },
+    { kind: "bridge-stone", x: 24, z: 17.5, w: 4, d: 5, y: 2 }, ...many("bush", [18.5, 21.5], [31.5, 21.5]), { kind: "bench", x: 30, z: 20.5 }, ...many("tree-birch", [19.5, 20.5], [32.5, 23.5]), { kind: "stair", x: 24, z: 13.5, w: 4, d: 1, up: "n" },
     // the top: a bench with a view, and a road that has been grown over
     { kind: "bench", x: 39, z: 7.5 }, ...many("tree-oak", [18.5, 5.5], [30.5, 10.5]), ...many("flowers", [35.5, 7.5], [28.5, 6.5], [20.5, 11.5]), { kind: "stump", x: 16.5, z: 10.5 }, { kind: "sign", x: 27.5, z: 5.5, text: "sign-wood" },
     ...many("string-post", [19.5, 4.5], [29.5, 5.5]), { kind: "lamp-dead", x: 21.5, z: .5, id: "far-lamp" },
