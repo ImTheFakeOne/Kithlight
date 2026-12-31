@@ -1,7 +1,7 @@
 // The ground: read from the map's rows, painted once into one picture at 24 pixels a unit, with cliff lines and shores cut pixel by pixel so no grid shows.
 import * as THREE from 'three';
 import { PX, hash, noiseTable, noiseAt, pixels, crisp, readPixels, material, VERT, FRAG, SHADOW_FRAG, hex } from './common.js';
-export const WATER_DROP = 6;               // pixels the water's surface lies under its cell's height
+export const WATER_DROP = 4;               // pixels the water's surface lies under its cell's height
 
 const isWater = m => m === 'water' || m === 'deepwater';
 const inRect = (r, x, z) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1;
@@ -91,8 +91,10 @@ export function buildTerrain(T, shared, mats, paintGround, thicketCells) {
   // Distance to the shore for every water pixel, up to 60.
   const far = new Uint8Array(W * H); for (let i = 0; i < far.length; i++) far[i] = wet[i] ? 60 : 0;
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (far[i]) far[i] = Math.min(far[i], x ? far[i - 1] + 1 : 60, z ? far[i - W] + 1 : 60, x && z ? far[i - W - 1] + 1.4 : 60); } for (let z = H - 1; z >= 0; z--) for (let x = W - 1; x >= 0; x--) { const i = z * W + x; if (far[i]) far[i] = Math.min(far[i], x < W - 1 ? far[i + 1] + 1 : 60, z < H - 1 ? far[i + W] + 1 : 60, x < W - 1 && z < H - 1 ? far[i + W + 1] + 1.4 : 60); }
+  const dry = new Uint8Array(W * H).fill(9); for (let i = 0; i < dry.length; i++) if (wet[i]) dry[i] = 0; for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) { const i = z * W + x; dry[i] = Math.min(dry[i], x ? dry[i - 1] + 1 : 9, z ? dry[i - W] + 1 : 9); } for (let z = H - 1; z >= 0; z--) for (let x = W - 1; x >= 0; x--) { const i = z * W + x; dry[i] = Math.min(dry[i], x < W - 1 ? dry[i + 1] + 1 : 9, z < H - 1 ? dry[i + W] + 1 : 9); }
+  const SAND = [[241, 217, 162], [220, 181, 120], [189, 139, 87]], ns = noiseTable(16, 33);
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-    const i = z * W + x, o = i * 4, t = top[i];
+    const i = z * W + x, o = i * 4, t = top[i]; if (dry[i] > 0 && dry[i] < 8) { const reach = 3.4 + noiseAt(ns, x, z) * 3.6; if (dry[i] <= reach) { const c = SAND[dry[i] > reach - 1 ? 2 : hash(x >> 1, z, 3) < .12 ? 0 : 1]; data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; } }
     if (wet[i]) { data[o] = far[i]; let n = 0; while (n < 40 && z - n - 1 >= 0 && wet[i - W * (n + 1)]) n++; data[o + 1] = n; data[o + 2] = T.mat[Math.floor(z / PX) * w + Math.floor(x / PX)] === 'deepwater' ? 255 : 0; }
     else {
       const s = T0(x, z + 1), l = T0(x - 1, z), r = T0(x + 1, z), n = T0(x, z - 1), cliff = 10;
@@ -126,7 +128,7 @@ export function buildTerrain(T, shared, mats, paintGround, thicketCells) {
     uniforms: { ...U, side: { value: sideTex }, edge: { value: edgeTex || sideTex }, hasEdge: { value: edgeTex ? 1 : 0 } },
     vert: VERT + `in vec3 position, normal; in vec2 face; out vec3 P; out vec3 N; out vec2 F; void main(){ P=position; N=normal; F=face; gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`,
     frag: FRAG + `uniform sampler2D side, edge, ground; uniform float hasEdge; in vec3 P; in vec3 N; in vec2 F; void main(){ float v=F.x-P.y, foot=F.y-v; vec3 c; 
-      if(F.y<.3){ c=v*24.<1.?vec3(.33,.27,.24):vec3(.23,.18,.22); solid(c,0.,normalize(N)); return; }
+      if(F.y<.3){ c=v*24.<1.?vec3(.86,.71,.47):v*24.<3.?vec3(.74,.55,.34):vec3(.43,.36,.34); solid(c,0.,normalize(N)); return; }
       c=texture(side,vec2(P.x*.25,1.-fract(v*.25))).rgb; float px=foot*24.; if(px<2.) c*=.6; else if(px<5.&&mod(floor(P.x*24.)+floor(px),2.)<1.) c*=.8;
       if(hasEdge>.5&&v<.5){ vec4 e=texture(edge,vec2(P.x*.25,1.-v*2.)); if(e.a>.5){ solid(e.rgb,0.,normalize(vec3(0,1,.6))); return; } if(v*24.>1.){ vec4 u=texture(edge,vec2(P.x*.25,1.-(v-1.5/24.)*2.)); if(u.a>.5) c*=.55; } }
       solid(c,0.,normalize(N)); }`,
