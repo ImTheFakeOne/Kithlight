@@ -80,7 +80,8 @@ export class Stage {
     const e = this.engine, b = this.battle, at = this.at, size = e.size, s = size.scale ?? 1, big = { w: Math.floor(size.w * s / (s + 1)), h: Math.floor(size.h * s / (s + 1)) }, zoom = big.w >= 400 && big.h >= 250 || (big.w >= 290 && big.h >= 420) ? 1 : 0, now = zoom ? big : { w: size.w, h: size.h };
     this.audio.play('Meet'); this.audio.music(this.kind === 'wild' ? 'battle' : this.kind); const own = b.standing(0, 1) ? 2 : 1, foes = b.standing(1, 1) ? 2 : 1;
     this.ground = findGround(this.map, at, own, foes, { flags: this.flags, walk: this.walk, size: now, low: this.menu.height(now.w, now.h) }); const g = this.ground;
-    const p = e.project(at.x, e.heightAt(at.x, at.z) + .7, at.z, {}); yield .12; yield* this.shut_(.26, p.x / size.w, p.y / size.h);
+    const p = e.project(at.x, e.heightAt(at.x, at.z) + .7, at.z, {}); // Everybody who may come out is fetched while the light closes in, so nobody arrives late.
+    const early = [...new Set([...b.teams[0], ...b.teams[1]].map(x => 'kith/' + x.k.species))].map(sheet => { const s = this.add({ sheet, x: at.x, z: at.z }); s.hidden = true; return s; }); yield .1; yield* this.shut_(.26, p.x / size.w, p.y / size.h); let left = 2; yield () => (left -= this.dt) < 0 || early.every(s => s.sheet?.ready !== undefined ? s.sheet.ready : typeof s.sheet === 'string' || s.sheet?.d === undefined); for (const s of early) this.drop(s);
     for (const q of this.hide) q.hidden = true; if (zoom) { e.zoom?.(1); this.zoomed = 1; } this.aimCamera(now);
     this.me = { ...g.keeper, sprite: this.add({ sheet: this.keeper, x: g.keeper.x, z: g.keeper.z, face: 'e', anim: 'idle', main: true }) }; if (this.trainer) this.them = { ...g.rival, sprite: this.add({ sheet: this.trainer.sheet ?? 'folk/etta', x: g.rival.x, z: g.rival.z, face: 'sw', anim: 'idle' }) };
     this.iris.x = .5; this.iris.y = .42; yield .05; this.tween(.34, t => { this.iris.r = t; }, 'both'); yield .12; this.tween(.3, t => { this.showPlates = t; });
@@ -98,15 +99,15 @@ export class Stage {
         case 'Use': i = yield* this.attack(events, i); break;
         case 'Switch': { const more = [e]; while (events[i + 1]?.kind === 'Switch') more.push(events[++i]); yield* this.steps(more); break; }
         case 'Damage': yield* this.hurt(e, f, next); break;
-        case 'Heal': this.say(e.text); if (e.moveKey === 'salve') this.spent('salve'); f?.see(e.view); if (f) { this.fx.glow(f.where, GOOD); if (e.value > 0) this.fx.word(f.where, '+' + e.value, '#a2c95a', { big: true }); this.audio.play('heal', { pan: this.pan(e.side) }); } yield next?.kind === 'TurnEnd' || !next ? .3 : .34; break;
-        case 'StaminaChange': this.say(e.text); if (e.moveKey === 'tonic') this.spent('tonic'); f?.see(e.view); if (f) { this.fx.lift(f.where, e.value > 0, TONES.Water, 1); this.fx.word(f.where, `${e.value > 0 ? '+' : ''}${e.value} stamina`, '#8fdcdc'); } this.audio.play('stamina', { pan: this.pan(e.side) }); yield .32; break;
-        case 'Status': this.say(e.text); f?.see(e.view); if (f) { f.chip = { status: e.status, t: this.time }; const good = !rules.conditions[e.status]?.harmful; if (good) this.fx.glow(f.where, WARM); else this.fx.land(FX[e.status] ?? 'None', 1, f.where, 1); this.fx.word(f.where, e.status, good ? '#ffe88c' : '#fbc6c4', { up: 3, dur: .9 }); } this.audio.play(e.status, { pan: this.pan(e.side) }); yield .44; break;
+        case 'Heal': this.say(e.text); if (e.moveKey === 'salve') this.spent('salve'); f?.see(e.view); if (f) { this.fx.glow(f.where, GOOD); if (e.value > 0) this.fx.word(f.where, '+' + e.value, '#a2c95a', { big: true }); this.audio.play('heal', { pan: this.pan(e.side) }); } yield .28; break;
+        case 'StaminaChange': this.say(e.text); if (e.moveKey === 'tonic') this.spent('tonic'); f?.see(e.view); if (f) { this.fx.lift(f.where, e.value > 0, TONES.Water, 1); this.fx.word(f.where, `${e.value > 0 ? '+' : ''}${e.value} stamina`, '#8fdcdc'); } this.audio.play('stamina', { pan: this.pan(e.side) }); yield .26; break;
+        case 'Status': this.say(e.text); f?.see(e.view); if (f) { f.chip = { status: e.status, t: this.time }; const good = !rules.conditions[e.status]?.harmful; if (good) this.fx.glow(f.where, WARM); else this.fx.land(FX[e.status] ?? 'None', 1, f.where, 1); this.fx.word(f.where, e.status, good ? '#ffe88c' : '#fbc6c4', { up: 3, dur: .9 }); } this.audio.play(e.status, { pan: this.pan(e.side) }); yield .34; break;
         case 'StatusEnd': this.say(e.text); f?.see(e.view); if (e.text) { if (f) this.fx.glow(f.where, TONES.None, .4); if (e.moveKey || !e.status || e.status === 'None') this.audio.play('cleanse', { pan: this.pan(e.side) }); yield .3; } break;
         case 'StatChange': yield* this.shift(e, f, next); break;
         case 'Blocked': yield* this.blocked(e, f); break;
-        case 'Rest': this.say(e.text); f?.see(e.view); if (f) { this.fx.zeds(f.where); f.sprite.play('sleep', 'idle'); this.fx.word(f.where, `+${e.value} stamina`, '#8fdcdc', { up: 2 }); } yield .42; if (f) f.sprite.once = null; break;
+        case 'Rest': this.say(e.text); f?.see(e.view); if (f) { this.fx.zeds(f.where); f.sprite.play('sleep', 'idle'); this.fx.word(f.where, `+${e.value} stamina`, '#8fdcdc', { up: 2 }); } yield .34; if (f) f.sprite.once = null; break;
         case 'Overexert': this.say(e.text); f?.see(e.view); if (f) { this.fx.land('Earth', 1, f.where, 1); this.fx.word(f.where, '-' + e.value, '#ee8f58', { big: true }); f.sprite.play('hurt'); this.bump(1); } this.audio.play('hit', { pan: this.pan(e.side) }); yield .42; break;
-        case 'Trait': this.say(e.text); f?.see(e.view); if (f) this.fx.ringOut(f.where, WARM, 18, .4); yield .36; break;
+        case 'Trait': this.say(e.text); f?.see(e.view); if (f) this.fx.ringOut(f.where, WARM, 18, .4); yield .28; break;
         case 'Faint': yield* this.faint(e, f); break;
         case 'Throw': i = yield* this.throwLantern(events, i); break;
         case 'TeamUp': this.say(e.text); yield .2; break;
@@ -149,7 +150,7 @@ export class Stage {
       yield* this.move(.09, t => { f.ox = -d * .28 * t; f.oz = d * .12 * t; }, 'out'); f.sprite.play('attack'); this.audio.move(m); this.burst('dust', f, { count: 4 }, .05); yield* this.move(.14, t => { f.ox = -d * .28 + (tx + d * .28) * t; f.oz = d * .12 + (tz - d * .12) * t; f.lift = Math.sin(t * Math.PI) * (L > 1 ? .7 : .3); }, 'in'); f.lift = 0;
       this.strike(m, L, hit, d); this.tween(.12, t => { f.ox = tx - d * .15 * t; }, 'out', () => this.tween(.22, t => { f.ox = (tx - d * .15) * (1 - t); f.oz = tz * (1 - t); f.lift = Math.sin(t * Math.PI) * .35; }, 'both', () => { f.ox = f.oz = f.lift = 0; }));
     } else {
-      f.sprite.play('attack'); this.fx.gather(el, f.where, .2); this.shine(f, T[2], .7, .3, 3); this.audio.move(m); yield .16; if (FLIES[el] && !(el === 'Water' && L === 3) && !(el === 'Fire' && L === 3 && hit.length > 1)) { for (const q of hit) this.fx.fly(el, L, f.where, q.where, .2); yield .19; } else yield .06; this.strike(m, L, hit, d);
+      f.sprite.play('attack'); this.fx.gather(el, f.where, .2); this.shine(f, T[2], .7, .3, 3); this.audio.move(m); yield .16; if (FLIES[el] && !(el === 'Water' && L === 3) && !(el === 'Fire' && L === 3 && hit.length > 1)) { for (const q of hit) this.fx.fly(el, L, f.where, q.where, .18); yield .19; } else yield .06; this.strike(m, L, hit, d);
     }
     this.acting = f; return i;
   }
@@ -160,19 +161,19 @@ export class Stage {
     this.fx.word(f.where, String(e.value), strong ? '#ffbd4a' : weak ? '#b9b09f' : '#fff7d6', { big: true, dur: .85, edge: strong ? '#6b2738' : C.ink });
     if (move) { if (strong || weak) this.fx.word(f.where, strong ? n > 3 ? 'Right at the weak spot!' : 'Weak spot!' : n < .3 ? 'Hardly a thing' : 'Barely', strong ? '#ffe88c' : '#dcd3b8', { up: 13, dur: .85, edge: strong ? '#6b2738' : C.ink }); this.audio.play(strong ? 'hit-strong' : weak ? 'hit-weak' : 'hit', { pan: this.pan(e.side) }); this.bump(move.L, strong ? 1.5 : 1); this.freeze = .03 + move.L * .015 + (strong ? .03 : 0); if (strong) this.burst('sparks', f, { count: 8 }); }
     else { if (e.status !== 'None') this.fx.land(FX[e.status] ?? 'None', 1, f.where, 1); this.audio.play(e.status !== 'None' ? e.status : 'hit-weak', { pan: this.pan(e.side), volume: .7 }); }
-    yield next?.kind === 'Damage' && move && next.moveKey === e.moveKey ? .07 : next?.kind === 'Faint' ? .22 : move ? .34 : .3;
+    yield next?.kind === 'Damage' && move && next.moveKey === e.moveKey ? .07 : next?.kind === 'Faint' ? .2 : move ? .3 : .24;
   }
-  *shift(e, f, next) { this.say(e.text); f?.see(e.view); const up = e.value > 0; if (f && e.value) { this.fx.lift(f.where, up, up ? GOOD : POOR, Math.abs(e.value) * 2); this.fx.word(f.where, `${SHORT[e.stat]} ${up ? '+' : ''}${e.value}`, up ? '#d6e27e' : '#c5a5e3', { up: next?.kind === 'StatChange' && next.side === e.side && next.slot === e.slot ? 9 : 0, dur: .9 }); this.audio.play(up ? 'boost' : 'drop', { pan: this.pan(e.side) }); } yield next?.kind === 'StatChange' ? .12 : .36; }
+  *shift(e, f, next) { this.say(e.text); f?.see(e.view); const up = e.value > 0; if (f && e.value) { this.fx.lift(f.where, up, up ? GOOD : POOR, Math.abs(e.value) * 2); this.fx.word(f.where, `${SHORT[e.stat]} ${up ? '+' : ''}${e.value}`, up ? '#d6e27e' : '#c5a5e3', { up: next?.kind === 'StatChange' && next.side === e.side && next.slot === e.slot ? 9 : 0, dur: .9 }); this.audio.play(up ? 'boost' : 'drop', { pan: this.pan(e.side) }); } yield next?.kind === 'StatChange' ? .12 : .28; }
   *blocked(e, f) {
     this.say(e.text); if (!f) { yield .3; return; } f.see(e.view); if (e.status === 'Veiled') { this.fx.word(f.where, 'Missed', '#fff7d6'); this.audio.play('guard', { pan: this.pan(e.side) }); yield* this.move(.3, t => { f.ox = Math.sin(t * Math.PI) * .5 * (f.side ? 1 : -1); f.sprite.alpha = 1 - Math.sin(t * Math.PI) * .7; }, 'line'); f.ox = 0; f.sprite.alpha = 1; return; }
-    const cold = f.conds.some(c => c.status === 'Frozen'); this.fx.land(cold ? 'Ice' : 'Mind', 1, f.where, 1); yield* this.move(.34, t => { f.ox = Math.sin(t * 30) * .05; }, 'line'); f.ox = 0;
+    const cold = f.conds.some(c => c.status === 'Frozen'); this.fx.land(cold ? 'Ice' : 'Mind', 1, f.where, 1); yield* this.move(.28, t => { f.ox = Math.sin(t * 30) * .05; }, 'line'); f.ox = 0;
   }
-  *faint(e, f) { this.say(e.text); if (!f) return; f.see(e.view); this.audio.kith(f.view.species, { pitch: .75, pan: this.pan(e.side) }); f.sprite.play('faint', 'hold'); yield .3; this.audio.play('faint', { pan: this.pan(e.side) }); this.burst('motes', f, { count: 14 }); yield* this.move(.24, t => { f.sprite.alpha = 1 - t; f.plate = 1 - t; }, 'in'); if (this.sides[e.side][e.slot] === f) this.sides[e.side][e.slot] = null; this.drop(f.sprite); }
+  *faint(e, f) { this.say(e.text); if (!f) return; f.see(e.view); this.audio.kith(f.view.species, { pitch: .75, pan: this.pan(e.side) }); f.sprite.play('faint', 'hold'); yield .26; this.audio.play('faint', { pan: this.pan(e.side) }); this.burst('motes', f, { count: 14 }); yield* this.move(.24, t => { f.sprite.alpha = 1 - t; f.plate = 1 - t; }, 'in'); if (this.sides[e.side][e.slot] === f) this.sides[e.side][e.slot] = null; this.drop(f.sprite); }
 
   /** The throw: a high arc, the lid opens, the light draws it in, it shivers, and then it stays lit or goes out. */
   *throwLantern(events, i) {
     const e = events[i], f = this.fighter(e.side, e.slot), key = e.moveKey, colour = getLantern(key).colour, tones = [C.amber, colour, '#ffe88c', '#fff7d6'], eng = this.engine; this.spent(key); this.say(e.text); if (!f) return i; const me = this.me ?? { x: f.x - 6, z: f.z + 3 };
-    me.sprite?.play('throw'); if (me.sprite) me.sprite.anim = 'idle'; yield .16; this.audio.play('lantern-throw'); const l = this.lamp = { colour, x: me.x + .3, z: me.z, lift: 1, open: 0, glow: .6, tilt: 0, bright: e.critical }, x0 = l.x, z0 = l.z, x1 = f.home.x - .05, z1 = f.home.z + .35;
+    me.sprite?.play('throw'); if (me.sprite) me.sprite.anim = 'idle'; yield .16; this.audio.play('lantern-throw'); const l = this.lamp = { key, colour, x: me.x + .3, z: me.z, lift: 1, open: 0, glow: .6, tilt: 0, bright: e.critical }, x0 = l.x, z0 = l.z, x1 = f.home.x - .05, z1 = f.home.z + .35;
     const at = () => { const q = eng.project(l.x, eng.heightAt(l.x, l.z) + l.lift, l.z, {}); return { x: q.x, y: q.y, mid: 6 }; }; l.at = at; let trail = 0;
     yield* this.move(.42, t => { l.x = x0 + (x1 - x0) * t; l.z = z0 + (z1 - z0) * t; l.lift = 1 + .7 * t + Math.sin(t * Math.PI) * 1.9; l.tilt = Math.sin(t * 16) * 4; if (t > trail) { trail += .16; const q = at(); this.fx.add(.3, (p, k) => p.dot(q.x + Math.sin(k * 9) * 2, q.y - 5 + k * 6, k < .5 ? '#fff7d6' : colour, k < .4 ? 2 : 1)); } }, 'line');
     l.tilt = 0; this.audio.play(e.critical ? 'lantern-bright' : 'lantern-open'); this.audio.duck(.6, 1); this.tween(.12, t => { l.open = t; }); l.glow = 1; this.shine({ x: l.x, z: l.z }, colour, 1.2, 1.1, e.critical ? 8 : 5.5); eng.fade?.(.22, '#1d1626'); if (e.critical) { this.fx.ringOut(at, tones, 54, .6); eng.flash?.(.25, '#fff7d6'); this.tween(.15, t => { if (t >= 1) eng.flash?.(0); }); }
@@ -225,11 +226,11 @@ export class Stage {
   }
   /** Name, level, Vigor, stamina and conditions, on the ground at its feet. */
   plate(p, f, marks) {
-    const q = f.spot(), v = f.view, w = 58, y = Math.round(q.y + f.lift * 24 + 9), x = Math.round(Math.max(3, Math.min(p.w - w - 3, q.x - w / 2))), share = f.hp / v.maxHp, tone = share > .5 ? HP[0] : share > .2 ? HP[1] : HP[2], mine = f.side === 0;
+    const q = f.spot(), v = f.view, w = 66, y = Math.round(q.y + f.lift * 24 + 9), x = Math.round(Math.max(3, Math.min(p.w - w - 3, q.x - w / 2))), share = f.hp / v.maxHp, tone = share > .5 ? HP[0] : share > .2 ? HP[1] : HP[2], mine = f.side === 0;
     p.box(x + 1, y - 1, w - 2, 19, 'rgba(29,22,38,.78)'); p.box(x, y, w, 17, 'rgba(29,22,38,.78)'); const lv = 'Lv ' + v.level, room = w - 8 - widthOf(lv); let name = v.name; while (name.length > 3 && widthOf(name) > room) name = name.slice(0, -1); if (name !== v.name) name += '.'; p.text(name, x + 3, y + 1, mine ? '#ffe88c' : C.light); p.text(lv, x + w - 3, y + 1, '#dcd3b8', { align: 1 });
     const m = marks?.find(k => k.f === f), hint = m?.hurt ? Math.min(1, m.hurt / v.maxHp) : 0; p.bar(x + 3, y + 9, w - 6, 3, share, tone, { hint, blink: Math.floor(this.time * 5) % 2 === 0 }); p.bar(x + 3, y + 14, w - 6, 1, f.sta / v.maxStamina, STA);
     // Conditions hang under the plate as small round beads with the turns they have left.
-    f.conds.forEach((c, i) => { const col = rules.conditions[c.status]?.colour ?? '#dcd3b8', X = x + 3 + i * 27, s = c.status.slice(0, 5); p.box(X - 1, y + 18, 27, 9, C.ink); p.box(X, y + 18, 25, 8, col); p.text(s, X + 2, y + 19, C.ink); }); if (v.spent) p.text('Out of breath', x + w / 2, y + 20 + (f.conds.length ? 9 : 0), '#ee8f58', { align: .5, edge: C.ink });
+    const wide = f.conds.reduce((n, c) => n + widthOf(c.status) + 7, 0); let X = Math.round(Math.max(3, Math.min(p.w - wide - 3, x + (w - wide) / 2))); for (const c of f.conds) { const n = widthOf(c.status) + 4; p.box(X, y + 17, n + 2, 10, C.ink); p.box(X + 1, y + 18, n, 8, rules.conditions[c.status]?.colour ?? '#dcd3b8'); p.text(c.status, X + 3, y + 19, C.ink); X += n + 3; } if (v.spent) p.text('Out of breath', x + w / 2, y + 20 + (f.conds.length ? 9 : 0), '#ee8f58', { align: .5, edge: C.ink });
     if (this.menu.for === f && !this.menu.quiet) { const b = Math.floor(this.time * 3) % 2; for (const [a, c] of [[-1, C.ink], [0, C.gold]]) { p.box(x - 5 - b + a, y + 6 + a, 1 - a, 5 - a * 2, c); p.box(x - 4 - b, y + 7 + a, 1, 3 - a * 2, c); p.box(x + w + 4 + b, y + 6 + a, 1 - a, 5 - a * 2, c); p.box(x + w + 3 + b, y + 7 + a, 1, 3 - a * 2, c); } }
   }
   caption(p) {

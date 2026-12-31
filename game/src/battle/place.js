@@ -1,6 +1,6 @@
 // Where everybody stands: level, open ground near where they met, with nothing tall between them and the camera.
 import { walkable } from '../world/walk.js'; import { footprint } from '../world/kinds.js';
-const HOME = { own: { 1: [[-2.9, 1.3]], 2: [[-4.3, .45], [-1.6, 2.15]] }, foe: { 1: [[2.9, -1.05]], 2: [[1.7, -1.75], [4.5, -.2]] }, keeper: { 1: [-5.1, 2.3], 2: [-6.4, 2.2] }, rival: { 1: [5.2, -2.1], 2: [6.6, -1.9] } };
+const HOME = { own: { 1: [[-2.6, 1.3]], 2: [[-4, .4], [-1.4, 2.15]] }, foe: { 1: [[2.6, -1.05]], 2: [[1.5, -1.75], [4.2, -.2]] }, keeper: { 1: [-4.8, 2.3], 2: [-6, 2.2] }, rival: { 1: [4.9, -2.1], 2: [6.3, -1.9] } };
 const TALL = /tree|house|lamp|sign|boulder|cart|stall|well|hedge|wall|washing|gate|haystack|bramble|post|shelf|bookcase|notice|scarecrow|oven|string|planter|bush/;
 /** size: the small picture during the battle. low: how much of its bottom the menu takes. */
 export function findGround(map, at, own, foes, { flags = new Set(), size = { w: 480, h: 270 }, low = 64, walk = walkable(map, flags) } = {}) {
@@ -10,7 +10,7 @@ export function findGround(map, at, own, foes, { flags = new Set(), size = { w: 
   if (!inside(ax, az) || !walk.free(ax, az)) { let best = 1e9, to = null; for (let z = az - 6; z <= az + 6; z++) for (let x = ax - 6; x <= ax + 6; x++) if (inside(x, z) && walk.free(x, z)) { const d = (x - ax) ** 2 + (z - az) ** 2; if (d < best) { best = d; to = [x, z]; } } if (to) [ax, az] = to; }
   const far = walk.from(ax, az), y0 = inside(ax, az) ? walk.y(ax + .5, az + .5) : 0, bad = new Float32Array(map.w * map.h);
   // Things that would stand in front of somebody, seen from the south.
-  for (const p of map.props) { let b; try { b = footprint(p); } catch { continue; } const tall = TALL.test(p.kind), deep = /tree-great|house/.test(p.kind) ? 6 : /tree/.test(p.kind) ? 4 : tall ? 1.6 : 0, wide = /tree-great/.test(p.kind) ? 3 : /tree/.test(p.kind) ? 1.4 : .2; if (deep) for (let z = Math.floor(b.z0 - deep); z < b.z1; z++) for (let x = Math.floor(b.x0 - wide); x < b.x1 + wide; x++) if (inside(x, z)) bad[z * map.w + x] += 3; }
+  for (const p of map.props) { let b; try { b = footprint(p); } catch { continue; } const tall = TALL.test(p.kind), deep = /tree-great|house/.test(p.kind) ? 6.5 : /tree/.test(p.kind) ? 5.4 : /lamp|post|gate/.test(p.kind) ? 3 : tall ? 1.6 : 0, wide = /tree-great/.test(p.kind) ? 3.2 : /tree/.test(p.kind) ? 1.9 : .3, much = /tree|house/.test(p.kind) ? 11 : 3; if (deep) for (let z = Math.floor(b.z0 - deep); z < b.z1; z++) for (let x = Math.floor(b.x0 - wide); x < b.x1 + wide; x++) if (inside(x, z)) { const i = z * map.w + x; bad[i] = Math.min(22, bad[i] + much); } }
   for (const t of map.thickets ?? []) for (const [x, z] of t.cells) if (inside(x, z)) { bad[z * map.w + x] += .9; if (z > 0) bad[(z - 1) * map.w + x] += .4; }
   const cell = (x, z) => Math.floor(z) * map.w + Math.floor(x), cost = (x, z) => { if (!inside(Math.floor(x), Math.floor(z))) return 60; const i = cell(x, z), X = Math.floor(x), Z = Math.floor(z); if (!walk.free(X, Z)) return 24; let c = bad[i]; if (far[i] < 0) c += 9; else c += Math.max(0, far[i] - 12) * .3; c += Math.abs(walk.y(x, z) - y0) * 3; if (walk.stairs.has(i)) c += 4; return c; };
   // The camera stops at the edge of a map, so standing near one would push everybody under the menu.

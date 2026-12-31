@@ -1,5 +1,5 @@
 // Battles, for the rest of the game. Two ways in, one stage: `fight` for a game that runs in steps, `startBattle` for a promise.
-import { Stage } from './stage.js'; import { loadArt } from './menu.js';
+import { Stage } from './stage.js'; import { loadArt } from './pix.js';
 export { Stage, loadArt };
 /** Plays a battle inside the game's own routines: `const r = yield* fight(game, {...})`. While it runs, game.battle is the stage: call game.battle.draw(ctx) once a picture, after the world and before windows.
  *  o: { foes, wild, rival:name, prize, elder:index, who:actor, spot:{x,z}, actors:[], lose:text }. Lanterns and items used, xp, glimmer and new kith are already in game.save when it ends.

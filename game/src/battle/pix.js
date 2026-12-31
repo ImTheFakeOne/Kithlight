@@ -14,10 +14,13 @@ const SIGNS = {
 };
 const DIGITS = { 0: ['.####.', '##..##', '##..##', '##..##', '##..##', '##..##', '##..##', '.####.'], 1: ['..##..', '.###..', '..##..', '..##..', '..##..', '..##..', '..##..', '.####.'], 2: ['.####.', '##..##', '....##', '...##.', '..##..', '.##...', '##....', '######'], 3: ['.####.', '##..##', '....##', '..###.', '....##', '....##', '##..##', '.####.'], 4: ['...##.', '..###.', '.####.', '##.##.', '######', '...##.', '...##.', '...##.'], 5: ['######', '##....', '##....', '#####.', '....##', '....##', '##..##', '.####.'], 6: ['.####.', '##....', '##....', '#####.', '##..##', '##..##', '##..##', '.####.'], 7: ['######', '....##', '...##.', '...##.', '..##..', '..##..', '..##..', '..##..'], 8: ['.####.', '##..##', '##..##', '.####.', '##..##', '##..##', '##..##', '.####.'], 9: ['.####.', '##..##', '##..##', '.#####', '....##', '....##', '...##.', '.###..'], '+': ['......', '..##..', '..##..', '######', '######', '..##..', '..##..', '......'], '-': ['......', '......', '......', '######', '######', '......', '......', '......'] };
 
-const fonts = { big: null, small: null };
+const fonts = { huge: null, big: null, small: null }, pictures = new Map(); let atlas = {};
+/** Letters, element signs, lanterns and small portraits. Everything still works while they load, or without them. */
+export async function loadArt(base = '', known = null) { if (!isPage) return; await loadFonts(base); try { atlas = known ?? await (await fetch(base + 'art/atlas.json')).json(); const files = new Set(Object.entries(atlas).filter(([k]) => /^icon(24)?\//.test(k)).map(([, d]) => d.image)); await Promise.all([...files].map(async f => { const im = new Image(); im.src = base + f; await im.decode(); pictures.set(f, im); })); } catch { /* names and plain shapes will do */ } }
+const find = name => { const d = atlas[name], im = d && pictures.get(d.image); return im ? { im, w: d.w, h: d.h, y: d.anims.idle.row * d.h } : null; };
 /** Loads the letters once. Until then, or without them, plain canvas text stands in. */
 export async function loadFonts(base = '') {
-  if (!isPage) return; await Promise.all([['big', 'art/font'], ['small', 'art/font-small']].map(async ([k, at]) => {
+  if (!isPage) return; await Promise.all([['huge', 'art/font-big'], ['big', 'art/font'], ['small', 'art/font-small']].map(async ([k, at]) => {
     if (fonts[k]) return; try { const r = await fetch(base + at + '.json'); if (!r.ok) return; const f = await r.json(), im = new Image(); im.src = base + f.image; await im.decode(); fonts[k] = { ...f, im, tint: new Map() }; } catch { /* the stand-in will do */ }
   }));
 }
@@ -37,6 +40,8 @@ export class Pix {
     y -= f.base - f.cap; const put = (col, dx, dy) => { const im = inked(f, col); let at = x + dx; for (const ch of s) { if (ch === ' ') { at += f.space + f.gap; continue; } const q = f.glyphs[ch] ?? f.glyphs['?']; this.g.drawImage(im, q[0], q[1], q[2], f.height, at, y + dy, q[2], f.height); at += q[2] + f.gap; } };
     if (edge) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) put(edge, a, b); put(c, 0, 0); return w;
   }
+  /** A picture from the atlas, its corner at x,y. False if it isn't there. */
+  icon(name, x, y, dim = false) { const q = find(name); if (!q) return false; this.picture(q.im, 0, q.y, q.w, q.h, x, y, dim); return true; }
   /** The heavy numbers that jump off a hit. */
   number(s, x, y, c, edge = INK) { s = String(s); const w = s.length * 7 - 1; x = Math.round(x - w / 2); y = Math.round(y); const put = (col, dx, dy) => { this.g.fillStyle = col; [...s].forEach((ch, i) => { const r = DIGITS[ch]; if (r) r.forEach((row, j) => { for (let k = 0; k < 6; k++) if (row[k] === '#') this.g.fillRect(x + i * 7 + k + dx, y + j + dy, 1, 1); }); }); }; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 2; b++) if (a || b) put(edge, a, b); put(c, 0, 0); }
   /** A dark panel with its corners off. */
@@ -49,7 +54,7 @@ export class Pix {
     if (tone) { this.box(x + 2, y + 3, 3, h - 6, off ? '#6c6673' : tone[1]); this.box(x + 2, y + 3, 1, h - 6, off ? '#928b8c' : tone[2]); }
   }
   bar(x, y, w, h, share, c, { back = C.dusk, hint = 0, blink = false } = {}) { x = Math.round(x); y = Math.round(y); this.box(x - 1, y - 1, w + 2, h + 2, INK); this.box(x, y, w, h, back); const n = share <= 0 ? 0 : Math.max(1, Math.round(w * Math.min(1, share))); this.box(x, y, n, h, c[1]); if (h > 1) this.box(x, y, n, 1, c[2]); if (hint > 0) { const k = Math.min(n, Math.max(1, Math.round(w * hint))); this.box(x + n - k, y, k, h, blink ? C.light : c[0]); } }
-  bead(x, y, element, off = false) { const t = TONES[element] ?? TONES.None; x = Math.round(x); y = Math.round(y); this.disc(x + 4.5, y + 4.5, 5, INK); this.disc(x + 4.5, y + 4.5, 4, off ? '#928b8c' : t[1]); this.box(x + 2, y + 1, 4, 1, off ? '#b9b09f' : t[2]); this.sign(x + 2, y + 2, element, element === 'Shadow' || element === 'Venom' || element === 'Mind' ? '#fff7d6' : INK); }
+  bead(x, y, element, off = false) { if (this.icon('icon/' + (element === 'None' ? 'plain' : element.toLowerCase()), x - 1, y - 2, off)) return; const t = TONES[element] ?? TONES.None; x = Math.round(x); y = Math.round(y); this.disc(x + 4.5, y + 4.5, 5, INK); this.disc(x + 4.5, y + 4.5, 4, off ? '#928b8c' : t[1]); this.box(x + 2, y + 1, 4, 1, off ? '#b9b09f' : t[2]); this.sign(x + 2, y + 2, element, element === 'Shadow' || element === 'Venom' || element === 'Mind' ? '#fff7d6' : INK); }
   sign(x, y, element, c) { this.g.fillStyle = c; (SIGNS[element] ?? SIGNS.None).forEach((r, j) => { for (let i = 0; i < 5; i++) if (r[i] === '#') this.g.fillRect(x + i, y + j, 1, 1); }); }
   disc(x, y, r, c) { if (r <= 0) return; this.g.fillStyle = c; const a = Math.ceil(y - r), b = Math.floor(y + r); for (let j = a; j <= b; j++) { const s = Math.sqrt(Math.max(0, r * r - (j - y) ** 2)), l = Math.round(x - s), k = Math.round(x + s); if (k > l) this.g.fillRect(l, j, k - l, 1); } }
   /** A flat ring, as if lying on the ground when flat < 1. part: how much of it, and from where. */
@@ -57,7 +62,8 @@ export class Pix {
   line(x0, y0, x1, y1, c, t = 1) { x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1); this.g.fillStyle = c; const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, o = t >> 1; let e = dx + dy; for (let i = 0; i < 2000; i++) { this.g.fillRect(x0 - o, y0 - o, t, t); if (x0 === x1 && y0 === y1) break; const q = 2 * e; if (q >= dy) { e += dy; x0 += sx; } if (q <= dx) { e += dx; y0 += sy; } } }
   picture(im, sx, sy, w, h, x, y, dim = false) { if (!im) return; if (dim) this.g.globalAlpha = .45; this.g.drawImage(im, sx, sy, w, h, Math.round(x), Math.round(y), w, h); this.g.globalAlpha = 1; }
   /** A lantern, foot at x,y. open 0..1 lifts the lid, glow 0..1 lights it, tilt -2..2 sways it. */
-  lantern(x, y, colour, { open = 0, glow = 1, tilt = 0 } = {}) {
+  lantern(x, y, colour, { open = 0, glow = 1, tilt = 0, key = null } = {}) {
+    const q = key && find('icon24/' + key); if (q) { x = Math.round(x) - 12; y = Math.round(y) - q.h + 1; const lid = Math.round(open * 4), cut = 9; this.g.globalAlpha = 1; for (let j = 0; j < q.h; j++) { const dx = Math.round(tilt * (1 - j / q.h)); this.g.drawImage(q.im, 0, q.y + j, q.w, 1, x + dx, y + j - (j < cut ? lid : 0), q.w, 1); } if (glow < .5) { this.g.globalAlpha = .55; this.g.globalCompositeOperation = 'source-over'; for (let j = 0; j < q.h; j++) if (j & 1) this.g.drawImage(q.im, 0, q.y + j, 1, 1, x, y, 1, 1); this.g.globalAlpha = 1; } return; }
     x = Math.round(x); y = Math.round(y); const row = (j, a, w, c) => this.box(x + a + Math.round(tilt * (j / 11)), y - j, w, 1, c), hot = glow > .5 ? C.light : glow > .15 ? C.gold : C.dusk, lid = Math.round(open * 4);
     row(0, -4, 8, INK); row(1, -4, 8, C.bark); for (let j = 2; j < 9; j++) { row(j, -5, 10, INK); row(j, -4, 8, glow > .15 ? colour : C.dusk); if (j > 2 && j < 8) row(j, -2, 4, hot); } row(9 + lid, -5, 10, INK); row(10 + lid, -4, 8, C.earth); row(11 + lid, -3, 6, C.bark); row(12 + lid, -1, 2, INK); row(13 + lid, -2, 1, INK); row(13 + lid, 1, 1, INK); row(14 + lid, -1, 2, INK);
   }
