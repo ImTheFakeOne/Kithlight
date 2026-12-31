@@ -1,6 +1,6 @@
 """Kilnit, Kilnox, Kilnarch: a rhinoceros beetle whose shell is a kiln."""
 import numpy as np
-from pen import *; from parts import eye
+from pen import *; from parts import eye, spin, whole, mix
 Mat('shell', ['#1b0c15', '#33111b', '#561a20', '#7f2a24', '#a8432b', '#cb693a', '#e8955a', '#ffc890'], gloss=.30, lo=.25, hi=1.24, tight=.968)
 Mat('dark', ['#150b14', '#23121c', '#3b1b24', '#592b2a', '#7d473b', '#a87257', '#d2a27c'], gloss=.18, lo=.22, hi=1.2, tight=.965)
 Mat('pot', ['#1f1016', '#3c1e28', '#61332f', '#8a4e3f', '#b27756', '#dba97e'], hi=1.1)
@@ -8,6 +8,12 @@ Mat('horn', ['#1d1218', '#3c2429', '#664438', '#977152', '#c6a578', '#f0dcae'], 
 Mat('slag', ['#131019', '#211d2a', '#332e3b', '#4a4248', '#6a5d59', '#8f7f70', '#b9a78b'], hi=1.12)
 Mat('ember', ['#4a1118', '#8f2219', '#d2481b', '#f77f26', '#ffb244', '#ffdc7c', '#fff3b8'], glow=True, lo=.1, hi=.95)
 Mat('soot', ['#120b12', '#170d15', '#24141c', '#3a1d22'], n=4, lo=.45, hi=1.)
+Mat('steam', ['#8d95a6', '#b9bfc8', '#dcdfe0', '#f6f6f0'], n=4, lo=.3, hi=.95)
+Mat('glaze', ['#1c2a38', '#35566a', '#5f8f9a', '#9cc4bd', '#dcebd6', '#fffdf0'], n=6, gloss=.4, lo=.15, hi=.9)
+Mat('plaster', ['#33282c', '#6e5b54', '#a18c76', '#ccb89a', '#ead9b8'], n=6, lo=.15, hi=1.0)
+Mat('thatch', ['#2a1c18', '#553a26', '#85603a', '#b38b52', '#d9b777'], n=6, lo=.2, hi=1.05)
+Mat('beam', ['#160f12', '#2e1f1e', '#4c3429', '#6e4d38'], n=5, lo=.2, hi=1.0)
+Mat('windowlight', ['#a35418', '#f2a63a', '#ffe08a', '#fff8cf'], n=3, lo=.2, hi=.6, glow=True)
 EM, SOOT, DARK = NAMES['ember'], NAMES['soot'], NAMES['dark']
 def ridged(n, a=.14): return lambda q: q['L'] - a * smooth(np.abs(np.modf(q['u'] * n)[0] - .5) * 2, .72, .96) * (q['u'] < .72)
 def leg(b, hip, knee, ankle, toe, r, no):
@@ -24,10 +30,30 @@ def leg(b, hip, knee, ankle, toe, r, no):
 K = {1: dict(L=13.5, W=10.2, H=8.8, y=10.5, leg=9.0, r=1.55, head=8.6, thW=9.0, thL=7, rear=.6),
      2: dict(L=21, W=11.0, H=9.5, y=15, leg=18, r=1.9, head=9, thW=11.6, thL=12, rear=2.),
      3: dict(L=36, W=21, H=18, y=26, leg=30, r=3.5, head=14.5, thW=21, thL=19, rear=5.)}
+def cup(b, x, z, r, h, handle=0):
+    b.loft([[x, .1, z], [x, h * .30, z], [x, h * .65, z], [x, h, z]], [r * .60, r * .92, r * .92, r * 1.05], None, 'glaze', n=16, m=20, up=(0, 0, 1), group='cup', bias=-.16, tex=lambda q: (q['L'], np.where(np.abs(q['u'] - .55) < .09, NAMES['pot'], -1))); b.loft([[x, h - .1, z], [x, h + .12, z], [x, h + .16, z]], [r * .86, r * .84, .05], None, 'soot', n=6, m=18, up=(0, 0, 1), bias=.1)
+    if handle: b.loft([[x + handle * r * .85, h * .78, z], [x + handle * r * 1.6, h * .7, z], [x + handle * r * 1.5, h * .35, z], [x + handle * r * .8, h * .28, z]], [r * .17] * 4, None, 'glaze', n=12, m=8, up=(0, 0, 1))
+def cottage(b, at, yaw, i):
+    """Somebody has wintered in the warm lee of it."""
+    M = spin(0, yaw, 0); at = np.array(at, float); P = lambda *v: at + M @ np.array(v, float); D = lambda *v: tuple(M @ np.array(v, float)); wx, wz, wh = 7.2, 5.4, 7.6
+    b.loft([P(0, y, 0) for y in (0, wh * .5, wh)], [wx] * 3, [wz] * 3, 'plaster', n=12, m=40, sq=12, up=D(0, 0, 1), group='wall')
+    for x in (-wx + .3, wx - .3): 
+        for z in (-wz + .2, wz - .2): b.loft([P(x, 0, z), P(x, wh, z)], [.55] * 2, None, 'beam', n=4, m=8, sq=5, up=D(0, 0, 1), group='beam')
+    b.loft([P(-wx, wh - .5, wz + .1), P(wx, wh - .5, wz + .1)], [.5] * 2, None, 'beam', n=4, m=8, sq=5, group='beam')
+    for x in (-wx - .1, wx + .1): b.loft([P(x, wh - .2, 0), P(x, wh + 5.2, 0)], [.5, .5], [wz, .2], 'plaster', n=6, m=16, sq=8, up=D(0, 0, 1), group='wall')
+    for z in (-1, 1): b.loft([P(x, wh + 2.35, z * 3.3) for x in (-wx - 1.5, -wx - 1.4, 0, wx + 1.4, wx + 1.5)], [.1, .85, .85, .85, .1], [.1, 4.7, 4.7, 4.7, .1], 'thatch', n=18, m=24, sq=7, up=D(0, .80, -z * .72), group=f'roof{z}', tex=lambda q: q['L'] + .08 * np.sin(q['u'] * 70 + 2 * np.sin(q['v'] * 30)))
+    b.loft([P(-wx - 1.6, wh + 5.6, 0), P(wx + 1.6, wh + 5.6, 0)], [.9] * 2, None, 'thatch', n=8, m=10, group='ridge', bias=.05)
+    b.loft([P(-2.6, 0, wz + .1), P(-2.6, 4.9, wz + .1)], [1.5] * 2, [.5] * 2, 'beam', n=5, m=14, sq=8, up=D(0, 0, 1), group='door', bias=.1); b.loft([P(2.0, 2.6, wz + .2), P(2.0, 5.2, wz + .2)], [1.6] * 2, [.4] * 2, 'windowlight', n=5, m=14, sq=8, up=D(0, 0, 1), bias=.15 * i); b.loft([P(wx + .2, 2.8, .2), P(wx + .2, 5.2, .2)], [.4] * 2, [1.4] * 2, 'windowlight', n=5, m=14, sq=8, up=D(0, 0, 1)); b.loft([P(-wx - .2, 2.8, .2), P(-wx - .2, 5.2, .2)], [.4] * 2, [1.4] * 2, 'windowlight', n=5, m=14, sq=8, up=D(0, 0, 1))
+    b.loft([P(3.9, wh + 2.5, -1.8), P(3.9, wh + 8.4, -1.8)], [1.25, 1.1], None, 'slag', n=6, m=12, sq=5, up=D(0, 0, 1), bias=.1)
+    for k in range(3): r = 1.1 + k * .55; b.ball(P(3.9 + k * 1.1 + .5 * i, wh + 9.8 + k * 2.4 + i * .9, -1.8), [r, r * .85, r], 'steam', group=f'puff{k}')
 def beetle(no, pose='idle', t=0.):
     k = K[no]; L, W, H, Y, R, thW, thL, hd = (k[x] for x in ('L', 'W', 'H', 'y', 'r', 'thW', 'thL', 'head')); b = Body(); w2 = 2 * np.pi * t
     breath = np.sin(w2) if pose == 'idle' else 0; bob = -abs(np.sin(w2)) * .9 if pose == 'walk' else 0; nod = {'attack': [-.25, -.4, .5, .2]}.get(pose, [0])[int(t * 4) if pose == 'attack' else 0] + .03 * breath
-    Y = Y + bob + breath * .3; roll = np.sin(w2) * .7 if pose == 'walk' else 0; heat = .5 + .5 * breath if pose == 'idle' else .6; zb, zf = -L, 1.5; up = lambda z: np.interp(z, [zb, zf, zf + thL], [-k['rear'] * .6, k['rear'] * .5, k['rear'] * .8])
+    i4 = int(t * {'faint': 4, 'sleep': 2, 'hurt': 2, 'attack': 4}.get(pose, 1) + .01); asleep = pose == 'sleep' or (pose == 'faint' and i4 > 0); low = {'sleep': 1., 'faint': [.35, .8, 1., 1.][i4 % 4]}.get(pose, 0.); curl = [0, .45, 1, 1][i4 % 4] if pose == 'faint' and no < 3 else 0
+    if pose == 'hurt': nod = [-.42, -.15][i4 % 2]
+    if pose == 'sleep': nod = .16
+    if pose == 'faint': nod = [.2, .45, .75, .75][i4 % 4] * (1 if no < 3 else .6)
+    Y = Y + bob + breath * .3 - low * (Y - H * 1.0 + .06 * i4 * (pose == 'sleep')); roll = np.sin(w2) * .7 if pose == 'walk' else 0; heat = .5 + .5 * breath if pose == 'idle' else {'hurt': 1.3, 'sleep': .25 + .7 * i4, 'faint': [.2, -.4, -1.1, -1.5][i4 % 4]}.get(pose, .6); zb, zf = -L, 1.5; up = lambda z: np.interp(z, [zb, zf, zf + thL], [-k['rear'] * .6, k['rear'] * .5, k['rear'] * .8])
     def rings(q): f = np.modf(q['u'] * (3 if no < 3 else 5) + .15)[0]; hot = (f < .34) & (q['u'] < .8) & (q['u'] > .22) & (np.abs(q['v'] - .5) < (.36 if no > 1 else .40)) & (q['n'][:, 1] < .5); return np.where(hot, .22 + .26 * heat + .22 * smooth(-np.abs(f - .17), -.15, 0), q['L'] - .08), np.where(hot, EM, -1)
     b.loft([[0, Y - H * .30 + up(zb), zb + 1.5], [0, Y - H * .40, zb * .55], [0, Y - H * .40 + up(zf), zf], [0, Y - H * .2 + up(zf), zf + thL * .7]], [W * .3, W * .84, W * .88, thW * .55], [H * .25, H * .62, H * .62, H * .4], 'dark', tex=rings, n=34, m=30)
     span = np.linspace(0, 1, 9); prof = lambda u: np.interp(u, [0, .06, .18, .4, .7, .9, 1], [.12, .46, .76, .98, 1.02, .93, .82]); proh = lambda u: np.interp(u, [0, .06, .18, .4, .7, .9, 1], [.1, .36, .68, .97, 1.02, .9, .78])
@@ -44,8 +70,9 @@ def beetle(no, pose='idle', t=0.):
             b.loft([[sd * (.2 if no < 3 else .6), Y + H * .1 + up(z), z] for z in zb + (zf - zb) * u], prof(u) * W + out, proh(u) * H + out, 'slag' if no == 3 else 'shell', arc=arc, tex=tex3 if no == 3 else tex2, n=26, m=26, bias=-.02 if no < 3 else .04)
     # vents: short funnels of fired clay grown out of the shell, wide at the root, burnt black at the mouth, fire down inside
     vents = {1: [(0, .46, 2.3, 2.8)], 2: [(0, .84, 1.9, 3.8), (0, .52, 2.4, 5.6), (0, .20, 1.8, 3.4)], 3: [(0, .74, 4.6, 8.5), (-.34, .42, 3.4, 6.5), (.34, .42, 3.4, 6.5), (0, .17, 3.2, 5)]}[no]
+    tips = []
     for x, u, r, h in vents:
-        z = zb + (zf - zb) * u; ang = x * 1.25; base = np.array([np.sin(ang) * W * prof(u) * .95, Y + H * .1 + up(z) + np.cos(ang) * H * proh(u) * .95, z]); d = unit(np.array([np.sin(ang) * .9, 1, -.5 if no > 1 else -.25])); tip = base + d * h; m = 'pot' if no < 3 else 'slag'
+        z = zb + (zf - zb) * u; ang = x * 1.25; base = np.array([np.sin(ang) * W * prof(u) * .95, Y + H * .1 + up(z) + np.cos(ang) * H * proh(u) * .95, z]); d = unit(np.array([np.sin(ang) * .9, 1, -.5 if no > 1 else -.25])); tip = base + d * h; tips.append(tip); m = 'pot' if no < 3 else 'slag'
         b.loft([base - d * 1.5, base + d * h * .25, base + d * h * .7, tip], np.array([1.9 if no == 3 else 1.5, 1.25, .95, 1.0]) * r, None, m, n=16, m=18, up=(0, 0, 1), tex=lambda q: (q['L'], np.where(q['u'] > .86, SOOT, -1)), bias=.05)
         b.loft([tip - d * .3, tip, tip - d * .5], [r * 1.06, r * .95, r * .62], None, 'soot', n=9, m=18, up=(0, 0, 1), bias=.35); b.ball(tip - d * .28, [r * .70, r * .28, r * .70], 'ember', bias=-.52 + .22 * heat)
     # chest shield
@@ -59,11 +86,11 @@ def beetle(no, pose='idle', t=0.):
     c, s = np.cos(nod), np.sin(nod); hc = np.array([roll * .5, Y - H * (.36 if no > 1 else .16) + up(z1), z1 + hd * .30]); rot = lambda v: np.array([v[0], v[1] * c - v[2] * s, v[2] * c + v[1] * s]); h = lambda x, y, z: hc + rot(np.array([x, y, z]) * hd)
     b.loft([h(0, .02, -.6), h(0, .08, .0), h(0, -.04, .50), h(0, -.20, .86 if no > 1 else .72)], np.array([.58, .66, .50 if no > 1 else .54, .30 if no > 1 else .36]) * hd, np.array([.48, .54, .38, .20]) * hd, 'shell', n=18, m=20, sq=2.5, bias=-.04)
     b.loft([h(0, -.28, .1), h(0, -.32, .6), h(0, -.32, .95 if no > 1 else .78)], np.array([.44, .36, .20]) * hd, np.array([.22, .18, .10]) * hd, 'dark', n=12, m=14)
-    op = (.06 * breath if no == 3 else 0) + (.3 if pose == 'attack' and t < .6 else 0)
+    op = (.06 * breath if no == 3 else 0) + (.3 if (pose == 'attack' and t < .6) or pose == 'hurt' else 0)
     for sd in (-1, 1):
-        if no == 1: eye(b, h(sd * .52, .10, .34), (sd * .80, .16, .56), 1.55, 'amber', shut=1 if pose == 'still' else 0)
+        if no == 1: eye(b, h(sd * .52, .10, .34), (sd * .80, .16, .56), 1.55, 'amber', shut=1 if asleep else 0)
         else:
-            b.ball(h(sd * .52, .10, .26), np.array([.17, .19, .24]) * hd * (1.18 if no == 1 else 1), 'soot'); e = {1: 1.0, 2: 1.0, 3: 1.35}[no]; pose == 'still' or b.ball(h(sd * (.67 if no == 1 else .66), .08, .34), [e * .7, e * .75, e * 1.2], 'ember', bias=.06)
+            b.ball(h(sd * .52, .10, .26), np.array([.17, .19, .24]) * hd * (1.18 if no == 1 else 1), 'soot'); e = {1: 1.0, 2: 1.0, 3: 1.35}[no]; asleep or b.ball(h(sd * (.67 if no == 1 else .66), .08, .34), [e * .7, e * .75, e * 1.2], 'ember', bias=.06)
         if no == 1: b.loft([h(sd * .30, .46, .02), h(sd * .52, .42, .34), h(sd * .50, .30, .62)], np.array([.05, .09, .04]) * hd, np.array([.05, .07, .04]) * hd, 'shell', n=12, m=12, bias=.12)
         else: b.loft([h(sd * .42, .36, -.10), h(sd * .62, .34 + .06 * (no == 1), .26), h(sd * .46, .16 + .1 * (no == 1), .66)], np.array([.12, .17, .07]) * hd * (.7 if no == 1 else 1), np.array([.10, .13, .06]) * hd * (.8 if no == 1 else 1), 'shell', n=12, m=12, bias=.14)
         if no > 1:
@@ -86,6 +113,22 @@ def beetle(no, pose='idle', t=0.):
             ph = (t + (0 if (i + (sd > 0)) % 2 == 0 else .5)) % 1; st = lf = 0
             if pose == 'walk': st = np.interp(ph, [0, .5, 1], [1, -1, 1]) * ll * .22; lf = max(0, np.sin((ph - .5) * 2 * np.pi)) * ll * .24 if ph > .5 else 0
             hip = np.array([sd * W * .55, Y - H * .45, hz]); toe = np.array([sd * (W * .62 + ll * out), .6 + lf, hz + ll * fz + st]); knee = np.array([sd * (W * .74 + ll * .52 * out), Y + H * (.34 if no > 1 else .0) + lf * .5, hz + ll * fz * .52 + st * .4]); ank = toe * [.90, 1, .93] + knee * [.10, 0, .07] + [0, ll * .07 + .6, 0]
+            if pose == 'hurt' and i == 0: toe, ank = toe + [0, ll * [.34, .08][i4 % 2], ll * .10], ank + [0, ll * [.34, .08][i4 % 2], ll * .08]; knee = knee + [0, ll * .10, 0]
+            if low: tk = np.array([sd * (W * .92 + ll * .34 * out), .6, hz + ll * fz * .62]); kk = np.array([sd * (W * .98 + ll * .20 * out), Y + H * .30, hz + ll * fz * .34]); toe, knee = mix(toe, tk, low), mix(knee, kk, low); ank = toe * [.90, 1, .93] + knee * [.10, 0, .07] + [0, ll * .05 + .6, 0]
+            if curl: tk = np.array([sd * W * .30, Y - H * 1.55 - .6 * i, hz * .7 + ll * fz * .18]); kk = np.array([sd * W * 1.05, Y - H * 1.45, hz + ll * fz * .22]); toe, knee = mix(toe, tk, curl), mix(knee, kk, curl); ank = mix(toe, knee, .18)
             leg(b, hip, knee, ank, toe, R, no)
+    # its own way of taking a blow, of falling and of sleeping
+    g = L / 20
+    if pose == 'attack': whole(b, spin([.06, .12, -.10, -.03][i4 % 4] * -1, 0, 0), (0, 0, -L * .6), (0, 0, [-3, -4, 7, 3][i4 % 4] * (1 + g * .5)))
+    if pose == 'hurt': whole(b, spin([-.20, -.07][i4 % 2], 0, .03), (0, 0, -L * .8), (0, 0, [-4, -2][i4 % 2] * g))
+    if pose == 'faint' and no < 3: whole(b, spin(0, 0, [.10, .85, 2.3, 2.85][i4 % 4]), (0, Y, 0), ground=True)
+    if pose == 'faint' and no == 3: whole(b, spin([.03, .07, .10, .08][i4 % 4], 0, [.02, .06, .11, .13][i4 % 4]), (0, 0, 0), ground=True)
+    if pose == 'sleep':
+        if no == 1: cup(b, -17.5, 3.5, 2.9, 4.4, -1); cup(b, -15.0, 10.5, 2.6, 3.2, 0)
+        if no == 2:
+            for j, q in enumerate(tips):
+                for k in range(3): r = .9 + .55 * k; b.ball(q + [.7 * np.sin(k * 2 + j + i4 * 2), 2.0 + 2.6 * k + 1.2 * i4, -1.0 - .9 * k], [r, r * .9, r], 'steam', group=f'puff{j}{k}')
+        if no == 3: cottage(b, (-W - 13.0, 0, -3.0), -.72, i4)
+    for v in b.v: v[:, 1] = np.maximum(v[:, 1], .1)
     return b
-KITH = {1: dict(make=lambda p, t: beetle(1, p, t), size=(64, 52, 40), face=((0, 11.5, 11), 2.1, 36)), 2: dict(make=lambda p, t: beetle(2, p, t), size=(110, 84, 62), face=((0, 17, 14), 1.35, 36)), 3: dict(make=lambda p, t: beetle(3, p, t), size=(170, 136, 100), grow=.88, face=((0, 31, 24), .92, 36))}
+KITH = {1: dict(make=lambda p, t: beetle(1, p, t), size=(72, 56, 44), own=True, face=((0, 11.5, 11), 2.1, 36)), 2: dict(make=lambda p, t: beetle(2, p, t), size=(110, 84, 62), own=True, face=((0, 17, 14), 1.35, 36)), 3: dict(make=lambda p, t: beetle(3, p, t), size=(170, 136, 100), grow=.88, own=True, face=((0, 31, 24), .92, 36))}

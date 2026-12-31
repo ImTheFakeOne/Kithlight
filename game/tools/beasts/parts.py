@@ -28,3 +28,11 @@ def turned(c, pitch=0., yaw=0., roll=0., size=1.):
     """A frame for a head: gives a function from the head's own places to the body's. pitch: nose down, yaw: to its left."""
     a, y, r = pitch, yaw, roll; P = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]]); Q = np.array([[np.cos(y), 0, np.sin(y)], [0, 1, 0], [-np.sin(y), 0, np.cos(y)]]); Z = np.array([[np.cos(r), -np.sin(r), 0], [np.sin(r), np.cos(r), 0], [0, 0, 1]]); M = Q @ P @ Z; c = np.asarray(c, float)
     f = lambda *v: c + M @ np.array(v, float) * size; f.d = lambda *v: M @ np.array(v, float); return f
+def whole(b, M=np.eye(3), pivot=(0, 0, 0), off=(0, 0, 0), ground=False):
+    """Turns and moves the whole figure; ground=True then sets it down so that its lowest point touches."""
+    p = np.asarray(pivot, float)
+    for v in b.v: v[:, :3] = (v[:, :3] - p) @ M.T + p + off; v[:, 3:6] = v[:, 3:6] @ M.T
+    if ground:
+        low = min(v[:, 1].min() for v in b.v)
+        for v in b.v: v[:, 1] -= low - .1
+    return b
