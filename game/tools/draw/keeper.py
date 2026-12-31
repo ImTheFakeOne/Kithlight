@@ -26,7 +26,7 @@ class Pose:
     """Where the feet and hands are, in (forward, to its own left, up). side 1 is its own left (the lantern), -1 its right.
     bob: body lower by; tilt: shoulders forward by; lamp: "hand", None (thrown) or a place on the ground; knees: only where the knee can't be worked out."""
     def __init__(p, anim, k, m):
-        p.anim, p.k, p.walk, p.sit = anim, k, anim in ("walk", "run"), anim == "sit"; w = max(m["sh"], m["hi"] * .97); ft = m["feet"]; u = m["up"]; p.tilt = p.breath = p.bob = p.ph = p.lean = 0.; p.lamp, p.knees, p.open = "hand", {}, False; p.legs, p.hands = {}, {}
+        p.anim, p.k, p.walk, p.sit = anim, k, anim in ("walk", "run"), anim == "sit"; w = max(m["sh"], m["hi"] * .97); ft = m["feet"]; u = m["up"]; p.back = p.tilt = p.breath = p.bob = p.ph = p.lean = 0.; p.lamp, p.knees, p.open = "hand", {}, False; p.legs, p.hands = {}, {}
         if anim == "walk":
             p.bob = [.5, 1, 0, .5, 1, 0][k]; p.ph = [1, .7, 0, -1, -.7, 0][k]; p.air = [1, 1.3, 1.1, 1, 1.3, 1.1][k]; p.sway = [-1, -.6, .4, 1, .6, -.4][k]
             for side, q in ((1, k), (-1, (k + 3) % 6)): f, h, r = STRIDE[q]; p.legs[side] = (f, side * 2.2 * ft, h, r); p.hands[side] = (SWING[q] * (.8 if side == -1 else 1) + 1.3, side * 7.6 * w, 19.8 + u + abs(SWING[q]) * .3)
@@ -43,7 +43,7 @@ class Pose:
             p.breath = 0; p.lean = 0; p.legs = {1: (-4.5, 3 * ft, [2.8, 2.8, 4, 4.4][k], [0, 0, -.6, -.7][k]), -1: (5, -2.6 * ft, 2.6, 0)}; p.ph = -.6; p.tilt = [-.8, -1.6, 2.2, 2.6][k]; p.air = [.4, .2, 1.4, 1][k]; p.bob = [.6, .8, 1, 1.3][k]; p.lamp = "hand" if k < 2 else None
             p.hands = {1: [(-5, 9.6 * w, 38 + u), (-7, 9.4 * w, 39.4 + u), (12.5, 7 * w, 34 + u), (10.5, 5 * w, 24.5 + u)][k], -1: [(8, -7 * w, 28 + u), (9.5, -6.6 * w, 30 + u), (-1.5, -8.4 * w, 22 + u), (-3, -8.4 * w, 22 + u)][k]}
         if p.sit:                                          # on the ground: left leg folded, right knee up with the arm across it, the lantern set down
-            p.lean = 0; p.bob = 18.6 + u; p.air = p.sway = 0.; p.knees = {1: (6.6, 7 * m["hi"], 3.9), -1: (6.2, -4.6 * m["hi"], 11.4)}; p.legs = {1: (9.4, .4, 2.4, 0), -1: (9.2, -4.4 * m["hi"], 2.6, 0)}
+            p.lean = 0; p.back = -4; p.bob = 18.6 + u; p.air = p.sway = 0.; p.knees = {1: (6.6, 7 * m["hi"], 3.9), -1: (6.2, -4.6 * m["hi"], 11.4)}; p.legs = {1: (9.4, .4, 2.4, 0), -1: (9.2, -4.4 * m["hi"], 2.6, 0)}
             p.hands = {1: (5.6, 6.6 * w, 5.4 + t * .2), -1: (8.6, -4.4 * m["hi"], 10.6 + t * .2)}; p.lamp = (10.5, 10.5 * m["hi"], 0)
 HS = .83                                                   # heads and hair are drawn at 1; this is their size on the body
 class Figure:
@@ -54,9 +54,9 @@ class Figure:
         if anim == "hold" and face == "ne": p.hands[1] = (3, 13 * max(m["sh"], .85), p.hands[1][2])   # out to the side, or the back would hide the light
         mix = {"s": 0, "n": 0, "se": .35, "ne": .35, "e": 1}[face]; g._k = [(24, (m["neck"] + m["sh"]) / 2), (28, m["sh"]), (31.5, m["ch"]), (36.3, m["wa"]), (40.5, m["hi"]), (51, m["he"])]; g._k = [(y, k_ * (1 - mix) + (1 + (m["dep"] - 1) * (1 if y < 38 else .7)) * mix) for y, k_ in g._k]
         for side in (1, -1): g._arm(side); g._leg(side)
-        ox, oy = p.lean * g.turn * .2 + p.tilt * 1.35 * FWD[face][0], p.bob - p.breath - m["up"] - .9 + p.tilt * 1.35 * FWD[face][1]; g.head_at = (round(ox * S) / S, round(oy * S) / S)     # whole pixels, so hair fits in every frame
+        ox, oy = p.lean * g.turn * .2 + (p.tilt * 1.35 + p.back) * FWD[face][0], p.bob - p.breath - m["up"] - .9 + (p.tilt * 1.35 + p.back) * FWD[face][1]; g.head_at = (round(ox * S) / S, round(oy * S) / S)     # whole pixels, so hair fits in every frame
     def wide(g, y): return float(np.interp(y, [a for a, _ in g._k], [b for _, b in g._k]))
-    def _tip(g, y, i): return g.p.tilt * max(0, 38 - y) / 10 * FWD[g.face][i]
+    def _tip(g, y, i): return (g.p.tilt * max(0, 38 - y) / 10 + g.p.back) * FWD[g.face][i]
     def _y(g, y, br=0.):
         u = g.m["up"]
         if g.p.sit and y > 36: return 36 - u + g.p.bob + (y - 36) * .38
@@ -64,7 +64,7 @@ class Figure:
     def hips(g, *q): return [(a[0] * g.wide(a[1]) + g.p.lean * g.turn + g._tip(a[1], 0), g._y(a[1]) + g._tip(a[1], 1), *a[2:]) for a in q]
     def chest(g, *q): return [(a[0] * g.wide(a[1]) + g.p.lean * g.turn * .6 + g._tip(a[1], 0), g._y(a[1], g.p.breath * .5) + g._tip(a[1], 1), *a[2:]) for a in q]
     def head(g, *q): return [(a[0] * HS + g.head_at[0], 24.8 + (a[1] - 24.8) * HS + g.head_at[1], *a[2:]) for a in q]
-    def at(g, f, s, h): a, b = FWD[g.face], LEFT[g.face]; return f * a[0] + s * b[0], 60 - h + f * a[1] + s * b[1]
+    def at(g, f, s, h): a, b = FWD[g.face], LEFT[g.face]; f += g.p.back; return f * a[0] + s * b[0], 60 - h + f * a[1] + s * b[1]
     def far(g, side): return side == 1 and g.face in ("se", "e", "ne")
     def _arm(g, side):
         p, m = g.p, g.m; f, s, h = p.hands[side]; sh = (p.tilt, 32.4 + m["up"] - p.bob + p.breath * .5); ef, eh = joint(sh, (f, h + 1.2), 7.6, 6.6, -1); w = 6.5 * m["sh"]; L = p.lean * g.turn * .6
@@ -185,7 +185,7 @@ def picture_file(im, path):
 CROWN = -94                                                # the head point: the crown of the bare skull, this many pixels above the ground when the head is at rest
 def bake(folder, body="m2", outfit="1"):
     """The sheet the game wants: every movement, five rows each (s se e ne n), and its atlas entry with the head point, by face and frame. Returns the entry."""
-    import json; name = f"{body}-{outfit}"; fr, hp = {}, {}
+    import json, os; os.makedirs(folder, exist_ok=True); name = f"{body}-{outfit}"; fr, hp = {}, {}
     for a, n in FRAMES.items():
         for f in FACES:
             for i in range(n): g = Figure(body, f, a, i); fr[a, f, i] = body_picture(g, outfit); hp[a, f, i] = g.head_at
