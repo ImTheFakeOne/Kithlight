@@ -1,5 +1,5 @@
 // The interface: which pages are open, what is on screen while walking, notices and hints. No game rules in here: pages get plain data and send back what was chosen.
-//   const ui = createUI(engine, { base: '', atlas, keeper: art/keeper.json, key: n => 'E', sound: (name, who) => {} }); await ui.ready
+//   const ui = createUI(engine, { base: '', atlas, keeper: from play/keeper-look.js, or none to open its own, key: n => 'E', sound: (name, who) => {} }); await ui.ready
 //   ui.show(page, data, act)   opens a page, or gives an open one new data; it keeps its place. act({ do: ... })
 //   ui.hide(page)   ui.hud(data|null)   ui.note({ kind, title, text })   ui.hint(id, text, { x, y }?)   ui.unhint(id)
 //   ui.teach(game, dt)   hints at the first time something matters, see lessons.js
@@ -7,9 +7,11 @@
 import { createKit } from './kit.js';
 import { createField } from './field.js';
 import { createWardrobe } from './wardrobe.js';
+import { openKeeper } from '../play/keeper-look.js';
 import { hud, touchButtons } from './hud.js';
 import { talk, ask, card, hour } from './talk.js';
-import { title, maker } from './title.js';
+import { title } from './title.js';
+import { maker } from './maker.js';
 import { menu } from './satchel.js';
 import { shop, den, learn } from './trade.js';
 import { createTeacher } from './lessons.js';
@@ -19,7 +21,7 @@ export function createUI(engine, { base = '', atlas = null, keeper = null, key =
   kit ??= createKit(engine, { base, key, sound }); const open = new Map(), notes = []; let onScreen = null, hint = null;
   const ui = {
     kit, engine, base, sound, open, notes, state: {}, field: createField(engine, kit), wardrobe: null, settings: {},
-    ready: Promise.all([kit.ready, keeper ?? fetch(base + 'art/keeper.json').then(r => r.json())]).then(([, pal]) => { if (atlas) kit.setAtlas(atlas); ui.wardrobe = createWardrobe(kit, pal); return ui; }),
+    ready: kit.ready.then(async () => { if (atlas) kit.setAtlas(atlas); ui.wardrobe = createWardrobe(kit, keeper ?? await openKeeper(kit.atlas, base)); return ui; }),
     /** Opens a page, or gives an open one new data. Its place, its focus and its scrolling stay. */
     show(page, data, act = () => {}) { if (!PAGES[page]) throw new Error('no page called ' + page); const w = open.get(page); if (w) { w.fresh = true; w.data = data; w.act = act; if (data?.say) ui.say(data.say); } else open.set(page, { page, data, act, state: {}, age: 0, fresh: true }); if (data?.settings) ui.settings = data.settings; },
     hide(page) { if (open.delete(page)) { kit.forget(page); ui.field.close(); } },

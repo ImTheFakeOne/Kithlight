@@ -16,6 +16,29 @@ if (cmd == "poster")
     p.Save(args[1]); return;
 }
 
+if (cmd == "fine")
+{
+    // fine <out.png> <who>: five faces, then the walk from the side and the front, at double detail
+    var g = Persons.Keeper(); const int w = 96, h = 124; var sheet = new Pix(w * 6, h * 3); var clk = System.Diagnostics.Stopwatch.StartNew(); Parallel.For(0, 17, new() { MaxDegreeOfParallelism = 2 }, i => { var (a, f, k, n) = i < 5 ? ("idle", i, 0, 4) : i < 11 ? ("walk", 2, i - 5, 6) : ("walk", 0, i - 11, 6); var p = Brush.Draw(g, g.Pose(a, k, n, f), f, w, h, w / 2, h - 12); lock (sheet) sheet.Blit(p, (i < 5 ? i : (i - 5) % 6) * w, (i < 5 ? 0 : i < 11 ? 1 : 2) * h); }); sheet.Save(args[1]); Console.WriteLine($"{g.P.Count} points, {clk.Elapsed.TotalSeconds:0.0}s"); return;
+}
+if (cmd == "trial")
+{
+    // The three trial people as real sheets, in art/trial with an atlas of their own
+    var dir = Directory.CreateDirectory(Path.Combine(art, "trial")).FullName; Bake.Move[] moves = [new("idle", 4, 4, true), new("walk", 6, 9, true)]; var o = new System.Text.Json.Nodes.JsonObject(); const int w = 72, h = 80, fx = 36, fy = 70;
+    foreach (var id in new[] { "keeper", "corin", "wenna" })
+    {
+        var g = Wardens.Get(id); var shots = moves.SelectMany((m, r) => Enumerable.Range(0, 5).SelectMany(f => Enumerable.Range(0, m.Frames).Select(i => (P: Hand.Draw(g, Stride.At(g, m.Name, i, m.Frames, f), f, w, h, fx, fy), Row: r * 5 + f, Col: i)))).ToArray();
+        int half = 0, top = h, low = 0; foreach (var s in shots) { var (x0, y0, x1, y1) = s.P.Ink(); half = Math.Max(half, Math.Max(fx - x0, x1 + 1 - fx)); top = Math.Min(top, y0); low = Math.Max(low, y1 + 1); } int cw = half * 2, ch = low - top; var sheet = new Pix(cw * 6, ch * 10); foreach (var s in shots) sheet.Blit(s.P.Cut(fx - half, top, cw, ch), s.Col * cw, s.Row * ch); sheet.Save(Path.Combine(dir, $"rig-{id}.png"));
+        var e = Baker.Entry($"trial/rig-{id}.png", cw, ch, 0, 4, [half, fy - top], 4); e["faces"] = 5; e["anims"]!["walk"] = new System.Text.Json.Nodes.JsonObject { ["row"] = 5, ["frames"] = 6, ["fps"] = 9, ["loop"] = true }; o[$"rig/{id}"] = e; Console.WriteLine($"{id} {cw}x{ch}, {sheet.P.Distinct().Count() - 1} colours, idle height {shots[0].P.Ink().Y1 - shots[0].P.Ink().Y0 + 1}");
+    }
+    File.WriteAllText(Path.Combine(dir, "rig.json"), o.ToJsonString()); return;
+}
+if (cmd == "hero")
+{
+    // hero <out.png>: the new people, five faces and one walk seen from the side and the front
+    string[] who = args.Length > 2 ? args[2..] : ["keeper", "corin", "wenna"]; const int w = 64, h = 74; var sheet = new Pix(w * 11, h * who.Length); for (int r = 0; r < who.Length; r++) { var g = Wardens.Get(who[r]); for (int f = 0; f < 5; f++) sheet.Blit(Hand.Draw(g, Stride.At(g, "idle", 0, 4, f), f, w, h, w / 2, h - 7), f * w, r * h); for (int i = 0; i < 6; i++) sheet.Blit(Hand.Draw(g, Stride.At(g, "walk", i, 6, i < 3 ? 2 : 0), i < 3 ? 2 : 0, w, h, w / 2, h - 7), (5 + i) * w, r * h); }
+    sheet.Save(args[1]); return;
+}
 // all [kith|folk|keeper|numbers...]: bake; the atlas keeps what is not baked again
 var only = args.Skip(1).ToHashSet(); bool Do(string what) => only.Count == 0 || only.Contains(what); var clock = System.Diagnostics.Stopwatch.StartNew(); var file = Path.Combine(art, "atlas.json");
 if (File.Exists(file)) foreach (var (k, v) in System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject()) Baker.Atlas[k] = v!.AsObject().DeepClone().AsObject();

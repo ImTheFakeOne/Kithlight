@@ -1,6 +1,6 @@
 """Kilnit, Kilnox, Kilnarch: a rhinoceros beetle whose shell is a kiln."""
 import numpy as np
-from pen import *
+from pen import *; from parts import eye
 Mat('shell', ['#1b0c15', '#33111b', '#561a20', '#7f2a24', '#a8432b', '#cb693a', '#e8955a', '#ffc890'], gloss=.30, lo=.25, hi=1.24, tight=.968)
 Mat('dark', ['#150b14', '#23121c', '#3b1b24', '#592b2a', '#7d473b', '#a87257', '#d2a27c'], gloss=.18, lo=.22, hi=1.2, tight=.965)
 Mat('pot', ['#1f1016', '#3c1e28', '#61332f', '#8a4e3f', '#b27756', '#dba97e'], hi=1.1)
@@ -57,16 +57,19 @@ def beetle(no, pose='idle', t=0.):
     b.ball([0, Y - H * .30 + up(z1), (z0 + z1) / 2], [thW * .72, H * .55, thL * .5], 'dark', bias=-.1)
     # head: a low wedge thrust out from under the shield, jaws in front, a heavy brow over a small eye
     c, s = np.cos(nod), np.sin(nod); hc = np.array([roll * .5, Y - H * (.36 if no > 1 else .16) + up(z1), z1 + hd * .30]); rot = lambda v: np.array([v[0], v[1] * c - v[2] * s, v[2] * c + v[1] * s]); h = lambda x, y, z: hc + rot(np.array([x, y, z]) * hd)
-    b.loft([h(0, .02, -.6), h(0, .08, .0), h(0, -.04, .50), h(0, -.20, .86)], np.array([.58, .66, .50, .30]) * hd, np.array([.48, .54, .38, .20]) * hd, 'shell', n=18, m=20, sq=2.5, bias=-.04)
-    b.loft([h(0, -.28, .1), h(0, -.32, .6), h(0, -.32, .95)], np.array([.44, .36, .20]) * hd, np.array([.22, .18, .10]) * hd, 'dark', n=12, m=14)
+    b.loft([h(0, .02, -.6), h(0, .08, .0), h(0, -.04, .50), h(0, -.20, .86 if no > 1 else .72)], np.array([.58, .66, .50 if no > 1 else .54, .30 if no > 1 else .36]) * hd, np.array([.48, .54, .38, .20]) * hd, 'shell', n=18, m=20, sq=2.5, bias=-.04)
+    b.loft([h(0, -.28, .1), h(0, -.32, .6), h(0, -.32, .95 if no > 1 else .78)], np.array([.44, .36, .20]) * hd, np.array([.22, .18, .10]) * hd, 'dark', n=12, m=14)
     op = (.06 * breath if no == 3 else 0) + (.3 if pose == 'attack' and t < .6 else 0)
     for sd in (-1, 1):
-        b.ball(h(sd * .52, .10, .26), np.array([.17, .19, .24]) * hd * (1.18 if no == 1 else 1), 'soot'); e = {1: 1.0, 2: 1.0, 3: 1.35}[no]; b.ball(h(sd * (.67 if no == 1 else .66), .08, .34), [e * .7, e * .75, e * 1.2], 'ember', bias=.06)
-        b.loft([h(sd * .42, .36, -.10), h(sd * .62, .34 + .06 * (no == 1), .26), h(sd * .46, .16 + .1 * (no == 1), .66)], np.array([.12, .17, .07]) * hd * (.7 if no == 1 else 1), np.array([.10, .13, .06]) * hd * (.8 if no == 1 else 1), 'shell', n=12, m=12, bias=.14)
+        if no == 1: eye(b, h(sd * .52, .10, .34), (sd * .80, .16, .56), 1.55, 'amber', shut=1 if pose == 'still' else 0)
+        else:
+            b.ball(h(sd * .52, .10, .26), np.array([.17, .19, .24]) * hd * (1.18 if no == 1 else 1), 'soot'); e = {1: 1.0, 2: 1.0, 3: 1.35}[no]; pose == 'still' or b.ball(h(sd * (.67 if no == 1 else .66), .08, .34), [e * .7, e * .75, e * 1.2], 'ember', bias=.06)
+        if no == 1: b.loft([h(sd * .30, .46, .02), h(sd * .52, .42, .34), h(sd * .50, .30, .62)], np.array([.05, .09, .04]) * hd, np.array([.05, .07, .04]) * hd, 'shell', n=12, m=12, bias=.12)
+        else: b.loft([h(sd * .42, .36, -.10), h(sd * .62, .34 + .06 * (no == 1), .26), h(sd * .46, .16 + .1 * (no == 1), .66)], np.array([.12, .17, .07]) * hd * (.7 if no == 1 else 1), np.array([.10, .13, .06]) * hd * (.8 if no == 1 else 1), 'shell', n=12, m=12, bias=.14)
         if no > 1:
             J = {2: .75, 3: .95}[no]; q = [h(sd * .28, -.28, .72), h(sd * (.56 + op), -.34, .80 + J * .35), h(sd * (.46 + op), -.36, .85 + J * .75), h(sd * (.12 + op * .6), -.32, .85 + J)]; b.horn(q, np.array([.17, .17, .12, .03]) * hd, 'horn', n=16, m=12, bias=.0)
             if no == 3: b.horn([q[1] * .5 + q[2] * .5, h(sd * (.20 + op), -.30, 1.28)], .10 * hd, 'horn', n=6, m=8)
-        else: b.horn([h(sd * .20, -.24, .62), h(sd * .34, -.32, .92), h(sd * .10, -.32, 1.10)], np.array([.13, .10, .03]) * hd, 'horn', n=8, m=8)
+        else: b.horn([h(sd * .20, -.28, .56), h(sd * .28, -.34, .78), h(sd * .10, -.34, .90)], np.array([.10, .08, .03]) * hd, 'horn', n=8, m=8)
     # the horn: an old branding iron, forked, with fire in the fork
     hl = {1: .78, 2: 2.0, 3: 2.35}[no] * hd; th = {1: .19, 2: .21, 3: .27}[no] * hd; q0 = h(0, .30, .22); f = hl * {1: .55, 2: .34, 3: .36}[no]
     pts = [q0 + rot(np.array(v) * hl) for v in ([0, 0, 0], [0, .20, .42], [0, .56, .70], [0, .92, .70])]
@@ -85,3 +88,4 @@ def beetle(no, pose='idle', t=0.):
             hip = np.array([sd * W * .55, Y - H * .45, hz]); toe = np.array([sd * (W * .62 + ll * out), .6 + lf, hz + ll * fz + st]); knee = np.array([sd * (W * .74 + ll * .52 * out), Y + H * (.34 if no > 1 else .0) + lf * .5, hz + ll * fz * .52 + st * .4]); ank = toe * [.90, 1, .93] + knee * [.10, 0, .07] + [0, ll * .07 + .6, 0]
             leg(b, hip, knee, ank, toe, R, no)
     return b
+KITH = {1: dict(make=lambda p, t: beetle(1, p, t), size=(64, 52, 40), face=((0, 11.5, 11), 2.1, 36)), 2: dict(make=lambda p, t: beetle(2, p, t), size=(110, 84, 62), face=((0, 17, 14), 1.35, 36)), 3: dict(make=lambda p, t: beetle(3, p, t), size=(170, 136, 100), grow=.88, face=((0, 31, 24), .92, 36))}
