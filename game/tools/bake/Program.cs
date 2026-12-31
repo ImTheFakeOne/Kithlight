@@ -16,6 +16,11 @@ if (cmd == "poster")
     p.Save(args[1]); return;
 }
 
+if (cmd == "fine")
+{
+    // fine <out.png> <who>: five faces, then the walk from the side and the front, at double detail
+    var g = Persons.Keeper(); const int w = 96, h = 124; var sheet = new Pix(w * 6, h * 3); var clk = System.Diagnostics.Stopwatch.StartNew(); Parallel.For(0, 17, new() { MaxDegreeOfParallelism = 2 }, i => { var (a, f, k, n) = i < 5 ? ("idle", i, 0, 4) : i < 11 ? ("walk", 2, i - 5, 6) : ("walk", 0, i - 11, 6); var p = Brush.Draw(g, g.Pose(a, k, n, f), f, w, h, w / 2, h - 12); lock (sheet) sheet.Blit(p, (i < 5 ? i : (i - 5) % 6) * w, (i < 5 ? 0 : i < 11 ? 1 : 2) * h); }); sheet.Save(args[1]); Console.WriteLine($"{g.P.Count} points, {clk.Elapsed.TotalSeconds:0.0}s"); return;
+}
 if (cmd == "trial")
 {
     // The three trial people as real sheets, in art/trial with an atlas of their own
