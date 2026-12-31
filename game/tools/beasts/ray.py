@@ -34,4 +34,4 @@ def skatelet(pose='idle', t=0.):
     c, s = np.cos(-pitch), np.sin(-pitch); R = np.array([[1, 0, 0], [0, c, s], [0, -s, c]])
     for v in b.v: v[:, :3] = v[:, :3] @ R + [0, fly, 0]; v[:, 3:6] = v[:, 3:6] @ R
     return b
-KITH = {4: dict(make=skatelet, size=(84, 66, 46), own=True, face=((0, 12.5, 5), 2.0, 34))}
+KITH = {4: dict(make=skatelet, size=(84, 66, 46), own=True, face=((0, 12.5, 5), 2.0, 34), small=.72)}

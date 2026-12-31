@@ -2,7 +2,7 @@
 import numpy as np
 from pen import *
 Mat('coat', ['#110d16', '#21161f', '#362529', '#503530', '#6f4a3a', '#926a4a', '#b8905f'], hi=1.12)
-Mat('moss', ['#0c161a', '#142829', '#1f3b32', '#305338', '#4b6d3b', '#6f8c45', '#a0ab5a'], hi=1.12)
+Mat('moss', ['#0a131a', '#112631', '#18383d', '#235048', '#36684f', '#5b8558', '#94a668'], hi=1.12)
 Mat('bark', ['#17121a', '#30262b', '#514140', '#78644f', '#a08a68', '#c6b088', '#e6d8ae'], hi=1.0)
 Mat('hoof', ['#0e0b12', '#1a141d', '#2e232b', '#4c3b3f', '#7d655a', '#a98f79'], gloss=.2, hi=1.1)
 Mat('wisp', ['#16302a', '#4f9a4a', '#a8dc58', '#e6fb9a', '#fbffe0'], glow=True, n=4, lo=.25, hi=.8)
@@ -12,7 +12,8 @@ H = lambda *a: np.modf(np.abs(np.sin(sum(x * k for x, k in zip(a, (12.9898, 78.2
 def fur(across, along, a=.05):
     """Hair laid in long soft hanks, only just seen."""
     return lambda q: q['L'] + a * np.sin(q['v'] * across * 1.9 + 2.2 * np.sin(q['u'] * along * .7)) * np.sin(q['u'] * along * 1.3 + q['v'] * 5)
-grain = lambda n, a=.09: (lambda q: q['L'] - a * smooth(np.abs(np.modf(q['v'] * n + .15 * np.sin(q['u'] * 9))[0] - .5) * 2, .6, .95))
+far = lambda q: .20 * np.clip(-q['z'] * 2.2, 0, 1) - .05 * np.clip(q['z'], 0, 1)
+grain = lambda n, a=.09: (lambda q: q['L'] - far(q) - a * smooth(np.abs(np.modf(q['v'] * n + .15 * np.sin(q['u'] * 9))[0] - .5) * 2, .6, .95))
 def tuft(b, base, tip, w, mat, group=None, bias=0, sag=1.6, thick=.42, out=(0, 0, 1)):
     base, tip = np.asarray(base, float), np.asarray(tip, float); o = np.asarray(out, float); mid = (base + tip) / 2 + o * sag
     b.loft([base, mid, tip], [w * .8, w, .15], [w * thick, w * thick, .1], mat, n=9, m=10, up=o + [.01, .02, 0], bias=bias, group=group)
@@ -39,16 +40,16 @@ def thornwold(pose='idle', t=0.):
         b.loft([R([sd * 2.6, 24.6, 27.5]), R([sd * 4.5, 23.8, 29.6]), R([sd * 3.8, 21.6, 33.2])], [.9, 1.15, .5], [.8, .9, .4], 'bark', n=10, m=10, bias=.05)
         fl = .6 * np.sin(w2 + 1) * idle; b.loft([R([sd * 3.4, 23.6, 23.8]), R([sd * 7.6, 24.6 + fl, 21.6]), R([sd * 11.4, 23.2 + fl * 1.6, 20.0])], [.9, 2.3, .2], [.7, .8, .15], 'coat', n=12, m=12, up=(0, .5, .8), bias=.04)
         # antlers: heavy, thorned, never the same on both sides
-        k = 1.0 if sd > 0 else .92; A = lambda x, y, z: R([sd * x * k, 25 + (y - 25) * k, z])
-        beam = [A(2.0, 24.5, 25.5), A(5.4, 29.5, 22.5), A(11.5, 36, 19.5), A(16.8, 44.5, 20.5), A(17.2, 53, 24.0), A(14.5, 60, 27.0)]; b.loft(beam, [2.0, 1.75, 1.6, 1.45, 1.15, .25], None, 'bark', n=36, m=12, tex=grain(3), bias=.03)
-        tines = [((2, 24.6, 25), (4.5, 27.5, 31), (6.0, 33, 36.5), 1.25), ((8.6, 33, 20.8), (12, 34.5, 27), (13.6, 40, 31.5), 1.15), ((14.6, 40.5, 19.6), (21, 43, 17.5), (25.5, 49.5, 17), 1.2), ((17.2, 47.5, 21.6), (22.4, 52.5, 22.5), (23.6, 60, 23), 1.05), ((16.6, 54.5, 24.6), (11.5, 56.5, 22), (8.5, 62, 20), .95), ((10.5, 35, 19.8), (9.5, 41, 15), (11, 47.5, 12), 1.05)]
-        for a0, a1, a2, r in tines[:6 if sd > 0 else 5]: b.horn([A(*a0), A(*a1), A(*a2)], [r, r * .85, .15], 'bark', n=14, m=9, bias=.05)
-        for a0, d in (((7, 31.5, 21.4), (-2.6, 2.6, -.8)), ((13.2, 38, 19.6), (2.9, -2.0, 1)), ((17.1, 50.5, 22.9), (-3.0, .8, 1.5)), ((20.6, 51, 22.2), (2.7, -.6, 0))): a0 = np.array(a0); b.horn([A(*a0), A(*(a0 + d))], .75, 'bark', n=5, m=7, bias=.1)
+        k = 1.0 if sd > 0 else .94; A = lambda x, y, z: R([sd * x * k, 25 + (y - 25) * k, z])
+        beam = [A(2.0, 24.5, 25.5), A(5.4, 29.5, 22.5), A(12.5, 36, 18.5), A(19.0, 44.0, 18.5), A(20.6, 53, 21.0), A(18.5, 61, 24.5)]; b.loft(beam, [2.0, 1.75, 1.6, 1.45, 1.15, .25], None, 'bark', n=36, m=12, tex=grain(3), bias=.03)
+        tines = [((2, 24.6, 25), (4.5, 27.5, 31), (6.0, 33, 36.5), 1.25), ((8.6, 33, 20.8), (12, 34.5, 27), (13.6, 40, 31.5), 1.15), ((16.2, 40.2, 18.4), (22.5, 42.5, 16.5), (27.5, 49, 16), 1.2), ((19.9, 47.5, 19.2), (25.4, 52.5, 20), (27, 60, 20.5), 1.05), ((20.3, 54.5, 21.8), (15.2, 57, 19.5), (12.4, 63, 18), .95), ((10.5, 35, 19.8), (9.5, 41, 15), (11, 47.5, 12), 1.05)]
+        for a0, a1, a2, r in (tines[:5] if sd > 0 else tines[:4]): b.horn([A(*a0), A(*a1), A(*a2)], [r, r * .85, .15], 'bark', n=14, m=9, bias=.05, tex=lambda q: q['L'] - far(q))
+        for a0, d in (((7, 31.5, 21.4), (-2.6, 2.6, -.8)), ((14, 38, 18.5), (2.9, -2.0, 1)), ((20.4, 50.5, 20.2), (-3.0, .8, 1.5)), ((23.6, 50.8, 19.7), (2.7, -.6, 0))): a0 = np.array(a0); b.horn([A(*a0), A(*(a0 + d))], .75, 'bark', n=5, m=7, bias=.1)
         # hanging moss and a few haws
-        for j, (a0, ln) in enumerate((((9.5, 33.6, 20.2), 8), ((13.0, 37.4, 19.6), 10), ((19.0, 42, 18.2), 7), ((16.8, 45.4, 20.6), 6))):
+        for j, (a0, ln) in enumerate((((9.5, 33.6, 20.2), 8), ((13.8, 37.4, 18.4), 10), ((21.0, 42, 17.0), 7), ((19.3, 45, 18.7), 6))):
             if (j + (sd > 0)) % 4 == 3: continue
             q = A(*a0); sw = (.7 * np.sin(w2 + j) if idle else 1.2 * np.sin(2 * w2 + j)); tuft(b, q + [0, .6, 0], q + [sw, -ln, -.4 + sw * .5], 1.7, 'moss', bias=.05 - .06 * (j % 2), sag=.3)
-        for a0 in ((14.4, 39.4, 21.2),)[:sd > 0]: b.ball(A(*a0), 1.15, 'haw', bias=.1)
+        for a0 in ((16, 39.4, 19.6),)[:sd > 0]: b.ball(A(*a0), 1.15, 'haw', bias=.1)
     # ruff and mantle: hanks of moss, longest at the throat
     rng = np.random.default_rng(5)
     for row, (u, ln, nn) in enumerate(((.0, 15, 6), (.27, 14, 6), (.52, 11, 4), (.76, 8, 3))):
@@ -84,4 +85,4 @@ def thornwold(pose='idle', t=0.):
             for k in range(3): a = (k - 1) * 1.1; tuft(b, fet + [np.sin(a) * 1.2, 1.4, np.cos(a) * -1], fet + [np.sin(a) * 2.4, -2.6, -np.cos(a) * 1.6 - .4], 1.3, 'moss' if front else 'coat', sag=.4, bias=.02)
             for k in (-1, 1): b.loft([fet + [k * .7, -.6, .4], (fet + foot) / 2 + [k * .95, -.4, 1.0], foot + [k * 1.05, -1.0, 2.0]], [1.1, 1.35, .9], [1.2, 1.5, .8], 'hoof', n=9, m=10, up=(0, 1, .3))
     return b
-KITH = {9: dict(make=thornwold, size=(150, 150, 122), grow=.94)}
+KITH = {9: dict(make=thornwold, size=(150, 150, 122), grow=.94, face=((0, 55, 24), .98, 34))}
