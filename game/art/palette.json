@@ -1,0 +1,339 @@
+{
+ "about": "Kithlight master palette. Use only these colours in art. Ramps run dark to light; shadows lean plum/blue, lights lean yellow. Outlines: the darkest step of the ramp, never black.",
+ "count": 66,
+ "colors": {
+  "ink1": "#1d1626",
+  "ink2": "#2e2238",
+  "ink3": "#47344d",
+  "stone1": "#4b4657",
+  "stone2": "#6c6673",
+  "stone3": "#928b8c",
+  "stone4": "#b9b09f",
+  "stone5": "#dcd3b8",
+  "stone6": "#f6f0dc",
+  "earth1": "#4a2f33",
+  "earth2": "#6e4739",
+  "earth3": "#966544",
+  "earth4": "#bd8b57",
+  "earth5": "#dcb578",
+  "earth6": "#f1d9a2",
+  "grass1": "#23413f",
+  "grass2": "#2f6145",
+  "grass3": "#46844a",
+  "grass4": "#6ea84e",
+  "grass5": "#a2c95a",
+  "grass6": "#d6e27e",
+  "pine1": "#1c3240",
+  "pine2": "#245450",
+  "pine3": "#33765a",
+  "water1": "#1f2f5c",
+  "water2": "#29528a",
+  "water3": "#3580b0",
+  "water4": "#4fb3cc",
+  "water5": "#8fdcdc",
+  "water6": "#d3f5ea",
+  "wood1": "#5b3032",
+  "wood2": "#874a38",
+  "wood3": "#b56f45",
+  "roof1": "#6b2738",
+  "roof2": "#9c3a3c",
+  "roof3": "#cf5c42",
+  "roof4": "#ee8f58",
+  "slate1": "#343a63",
+  "slate2": "#4c5f8f",
+  "slate3": "#7391b8",
+  "slate4": "#a9c5da",
+  "fire1": "#d9482f",
+  "fire2": "#f58432",
+  "fire3": "#ffbd4a",
+  "fire4": "#ffe88c",
+  "violet1": "#3a2760",
+  "violet2": "#5f4396",
+  "violet3": "#8f6cc4",
+  "violet4": "#c5a5e3",
+  "rose1": "#8a2f63",
+  "rose2": "#c2528a",
+  "rose3": "#ee8ba8",
+  "rose4": "#fbc6c4",
+  "skin1": "#5c3336",
+  "skin2": "#8a5040",
+  "skin3": "#b97a55",
+  "skin4": "#dda277",
+  "skin5": "#f4c99b",
+  "skin6": "#fde6c4",
+  "mint1": "#2f6f72",
+  "mint2": "#5fb0a0",
+  "mint3": "#a6e0c4",
+  "gold1": "#8a5a2c",
+  "gold2": "#c98f36",
+  "snow": "#e6f3fb",
+  "light": "#fff7d6"
+ },
+ "ramps": {
+  "ink": [
+   "#1d1626",
+   "#2e2238",
+   "#47344d"
+  ],
+  "stone": [
+   "#4b4657",
+   "#6c6673",
+   "#928b8c",
+   "#b9b09f",
+   "#dcd3b8",
+   "#f6f0dc"
+  ],
+  "earth": [
+   "#4a2f33",
+   "#6e4739",
+   "#966544",
+   "#bd8b57",
+   "#dcb578",
+   "#f1d9a2"
+  ],
+  "grass": [
+   "#23413f",
+   "#2f6145",
+   "#46844a",
+   "#6ea84e",
+   "#a2c95a",
+   "#d6e27e"
+  ],
+  "pine": [
+   "#1c3240",
+   "#245450",
+   "#33765a"
+  ],
+  "water": [
+   "#1f2f5c",
+   "#29528a",
+   "#3580b0",
+   "#4fb3cc",
+   "#8fdcdc",
+   "#d3f5ea"
+  ],
+  "wood": [
+   "#5b3032",
+   "#874a38",
+   "#b56f45"
+  ],
+  "roof": [
+   "#6b2738",
+   "#9c3a3c",
+   "#cf5c42",
+   "#ee8f58"
+  ],
+  "slate": [
+   "#343a63",
+   "#4c5f8f",
+   "#7391b8",
+   "#a9c5da"
+  ],
+  "fire": [
+   "#d9482f",
+   "#f58432",
+   "#ffbd4a",
+   "#ffe88c"
+  ],
+  "violet": [
+   "#3a2760",
+   "#5f4396",
+   "#8f6cc4",
+   "#c5a5e3"
+  ],
+  "rose": [
+   "#8a2f63",
+   "#c2528a",
+   "#ee8ba8",
+   "#fbc6c4"
+  ],
+  "skin": [
+   "#5c3336",
+   "#8a5040",
+   "#b97a55",
+   "#dda277",
+   "#f4c99b",
+   "#fde6c4"
+  ],
+  "mint": [
+   "#2f6f72",
+   "#5fb0a0",
+   "#a6e0c4"
+  ],
+  "gold": [
+   "#8a5a2c",
+   "#c98f36"
+  ],
+  "snow": [
+   "#e6f3fb"
+  ],
+  "light": [
+   "#fff7d6"
+  ],
+  "foliage": [
+   "#1c3240",
+   "#245450",
+   "#33765a",
+   "#46844a",
+   "#6ea84e",
+   "#a2c95a"
+  ],
+  "path": [
+   "#6e4739",
+   "#966544",
+   "#bd8b57",
+   "#dcb578",
+   "#f1d9a2"
+  ],
+  "sand": [
+   "#966544",
+   "#bd8b57",
+   "#dcb578",
+   "#f1d9a2",
+   "#fff7d6"
+  ],
+  "cliff": [
+   "#47344d",
+   "#4a2f33",
+   "#6e4739",
+   "#966544",
+   "#bd8b57",
+   "#dcb578"
+  ],
+  "timber": [
+   "#2e2238",
+   "#5b3032",
+   "#874a38",
+   "#b56f45",
+   "#bd8b57",
+   "#dcb578"
+  ],
+  "plaster": [
+   "#928b8c",
+   "#b9b09f",
+   "#dcd3b8",
+   "#f6f0dc",
+   "#fff7d6"
+  ],
+  "rooftile": [
+   "#6b2738",
+   "#9c3a3c",
+   "#cf5c42",
+   "#ee8f58"
+  ],
+  "glow": [
+   "#d9482f",
+   "#f58432",
+   "#ffbd4a",
+   "#ffe88c",
+   "#fff7d6"
+  ],
+  "shadow": [
+   "#1d1626",
+   "#2e2238",
+   "#47344d",
+   "#3a2760",
+   "#343a63"
+  ],
+  "night": [
+   "#1d1626",
+   "#3a2760",
+   "#343a63",
+   "#1f2f5c",
+   "#29528a"
+  ]
+ },
+ "elements": {
+  "fire": [
+   "#6b2738",
+   "#d9482f",
+   "#f58432",
+   "#ffbd4a",
+   "#ffe88c"
+  ],
+  "water": [
+   "#1f2f5c",
+   "#29528a",
+   "#3580b0",
+   "#4fb3cc",
+   "#8fdcdc"
+  ],
+  "plant": [
+   "#245450",
+   "#2f6145",
+   "#46844a",
+   "#6ea84e",
+   "#a2c95a"
+  ],
+  "wind": [
+   "#245450",
+   "#2f6f72",
+   "#5fb0a0",
+   "#a6e0c4",
+   "#d3f5ea"
+  ],
+  "earth": [
+   "#4a2f33",
+   "#6e4739",
+   "#966544",
+   "#bd8b57",
+   "#dcb578"
+  ],
+  "ice": [
+   "#343a63",
+   "#4c5f8f",
+   "#7391b8",
+   "#a9c5da",
+   "#e6f3fb"
+  ],
+  "shadow": [
+   "#2e2238",
+   "#3a2760",
+   "#5f4396",
+   "#8f6cc4",
+   "#c5a5e3"
+  ],
+  "light": [
+   "#8a5a2c",
+   "#c98f36",
+   "#ffbd4a",
+   "#ffe88c",
+   "#fff7d6"
+  ],
+  "storm": [
+   "#47344d",
+   "#8a5a2c",
+   "#c98f36",
+   "#ffe88c",
+   "#fff7d6"
+  ],
+  "metal": [
+   "#4b4657",
+   "#6c6673",
+   "#7391b8",
+   "#a9c5da",
+   "#e6f3fb"
+  ],
+  "venom": [
+   "#2e2238",
+   "#8a2f63",
+   "#8f6cc4",
+   "#c2528a",
+   "#c5a5e3"
+  ],
+  "mind": [
+   "#8a2f63",
+   "#c2528a",
+   "#ee8ba8",
+   "#fbc6c4",
+   "#fff7d6"
+  ],
+  "plain": [
+   "#4b4657",
+   "#6c6673",
+   "#928b8c",
+   "#b9b09f",
+   "#dcd3b8"
+  ]
+ }
+}
