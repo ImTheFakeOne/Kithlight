@@ -11,6 +11,9 @@ sealed record Look
     public float Up = .92f, Lean = .42f; // how much of height, and of depth, is seen
     public float Line = .075f;       // depth step that earns an inner line
     public float Swing = 1;          // how far limbs move
+    public bool OneTone;             // faces in one colour, so that shade never looks like a beard
+    public float Grow = 1;           // larger than life
+    public string Mood = "plain";     // for portraits: plain, glad, sad, cross
     public float EyeOut = 1;         // eyes further apart
     public (uint, uint)[] SkipPair = []; // shapes of two colours to leave out
     public bool Still, Plain;        // Plain: no brows or mouth, which only smudge a small face
@@ -23,7 +26,7 @@ struct EyeSpot { public Vector3 C, Look; public float R, Tall; public Vector3 Ir
 sealed class Rig
 {
     public readonly KithMesh M; public readonly Look K; public readonly int[] Comp; public readonly int Comps; public readonly Vector3[] P; public readonly (Vector3 A, Vector3 B, bool Two)[] Tint; public readonly bool[] Gone; public readonly List<EyeSpot> Eyes = new();
-    public readonly float[] Glow, Bias, Size; public readonly int[] PartOf; public readonly bool[] Foot, InHead; public readonly float Height; public readonly Vector3[] Pivot; public Vector3 Mouth; public int MouthPart = -1; public Vector3 SkinColor;
+    public readonly float[] Glow, Bias, Size; public readonly int[] PartOf; public readonly bool[] Foot, InHead; public readonly float Height; public readonly Vector3[] Pivot; public Vector3 Mouth; public int MouthPart = -1; public Vector3 SkinColor; public Vector3? Brow; public int Skull = -1;
     public Rig(KithMesh m, Look k)
     {
         M = m; K = k; int n = m.V.Length; var up = Enumerable.Range(0, n).ToArray(); int Find(int a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; }
@@ -36,7 +39,7 @@ sealed class Rig
         for (int c = 0; c < Comps; c++)
         {
             var g = by[c]; var a = m.V[g[0]].C; var far = g.MaxBy(i => Vector3.DistanceSquared(m.V[i].C, a)); var b = m.V[far].C; var a2 = m.V[g.MaxBy(i => Vector3.DistanceSquared(m.V[i].C, b))].C; Tint[c] = (a2, b, Vector3.Distance(Pal.Lab(a2), Pal.Lab(b)) > .035f);
-            Glow[c] = g.Average(i => m.V[i].Glow); Bias[c] = g.Average(i => m.V[i].Bias); PartOf[c] = m.V[g[0]].Part; var mid = g.Aggregate(Vector3.Zero, (s, i) => s + m.V[i].P) / g.Length; Size[c] = g.Max(i => Vector3.Distance(m.V[i].P, mid)); if (k.Skip.Contains(Pal.Hex(a)) || k.Skip.Contains(Pal.Hex(b)) || k.SkipPair.Contains((Pal.Hex(m.V[g[0]].C), Pal.Hex(b)))) Gone[c] = true; if (g.Length == 17 && Bias[c] is > .03f and < .07f && k.Plain) { Gone[c] = true; if (MathF.Abs(mid.X) < .03f && Size[c] < .12f) { Mouth = mid; MouthPart = PartOf[c]; } }
+            Glow[c] = g.Average(i => m.V[i].Glow); Bias[c] = g.Average(i => m.V[i].Bias); PartOf[c] = m.V[g[0]].Part; var mid = g.Aggregate(Vector3.Zero, (s, i) => s + m.V[i].P) / g.Length; Size[c] = g.Max(i => Vector3.Distance(m.V[i].P, mid)); if (k.Skip.Contains(Pal.Hex(a)) || k.Skip.Contains(Pal.Hex(b)) || k.SkipPair.Contains((Pal.Hex(m.V[g[0]].C), Pal.Hex(b)))) Gone[c] = true; if (g.Length == 17 && Bias[c] is > .03f and < .07f && k.Plain) { Gone[c] = true; if (MathF.Abs(mid.X) < .03f && Size[c] < .12f) { Mouth = mid; MouthPart = PartOf[c]; } else Brow = m.V[g[0]].C; }
         }
         // An eye is three balls in a row: dark, iris, glint
         for (int c = 0; c + 2 < Comps; c++) if (Pal.Hex(m.V[by[c][0]].C) == 0x17131F && Pal.Hex(m.V[by[c + 2][0]].C) == 0xFFFFFF && by[c].Length == 63)
@@ -48,7 +51,8 @@ sealed class Rig
         Vector3 Charm(Vector3 p, int part) { if (headOf[part] >= 0) { var v = m.Parts[headOf[part]].Pivot; var d = p - v; return new Vector3(v.X, v.Y * k.Tall, v.Z) + new Vector3(d.X * k.Head, d.Y * k.Head * k.HeadY, d.Z * k.Head); } return new(p.X, p.Y * k.Tall, p.Z); }
         for (int i = 0; i < n; i++) P[i] = Charm(m.V[i].P + m.V[i].N * k.Fat * (Size[Comp[i]] < .5f ? 1 : .3f), m.V[i].Part);
         for (int i = 0; i < Eyes.Count; i++) { var e = Eyes[i]; e.C.X *= k.EyeOut; e.C = Charm(e.C, e.Part); if (headOf[e.Part] >= 0) e.R *= k.Head; e.R *= k.Eye; Eyes[i] = e; }
-        if (MouthPart >= 0) { Mouth = Charm(Mouth, MouthPart); var skull = Enumerable.Range(0, Comps).Where(c => PartOf[c] == MouthPart).MaxBy(c => Size[c] < .4f && !Gone[c] && Bias[c] == 0 ? Vector3.Dot(m.V[by[c][0]].C, new(1)) * 0 + (c == Enumerable.Range(0, Comps).First(q => PartOf[q] == MouthPart) ? 1 : 0) : -1); SkinColor = Tint[skull].A; }
+        if (MouthPart >= 0) { Mouth = Charm(Mouth, MouthPart); var skull = Enumerable.Range(0, Comps).Where(c => PartOf[c] == MouthPart).MaxBy(c => Size[c] < .4f && !Gone[c] && Bias[c] == 0 ? Vector3.Dot(m.V[by[c][0]].C, new(1)) * 0 + (c == Enumerable.Range(0, Comps).First(q => PartOf[q] == MouthPart) ? 1 : 0) : -1); SkinColor = Tint[skull].A; Skull = skull; }
+        if (k.OneTone) for (int c = 0; c < Comps; c++) if (InHead[PartOf[c]] && Bias[c] == 0) Tint[c].Two = false;
         Pivot = m.Parts.Select((q, i) => Charm(q.Pivot, i)).ToArray(); Height = P.Max(p => p.Y);
         // What stands on the ground stays there while the rest breathes
         var low = new float[np]; Array.Fill(low, 9); for (int i = 0; i < n; i++) low[m.V[i].Part] = MathF.Min(low[m.V[i].Part], P[i].Y); var tree = (float[])low.Clone(); for (int i = np - 1; i > 0; i--) if (m.Parts[i].Parent > 0) tree[m.Parts[i].Parent] = MathF.Min(tree[m.Parts[i].Parent], tree[i]);

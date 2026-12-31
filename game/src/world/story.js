@@ -62,7 +62,7 @@ export const QUESTS = [
           burrling: { gift: "glove", pages: [see("A round thing is stuck in the beans, and the beans are stuck to it. So are a clothes peg, a spoon and your left glove."), takeAlong(ask("", "It looks at the glove. It looks at your other hand, hopefully.", ["Offer your hand.", "", "It sticks to that too. You could pull loose, but neither of you tries very hard."], ["Not just yet.", "", "It nods, and a bean falls off."]))] },
         }, say: [] },
       { id: "show", kind: "talk", target: "tallow", map: "bidewell", tracker: "Show Tallow who found you", say: [
-        p("tallow", "{kith}! That glow between you is kithlight, and it's the only light the Lee has. No company, no glow, nothing to see."),
+        p("tallow", "{kith}! That glow between you is kithlight, the only light the Lee has: no company, no glow, nothing to see."),
         p("tallow", "The other two won't mind. They came for the town as much as for you, and you'll see them about."),
         ask("tallow", "Take these paper lanterns. A lantern's only somewhere to put the glow.", ["Then what?", "tallow", "Then you hold it out, and see who comes. That's the whole of the job."], ["Who had them last?", "tallow", "Forty people. Did I say forty? I meant nobody."]),
         p("tallow", "I've had a word with the north gate. The road's called the Dawdle: it's an hour's walk, and nobody has ever done it in one."),
@@ -132,15 +132,15 @@ export const QUESTS = [
     offer: [
       p("etta", "It's shut! It's a wood. How can it be shut?"),
       p("etta", "I pulled a bramble, and it pulled back."),
-      see("Somebody has tied string to it, with a neat little label. 'Thicket 207. New since Tuesday. Regrettable. A.P.'"),
+      see("Somebody has tied a neat label to it: 'Thicket 207, new since Tuesday. Regrettable.'"),
     ],
     steps: [
       { id: "still", kind: "watch", target: "brambles", count: 1, map: "dawdle", tracker: "Stand still, and watch the brambles", say: [see("Nothing happens, for a while, in the way that somebody behind a door is nothing happening."), see("One pale flower opens, a hand away from your lantern.")] },
-      { id: "answer", kind: "light", target: "far-lamp", at: "brambles", map: "dawdle", tracker: "Raise your lantern: two short, one long", blink: [1, 1, 3], pause: 2.5, say: [see("You ask it. Are you there?"), see("Far in, past the thorns, where there's no road and nobody to light one, a lamp answers. Two short. One long.")] },
+      { id: "answer", kind: "light", target: "far-lamp", at: "brambles", map: "dawdle", tracker: "Raise your lantern: two short, one long", blink: [1, 1, 3], pause: 2.5, say: [see("You ask it. Are you there?"), see("Far in, past the thorns, where there's no road and nobody to light one, a lamp answers: two short, one long.")] },
       { id: "home", kind: "talk", target: "tallow", map: "dawdle", tracker: "Talk to Tallow", say: [
         ask("tallow", "Well. Somebody's home.", ["Who?", "tallow", "I'd rather not say. I'd rather not be wrong."], ["Then let's knock.", "tallow", "Tomorrow. It's a big door, and we're all rather small."]),
         p("etta", "Tomorrow! First thing! I'll be here at four!"),
-        p("tallow", "Take me back to town, would you? The quick way, by the Sit. I don't feel like talking, and I'd like some company while I don't."),
+        p("tallow", "Take me back to town, the quiet way, by the Sit. I don't feel like talking, and I'd like some company while I don't."),
       ] },
       { id: "silas", kind: "talk", target: "silas", map: "bidewell", hour: 21, tracker: "Go back to Bidewell. Who's by the lamp?", say: [
         p("silas", "Oh! Good evening. I come out for the air, and my hand goes up, and there's nothing in it."),
@@ -216,7 +216,7 @@ export const LINES = {
   fitch: [
     { say: ["Lanterns! For the garden, for the porch, for the hat. For decoration, I mean. Nobody lights them.", "I came to sell a lantern to somebody. I forget who. It'll come to me."] },
     { when: "stowaways", say: ["You're the first who's asked for paper ones. Everybody else wants the kind you can put a plant in.", "Fifty years, and not a lamp lit in this town. You'd think that'd be good for business."] },
-    { when: "cat-knows.yard", say: ["I bought a padlock for the crate. I don't remember buying a padlock. Good one, though. Can't get it open."] },
+    { when: "cat-knows.yard", say: ["I don't remember buying that padlock on the crate. Good one, though: I can't get it open."] },
     { when: "somebody-home", say: ["I had one light up last night, on the top shelf, all by itself. I've marked it down."] },
   ],
   olwen: [
@@ -239,7 +239,7 @@ export const LINES = {
   tam: [
     { say: ["Shh. They're biting. They're not biting. But they're thinking about it.", "That's the Natter. It never stops, so you needn't answer."] },
     { when: "one-night", say: ["Something's washing a map up by the bridge. I'd move, but I've just got this bucket how I like it."] },
-    { when: "stowaways", say: ["I had a bite! Then it let go, and I'd swear I heard it say sorry.", "There's a shingle up the Dawdle where puddles sit about on dry days. I don't fish there. It feels like staring."] },
+    { when: "stowaways", say: ["I had a bite! Then it let go, and I'd swear I heard it say sorry.", "There's a shingle up the Dawdle where puddles sit about on dry days. I don't fish there, it feels like staring."] },
     { when: "somebody-home", say: ["The Natter went quiet last night, just for a breath. It's never done that. I put my rod down."] },
   ],
   marsh: [

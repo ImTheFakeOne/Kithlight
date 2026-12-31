@@ -45,6 +45,7 @@ static class Painter
             if (full < K * K * .46f) continue; int best = 0; for (int q = 1; q < kinds; q++) if (vote[q] > vote[best]) best = q; int cc = seen[best]; float d = 0, l = 0, t = 0; int num = 0; Vector3 nn = default;
             for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) { int o = (y * K + j) * W + x * K + i; if (cb[o] != cc) continue; d += zb[o]; nn += nb[o]; t += tb[o]; num++; } int e = y * w + x; comp2[e] = cc; dep[e] = d / num - g.Bias[cc]; tone[e] = t / num; lit[e] = nn.LengthSquared() > 1e-6f ? Vector3.Dot(Vector3.Normalize(nn), Light) : 0;
         }
+        if (portrait && g.Skull >= 0) for (int e = 0; e < cells; e++) if (comp2[e] == g.Skull) lit[e] = MathF.Min(.78f, lit[e] + .34f); // a face is mostly in the light
         // Light in flat steps, smoothed so that no step is a lone pixel
         var lev = new int[cells]; for (int e = 0; e < cells; e++) if (comp2[e] >= 0) lev[e] = g.Glow[comp2[e]] > .5f || g.Size[comp2[e]] < .058f && g.Bias[comp2[e]] > 0 ? 0 : lit[e] > .80f ? 1 : lit[e] > .16f ? 0 : lit[e] > -.42f ? -1 : -2;
         if (portrait) for (int e = 0; e < cells; e++) if (comp2[e] >= 0 && lit[e] > .955f && g.Glow[comp2[e]] <= .5f) lev[e] = 2;
@@ -70,11 +71,25 @@ static class Painter
         }
         for (int e = 0; e < cells; e++) if (line2.P[e] != 0) pix.P[e] = line2.P[e];
         // Eyes, by hand rules
+        var eyes = new List<(float X, float Y, float W, float H, float Turn, (int, int) Iris)>();
         foreach (var eye in g.Eyes.OrderBy(q => View(q.C, q.Part).Z))
         {
             var look = Vector3.TransformNormal(Vector3.TransformNormal(eye.Look, pose.M[eye.Part]), root); float facing = look.Z * .93f + look.Y * .37f; if (facing < .12f) continue; var c = View(eye.C, eye.Part); float r = eye.R * s; float front = c.Z + eye.R * 1.3f;
             int ok = 0, all = 0; for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) { if (i * i + j * j > 5) continue; all++; int X = (int)(c.X + i * r * K * .36f * MathF.Max(.4f, facing)), Y = (int)(c.Y + j * r * eye.Tall * K * .36f); if (X >= 0 && Y >= 0 && X < W && Y < H && zb[Y * W + X] < front) ok++; } if (ok < all * .5f) continue;
-            Eye(pix, c.X / K, c.Y / K, 2 * r * MathF.Min(1, .38f + .68f * facing), 2 * r * eye.Tall * .92f, look.X, Pal.Place(eye.Iris, k.Own), pose.Shut, fx);
+            eyes.Add((c.X / K, c.Y / K, 2 * r * MathF.Min(1, .38f + .68f * facing), 2 * r * eye.Tall * .92f, look.X, Pal.Place(eye.Iris, k.Own)));
+        }
+        // Two eyes never run together: there is always skin between them
+        if (eyes.Count == 2 && MathF.Abs(eyes[0].Y - eyes[1].Y) < 4) { var (a, b) = eyes[0].X < eyes[1].X ? (eyes[0], eyes[1]) : (eyes[1], eyes[0]); float want = MathF.Round(MathF.Max(1, a.W)) / 2 + MathF.Round(MathF.Max(1, b.W)) / 2 + (a.W + b.W > 5 ? 2 : 1), have = b.X - a.X; if (have < want) { float q = (want - have) / 2; if (a.W + b.W > 7 && q > .6f) { a.W -= 1; b.W -= 1; q -= .5f; } a.X -= q; b.X += q; } eyes = [a, b]; }
+        foreach (var e in eyes) Eye(pix, e.X, e.Y, e.W, e.H, e.Turn, e.Iris, pose.Shut, fx);
+        // In a portrait the brows and the mouth carry the mood
+        if (portrait && g.MouthPart >= 0)
+        {
+            var (br, bs) = Pal.Place(g.Brow ?? g.SkinColor, k.Own); int bc = Pal.Ramps[br][Math.Clamp(bs, 1, Pal.Ramps[br].Length - 1)]; string mood = k.Mood; if (Pal.Lab(g.Brow ?? default).X < .8f)
+            foreach (var e in eyes) { bool left = e.X < eyes.Average(q => q.X); int bw = Math.Max(4, (int)MathF.Round(e.W)), x0 = (int)MathF.Round(e.X - bw / 2f), y0 = (int)MathF.Round(e.Y - e.H / 2) - (mood is "glad" ? 4 : 3); for (int i = 0; i < bw; i++) { float inner = left ? i / (bw - 1f) : 1 - i / (bw - 1f); int y = y0 + (int)MathF.Round(mood switch { "sad" => 1 - inner * 2.4f, "cross" => inner * 2.6f - .6f, "glad" => MathF.Abs(inner - .5f) * 2f - .4f, _ => MathF.Abs(inner - .45f) * 1.6f }); pix[x0 + i, y] = bc; } }
+            var m0 = View(g.Mouth, g.MouthPart); var (r, st) = Pal.Place(g.SkinColor, k.Own); var skin = Pal.Ramps[r]; int dark = skin[Math.Max(1, st - 3)], mid = skin[Math.Max(1, st - 2)], X = (int)MathF.Round(m0.X / K), Y = (int)MathF.Round(m0.Y / K) - 1, red = Pal.Name["roof1"], tongue = Pal.Name["roof3"];
+            void Dot(int x, int y, int c) { int q = pix[X + x, Y + y]; if (Array.IndexOf(skin, q) >= 2 || q == dark || q == red) pix[X + x, Y + y] = c; }
+            if (mood == "glad") { for (int i = -3; i < 3; i++) Dot(i, 0, dark); for (int i = -2; i < 2; i++) Dot(i, 1, red); for (int i = -1; i < 1; i++) Dot(i, 2, tongue); Dot(-4, -1, mid); Dot(3, -1, mid); }
+            else if (mood == "sad") { Dot(-1, 0, dark); Dot(0, 0, dark); Dot(-2, 1, dark); Dot(1, 1, dark); } else if (mood == "cross") { for (int i = -2; i < 2; i++) Dot(i, 0, dark); Dot(2, 1, dark); Dot(-3, 1, dark); } else { for (int i = -2; i < 2; i++) Dot(i, 0, dark); Dot(-3, -1, mid); Dot(2, -1, mid); }
         }
         // A mouth is one or two pixels of shaded skin
         if (g.MouthPart >= 0 && !portrait)

@@ -31,5 +31,5 @@ for (const m of Object.values(MAPS)) {
   for (const t of m.thickets) ok(blocked(t, new Set()) === !!t.must, `dawdle: thicket ${t.id} ${t.must ? "can be walked round" : "has no way round"}`); ok(!blocked(m.thickets.find(t => t.must), flags), "dawdle: the way round doesn't spare you the first thicket");
   for (const z of m.zones) for (const time of ["day", "night"]) { const l = m.spawns.filter(s => s.zone === z.id && (!s.time || s.time === time)), sum = l.reduce((a, s) => a + s.weight, 0); ok(l.length >= 2 || z.id === "sit", `dawdle: too few kith in ${z.id} by ${time}`); ok(!sum || sum === 100, `dawdle: the shares in ${z.id} by ${time} add up to ${sum}`); }
 }
-if (fs.existsSync(new URL("../src/world/story.js", import.meta.url))) { const s = await import("./story-check.mjs").catch(e => { if (e.code !== "ERR_MODULE_NOT_FOUND") throw e; }); s?.check(ok, report); }
+if (fs.existsSync(new URL("../src/world/story.js", import.meta.url))) { (await import("./story-check.mjs")).check(ok, report); }
 console.log(report.join("\n")); console.log(bad ? `${bad} of ${checks} checks failed` : `all ${checks} checks passed`); process.exit(bad ? 1 : 0);
