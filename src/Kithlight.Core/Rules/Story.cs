@@ -149,7 +149,7 @@ public static partial class Story
             ["Oldmother Bramble: Tell the man with the string: no. I was asked to grow over those lanterns, and I gave my word. She was crying at the time, and very polite.", "Tallow: A 'she'. How about that. There's a kiln in the desert that remembers fires, so let's go and bother that.", "Tallow: That sigil's her word that you can be trusted. See how far your light reaches now? Your kith will grow into it."],
             S(Talk, new(148, "Sanguine Perch"), "pace", 1, "Hear Pace out at Sanguine Perch",
                 "Refused. I presented her with nine pages and a diagram, and she grew through the diagram.", "She says she'll talk to a Keeper who walks softly. I walk at precisely three miles an hour. I don't see what else there is."),
-            S(Rest, new(148, "Bentbranch Meadows"), "", 1, "Rest at Bentbranch Meadows", "She hits like a hedge going downhill. If your best three aren't at level 12 yet, there's no shame in a few more thickets."),
+            S(Rest, new(148, "Bentbranch Meadows"), "", 1, "Rest at Bentbranch Meadows", "She hits like a hedge going downhill. If your best three aren't at level 12 yet, the North Shroud's thickets will see to it."),
             S(Elder, new(148), "0", 1, "Battle Oldmother Bramble by the aetheryte",
                 "Oldmother Bramble: You've been under my leaves, and you've seen what's there. At least you wiped your feet."));
     }
@@ -195,7 +195,7 @@ public static partial class Story
             ["Hearthkeep: Forty lights I made, and in one night forty went out. I felt each one, as you feel a stair that isn't there.", "Hearthkeep: A flame that's blown out jumps. These did not jump. They were set down, gently, all at once.", "Tallow: Set down. Not taken. That's worse, isn't it? You can chase a thief."],
             S(BeatRival, new(141, "The Clutch"), "etta", 1, "Battle Etta at the Clutch",
                 "Turnip! I've been here since yesterday. I'd have done the Elder already, but it told me to sit down and get warm first.", "Sit down! There are six more after this! Come on, quick one, before my feet notice."),
-            S(Rest, new(141, "Black Brush Station"), "", 1, "Rest at Black Brush Station", "That kiln's been warming up for years. Get your best three to level 18 or so before you knock. I'll hold your coat."),
+            S(Rest, new(141, "Black Brush Station"), "", 1, "Rest at Black Brush Station", "That kiln's been warming up for years. If your best three aren't at level 18 yet, try the thickets back in Eastern Thanalan."),
             S(Elder, new(141), "1", 1, "Battle Hearthkeep by the aetheryte",
                 "Hearthkeep: You have come a long way on foot. Good. Fires don't trust anyone who arrives in a hurry.")), (10, 17), (27, 17), (4, 18));
     }

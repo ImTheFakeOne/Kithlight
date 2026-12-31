@@ -222,7 +222,7 @@ public sealed class KithGame : IDisposable
     bool CanFight() { if (Astray) return false; if (Save.Team.Any(k => k.Hp > 0)) return true; Toast("Your team is worn out. Rest at an aetheryte.", Ui.Red); return false; }
     void Begin(Battle b, IList<Kith> foes, Actor? foe, bool wild, Vector3 ahead)
     {
-        Satchel.Open = false; b.Foes = foes.ToList(); b.Engine = new BattleEngine(Save.Team, foes, wild, rng.Next()) { Night = Host.EorzeaHour is < 6 or >= 18, Known = Save.Befriended }; if (foe is not null) b.Spots[1][0].A = foe;
+        Satchel.Open = false; b.Foes = foes.ToList(); b.Engine = new BattleEngine(Save.Team, foes, wild, rng.Next()) { Night = Host.EorzeaHour is < 6 or >= 18, Known = Save.Befriended, Losses = b.Elder is { } old ? Save.ElderLosses.GetValueOrDefault(old.Index) : 0 }; if (foe is not null) b.Spots[1][0].A = foe;
         Setup(b, Save.Team.Where(k => k.Hp > 0).Take(2).ToList(), foes.Take(2).Select(k => KithModels.Get(k.Species).Height * (k.Elder ? 2.1f : 1) * .45f).ToArray(), ahead); b.Push(b.Engine.Start()); Host.Music(b.Kind == BattleKind.Elder ? Track.Elder : Track.Battle); Host.Play(Sfx.Alert);
     }
     /// <summary>Finds the ground to fight on, and gives everyone a place on it.</summary>
@@ -379,6 +379,8 @@ public sealed class KithGame : IDisposable
         foreach (var k in caught) if (Save.Den.Contains(k)) KithFactory.Heal(k); foreach (var (t, sub) in b.News) Announce(t, sub);
         if (b.Rival is { } r && b.Result == 0) { Save.RivalsBeaten++; Save.Done[r.Id] = Unix + 86400; int g = Shop.RivalPrize(r.Team); Save.Glimmer += g; var a = Sights.FirstOrDefault(s => s.S == r)?.A; Say(r.Name, a, () => { if (a is not null) a.Hidden = true; }, r.Defeat); }
         if (b.Rival is { } beaten && b.Result == 0) Tale.RivalBeaten(beaten);
+        // An Elder wants you to win: she holds back a little more each time.
+        if (b.Elder is { } kind && b.Result == 1) { Save.ElderLosses[kind.Index] = Save.ElderLosses.GetValueOrDefault(kind.Index) + 1; Say(kind.Name, b.Foe, null, Zones.Comforts[kind.Index]); }
         if (b.Elder is { } e && b.Result == 0)
         {
             Save.Sigils |= 1 << e.Index; var (g, light, n) = Shop.SigilPrize(Save, e.Level); Save.Glimmer += g; Shop.Give(Save, light, n); Toast($"{e.Name} gives you {g} glimmer and {(n > 1 ? $"{n} {Lanterns.Get(light).Name}s" : $"the {Lanterns.Get(light).Name}")}.", Ui.Gold); Host.Play(Sfx.Evolve); Announce(e.SigilName, $"{Save.SigilCount} of 8 sigils"); var a = b.Foe;

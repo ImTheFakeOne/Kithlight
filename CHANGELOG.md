@@ -9,6 +9,7 @@
 - Cities are hubs, with the shop and your den. Any other aetheryte is a checkpoint, where your team can rest.
 - FFXIV's named places are areas, each with its own levels. Their names appear as you walk in.
 - Keepers who already play keep everything: kith, levels, items and sigils. Each sigil counts as a finished chapter. Without any you begin with the opening of the story, but your kith can already grow to level 16.
+- Elders are fairer to every first companion. If you lose to one, it holds back a little more each time you come back.
 - After chapter 8 kith can grow to level 100. The story of the far lands is still to come.
 - For finding out: /kith travel and /kith thickets tell what is going on.
 - Everyone in a shared world needs this version.

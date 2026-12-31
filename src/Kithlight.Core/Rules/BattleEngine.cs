@@ -19,6 +19,10 @@ public sealed class BattleEngine
     public bool Over { get; private set; } public int Result { get; private set; } = -1; public int Turn { get; private set; }
     /// <summary>Set for player duels: no items, and a decision after 25 turns.</summary>
     public bool Duel { get; init; }
+    /// <summary>How often this Keeper has lost to this Elder. She wants them to win, so each time she hits a little softer (see Mercy).</summary>
+    public int Losses { get; init; }
+    /// <summary>What an Elder keeps of her strength after so many losses: 7% less each time, never less than 65%. Only what she hits with: she stays as hard to wear out, so a win is still earned.</summary>
+    public static float Mercy(int losses) => 1 - .07f * Math.Clamp(losses, 0, 5);
     /// <summary>For lanterns: whether it is night, and which species you have befriended.</summary>
     public bool Night { get; init; } public IReadOnlySet<int> Known { get; init; } = new HashSet<int>();
     /// <summary>Wild kith that stepped into a lantern during this battle.</summary>
@@ -77,7 +81,7 @@ public sealed class BattleEngine
         var join = Joined(f, m); int power = m.Power + (join?.Power ?? 0); float suit = Suit(f, d, m); if (power <= 0 || suit <= 0) return 0; bool phys = m.Kind == MoveKind.Physical; Stat a = phys ? Stat.Might : Stat.Spirit, w = phys ? Stat.Ward : Stat.Poise;
         float atk = f.Stats[(int)a] * Step(f.Steps[(int)a]) * (f.Has(Status.Scorched) ? ScorchedPower : 1), def = d.Stats[(int)w] * Step(d.Steps[(int)w]); bool own = m.Element != Element.None && (m.Element == f.Sp.Primary || m.Element == f.Sp.Secondary);
         float x = suit * (own ? SameElement : 1); if (own && f.Trait == "deeproots" && f.Hp * 3 <= f.Max) x *= 1.5f; if (f.Trait == "momentum") x *= 1 + .1f * Math.Min(3, f.Streak); if (d.Trait == "thickdown" && suit > 1.1f) x *= .75f; if (d.Trait == "plated" && phys) x *= .8f; if (d.Trait == "springy" && m.Aim is Aim.BothFoes or Aim.AllOthers or Aim.Everyone) x *= .6f; if (d.Trait == "foresight" && !d.Hit) x *= .5f;
-        x *= Weariness(acting ? Turn : Turn + 1); if (wild && Side(f) == 1 && !f.K.Elder) x *= WildPower(f.K.Level); int n = Math.Max(1, (int)MathF.Round((Floor + f.K.Level / 200f * power * atk / def) * x)); return d.Trait == "immovable" && d.Hp == d.Max && n >= d.Hp && d.Max > 1 ? d.Hp - 1 : n;
+        x *= Weariness(acting ? Turn : Turn + 1); if (wild && Side(f) == 1 && !f.K.Elder) x *= WildPower(f.K.Level); if (f.K.Elder) x *= Mercy(Losses); int n = Math.Max(1, (int)MathF.Round((Floor + f.K.Level / 200f * power * atk / def) * x)); return d.Trait == "immovable" && d.Hp == d.Max && n >= d.Hp && d.Max > 1 ? d.Hp - 1 : n;
     }
     /// <summary>The part of every hit that doesn't depend on level or stats.</summary>
     public const float Floor = 7;
