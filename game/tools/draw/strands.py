@@ -106,14 +106,19 @@ class Hair:
             if (lab == j).sum() < 6: t[lab == j] = 0
         return t
 MEMO = {}
-def lay(b, g, make, key, stuff, layer, thr=-1.2, line=.34, shade=.2, solid=True):
-    """Put a hair or beard on hero's board: its tones as they are, its line and its shadow on the skin."""
+def lay(b, g, make, key, stuff, layer, thr=-1.2, line=.34, shade=.2, solid=True, bare=None):
+    """Put a hair or beard on hero's board: its tones as they are, its line and its shadow on the skin.
+    bare: this many pixels in from its edge the clipped hair is only a shade on the skin (99: all of it, but for a row beside the locks)."""
     k = (*key, g.sex, g.face)
     if k not in MEMO: MEMO[k] = make().draw(g.face, thr=thr, solid=solid)
     t = MEMO[k][0 if layer == "under" else 1].copy()
-    if stuff == "beard" and g.face in ("ne", "n"): t[int(CY) + 1:] = 0      # what hangs below the chin is hidden by the body
+    if stuff == "beard" and g.face in ("ne", "n"): t[int(CY) - (4 if g.face == "ne" else 9):] = 0      # what hangs below the jaw is hidden by the body
     big = np.zeros(b.mat.shape, int); dx, dy = OFF[0] + round(g.head_at[0] * 2), OFF[1] + round(g.head_at[1] * 2); y0, x0 = max(0, dy), max(0, dx); q = t[y0 - dy:, x0 - dx:][:big.shape[0] - y0, :big.shape[1] - x0]; big[y0:y0 + q.shape[0], x0:x0 + q.shape[1]] = q
     on = big > 0; skin = (b.mat >= 0) & ~on
+    if bare and layer == "over":
+        own = np.zeros_like(big); q = MEMO[k][2][y0 - dy:, x0 - dx:][:big.shape[0] - y0, :big.shape[1] - x0]; own[y0:y0 + q.shape[0], x0:x0 + q.shape[1]] = q; clip = on & (own == 0); locks = on & ~clip
+        thin = clip & ~nd.binary_dilation(locks, iterations=1 if bare < 50 else 2) & (nd.binary_dilation(skin, iterations=bare) if bare < 50 else True); on &= ~thin; k_ = thin & (b.mat == ID["skin"]); b.fix[k_] = -1; b.L[k_] -= .20 if bare < 50 else .30; big[clip & on] = 2 + (bare < 50); b.part[k_] = b.n + 1; b.n += 1
+        line *= .5; shade *= .3
     if g.face == "e": line, shade = line * .6, shade * .5
     if layer == "over": e = nd.binary_dilation(on) & skin; b.L[(nd.shift(on, (2, 1), order=0) | nd.shift(on, (1, 1), order=0)) & skin & ~e] -= shade * .55; b.L[e] -= line * .75
     b.n += 1; b.mat[on] = ID[stuff]; b.fix[on] = big[on]; b.part[on] = b.n; return on

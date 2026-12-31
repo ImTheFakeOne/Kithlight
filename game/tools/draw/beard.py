@@ -56,11 +56,11 @@ def tuft(g):
     for s in (1, -1): g.tuft([(s * 1, 3.15, .4), (s * 14, 3.0, .55), (s * 30, 2.75, .8), (s * 38, 3.2, 1.0)], [.45, .52, .38, .18], k=.05)
     g.tuft([(0, 1.45, .3), (0, .4, .55), ([0, -1.5, 3.9],)], [.45, .8, .2], k=.04)
 MAKE = {2: moustache, 3: handlebar, 4: goatee, 5: short, 6: full, 7: long, 8: braided, 9: whiskers, 10: tuft}
-def _grow(n, sex): g = Beard(sex); MAKE[n](g); g.K = [np.asarray(k) - {2: .19, 3: .27, 10: .20, 9: .15}.get(n, .05) for k in g.K]; return g
+def _grow(n, sex, face): g = Beard(sex); MAKE[n](g); g.P = [p + [0, 0, .55 * (face == "e")] for p in g.P]; g.K = [np.asarray(k) - {2: .19, 3: .27, 10: .20, 9: .15}.get(n, .05) for k in g.K]; return g
 def _style(n):
     def draw(b, g, layer):
         if layer == "under": return
-        lay(b, g, lambda: _grow(n, g.sex), ("beard", n), "beard", "over", thr=-9, shade=.12, line=.22, solid=Face(g.sex).solid())
+        lay(b, g, lambda: _grow(n, g.sex, g.face), ("beard", n), "beard", "over", thr=-9, shade=.12, line=.22, solid=Face(g.sex).solid())
     return draw
 def beard_1(b, g, layer):
     """Stubble: the skin a step and a half darker where a beard would be, with the beard's own tone under the nose, below the lip and along the jaw."""

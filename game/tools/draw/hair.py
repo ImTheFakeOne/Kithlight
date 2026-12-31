@@ -11,18 +11,18 @@ def line(front=.66, temple=.72, burn=1.25, ear=.96, back=1.35):
 drift = lambda sway, k: np.array([sway[0], 0, -1.3 * sway[1]]) * k      # sideways, and trailing behind
 rnd = lambda seed: np.random.default_rng(seed)
 def cropped(h, w):
-    g = Hair(h, mass=.45, shine=.16); g.scalp(line(.52, .60, 1.30, back=1.40), k=-.17, lift=1.0, r=.36, gloss=.2); r = rnd(3)     # clipped sides, short tufts on top brushed up and over
+    g = Hair(h, mass=.45, shine=.16); g.scalp(line(.52, .60, 1.26, back=1.32), k=-.15, lift=1.0, r=.36, gloss=.2); r = rnd(3)     # clipped sides, short tufts on top brushed up and over
     for i, (a, t0, b, t1, up) in enumerate(((-46, .60, -70, .30, 1.20), (-30, .56, -40, .30, 1.27), (-12, .55, -8, .30, 1.30), (8, .55, 24, .28, 1.31), (26, .56, 50, .30, 1.27), (44, .60, 78, .34, 1.20),
-            (-70, .46, -110, .30, 1.20), (-20, .30, 200, .10, 1.27), (30, .28, 120, .20, 1.28), (78, .46, 112, .36, 1.20), (-130, .24, -150, .56, 1.18), (180, .20, 184, .56, 1.20), (130, .24, 154, .58, 1.18), (-100, .4, -120, .70, 1.13), (100, .4, 124, .70, 1.13), (-160, .5, -164, .84, 1.12), (160, .5, 170, .84, 1.12))):
+            (-70, .46, -110, .30, 1.20), (-20, .30, 200, .10, 1.27), (30, .28, 120, .20, 1.28), (78, .46, 112, .36, 1.20), (-130, .24, -150, .56, 1.18), (180, .20, 184, .56, 1.20), (130, .24, 154, .58, 1.18), (-100, .4, -120, .70, 1.13), (100, .4, 124, .70, 1.13), (-160, .4, -164, .70, 1.12), (160, .4, 170, .70, 1.12))):
         g.lock([(a, t0, 1.02), (a * .6 + b * .4 if abs(a - b) < 180 else a, t0 * .7 + t1 * .3, up - .02), (b, t1, up)], [.62, .90, .26], k=.05 * (-1) ** i, root=.04)
     return g
 def swept(h, w):
-    g = Hair(h, mass=.36, shine=.26, seam=.15); g.scalp(line(.56, .52, 1.2, back=1.45), k=-.14, lift=1.05, r=.5); r = rnd(5)
+    g = Hair(h, mass=.36, shine=.22, seam=.20); g.scalp(line(.56, .52, 1.2, back=1.60), k=-.14, lift=1.05, r=.5); r = rnd(5)
     for i, x in enumerate((-3.7, -2.5, -1.2, .2, 1.5, 2.7, 3.8)):      # up from the brow, over the crown, down to the collar
         u = abs(x) / 3.8; up = 1.36 - .12 * u; d = .10 * (i % 2)
-        g.lock([h.over(x * .92, -.58 + .16 * u * u, 1.02), h.over(x, -.44 + .12 * u * u, up - .03), h.over(x * 1.02, -.12, up + .02), h.over(x, .40, 1.25), h.over(x * .96, .92, 1.19), h.over(x * .86, 1.40 + d, 1.10), h.over(x * .92, 1.74 + d, 1.26)], [.5, .92, 1.0, 1.0, .95, .75, .2], k=(.03, -.04, .05, -.02, .06, -.05, .02)[i], polar=False)
+        g.lock([h.over(x * .92, -.58 + .16 * u * u, 1.02), h.over(x, -.44 + .12 * u * u, up - .03), h.over(x * 1.02, -.12, up + .02), h.over(x, .40, 1.25), h.over(x * .98, .92, 1.17), h.over(x * .92, 1.46, 1.08), h.over(x * .94, 1.86 + d, 1.10), h.over(x * (.98 + .1 * u), 2.24 + d * 1.6, 1.32)], [.5, .92, 1.0, 1.0, .92, .84, .74, .2], k=(.03, -.04, .05, -.02, .06, -.05, .02)[i], polar=False)
     for s in (1, -1):
-        for j, (a0, t0, t1) in enumerate(((56, .60, 1.10), (66, .84, 1.30), (78, 1.0, 1.46))): g.lock([(s * a0, t0, 1.02), (s * (a0 + 22), t0 - .04, 1.15), (s * (a0 + 54), t1 - .20, 1.17), (s * (a0 + 80), t1 + .10, 1.22)], [.4, .82, .85, .2], k=.05 * (-1) ** j)
+        for j, (a0, t0, t1) in enumerate(((56, .60, 1.10), (66, .84, 1.30), (78, 1.0, 1.46))): g.lock([(s * a0, t0, 1.02), (s * (a0 + 22), t0 - .04, 1.15), (s * (a0 + 54), t1 - .20, 1.17), (s * (a0 + 80), t1 + .10, 1.22)], [.4, .82, .85, .2], k=(.02, .08, -.05)[j])
     return g
 def tousled(h, w):
     g = Hair(h, shine=.24); g.scalp(line(0.63, 0.71, 1.25, back=1.45), k=-.18, lift=1.08)
@@ -59,7 +59,7 @@ def braid(h, w, sway=(0., 0.)):
         g.lock([(part + (az - part) * .4, .30, 1.10), (az, .54, 1.10), (az + (24 if x > 0 else -20), .70, 1.10), (100 if x > 0 else -100, 1.0, 1.08), (190 if x > 0 else -160, 1.35, 1.02)], [.5, .75, .8, .8, .55], k=.05 * (-1) ** i)
     for i, az in enumerate(range(90, 271, 26)): g.lock([(part, .08, 1.09), (az, .4, 1.09), (az * .75 + 52, .92, 1.08), (208, 1.36, 1.04)], [.7, .9, .9, .6], k=.05 * (-1) ** i)
     g.lock([(24, .52, 1.12), (46, .72, 1.17), (62, 1.1, 1.13), (64, 1.45, 1.08)], [.4, .6, .5, .18], k=.05)          # a strand that has worked loose
-    s_ = drift(sway, .6); plait(g, [[-2.3, 2.6, -3.2], [-4.5, .4, -1.4], [-4.9, -2.6, 1.7], np.array([-4.5, -7.0, 3.4]) + s_ * .4, np.array([-4.0, -12.6, 3.6]) + s_], 1.95); return g
+    s_ = drift(sway, .6); plait(g, [[-3.0, 3.2, -4.0], [-5.4, .8, -3.2], [-7.0, -1.6, -1.0], [-6.9, -4.2, 1.8], np.array([-5.9, -8.0, 3.2]) + s_ * .4, np.array([-4.7, -13.0, 3.4]) + s_], 1.9); return g
 def tied(h, w, sway=(0., 0.)):
     g = Hair(h, mass=.42, shine=.25); g.scalp(line(0.61, 0.77, back=1.3), k=-.2); K = h.at(180, .34, 1.22)
     for i, az in enumerate((0, 20, -20, 42, -42, 64, -64, 86, -86, 112, -112, 140, -140, 166, -166)):
@@ -70,15 +70,15 @@ def tied(h, w, sway=(0., 0.)):
     for s in (1, -1): g.lock([(s * 46, .64, 1.08), (s * 60, .9, 1.17), (s * 64, 1.25, 1.10)], [.3, .45, .15], k=.03)
     return g
 def curls(h, w):
-    g = Hair(h, mass=.30, shine=.24, dark=.24, seam=.18); g.scalp(line(.57, .64, 1.15, back=1.36), k=-.20, lift=1.12, r=.6, gloss=0); r = rnd(23)
-    for t, n, l in ((.0, 1, 1.30), (.36, 6, 1.31), (.68, 8, 1.27), (1.0, 9, 1.25), (1.34, 7, 1.14)):                       # rings of springs: a round body, and the turn that ends on it
+    g = Hair(h, mass=.34, shine=.16, dark=.30, seam=.24); g.scalp(line(.57, .64, 1.15, back=1.36), k=-.26, lift=1.10, r=.6, gloss=0); r = rnd(23)
+    for t, n, l in ((.0, 1, 1.28), (.38, 5, 1.30), (.72, 8, 1.27), (1.05, 8, 1.25), (1.38, 6, 1.13)):                      # rings of tight bunches: each round, light on top, dark where they meet
         for i in range(n):
-            az = 360 * (i + .5 * (n % 2)) / n + r.uniform(-6, 6); az = (az + 180) % 360 - 180; tt = t + r.uniform(-.04, .04); a = abs(az)
+            az = 360 * (i + .5 * (n % 2)) / n + r.uniform(-5, 5); az = (az + 180) % 360 - 180; tt = t + r.uniform(-.03, .03); a = abs(az)
             if t > .8 and a < (52 if t < 1.2 else 116): continue
             if a < 50: tt = min(tt, .60)
-            c = h.at(az, tt, l * r.uniform(.97, 1.05)); o = c - h.c; o /= np.linalg.norm(o); u = np.cross(o, [0, 1, 0]); u = u / max(np.linalg.norm(u), .1) if abs(o[1]) < .98 else np.array([1., 0, 0]); v = np.cross(u, o); s = 1 if az > 0 else -1; k = .07 + .04 * (-1) ** i
-            g.ball(c, r.uniform(1.42, 1.62), k=k, gloss=1.); g.F[-1] = [.5]
-            q = -1.2 * s + r.uniform(-.5, .5); g.lock([c + o * .95 + (u * sin(q + d * s) - v * cos(q + d * s)) * m for d, m in ((0, 1.25), (.9, 1.15), (1.9, .95), (2.9, .65))], [.30, .50, .48, .20], k=k + .02, polar=False, root=0, tip=.05, n=6)
+            c = h.at(az, tt, l * r.uniform(.98, 1.05)); R = r.uniform(1.58, 1.80); g.ball(c, R, k=.08, gloss=0.); g.F[-1] = [.55]
+            o = c - h.c; o /= np.linalg.norm(o); u = np.cross(o, [0, 1, 0]); u = u / max(np.linalg.norm(u), .1) if abs(o[1]) < .98 else np.array([1., 0, 0]); v = np.cross(u, o); s = 1 if az > 0 else -1; q = (o * .5 + u * s * .75 - v * .55); q /= np.linalg.norm(q)
+            g.ball(c + q * R * .72, R * .52, k=.05, gloss=0.); g.F[-1] = [.55]                                             # the end of the spring, tucked out at the side
     return g
 def locs(h, w, sway=(0., 0.)):
     g = Hair(h, mass=.34, shine=.12, dark=.34, seam=.22); g.scalp(line(.57, .67, 1.1, back=1.36), k=-.24, lift=1.02); r = rnd(8); s_ = drift(sway, .45); K = h.at(180, .20, 1.24)
@@ -115,6 +115,6 @@ def _style(n):
         """layer "under": all of it, behind the body. "over": what lies in front, on the bare head."""
         w = (round(g.sway * 2) / 2 * dict(s=1, se=1, e=0, ne=-1, n=-1)[g.face], round(g.air * 2) / 2 if g.p.walk else 0.) if n in LONG else ()
         if n not in LONG and layer == "under": return
-        lay(b, g, (lambda: MAKE[n - 1](HEADS[g.sex], g.sex == "f", *([w] if w else []))), ("hair", n, w), "hair", layer)
+        lay(b, g, (lambda: MAKE[n - 1](HEADS[g.sex], g.sex == "f", *([w] if w else []))), ("hair", n, w), "hair", layer, bare={1: 2, 9: 99}.get(n))
     return draw
 for _n in range(1, 11): globals()[f"hair_{_n}"] = _style(_n)
