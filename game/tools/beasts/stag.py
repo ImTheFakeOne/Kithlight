@@ -84,3 +84,4 @@ def thornwold(pose='idle', t=0.):
             for k in range(3): a = (k - 1) * 1.1; tuft(b, fet + [np.sin(a) * 1.2, 1.4, np.cos(a) * -1], fet + [np.sin(a) * 2.4, -2.6, -np.cos(a) * 1.6 - .4], 1.3, 'moss' if front else 'coat', sag=.4, bias=.02)
             for k in (-1, 1): b.loft([fet + [k * .7, -.6, .4], (fet + foot) / 2 + [k * .95, -.4, 1.0], foot + [k * 1.05, -1.0, 2.0]], [1.1, 1.35, .9], [1.2, 1.5, .8], 'hoof', n=9, m=10, up=(0, 1, .3))
     return b
+KITH = {9: dict(make=thornwold, size=(150, 150, 122), grow=.94)}

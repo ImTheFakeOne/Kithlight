@@ -85,3 +85,4 @@ def beetle(no, pose='idle', t=0.):
             hip = np.array([sd * W * .55, Y - H * .45, hz]); toe = np.array([sd * (W * .62 + ll * out), .6 + lf, hz + ll * fz + st]); knee = np.array([sd * (W * .74 + ll * .52 * out), Y + H * (.34 if no > 1 else .0) + lf * .5, hz + ll * fz * .52 + st * .4]); ank = toe * [.90, 1, .93] + knee * [.10, 0, .07] + [0, ll * .07 + .6, 0]
             leg(b, hip, knee, ank, toe, R, no)
     return b
+KITH = {1: dict(make=lambda p, t: beetle(1, p, t), size=(64, 52, 40)), 2: dict(make=lambda p, t: beetle(2, p, t), size=(110, 84, 62)), 3: dict(make=lambda p, t: beetle(3, p, t), size=(170, 136, 100), grow=.88)}
