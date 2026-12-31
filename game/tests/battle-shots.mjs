@@ -1,0 +1,5 @@
+// node tests/battle-shots.mjs <page query> <out prefix> <steps...> [--size=WxH] : each step is "js" run in the page, then a picture. "@name js" names it.
+import { open } from './shot.mjs';
+const args = process.argv.slice(2), size = args.find(a => a.startsWith('--size='))?.slice(7).split('x').map(Number) ?? [1920, 1080], [query, out, ...steps] = args.filter(a => !a.startsWith('--size='));
+const g = await open('tests/battle.html?hold=1&' + query, ...size); try { await g.page.waitForFunction('window.kith', { timeout: 60000 }); for (let i = 0; i < 4; i++) { await g.page.evaluate('kith.show()'); await new Promise(r => setTimeout(r, 250)); }
+  for (const [i, s] of steps.entries()) { const m = /^@(\S+) ([^]*)$/.exec(s), r = await g.page.evaluate(`(()=>{${m ? m[2] : s}; kith.show();kith.show(0.001); return kith.said ?? null})()`); await new Promise(r => setTimeout(r, 120)); await g.page.evaluate('kith.show(0.001)'); await g.page.screenshot({ path: `${out}${m ? m[1] : i}.png` }); if (r) console.log(r); } } finally { if (g.log.length) console.log([...new Set(g.log)].slice(0, 12).join('\n')); await g.close(); }
