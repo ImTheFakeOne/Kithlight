@@ -26,7 +26,7 @@ static class HourTest
             var stand = LandTest.Standing(z.Territory, .3, 3); void Meet(WildSpawn w, bool hidden) { Fights++; if (hidden) Hidden++; t += Fight; steps.Rest(); foreach (var k in Kiths(w)) { Kith++; Xp += KithFactory.XpReward(k, lv, true); if (k.Species == rare || k.Species == 24) RareMet++; if (hidden) { PrisDue += 1.0 / Spawner.PrismaticOdds; if (k.Species == rare) RareSeen++; } } }
             while (t < end)
             {
-                near.Clear(); float reach = old ? 48 : 75, cell = old ? 26 : Spawner.Nest; long at = T0 + (long)t; long c(float v) => (long)MathF.Floor(v / cell);
+                near.Clear(); float reach = old ? 48 : 75, cell = old ? 26 : Spawner.Nest; long at = T0 + seed * 612_345L + (long)t; /* every run on a day of its own */ long c(float v) => (long)MathF.Floor(v / cell);
                 for (long cx = c(x - reach - 7); cx <= c(x + reach + 7); cx++) for (long cz = c(y - reach - 7); cz <= c(y + reach + 7); cz++) for (int kind = 0; kind < (old ? 1 : 2); kind++)
                         {
                             long slot = old ? at / Slot : Spawner.SlotOf(z.Territory, cx, cz, at, kind == 1); if (!cells.TryGetValue((cx, cz, kind), out var e) || e.Slot != slot) { var l = new List<WildSpawn>(); if (old) Old(z, cx, cz, slot, night, l); else if (kind == 0) { Spawner.Nestful(z, 0, cx, cz, slot, night, l); l.RemoveAll(w => w.Tier > 1); } else Spawner.Special(z, 0, cx, cz, slot, night, l); cells[(cx, cz, kind)] = e = (slot, l); }
