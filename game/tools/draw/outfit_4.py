@@ -17,7 +17,7 @@ def back(b, g):
     if g.face == "se": _tail(b, g, -3, -1)
     if g.face == "e": _tail(b, g, -2.4, -1)
     if g.face == "ne": _tail(b, g, -2, -1)
-    if g.face == "n": _tail(b, g, -2.6, -1)
+    if g.face == "n": m = 1 if g.p.sit else -1; _tail(b, g, 2.6 * m, m)   # sitting: over the other shoulder, or it hides the lantern
 def torso(b, g):
     P, f = g.chest, g.face; q = trunk(b, g, "main", 5.2, 37.4)
     if f in ("s", "se"):
