@@ -54,6 +54,7 @@ export function draw(spawns, { min, max, time = 'day', seed = newSeed(), pairs =
   }
   return { kith, seed, notable: myth || prismatic || prismatic2 || !!a.rare || two && !!b.rare };
 }
+/** @param {When} when @returns {{time:Time, seed:number|bigint}} */
 const whenOf = ({ night, time, rng, seed }) => ({ time: time ?? (night ? 'night' : 'day'), seed: seed ?? (rng ? rng.int(0x7fffffff) : newSeed()) });
 /** Who jumps out of a thicket: one kith, or two where the land is strong enough for pairs. @param {Land} map @param {string} [zone] its id @param {When} [when] @returns {Meeting|null} null when nobody lives there at this time */
 export function meet(map, zone, when = {}) { const { spawns, min, max } = zoneOf(map, zone); return draw(spawns, { min, max, ...whenOf(when), pairs: when.pairs ?? pairPercent(min), mythic: when.mythic }); }

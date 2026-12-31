@@ -15,7 +15,7 @@ static class Cast
     }
     /// <summary>keeper.shape.hair.pose</summary>
     static Rig KeeperOf(string id) { var p = id.Split('.'); return new Rig(People.Build(People.Keeper(int.Parse(p[1]), p[2], p.Length > 3 ? p[3] : "stand")), Folk with { Own = new() { [People.KSkin] = "kskin:5", [People.KHair] = "khair:3", [People.KHair + 1] = "khair:4", [People.KCoat] = "kcoat:4" } }); }
-    static readonly Look Folk = new() { Plain = true, Fat = .004f, Up = .95f, Lean = .40f };
+    static readonly Look Folk = new() { Plain = true, Fat = .004f, Up = .97f, Lean = .29f };
     static readonly Look Person = new() { Head = 1.42f, Tall = .84f, Eye = 1.15f, Fat = .014f, Plain = true, OneTone = true };
     static Look Kith(int n) => n switch
     {

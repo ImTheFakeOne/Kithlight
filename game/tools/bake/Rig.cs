@@ -60,7 +60,8 @@ sealed class Rig
     }
 }
 /// <summary>One drawing's pose: where every part is turned, and how many whole pixels it is moved.</summary>
-sealed class Pose { public Matrix4x4[] M = []; public Matrix4x4 Root = Matrix4x4.Identity; public int[] Dy = [], Dx = []; public bool Shut; }
+sealed class Pose { public Matrix4x4[] M = []; public Matrix4x4 Root = Matrix4x4.Identity; public int[] Dy = [], Dx = []; public bool Shut; /// <summary>A whole turn of the thing in the plane of the picture.</summary>
+    public Matrix4x4 Spin = Matrix4x4.Identity; }
 static class Motion
 {
     static float S(float x) => MathF.Sin(x); const float Tau = MathF.Tau;
@@ -69,12 +70,12 @@ static class Motion
     public static Pose At(Rig g, string anim, int i, int n)
     {
         var m = g.M; var k = g.K; float p = i / (float)n, t = p * Tau, h = g.Height; bool hover = m.Hover > 0; var o = new Pose { M = new Matrix4x4[m.Parts.Length], Dy = new int[m.Parts.Length], Dx = new int[m.Parts.Length] };
-        bool walk = anim is "walk" or "run", run = anim == "run"; float lean = 0, ahead = 0, squash = 1, roll = 0, flap = walk ? 1.25f : 1, legs = walk ? run ? 1.45f : 1.15f : 0; int body = 0, head = 0;
+        bool walk = anim is "walk" or "run", run = anim == "run"; if (walk) { p = (i + .5f) / n; t = p * Tau; } float lean = 0, ahead = 0, squash = 1, roll = 0, flap = walk ? 1.25f : 1, legs = walk ? run ? 1.45f : 1.15f : 0; int body = 0, head = 0;
         switch (anim)
         {
             case "idle" or "talk" or "sit" or "hold": body = i is 1 or 2 ? 1 : 0; head = i is 2 or 3 ? 1 : 0; if (anim == "talk") { body = 0; head = i % 2; } if (hover) body = head = (int)MathF.Round(-S(t) * 1.4f); break;
-            case "walk" or "run": body = MathF.Abs(S(t)) > .5f ? 1 : 0; head = body; if (run) { body *= 2; head = body; lean = .22f; } if (hover) { body = head = (int)MathF.Round(-S(t) * 1.4f); lean = .16f; } break;
-            case "attack": { float[] q = [-.45f, 1f, .75f, .15f]; lean = q[i] * .30f; ahead = q[i] * MathF.Min(.30f, h * .22f); squash = i == 0 ? .93f : i == 1 ? 1.04f : 1; flap = 1.6f; t = i * Tau / 4 + .8f; legs = i is 1 or 2 ? .6f : 0; break; }
+            case "walk" or "run": body = MathF.Abs(S(t)) > .8f ? 1 : 0; head = body; if (run) { body *= 2; head = body; lean = .22f; } if (hover) { body = head = (int)MathF.Round(-S(t) * 1.4f); lean = .16f; } break;
+            case "attack": { float[] q = [-.45f, 1f, .75f, .15f]; lean = q[i] * .42f; ahead = q[i] * MathF.Min(.42f, h * .30f); if (i == 1) Array.Fill(o.Dy, -2); squash = i == 0 ? .93f : i == 1 ? 1.04f : 1; flap = 1.6f; t = i * Tau / 4 + .8f; legs = i is 1 or 2 ? .6f : 0; break; }
             case "hurt": lean = i == 0 ? -.26f : -.14f; ahead = -.10f * h * (1 - i * .5f); squash = i == 0 ? .90f : .97f; o.Shut = true; break;
             case "faint": { float[] q = [.18f, .55f, 1, 1]; roll = q[i] * 1.36f; squash = i == 3 ? .94f : 1; o.Shut = i > 0; flap = .4f; break; }
             case "sleep": squash = .90f; o.Shut = true; body = i == 1 ? 1 : 0; head = body + 1; if (hover) { body = head = i; } break;
