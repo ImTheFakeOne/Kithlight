@@ -96,18 +96,20 @@ FACE = {
 "mne": ".hh\n.hh\n...\n.kk\n...\n..-", "fne": ".hh\n...\n...\n.kk\n...\n..-"}
 # where the face ends in profile, in pixels in front of the forehead, from the hairline down to the chin
 EDGE = dict(m=[0, 0, 0, 0, 1, 1, 0, 0, 1, 2, 3, 3, 1, 1, 1, 1, 0, 1, 0], f=[0, 0, 0, 0, 0, 0, 0, -1, 0, 1, 1, 2, 0, 0, 0, 0, -1, 0, -1])
+def own(g, face): return g.m.get("face", {}).get(face) or FACE.get(g.sex + face, "")   # a person's own features, or the Keeper's
 def frame(g):
     """g.head with a finer jaw for the woman."""
-    if g.sex == "m": return g.head
-    return lambda *q: g.head(*[(a[0] * float(np.interp(a[1], [14, 18, 21, 24.8], [.97, .96, .87, .80])), *a[1:]) for a in q])
+    jaw = g.m.get("jaw", None if g.sex == "m" else [.97, .96, .87, .80])
+    if jaw is None: return g.head
+    return lambda *q: g.head(*[(a[0] * float(np.interp(a[1], [14, 18, 21, 24.8], jaw)), *a[1:]) for a in q])
 def neck(b, g):
     r = 2.35 * g.m["neck"] * (1 if g.sex == "m" else .92); x = dict(s=0, se=.2, e=-.5, ne=-.3, n=0)[g.face]; b.lay(Form("skin", bias=-.16).tube([g.head((x, 20))[0], g.head((x, 24))[0], g.chest((x * .6, 25))[0]], [r, r, r * 1.12]))
 def head(b, g):
     ax, ay = g.head_at                                     # the light on it moves with it: the head is the same drawing in every frame
     face = g.face
     if g.p.open and face in ("s", "se", "e"):            # a word: the lower lip drops one pixel, dark between
-        rows = FACE[g.sex + face].strip("\n").split("\n"); i = next(i for i, r in enumerate(rows) if "mm" in r); rows.insert(i + 1, rows[i].replace("m", "K").replace("n", "m")); del rows[-1]; talk = "\n".join(rows)
-    else: talk = FACE[g.sex + face] if g.sex + face in FACE else ""
+        rows = own(g, face).strip("\n").split("\n"); i = next(i for i, r in enumerate(rows) if "m" in r); rows.insert(i + 1, rows[i].replace("m", "K").replace("n", "m")); del rows[-1]; talk = "\n".join(rows)
+    else: talk = own(g, face)
     P = frame(g); face, sex = g.face, g.sex; sk = lambda **k: Form("skin", **k); ear = lambda x, k, w=1.: b.lay(sk(bias=k).shape(P((x - .8 * w, 17.4), (x + .7 * w, 17.3), (x + .8 * w, 19), (x, 20.9), (x - .7 * w, 20)), 1))
     X = lambda x: P((x, 18))[0][0]; Y = lambda y: P((0, y))[0][1]; soft = .55 if sex == "m" else .5
     if face == "s":
@@ -122,7 +124,7 @@ def head(b, g):
         P = g.head; f = sk(line=.3).shape(P((-5.4, 15.4), (-4.3, 12.2), (-1, 10.7), (2.2, 11.3), (4, 13.6), (2, 18), (-1.4, 21), (-3.6, 20.4), (-5, 18.4)), 3.4, .7)
         f.shape(P((-2, 14), (2, 12.6), (3.9, 13.8), (4.1, 17), (4.1, 23.6), (3.5, 25.1), *(((1, 24.8), (-1.3, 22.8), (-2.2, 18)) if sex == "m" else ((1.7, 24.6), (-.6, 22.2), (-1.9, 18)))), 2.2, soft).slope(-.02, -.02, (2 + ax, 17 + ay))
         c0 = int(round(px(*P((4, 18))[0])[0])); y0 = int(round(px(*P((0, 14))[0])[1]))
-        for r, e in enumerate(EDGE[sex]):                  # the line of the face, row by row: brow, nose, lips, chin
+        for r, e in enumerate(g.m.get("edge", EDGE[sex])):                  # the line of the face, row by row: brow, nose, lips, chin
             y, x = y0 + r, c0 + e; f.on[y, x + 1:] = False
             for q in range(c0 - 3, x + 1):
                 if not f.on[y, q]: f.on[y, q] = True; f.h[y, q] = f.h[y, q - 1] - .35
@@ -130,7 +132,7 @@ def head(b, g):
         ear(-1.2, .02); b.dab(X(-1.1), Y(18.2), ".-.\n-=.\n.-.", D); b.dab((c0 - 9 - CX) / S, (y0 + 4 - GY) / S + 60, talk, D, centre=False, on="skin")
     elif face == "ne":
         b.lay(sk(line=.3, bias=-.03).shape(P((0, 14), (3.6, 14.2), (4.2, 16.4), (3.9, 17.8), (4.4, 19.4), (4, 21.4), (3.2, 23.4), (1.4, 23.8), (-.4, 22), (-1, 18)), 3, .8).shape(P((-5.4, 15.4), (-4.3, 12.2), (-1, 10.7), (2.2, 11.3), (4.2, 13.8), (3.6, 17), (.6, 21), (-2.6, 21.2), (-4.9, 18.8)), 3.6, .7))
-        b.dab(X(3.7), Y(16.4), FACE[sex + "ne"], D, on="skin"); ear(1.1, .02); b.dab(X(1.2), Y(18.3), ".-.\n-=.\n.-.", D)
+        b.dab(X(3.7), Y(16.4), own(g, "ne"), D, on="skin"); ear(1.1, .02); b.dab(X(1.2), Y(18.3), ".-.\n-=.\n.-.", D)
     else:
         for x, k in ((-4.9, -.05), (4.9, -.2)): ear(x, k, .7)
         b.lay(sk(line=.3).shape(P((-4.8, 15.4), (-3.7, 12), (0, 10.7), (3.7, 12), (4.8, 15.4), (4.4, 18.8), (2.6, 21.4), (-2.6, 21.4), (-4.4, 18.8)), 4, .7))

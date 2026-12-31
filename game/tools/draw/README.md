@@ -69,3 +69,11 @@ In `run` the cloth trails further: `g.air` reaches 2.2. In `sit` everything belo
 - Her three-quarter face is lighter, with finer brows; her eyes sit 1 pixel further to the left.
 - Legs are about 0.7 units longer on every body, feet about an eighth smaller, boots have a welt and a dark sole. Shoulders and everything above rise with it by themselves.
 - The free hand hangs; feet in three-quarter view have round toes.
+
+## The people (`folk.py`, `folk_<name>.py`)
+Same pen, same slots as an outfit, plus: `BODY` (measures, `sex`, `size` of the body with the head left as it is, `stride`, `jaw`, `face` and `edge` for features of their own, `pose(p)` to move hands, tilt, back or drop the lantern with `p.lamp = None`), `COLOURS` (zone -> six colours dark to light, as in tools/faces), `stuff("straw", "six colours")` for stuffs of their own, and the slots `on_head(b, g)` (hair, beard, hat) and `held(b, g, side)` (what is in a hand). Ready to wear: `bodice`, `gown`, `shoes`, `own_hair` (the barber's locks). Somebody not built like a person has `figure(face, anim, k)` returning a finished picture on the 136x152 board.
+```
+python3 folk.py show /tmp/me/a.png posy,hodge            # five facings; anim=walk, idle or talk for the frames
+python3 folk.py bake /tmp/me posy                        # folk-posy.png and its atlas entry
+```
+`folk_posy.py` (a gown and apron) and `folk_hodge.py` (hat, beard, stick) are the examples.

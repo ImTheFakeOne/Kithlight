@@ -29,7 +29,7 @@ class Pose:
         p.anim, p.k, p.walk, p.sit = anim, k, anim in ("walk", "run"), anim == "sit"; w = max(m["sh"], m["hi"] * .97); ft = m["feet"]; u = m["up"]; p.back = p.tilt = p.breath = p.bob = p.ph = p.lean = 0.; p.lamp, p.knees, p.open = "hand", {}, False; p.legs, p.hands = {}, {}
         if anim == "walk":
             p.bob = [.5, 1, 0, .5, 1, 0][k]; p.ph = [1, .7, 0, -1, -.7, 0][k]; p.air = [1, 1.3, 1.1, 1, 1.3, 1.1][k]; p.sway = [-1, -.6, .4, 1, .6, -.4][k]
-            for side, q in ((1, k), (-1, (k + 3) % 6)): f, h, r = STRIDE[q]; p.legs[side] = (f, side * 2.2 * ft, h, r); p.hands[side] = (SWING[q] * (.8 if side == -1 else 1) + 1.3, side * 7.6 * w, 19.8 + u + abs(SWING[q]) * .3)
+            for side, q in ((1, k), (-1, (k + 3) % 6)): f, h, r = STRIDE[q]; f *= m.get("stride", 1); p.legs[side] = (f, side * 2.2 * ft, h, r); p.hands[side] = (SWING[q] * (.8 if side == -1 else 1) + 1.3, side * 7.6 * w, 19.8 + u + abs(SWING[q]) * .3)
             return
         if anim == "run":                                  # long, low and leaning; the lantern arm is kept quiet
             p.bob = [.2, 1.6, .8, .2, 1.6, .8][k]; p.ph = [1.2, .5, -.6, -1.2, -.5, .6][k]; p.air = [1.9, 2.2, 2., 1.9, 2.2, 2.][k]; p.sway = [-1, -.5, .5, 1, .5, -.5][k]; p.tilt = 2.6
@@ -50,30 +50,33 @@ class Figure:
     """Everything a part needs to know: g.face, g.p (pose), g.m (measures), g.sex, g.limb[side], g.leg[side], and the frames that place your drawing:
     g.chest(points) for clothes above the belt, g.hips(points) below it, g.head(points) for hair and beards. You draw for m2; the frames fit it to the others."""
     def __init__(g, body, face, anim, k):
-        g.body, g.face, g.sex, g.m = body, face, body[0], BODIES[body]; m = g.m; g.p = p = Pose(anim, k, m); g.air, g.sway, g.ph = p.air, p.sway, p.ph; g.turn = {"s": 1, "se": .6, "e": 0, "ne": -.6, "n": -1}[face]; g.limb, g.leg = {}, {}
+        g.body, g.face, g.m = body, face, BODIES[body]; m = g.m; g.sex = m.get("sex", body[0]); g.size = m.get("size", 1); g.p = p = Pose(anim, k, m); m.get("pose", lambda p: None)(p); g.air, g.sway, g.ph = p.air, p.sway, p.ph; g.turn = {"s": 1, "se": .6, "e": 0, "ne": -.6, "n": -1}[face]; g.limb, g.leg = {}, {}
         if anim == "hold" and face == "ne": p.hands[1] = (3, 13 * max(m["sh"], .85), p.hands[1][2])   # out to the side, or the back would hide the light
         mix = {"s": 0, "n": 0, "se": .35, "ne": .35, "e": 1}[face]; g._k = [(24, (m["neck"] + m["sh"]) / 2), (28, m["sh"]), (31.5, m["ch"]), (36.3, m["wa"]), (40.5, m["hi"]), (51, m["he"])]; g._k = [(y, k_ * (1 - mix) + (1 + (m["dep"] - 1) * (1 if y < 38 else .7)) * mix) for y, k_ in g._k]
         for side in (1, -1): g._arm(side); g._leg(side)
-        ox, oy = p.lean * g.turn * .2 + (p.tilt * 1.35 + p.back) * FWD[face][0], p.bob - p.breath - m["up"] - .9 + (p.tilt * 1.35 + p.back) * FWD[face][1]; g.head_at = (round(ox * S) / S, round(oy * S) / S)     # whole pixels, so hair fits in every frame
+        ox, oy = p.lean * g.turn * .2 + (p.tilt * 1.35 + p.back) * FWD[face][0], p.bob - p.breath - m["up"] - .9 + (p.tilt * 1.35 + p.back) * FWD[face][1]; 
+        if g.size != 1: ox *= g.size; oy = 60 - (60 - 24.8 - oy) * g.size - 24.8
+        g.head_at = (round(ox * S) / S, round(oy * S) / S)     # whole pixels, so hair fits in every frame
     def wide(g, y): return float(np.interp(y, [a for a, _ in g._k], [b for _, b in g._k]))
     def _tip(g, y, i): return (g.p.tilt * max(0, 38 - y) / 10 + g.p.back) * FWD[g.face][i]
     def _y(g, y, br=0.):
         u = g.m["up"]
         if g.p.sit and y > 36: return 36 - u + g.p.bob + (y - 36) * .38
         return (60 - (60 - y) * (24 + u) / 24 if y > 36 else y - u) + (g.p.bob if y < 48 else g.p.bob * .6) - br
-    def hips(g, *q): return [(a[0] * g.wide(a[1]) + g.p.lean * g.turn + g._tip(a[1], 0), g._y(a[1]) + g._tip(a[1], 1), *a[2:]) for a in q]
-    def chest(g, *q): return [(a[0] * g.wide(a[1]) + g.p.lean * g.turn * .6 + g._tip(a[1], 0), g._y(a[1], g.p.breath * .5) + g._tip(a[1], 1), *a[2:]) for a in q]
+    def _fit(g, q): z = g.size; return q if z == 1 else [(a[0] * z, 60 - (60 - a[1]) * z, *a[2:]) for a in q]
+    def hips(g, *q): return g._fit([(a[0] * g.wide(a[1]) + g.p.lean * g.turn + g._tip(a[1], 0), g._y(a[1]) + g._tip(a[1], 1), *a[2:]) for a in q])
+    def chest(g, *q): return g._fit([(a[0] * g.wide(a[1]) + g.p.lean * g.turn * .6 + g._tip(a[1], 0), g._y(a[1], g.p.breath * .5) + g._tip(a[1], 1), *a[2:]) for a in q])
     def head(g, *q): return [(a[0] * HS + g.head_at[0], 24.8 + (a[1] - 24.8) * HS + g.head_at[1], *a[2:]) for a in q]
-    def at(g, f, s, h): a, b = FWD[g.face], LEFT[g.face]; f += g.p.back; return f * a[0] + s * b[0], 60 - h + f * a[1] + s * b[1]
+    def at(g, f, s, h): a, b = FWD[g.face], LEFT[g.face]; f += g.p.back; z = g.size; return (f * a[0] + s * b[0]) * z, 60 - (h - f * a[1] - s * b[1]) * z
     def far(g, side): return side == 1 and g.face in ("se", "e", "ne")
     def _arm(g, side):
         p, m = g.p, g.m; f, s, h = p.hands[side]; sh = (p.tilt, 32.4 + m["up"] - p.bob + p.breath * .5); ef, eh = joint(sh, (f, h + 1.2), 7.6, 6.6, -1); w = 6.5 * m["sh"]; L = p.lean * g.turn * .6
         A, E, Q = g.at(p.tilt, side * w, sh[1]), g.at(ef, (side * w + s) / 2 + side * 1.0, eh), g.at(f, s, h + 1.2); A = (A[0] + L, A[1]); d = np.array([Q[0] - E[0], Q[1] - E[1]]); d = d / max(np.hypot(*d), .1)
-        g.limb[side] = dict(shoulder=A, elbow=E, wrist=Q, dir=tuple(d), r=m["arm"], dim=-.12 if g.far(side) else 0., far=g.far(side), mid=lambda t: (E[0] + (Q[0] - E[0]) * t, E[1] + (Q[1] - E[1]) * t))
+        g.limb[side] = dict(shoulder=A, elbow=E, wrist=Q, dir=tuple(d), r=m["arm"] * g.size, dim=-.12 if g.far(side) else 0., far=g.far(side), mid=lambda t: (E[0] + (Q[0] - E[0]) * t, E[1] + (Q[1] - E[1]) * t))
     def _leg(g, side):
         p, m = g.p, g.m; f, s, h, pitch = p.legs[side]; hip = (0, 23.2 + m["up"] - p.bob); l = 10.5 + m["up"] / 2; kf, kh = joint(hip, (f, h), l, l, 1); w = side * 2.3 * m["hi"]
         H_, K, A = g.at(0, w, hip[1]), g.at(*p.knees[side]) if side in p.knees else g.at(kf, (s + w) / 2 + side * .3, kh), g.at(f, s, h); H_ = (H_[0] + p.lean * g.turn, H_[1])
-        g.leg[side] = dict(hip=H_, knee=K, ankle=A, r=m["leg"], dim=-.13 if g.far(side) else 0., f=f, s=s, h=h, pitch=pitch, shin=lambda t: (K[0] + (A[0] - K[0]) * t, K[1] + (A[1] - K[1]) * t))
+        g.leg[side] = dict(hip=H_, knee=K, ankle=A, r=m["leg"] * g.size, dim=-.13 if g.far(side) else 0., f=f, s=s, h=h, pitch=pitch, shin=lambda t: (K[0] + (A[0] - K[0]) * t, K[1] + (A[1] - K[1]) * t))
 # ---- things every outfit may use ----------------------------------------------------------------------------------------------
 def trousers(b, g, side, stuff="trousers"):
     l = g.leg[side]; K = l["knee"]; b.lay(Form(stuff, bias=l["dim"]).tube([l["hip"], K, l["shin"](.45)], [2.9 * l["r"], 2.2 * l["r"], 1.9 * l["r"]]).fold([(K[0] - 2, K[1] - 2), (K[0] + 2, K[1] - 1)], .5, -.2))
@@ -144,10 +147,16 @@ def body(g, out):
         elif w == "L":
             get("arm")(b, g, 1)
             if not g.p.sit: lantern(b, g)
+            if get("held"): get("held")(b, g, 1)
             hand(b, g, 1, glove)
-        elif w == "R": get("arm")(b, g, -1); hand(b, g, -1, glove)
+        elif w == "R":
+            get("arm")(b, g, -1)
+            if get("held"): get("held")(b, g, -1)                # what a hand holds, under the fingers
+            hand(b, g, -1, glove)
         elif w == "neck": neck(b, g)
-        elif w == "head": head(b, g)
+        elif w == "head":
+            head(b, g)
+            if hasattr(out, "crown"): out.crown(b, g)          # hair, beard and hat of the people who are drawn whole (folk.py)
         elif get(w): get(w)(b, g)
     return b
 def style(kind, n):
