@@ -48,7 +48,7 @@ export const homeBatch = room("home-batch", "Batch's Bakery", [11.5, 34.5], {
     "#ffffffffff#",
     "#####dd#####"],
   // Olwen tucks her dough in at night, in the cradle by the bed. It is a very old dough.
-  props: [{ kind: "hearth", x: 3, z: 2.5 }, { kind: "shelf", x: 6, z: 2.5, with: "bread" }, { kind: "window", x: 8, z: 2 }, { kind: "sunbeam", x: 8, z: 3, on: "stone" }, { kind: "bed", x: 10, z: 3, seed: 1 }, { kind: "dough-cradle", x: 10.25, z: 4.5 }, ...many("sacks", [1.6, 4.5], [2.7, 4.5]), { kind: "table", x: 5, z: 4.5, with: "dough" }, { kind: "armchair", x: 9.5, z: 6.5 }, { kind: "kegs", x: 2, z: 7.5 }, { kind: "rug", x: 6, z: 6.3 }, { kind: "door-mat", x: 6, z: 7.6 }],
+  props: [{ kind: "hearth", x: 3, z: 2.5 }, { kind: "shelf", x: 6, z: 2.5, with: "bread" }, { kind: "window", x: 8, z: 2 }, { kind: "sunbeam", x: 8, z: 3, on: "stone" }, { kind: "bed", x: 10, z: 3, seed: 1 }, { kind: "dough-cradle", x: 10.25, z: 4.5 }, ...many("sacks", [1.5, 4.5], [2.5, 4.5]), { kind: "table", x: 5, z: 4.5, with: "dough" }, { kind: "armchair", x: 9.5, z: 6.5 }, { kind: "kegs", x: 2, z: 7.5 }, { kind: "rug", x: 6, z: 6.3 }, { kind: "door-mat", x: 6, z: 7.6 }],
   people: [{ id: "olwen", name: "Olwen Batch", sheet: "folk/olwen", x: 7.5, z: 4.5, face: "s", hours: [19, 5] }], finds: [{ id: "h-bun", x: 10.5, z: 7.5, item: "salve", count: 1 }],
   lamps: [],
 });
