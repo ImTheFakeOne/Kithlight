@@ -1,0 +1,10 @@
+{
+"levelCaps": [10,16,23,32,37,40,45,49,53],
+"openCap": 100,
+"maxLevel": 100,
+"maxTeam": 6,
+"maxStack": 999,
+"homes": {"near":"the near lands","snows":"the High Snows","grass":"the Long Grass","glass":"the Glass Gardens","paper":"the Paper Moon","wells":"the Wishing Wells"},
+"stats": {"Vigor":"Health. With none left, it is worn out.","Might":"How hard its physical moves hit.","Ward":"Softens physical moves that hit it.","Spirit":"How hard its mystic moves hit.","Swift":"Who acts sooner in a turn.","Stamina":"What moves are paid with.","Poise":"Softens mystic moves that hit it."},
+"conditions": {"Scorched":{"text":"Loses a sixteenth of its Vigor each turn, and hits 30% softer.","colour":"#E8743C","harmful":true},"Blighted":{"text":"Loses an eighth of its Vigor each turn.","colour":"#8FA83E","harmful":true},"Chilled":{"text":"Harmless alone, but a second chill freezes it.","colour":"#9BD3F0","harmful":true},"Dazed":{"text":"Can't use moves. Losing any Vigor wakes it.","colour":"#A98BE8","harmful":true},"Frozen":{"text":"Can't use moves until it thaws.","colour":"#5FB8F0","harmful":true},"Weary":{"text":"Its moves cost half as much stamina again.","colour":"#B59A78","harmful":true},"Rooted":{"text":"Can't swap out.","colour":"#7DB04A","harmful":true},"Fading":{"text":"Worn out when the count runs down. Stepping out only pauses it.","colour":"#D0506A","harmful":true},"Alone":{"text":"Gets no team-ups, and gives none.","colour":"#A98BE8","harmful":true},"Mending":{"text":"Gains a tenth of its Vigor each turn.","colour":"#8CD08A","harmful":false},"Veiled":{"text":"The next attack on it does nothing.","colour":"#C4BCAA","harmful":false},"Sheltered":{"text":"Can't be given a bad condition.","colour":"#F2CF63","harmful":false},"Eager":{"text":"Its moves cost half the stamina.","colour":"#F5E04A","harmful":false},"Unmoored":{"text":"Nothing is strong or weak against it.","colour":"#A98BE8","harmful":true}}
+}

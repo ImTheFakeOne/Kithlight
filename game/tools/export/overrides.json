@@ -1,0 +1,22 @@
+{
+  "about": "Every text of the C# rules that names a place, person or term of FFXIV, and what the game says instead. 'was' is checked by the exporter, so a line that no longer fits stops it. 'ordinary' are plain English words that also happen to be a place there, and may stay. The place names are ours to change: change them here, then run the exporter.",
+  "ordinary": ["Anvil", "Tangle", "Immovable"],
+  "homes": {
+    "Realm": { "key": "near", "name": "the near lands" },
+    "Heavensward": { "key": "snows", "name": "the High Snows" },
+    "Stormblood": { "key": "grass", "name": "the Long Grass" },
+    "Shadowbringers": { "key": "glass", "name": "the Glass Gardens" },
+    "Endwalker": { "key": "paper", "name": "the Paper Moon" },
+    "Dawntrail": { "key": "wells", "name": "the Wishing Wells" }
+  },
+  "texts": {
+    "elders.0.place": { "was": "Central Shroud", "now": "the Mossways" },
+    "elders.1.place": { "was": "Central Thanalan", "now": "the Kiln Flats" },
+    "elders.2.place": { "was": "Southern Thanalan", "now": "Witness Ridge" },
+    "elders.3.place": { "was": "Eastern La Noscea", "now": "Ferry Reach" },
+    "elders.4.place": { "was": "Upper La Noscea", "now": "the Daybreak Downs" },
+    "elders.5.place": { "was": "Coerthas Central Highlands", "now": "the Hushed Snows" },
+    "elders.6.place": { "was": "Outer La Noscea", "now": "Squall Head" },
+    "elders.7.place": { "was": "Mor Dhona", "now": "Duskmere" }
+  }
+}
