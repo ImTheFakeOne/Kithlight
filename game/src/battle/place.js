@@ -1,6 +1,6 @@
 // Where everybody stands: level, open ground near where they met, with nothing tall between them and the camera.
 import { walkable } from '../world/walk.js'; import { footprint } from '../world/kinds.js';
-const HOME = { own: { 1: [[-2.6, 1.3]], 2: [[-4, .4], [-1.4, 2.15]] }, foe: { 1: [[2.6, -1.05]], 2: [[1.5, -1.75], [4.2, -.2]] }, keeper: { 1: [-4.8, 2.3], 2: [-6, 2.2] }, rival: { 1: [4.9, -2.1], 2: [6.3, -1.9] } };
+const HOME = { own: { 1: [[-2.6, 1.3]], 2: [[-4, .3], [-1.4, 2.05]] }, foe: { 1: [[2.6, -.85]], 2: [[1.5, -1.3], [4.3, .25]] }, keeper: { 1: [-4.8, 2.3], 2: [-6, 2.2] }, rival: { 1: [5, -2], 2: [6.5, -1.6] } };
 const TALL = /tree|house|lamp|sign|boulder|cart|stall|well|hedge|wall|washing|gate|haystack|bramble|post|shelf|bookcase|notice|scarecrow|oven|string|planter|bush/;
 /** size: the small picture during the battle. low: how much of its bottom the menu takes. */
 export function findGround(map, at, own, foes, { flags = new Set(), size = { w: 480, h: 270 }, low = 64, walk = walkable(map, flags) } = {}) {

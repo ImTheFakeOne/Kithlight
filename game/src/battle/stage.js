@@ -5,18 +5,24 @@ import { C, Pix, TONES, widthOf, wrap } from './pix.js'; import { BURST, Effects
 const ease = { out: t => 1 - (1 - t) ** 3, in: t => t * t, both: t => t * t * (3 - 2 * t), line: t => t }, HP = [['#2f6145', '#6ea84e', '#a2c95a'], ['#8a5a2c', '#ffbd4a', '#ffe88c'], ['#6b2738', '#d9482f', '#ee8f58']], STA = ['#1f2f5c', '#3580b0', '#8fdcdc'], XP = ['#3a2760', '#8f6cc4', '#c5a5e3'];
 const SHORT = { Might: 'Might', Ward: 'Ward', Spirit: 'Spirit', Swift: 'Swift', Poise: 'Poise', Vigor: 'Vigor', Stamina: 'Stamina' }, GOOD = ['#2f6145', '#6ea84e', '#a2c95a', '#fff7d6'], POOR = ['#3a2760', '#5f4396', '#8f6cc4', '#c5a5e3'], WARM = ['#c98f36', '#ffbd4a', '#ffe88c', '#fff7d6'];
 const FX = { Scorched: 'Fire', Blighted: 'Venom', Chilled: 'Ice', Frozen: 'Ice', Fading: 'Shadow', Dazed: 'Mind', Rooted: 'Plant', Weary: 'Earth', Alone: 'Shadow', Unmoored: 'Mind' };
-export const fits = n => n > 3 ? 'Very strong' : n > 1.1 ? 'Strong' : n <= 0 ? 'No effect' : n < .3 ? 'Very weak' : n < .9 ? 'Weak' : 'Normal';
 
 /** One kith out on the field, as it is shown. */
 class Fighter {
   constructor(stage, side, slot, view, home) {
     this.stage = stage; this.side = side; this.slot = slot; this.home = { ...home }; this.ox = this.oz = this.lift = 0; this.view = view; this.hp = view.hp; this.sta = view.stamina; this.to = { hp: view.hp, sta: view.stamina }; this.plate = 0; this.conds = view.conditions; this.chip = null;
-    this.sp = getSpecies(view.species); this.tall = 22 + this.sp.height * 17 + (this.sp.flies ? 4 : 0); this.sprite = stage.add({ sheet: 'kith/' + view.species, x: home.x, z: home.z, face: side ? 'sw' : 'e', anim: 'idle', glow: view.elder ? .35 : 0 }); this.where = () => this.spot();
+    this.sp = getSpecies(view.species); this.tall = 22 + this.sp.height * 17 + (this.sp.flies ? 4 : 0); this.sprite = stage.add({ sheet: 'kith/' + view.species, x: home.x, z: home.z, face: side ? 'sw' : 'e', anim: 'idle', glow: view.elder ? .35 : 0 }); this.where = () => this.spot(); this.body = { l: this.tall * .55, r: this.tall * .55, top: this.tall, low: 5 }; this.seat = null; this.sized = false;
   }
   get x() { return this.home.x + this.ox; } get z() { return this.home.z + this.oz; }
+  homeSpot() { const e = this.stage.engine, q = e.project(this.home.x, e.heightAt(this.home.x, this.home.z), this.home.z, {}); return q; }
   /** Its feet on the small picture, and half its height. */
   spot() { const e = this.stage.engine, q = e.project(this.x, e.heightAt(this.x, this.z) + this.lift, this.z, {}); return { x: q.x, y: q.y, mid: this.tall / 2 }; }
-  place() { const s = this.sprite; s.x = this.x; s.z = this.z; s.y = this.lift > .004 ? this.stage.engine.heightAt(this.x, this.z) + this.lift : undefined; }
+  /** How much of the frame is really drawn, looked up once its picture is here. */
+  measure() {
+    if (this.sized) return; const s = this.sprite.sheet, im = s?.tex?.image, d = s?.d; if (!s?.ready || !im || !d || typeof document === 'undefined') return; this.sized = true; const face = { s: [0, 0], se: [1, 0], e: [2, 0], ne: [3, 0], n: [4, 0], sw: [1, 1], w: [2, 1], nw: [3, 1] }[this.sprite.face] ?? [0, 0], a = d.anims.idle;
+    try { const c = document.createElement('canvas'); c.width = d.w; c.height = d.h; const g = c.getContext('2d', { willReadFrequently: true }); for (let f = 0; f < a.frames; f++) g.drawImage(im, f * d.w, (a.row + face[0]) * d.h, d.w, d.h, 0, 0, d.w, d.h); const p = g.getImageData(0, 0, d.w, d.h).data; let x0 = d.w, x1 = 0, y0 = d.h, y1 = 0; for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) if (p[(y * d.w + x) * 4 + 3] > 127) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (x1 > x0) { const l = d.foot[0] - x0, r = x1 + 1 - d.foot[0]; this.body = { l: face[1] ? r : l, r: face[1] ? l : r, top: d.foot[1] - y0, low: Math.max(2, y1 - d.foot[1]) }; this.tall = Math.max(16, this.body.top); this.stage.seated = ''; } } catch { /* the guess will do */ }
+  }
+  place() { this.measure(); const s = this.sprite; s.x = this.x; s.z = this.z; s.y = this.lift > .004 ? this.stage.engine.heightAt(this.x, this.z) + this.lift : undefined; }
   see(v) { if (!v || v.teamIndex !== this.view.teamIndex) return; this.view = v; this.conds = v.conditions; this.aim('hp', v.hp); this.aim('sta', v.stamina); }
   aim(k, to) { if (this.to[k] === to) return; this.to[k] = to; const from = this[k], my = this[k + 'Run'] = {}; this.stage.tween(.3, t => { if (this[k + 'Run'] === my) this[k] = t >= 1 ? to : from + (to - from) * t; }, 'out'); }
 }
@@ -59,10 +65,11 @@ export class Stage {
       for (let j = 0; j < 400; j++) { if (this.until) { give = this.until(); if (!give) break; this.until = null; } r = this.gen.next(give); give = undefined; if (r.done) { this.outcome = r.value; this.close(); break; } if (typeof r.value === 'number') { if (r.value > 0) { this.wait = r.value; break; } } else if (typeof r.value === 'function') this.until = r.value; else break; }
     }
     for (const s of this.sprites) if (this.freeze <= 0) s.speed = this.fast ? 2 : 1; for (const f of this.out) f.place(); if (this.lamp) this.lamp.t = this.time;
+    if (!this.done) this.engine.clearView?.([...this.out, ...[this.me, this.them].filter(Boolean)].map(f => ({ x: f.x, z: f.z, r: 1.1 })));
     if (!this.done) this.engine.walkers?.([...this.out, ...[this.me, this.them].filter(Boolean)].map(f => ({ x: f.x, z: f.z, r: .4 })));
   }
   /** Takes everything down. Safe to call at any time, more than once. */
-  close() { if (this.shut) return; this.shut = this.done = true; for (const s of [...this.sprites]) this.drop(s); for (const l of this.lights) l.remove?.(); this.lights = []; this.fx.clear(); this.tweens.length = 0; this.sides = [[null, null], [null, null]]; this.me = this.them = null; const e = this.engine; if (this.zoomed) e.zoom?.(0); this.zoomed = 0; e.lookBack?.(0); e.fade?.(0); e.flash?.(0); e.walkers?.([]); for (const s of this.hide) s.hidden = false; this.menu.close(); }
+  close() { if (this.shut) return; this.shut = this.done = true; for (const s of [...this.sprites]) this.drop(s); for (const l of this.lights) l.remove?.(); this.lights = []; this.fx.clear(); this.tweens.length = 0; this.sides = [[null, null], [null, null]]; this.me = this.them = null; const e = this.engine; if (this.zoomed) e.zoom?.(0); this.zoomed = 0; e.lookBack?.(0); e.fade?.(0); e.flash?.(0); e.walkers?.([]); e.clearView?.([]); for (const s of this.hide) s.hidden = false; this.menu.close(); }
 
   // --- The whole battle ---
   *main() {
@@ -89,7 +96,7 @@ export class Stage {
   /** Puts the fight in the middle of what the menu leaves free. */
   aimCamera(now = this.engine.size) { const e = this.engine, g = this.ground, low = this.menu.height(now.w, now.h), want = g.z - g.y - .3 + low / 48; let z = want + .7 + g.y; for (let i = 0; i < 4; i++) z = want + .7 + e.heightAt(g.x, z); this.engine.lookAt?.(g.x, z, 0); }
   *leave() { yield .1; yield* this.shut_(.24); this.close2(); yield .05; this.iris.x = .5; this.iris.y = .5; yield* this.move(.26, t => { this.iris.r = t; }, 'both'); }
-  close2() { const keep = this.iris; this.fx.clear(); for (const s of [...this.sprites]) this.drop(s); this.sides = [[null, null], [null, null]]; this.me = this.them = null; this.showPlates = 0; this.lines = []; if (this.zoomed) this.engine.zoom?.(0); this.zoomed = 0; this.engine.lookBack?.(0); for (const s of this.hide) s.hidden = false; this.engine.walkers?.([]); this.tweens.length = 0; keep.r = 0; }
+  close2() { const keep = this.iris; this.fx.clear(); for (const s of [...this.sprites]) this.drop(s); this.sides = [[null, null], [null, null]]; this.me = this.them = null; this.showPlates = 0; this.lines = []; if (this.zoomed) this.engine.zoom?.(0); this.zoomed = 0; this.engine.lookBack?.(0); for (const s of this.hide) s.hidden = false; this.engine.walkers?.([]); this.engine.clearView?.([]); this.tweens.length = 0; keep.r = 0; }
 
   // --- Telling a list of events ---
   *show(events) {
@@ -159,7 +166,7 @@ export class Stage {
   *hurt(e, f, next) {
     this.say(e.text); if (!f) return; const move = e.moveKey && this.struck?.key === e.moveKey ? this.struck : null, n = e.multiplier, strong = n > 1.1, weak = n < .9; f.see(e.view); f.sprite.flash = 1; this.tween(.1, t => { f.sprite.flash = t >= 1 ? 0 : 1; }); f.sprite.play('hurt'); const back = f.side ? 1 : -1, far = move ? .1 + move.L * .08 : .06; this.tween(.22, t => { const k = Math.sin(t * Math.PI) * far; f.ox = back * k; f.oz = -back * k * .45; }, 'out', () => { f.ox = f.oz = 0; });
     this.fx.word(f.where, String(e.value), strong ? '#ffbd4a' : weak ? '#b9b09f' : '#fff7d6', { big: true, dur: .85, edge: strong ? '#6b2738' : C.ink });
-    if (move) { if (strong || weak) this.fx.word(f.where, strong ? n > 3 ? 'Right at the weak spot!' : 'Weak spot!' : n < .3 ? 'Hardly a thing' : 'Barely', strong ? '#ffe88c' : '#dcd3b8', { up: 13, dur: .85, edge: strong ? '#6b2738' : C.ink }); this.audio.play(strong ? 'hit-strong' : weak ? 'hit-weak' : 'hit', { pan: this.pan(e.side) }); this.bump(move.L, strong ? 1.5 : 1); this.freeze = .03 + move.L * .015 + (strong ? .03 : 0); if (strong) this.burst('sparks', f, { count: 8 }); }
+    if (move) { if (strong || weak) this.fx.word(f.where, strong ? n > 3 ? 'Right at the weak spot!' : 'Weak spot!' : n < .3 ? 'Hardly a thing' : 'Barely', strong ? '#ffe88c' : '#dcd3b8', { up: -12, dur: .85, edge: strong ? '#6b2738' : C.ink }); this.audio.play(strong ? 'hit-strong' : weak ? 'hit-weak' : 'hit', { pan: this.pan(e.side) }); this.bump(move.L, strong ? 1.5 : 1); this.freeze = .03 + move.L * .015 + (strong ? .03 : 0); if (strong) this.burst('sparks', f, { count: 8 }); }
     else { if (e.status !== 'None') this.fx.land(FX[e.status] ?? 'None', 1, f.where, 1); this.audio.play(e.status !== 'None' ? e.status : 'hit-weak', { pan: this.pan(e.side), volume: .7 }); }
     yield next?.kind === 'Damage' && move && next.moveKey === e.moveKey ? .07 : next?.kind === 'Faint' ? .2 : move ? .3 : .24;
   }
@@ -221,17 +228,23 @@ export class Stage {
   draw(ctx, W = this.engine.size.w, H = this.engine.size.h) {
     if (this.shut) return; const p = new Pix(ctx, W, H), t = this.time; this.p = p;
     if (this.lamp) { const l = this.lamp, q = l.at(); if (!(l.gone > 0 && Math.floor(l.gone * 9) % 2)) { p.box(q.x - 5, q.y + 1 + l.lift * 24, 10, 2, 'rgba(29,22,38,.45)'); if (l.open > .4) for (let j = 0; j < 26; j++) { const w = 5 + j * .55; if ((j + (t * 40 | 0)) % 3) p.box(q.x - w, q.y - 15 - j, w * 2, 1, j < 12 ? 'rgba(255,247,214,.5)' : 'rgba(255,232,140,.28)'); } p.lantern(q.x, q.y, l.colour, l); } }
-    const marks = this.menu.marks(); for (const f of this.out) if (f.plate > .5 && this.showPlates > .5 && !this.xp) this.plate(p, f, marks); this.fx.draw(p, false); this.fx.draw(p, true); if (marks) this.menu.drawMarks(p, marks);
+    const marks = this.menu.marks(); this.seat(W, H); this.menu.drawRings(p, marks); for (const f of this.out) if (f.plate > .5 && this.showPlates > .5 && !this.xp) this.plate(p, f, marks); this.fx.draw(p, false); this.fx.draw(p, true); if (marks) this.menu.drawMarks(p, marks);
     if (this.xp) this.drawXp(p); if (this.menu.quiet) this.caption(p); this.menu.draw(p); if (this.iris.r < 1) this.drawIris(p);
   }
-  /** Name, level, Vigor, stamina and conditions, on the ground at its feet. */
+  /** Finds a place for everybody's plate: over the head for them, under the feet for yours, and never over another fighter. Only looked for again when somebody comes or goes. */
+  seat(W, H) {
+    const all = this.out, key = W + 'x' + H + all.map(f => `${f.side}${f.slot}${f.view.name}${f.view.level}${f.conds.map(c => c.status)}${f.view.spent}${Math.round(f.homeSpot().x)}`).join() + this.menu.quiet; if (key === this.seated) return; this.seated = key; const low = this.menu.quiet ? H - 38 : this.menu.top > 0 ? this.menu.top - 2 : H - 3, high = this.menu.quiet || this.menu.top > 0 ? 3 : this.menu.height(W, H) + 2, placed = [];
+    const bodies = [...all.map(f => { const q = f.homeSpot(), b = f.body; return { f, x: q.x - b.l, y: q.y - b.top, w: b.l + b.r, h: b.top + b.low }; }), ...[this.me, this.them].filter(Boolean).map(o => { const q = this.spotOf(o); return { f: null, x: q.x - 9, y: q.y - 38, w: 18, h: 42 }; })], over = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    for (const f of all) {
+      const v = f.view, q = f.homeSpot(), w = Math.max(56, widthOf(v.name) + widthOf('Lv ' + v.level) + 13, f.conds.reduce((n, c) => n + widthOf(c.status) + 7, 0)), h = 19 + (f.conds.length ? 10 : 0) + (v.spent ? 9 : 0), up = q.y - f.body.top - h - 2, down = q.y + f.body.low + 4; let best = null, least = 1e9;
+      for (const [y, c] of f.side ? [[up, 0], [down, 60]] : [[down, 0], [up, 60]]) for (const dx of [0, -8, 8, -16, 16, -26, 26, -38, 38, -50, 50]) for (const dy of [0, 5, 10, 16]) { const r = { x: Math.round(q.x - w / 2 + dx), y: Math.round(y + (y === down ? dy : -dy)), w, h }, X = Math.max(3, Math.min(W - w - 3, r.x)), Y = Math.max(high, Math.min(low - h, r.y)); let n = c + Math.abs(dx) * 1.1 + dy * 2 + Math.abs(X - r.x) * 2 + Math.abs(Y - r.y) * 5; r.x = X; r.y = Y; for (const b of bodies) n += over(r, b) * (b.f === f ? .5 : 1); for (const b of placed) n += over(r, b) * 3; if (n < least) { least = n; best = r; } } f.seat = best; placed.push({ ...best, x: best.x - 2, y: best.y - 2, w: best.w + 4, h: best.h + 4 });
+    }
+  }
+  /** Name, level, Vigor, stamina and conditions. */
   plate(p, f, marks) {
-    const q = f.spot(), v = f.view, w = 66, y = Math.round(q.y + f.lift * 24 + 9), x = Math.round(Math.max(3, Math.min(p.w - w - 3, q.x - w / 2))), share = f.hp / v.maxHp, tone = share > .5 ? HP[0] : share > .2 ? HP[1] : HP[2], mine = f.side === 0;
-    p.box(x + 1, y - 1, w - 2, 19, 'rgba(29,22,38,.78)'); p.box(x, y, w, 17, 'rgba(29,22,38,.78)'); const lv = 'Lv ' + v.level, room = w - 8 - widthOf(lv); let name = v.name; while (name.length > 3 && widthOf(name) > room) name = name.slice(0, -1); if (name !== v.name) name += '.'; p.text(name, x + 3, y + 1, mine ? '#ffe88c' : C.light); p.text(lv, x + w - 3, y + 1, '#dcd3b8', { align: 1 });
-    const m = marks?.find(k => k.f === f), hint = m?.hurt ? Math.min(1, m.hurt / v.maxHp) : 0; p.bar(x + 3, y + 9, w - 6, 3, share, tone, { hint, blink: Math.floor(this.time * 5) % 2 === 0 }); p.bar(x + 3, y + 14, w - 6, 1, f.sta / v.maxStamina, STA);
-    // Conditions hang under the plate as small round beads with the turns they have left.
-    const wide = f.conds.reduce((n, c) => n + widthOf(c.status) + 7, 0); let X = Math.round(Math.max(3, Math.min(p.w - wide - 3, x + (w - wide) / 2))); for (const c of f.conds) { const n = widthOf(c.status) + 4; p.box(X, y + 17, n + 2, 10, C.ink); p.box(X + 1, y + 18, n, 8, rules.conditions[c.status]?.colour ?? '#dcd3b8'); p.text(c.status, X + 3, y + 19, C.ink); X += n + 3; } if (v.spent) p.text('Out of breath', x + w / 2, y + 20 + (f.conds.length ? 9 : 0), '#ee8f58', { align: .5, edge: C.ink });
-    if (this.menu.for === f && !this.menu.quiet) { const b = Math.floor(this.time * 3) % 2; for (const [a, c] of [[-1, C.ink], [0, C.gold]]) { p.box(x - 5 - b + a, y + 6 + a, 1 - a, 5 - a * 2, c); p.box(x - 4 - b, y + 7 + a, 1, 3 - a * 2, c); p.box(x + w + 4 + b, y + 6 + a, 1 - a, 5 - a * 2, c); p.box(x + w + 3 + b, y + 7 + a, 1, 3 - a * 2, c); } }
+    const v = f.view, { x, y, w } = f.seat, share = f.hp / v.maxHp, tone = share > .5 ? HP[0] : share > .2 ? HP[1] : HP[2], mine = f.side === 0, m = marks?.find(k => k.f === f), hint = m?.hurt ? Math.min(1, m.hurt / v.maxHp) : 0;
+    if (!p.cloth('dark', x, y, w, 19)) p.box(x, y, w, 19, 'rgba(29,22,38,.8)'); p.text(v.name, x + 4, y + 3, mine ? '#ffe88c' : C.light); p.text('Lv ' + v.level, x + w - 4, y + 3, '#dcd3b8', { align: 1 }); p.bar(x + 4, y + 11, w - 8, 3, share, tone, { hint, blink: Math.floor(this.time * 5) % 2 === 0 }); p.bar(x + 4, y + 16, w - 8, 1, f.sta / v.maxStamina, STA);
+    const wide = f.conds.reduce((n, c) => n + widthOf(c.status) + 7, 0); let X = Math.round(x + (w - wide) / 2); for (const c of f.conds) { const n = widthOf(c.status) + 4; p.box(X, y + 18, n + 2, 10, C.ink); p.box(X + 1, y + 19, n, 8, rules.conditions[c.status]?.colour ?? '#dcd3b8'); p.text(c.status, X + 3, y + 20, C.ink); X += n + 3; } if (v.spent) p.text('Out of breath', x + w / 2, y + 21 + (f.conds.length ? 10 : 0), '#ee8f58', { align: .5, edge: C.ink });
   }
   caption(p) {
     const l = this.lines.filter(q => q.t < 6); const w = Math.min(p.w - 12, 330), x = (p.w - w) >> 1, y = p.h - 35; if (l.length) { p.panel(x, y, w, 31); const rows = []; l.forEach((q, i) => { for (const s of wrap(q.s, w - 20, 'big', 2)) rows.push([s, i === l.length - 1]); }); const show = rows.slice(-2); show.forEach(([s, now], i) => p.text(s, x + 10, y + (show.length === 1 ? 11 : 5) + i * 13, now ? C.light : '#b9b09f', { size: 'big' })); }

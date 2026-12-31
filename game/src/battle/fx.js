@@ -1,6 +1,6 @@
 // How each element looks when it lands, in the picture's own pixels. Every drawing is a function of time, so nothing is left behind.
 import { C, TONES } from './pix.js';
-const h = (i, k = 0) => { const s = Math.sin(i * 127.1 + k * 311.7 + 1.3) * 43758.5453; return s - Math.floor(s); }, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), out = t => 1 - (1 - t) ** 3, span = (t, a, b) => clamp((t - a) / (b - a)), TAU = 6.2832;
+const h = (i, k = 0) => { let n = Math.imul(i + 1, 374761393) ^ Math.imul(k + 1, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); n = Math.imul(n ^ (n >>> 15), 2246822519); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; }, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), out = t => 1 - (1 - t) ** 3, span = (t, a, b) => clamp((t - a) / (b - a)), TAU = 6.2832;
 /** 1, 2 or 3 by a move's power. */
 export const levelOf = m => m.power >= 96 ? 3 : m.power >= 64 ? 2 : 1;
 /** Which mystic moves fly from the user, and which come from the sky or the ground. */
@@ -26,22 +26,22 @@ const LAND = {
     for (let i = 0; i < 6 * L; i++) { const k = span(t, h(i, 7) * .5, .55 + h(i, 7) * .45); if (k > 0 && k < 1) p.dot(x + (h(i, 8) - .5) * w * 2.4 + Math.sin(k * 7 + i) * 3, y - k * (26 + L * 10), k < .5 ? T[3] : T[1], h(i, 9) > .6 ? 2 : 1); }
   },
   Water(p, t, x, y, mid, L, d, T) {
-    if (L === 3 && t < .62) { const k = t / .62, X = x - d * 44 + d * k * 74, H = 30 * Math.sin(Math.min(1, k * 1.25) * Math.PI * .82); for (let i = -15; i < 13; i++) { const u = (i + 15) / 28, q = H * (u < .72 ? u / .72 : 1 - (u - .72) / .28 * .62) + Math.sin(i * .8 + t * 30); if (q > 1) { p.box(X + i * d, y + 5 - q, 1, q, T[0]); p.box(X + i * d, y + 5 - q, 1, q * .72, T[1]); p.box(X + i * d, y + 5 - q, 1, 2 + (i & 1), i % 3 ? T[2] : T[3]); } } }
-    const n = [7, 11, 13][L - 1], R = 9 + L * 6, up = 13 + L * 8;
-    for (let i = 0; i < n; i++) { const a = -1 + 2 * i / (n - 1), s = L === 3 ? .22 : 0; for (let j = 4; j >= 0; j--) { const q = span(t - j * .028, s, s + .72); if (q <= 0 || q >= 1) continue; p.dot(x + a * R * q * 1.3, y + 2 - Math.sin(q * Math.PI) * up * (1 - Math.abs(a) * .45) - (1 - q) * 3, j === 0 ? T[3] : j < 3 ? T[2] : T[1], j < 2 ? 3 : j < 4 ? 2 : 1); } }
-    for (let i = 0; i < 2 + (L > 1 ? 1 : 0); i++) { const k = span(t, i * .16, .7 + i * .14); if (k > 0 && k < 1) p.ring(x, y + 2, 5 + out(k) * (13 + L * 6), k < .5 ? T[3] : T[2], 1, .36, h(i) + k * .1, k < .6 ? 1 : .72); }
+    // A wave runs in at full strength; then water stands up all round and falls back in drops.
+    if (L === 3 && t < .6) { const k = t / .6, X = x - d * 46 + d * k * 78, H = 34 * Math.sin(Math.min(1, k * 1.2) * Math.PI * .84); for (let i = -17; i < 15; i++) { const u = (i + 17) / 32, q = H * (u < .74 ? (u / .74) ** 1.5 : 1 - ((u - .74) / .26) ** 2 * .7) + Math.sin(i * .8 + t * 30), Y = y + 6; if (q > 1) { p.box(X + i * d, Y - q - 1, 1, q + 1, T[0]); p.box(X + i * d, Y - q, 1, q * .8, T[1]); p.box(X + i * d, Y - q, 1, Math.min(q, 3 + (i & 1) * 2), i % 4 ? T[2] : T[3]); if ((i + 40) % 5 === 0) p.box(X + i * d, Y - q * .55, 2, 1, T[2]); } } }
+    const n = [5, 7, 9][L - 1], R = 9 + L * 5, s0 = L === 3 ? .2 : 0, q = span(t, s0, s0 + .62), up = (mid * .9 + 6 + L * 7) * Math.sin(Math.min(1, q * 1.12) * Math.PI);
+    if (q > 0 && q < 1) for (const back of [true, false]) for (let i = 0; i < n; i++) { const a = (i + .5) / n * Math.PI + (back ? Math.PI : 0), cx = x + Math.cos(a) * R * (.6 + q * .75), cy = y + 1 + Math.sin(a) * R * .34 * (.6 + q * .75), H = up * (.72 + h(i, back ? 3 : 4) * .5) * (back ? 1 : .72), lean = Math.cos(a) * 5 * q, w = 2.2 + L * .5; for (let j = 0; j < H; j++) { const u = j / H, W = w * (1 - u * .75); p.box(cx + lean * u * u - W - 1, cy - j, W * 2 + 2, 1, T[0]); } for (let j = 0; j < H; j++) { const u = j / H, W = w * (1 - u * .75); p.box(cx + lean * u * u - W, cy - j, W * 2, 1, u > .8 ? T[3] : T[1]); p.box(cx + lean * u * u - W, cy - j, Math.max(1, W * .8), 1, u > .5 ? T[3] : T[2]); } }
+    for (let i = 0; i < 6 + L * 4; i++) { const k = span(t, s0 + .12 + h(i) * .1, s0 + .74); if (k > 0 && k < 1) { const a = h(i, 1) * TAU, X = x + Math.cos(a) * (6 + (16 + L * 8) * k), Y = y - Math.sin(k * Math.PI) * (mid + 8 + L * 6) * (.6 + h(i, 2) * .6) + Math.sin(a) * 6, z = h(i, 3) > .5 ? 3 : 2; p.dot(X, Y, T[0], z + 1); p.dot(X, Y, k < .6 ? T[3] : T[2], z - 1); } }
+    for (let i = 0; i < 2; i++) { const k = span(t, s0 + i * .2, s0 + .6 + i * .2); if (k > 0 && k < 1) { p.ring(x, y + 2, 6 + out(k) * (14 + L * 7), k < .5 ? T[3] : T[2], 1, .36); p.ring(x, y + 3, 6 + out(k) * (14 + L * 7), T[1], 1, .36); } }
   },
   Plant(p, t, x, y, mid, L, d, T) {
-    const n = [3, 5, 7][L - 1], g = out(span(t, 0, .42)), gone = span(t, .72, 1);
+    // Vines burst out of the ground, close round the body, then let go in a flurry of leaves.
+    const n = [2, 4, 6][L - 1], g = out(span(t, 0, .4)), gone = span(t, .66, .92);
     for (let i = 0; i < n; i++) {
-      const a = -1 + 2 * (i + .5) / n, x0 = x + a * (12 + L * 5), H = (mid * 1.5 + 10 + L * 5) * (1 - Math.abs(a) * .35), N = Math.round(H * g); let lx = x0, ly = y + 3;
-      for (let j = Math.round(H * gone); j < N; j++) {
-        const u = j / H, X = x0 - a * (14 + L * 3) * Math.sin(u * 1.9) + Math.sin(u * 7 + i * 2) * 2.4, Y = y + 3 - j; p.box(X - 1, Y, u < .55 ? 3 : 2, 1, T[0]); p.box(X - (u < .55 ? 0 : 1), Y, u < .55 ? 2 : 1, 1, T[1]);
-        if (j % 6 === 3) { const q = (j / 6 | 0) % 2 ? 1 : -1; p.box(X + q * 2, Y - 1, 2, 1, T[2]); p.dot(X + q * 4, Y - 2, T[3]); } if (j % 9 === 5) { const q = i % 2 ? 1 : -1; p.disc(X + q * 4, Y, 2.4, T[1]); p.box(X + q * 4 - 1, Y - 1, 2, 1, T[2]); } lx = X; ly = Y;
-      }
-      if (N > 4 && gone <= 0) p.dot(lx, ly - 1, T[3], 2);
+      const side = i % 2 ? 1 : -1, k = i >> 1, x0 = x + side * (15 + L * 2 + k * 5), H = mid * 1.6 + 8 + L * 5 - k * 7, N = Math.round(H * g), w = 2.4 + L * .35, at = u => x0 - side * (18 + k * 4) * Math.sin(u * 2.1) + Math.sin(u * 8 + i) * 1.4;
+      for (const pass of [0, 1]) for (let j = Math.round(H * gone); j < N; j++) { const u = j / H, W = Math.max(1, w * (1 - u * .62)), X = at(u), Y = y + 3 - j + k; if (!pass) p.box(X - W - 1, Y - (j === N - 1 ? 1 : 0), W * 2 + 2, 1, T[0]); else { p.box(X - W, Y, W * 2, 1, T[1]); p.box(X - W, Y, Math.max(1, W * .8), 1, j % 5 ? T[2] : T[3]); if (j % 8 === 4) { const q = (j >> 3) % 2 ? 1 : -1; p.box(X + q * (W + 1) - 1, Y - 1, 3, 2, T[0]); p.dot(X + q * (W + 2), Y - 1, T[3]); } } }
+      for (let j = 7; j < N; j += 11) if (j > H * gone) { const u = j / H, q = (j + i) % 2 ? 1 : -1, X = at(u) + q * 6, Y = y + 2 - j + k; p.disc(X, Y, 3.6, T[0]); p.disc(X, Y, 2.7, T[1]); p.box(X - 2, Y - 2, 3, 1, T[2]); p.box(X - 1, Y - 1, 1, 1, T[3]); }
     }
-    if (L > 1) for (let i = 0; i < 8; i++) { const k = span(t, .3 + h(i) * .2, 1); if (k > 0 && k < 1) { const X = x + (h(i, 2) - .5) * 60 * k, Y = y - mid - 12 * Math.sin(k * 3) + k * 10 + h(i, 4) * 8; p.box(X, Y, 3, 1, T[2]); p.box(X + 1, Y - 1, 1, 3, T[1]); } }
+    for (let i = 0; i < 5 + L * 4; i++) { const k = span(t, .34 + h(i) * .22, .8 + h(i, 6) * .2); if (k > 0 && k < 1) { const X = x + (h(i, 2) - .5) * (30 + (26 + L * 10) * k) + Math.sin(k * 8 + i) * 3, Y = y - mid * 2 * h(i, 4) - 8 * Math.sin(k * Math.PI) + k * 12; p.box(X - 1, Y - 1, 5, 3, T[0]); p.box(X, Y, 3, 1, T[2]); p.box(X + 1, Y - 1, 2, 1, T[3]); } }
   },
   Wind(p, t, x, y, mid, L, d, T) {
     const n = [2, 3, 5][L - 1];
@@ -51,8 +51,8 @@ const LAND = {
   },
   Earth(p, t, x, y, mid, L, d, T) {
     const n = [3, 5, 7][L - 1], down = span(t, .66, 1);
-    for (let i = 0; i < n; i++) { const a = -1 + 2 * (i + .5) / n, s = Math.abs(a) * .12, g = out(span(t, s, s + .2)) * (1 - down), X = x + a * (11 + L * 6), H = (mid + 8 + L * 6) * (1.05 - Math.abs(a) * .55) * g, W = 4 + L; for (let j = 0; j < H; j++) { const w = W * (1 - j / H) ** .7, q = X + a * j * .35, Y = y + 4 - j; p.box(q - w - 1, Y, w * 2 + 2, 1, T[0]); p.box(q - w, Y, w * 2, 1, T[1]); p.box(q - w, Y, w * .8, 1, T[2]); if (j > H - 4) p.box(q - w, Y, w, 1, T[3]); } }
-    for (let i = 0; i < 6 + L * 4; i++) { const k = span(t, .06 + h(i) * .1, .8); if (k > 0 && k < 1) { const a = (h(i, 1) - .5) * 2, X = x + a * (24 + L * 8) * k, Y = y - Math.sin(k * Math.PI) * (16 + L * 8) * (.5 + h(i, 2) * .6), s = 2 + (h(i, 3) * 2 | 0); p.dot(X, Y, T[0], s + 1); p.dot(X, Y, T[2], s - 1 || 1); } }
+    for (let i = 0; i < n; i++) { const a = -1 + 2 * (i + .5) / n, s = Math.abs(a) * .12, g = out(span(t, s, s + .2)) * (1 - down), X = x + a * (11 + L * 6), H = (mid + 8 + L * 6) * (1.05 - Math.abs(a) * .55) * g, W = 4 + L; for (let j = 0; j < H; j++) { const w = W * (1 - j / H) ** .7, q = X + a * j * .35, Y = y + 4 - Math.round(Math.abs(a) * 3) - j; if (j < 3 && w > 2) { const cut = 3 - j; p.box(q - w + cut - 1, Y, (w - cut) * 2 + 2, 1, T[0]); p.box(q - w + cut, Y, (w - cut) * 2, 1, T[1]); continue; } p.box(q - w - 1, Y, w * 2 + 2, 1, T[0]); p.box(q - w, Y, w * 2, 1, T[1]); p.box(q - w, Y, w * .8, 1, T[2]); if (j > H - 4) p.box(q - w, Y, w, 1, T[3]); } }
+    for (let i = 0; i < 6 + L * 4; i++) { const k = span(t, .06 + h(i) * .1, .8); if (k > 0 && k < 1) { const a = (h(i, 1) - .5) * 2, X = x + a * (24 + L * 8) * k, Y = y - Math.sin(k * Math.PI) * (16 + L * 8) * (.5 + h(i, 2) * .6), s = 2 + (h(i, 3) * 2 | 0); p.dot(X, Y, T[0], s + 2); p.dot(X, Y, T[1], s); p.dot(X - 1, Y - 1, T[2], Math.max(1, s - 1)); } }
     if (L === 3 && t < .4) p.ring(x, y + 3, 8 + out(t / .4) * 34, T[3], 2, .36);
   },
   Ice(p, t, x, y, mid, L, d, T) {
@@ -67,7 +67,7 @@ const LAND = {
   Shadow(p, t, x, y, mid, L, d, T) {
     const n = [5, 8, 11][L - 1], c = y - mid, k = span(t, 0, .45), R = (1 - k) * (26 + L * 7) + 5;
     for (let i = 0; i < n; i++) { const a = i / n * TAU + t * 4, r = R * (.85 + .3 * h(i)); if (t < .5) for (let j = 6; j >= 0; j--) { const q = r + j * 3, b = a - j * .13; p.dot(x + Math.cos(b) * q, c + Math.sin(b) * q * .72, j < 2 ? T[2] : j < 5 ? T[1] : T[0], Math.max(1, 5 - j)); } }
-    if (t > .32) { const q = span(t, .32, 1), r = (5 + L * 4) * Math.sin(Math.min(1, q * 1.4) * Math.PI) + 1; if (q < .72) { p.disc(x, c, r + 2, T[2]); p.disc(x, c, r, T[0]); p.ring(x, c, Math.max(1, r - 3), T[1]); } for (let i = 0; i < 5 + L * 3; i++) { const a = h(i) * TAU, z = 6 + out(q) * (16 + L * 9); if (q < .9) p.line(x + Math.cos(a) * z * .7, c + Math.sin(a) * z * .55, x + Math.cos(a) * z, c + Math.sin(a) * z * .8, q < .45 ? T[3] : T[2]); } }
+    if (t > .32) { const q = span(t, .32, 1), r = (5 + L * 4) * Math.sin(Math.min(1, q * 1.4) * Math.PI) + 1; if (q < .72) { for (const [g, col] of [[2, T[2]], [0, T[1]], [-2, T[0]]]) for (let j = -r - 3; j <= r + 3; j++) { const e = r + g + Math.sin(j * .9 + t * 24) * 1.6, z = e * e - j * j; if (z > 0) { const W = Math.sqrt(z); p.box(x - W + Math.sin(j * .7 + t * 18) * 1.4, c + j, W * 2, 1, col); } } for (const e of [-1, 1]) { p.box(x + e * r * .38 - 1, c - 1, 3, 2, T[3]); } } for (let i = 0; i < 5 + L * 3; i++) { const a = h(i) * TAU, z = 6 + out(q) * (16 + L * 9); if (q < .9) p.line(x + Math.cos(a) * z * .7, c + Math.sin(a) * z * .55, x + Math.cos(a) * z, c + Math.sin(a) * z * .8, q < .45 ? T[3] : T[2]); } }
   },
   Light(p, t, x, y, mid, L, d, T) {
     const n = L === 3 ? 3 : 1, s = [0, -17, 17];
@@ -89,13 +89,14 @@ const LAND = {
     for (let i = 0; i < 6 + L * 4; i++) { const k = span(t, .12 + h(i) * .2, .62 + h(i) * .3); if (k > 0 && k < 1) { const a = h(i, 1) * TAU, r = 6 + out(k) * (18 + L * 6), X = x + Math.cos(a) * r, Y = c + Math.sin(a) * r * .8 + k * k * 14; p.line(X, Y, X + Math.cos(a) * 3, Y + Math.sin(a) * 3, k < .5 ? T[3] : C.gold); } }
   },
   Venom(p, t, x, y, mid, L, d, T) {
-    const n = [6, 10, 15][L - 1], W = 10 + L * 6, k0 = out(span(t, 0, .3)) * (1 - span(t, .75, 1)); if (k0 > 0) for (let j = -4; j <= 4; j++) { const w = Math.sqrt(1 - (j / 5) ** 2) * (W + 6) * k0; p.box(x - w, y + 2 + j, w * 2, 1, Math.abs(j) > 2 ? T[0] : T[1]); }
+    const n = [6, 10, 15][L - 1], W = 10 + L * 6, k0 = out(span(t, 0, .3)) * (1 - span(t, .75, 1)); if (k0 > 0) for (let j = -4; j <= 4; j++) { const w = Math.sqrt(1 - (j / 5) ** 2) * (W + 6) * k0; p.box(x - w, y + 1 + j, w * 2, 1, j > 2 || j < -3 ? T[0] : j < -1 ? T[2] : T[1]); }
     for (let i = 0; i < n; i++) { const s = h(i) * .45, k = span(t, s, s + .5); if (k <= 0 || k >= 1) continue; const X = x + (h(i, 1) - .5) * 2 * W + Math.sin(k * 8 + i) * 2, Y = y + 2 - k * (mid * 1.3 + 8 + L * 5) * (.6 + h(i, 2) * .6), r = (2 + h(i, 3) * 2.6 + L * .5) * Math.min(1, k * 3); if (k < .84) { p.disc(X, Y, r + 1, T[0]); p.disc(X, Y, r, i % 3 ? T[2] : T[1]); p.dot(X - r * .4, Y - r * .5, T[3], r > 3 ? 2 : 1); } else for (let q = 0; q < 5; q++) { const a = q / 5 * TAU; p.dot(X + Math.cos(a) * (r + 3), Y + Math.sin(a) * (r + 3), T[3]); } }
   },
   Mind(p, t, x, y, mid, L, d, T) {
+    // Rings that ripple like a thought, and a slow spiral behind the eyes.
     const c = y - mid, n = 1 + L;
-    for (let i = 0; i < n; i++) { const k = span(t, i * .13, .55 + i * .13); if (k <= 0 || k >= 1) continue; const r = (L === 3 ? 1 - k : k) * (22 + L * 5) + 3; for (let a = 0; a < 46; a++) { const b = a / 46 * TAU, w = r + Math.sin(b * 6 + t * 14 + i) * 2.4; p.dot(x + Math.cos(b) * w, c + Math.sin(b) * w * .8, k < .3 ? T[3] : k < .65 ? T[2] : T[1], k < .6 ? 2 : 1); } }
-    if (t < .85) for (let i = 0; i < 26 + L * 8; i++) { const u = i / (26 + L * 8), a = u * 13 + t * 12, r = u * (8 + L * 5); p.dot(x + Math.cos(a) * r, c + Math.sin(a) * r * .8, u < .4 ? T[3] : T[2], u > .6 ? 2 : 1); }
+    for (let i = 0; i < n; i++) { const k = span(t, i * .12, .6 + i * .12); if (k <= 0 || k >= 1) continue; const r = (L === 3 && i % 2 ? 1 - k : k) * (20 + L * 6) + 4, w = k < .55 ? 2 : 1; for (const [g, col] of [[w + 2, T[0]], [w, k < .35 ? T[3] : k < .7 ? T[2] : T[1]]]) for (let a = 0; a < 90; a++) { const b = a / 90 * TAU, q = r + Math.sin(b * 5 + t * 12 + i * 2) * 1.8; if (k > .72 && a % 4 > 1) continue; p.dot(x + Math.cos(b) * q, c + Math.sin(b) * q * .78, col, g); } }
+    const q = Math.sin(span(t, 0, .8) * Math.PI); if (q > .05) for (const [g, col] of [[4, T[0]], [2, T[3]]]) for (let i = 0; i < 70; i++) { const u = i / 70, a = u * 11 + t * 16, r = u * (6 + L * 3.4) * q; p.dot(x + Math.cos(a) * r, c + Math.sin(a) * r * .85, g === 2 && u > .55 ? T[2] : col, g); }
   },
 };
 /** What a mystic move throws, at x,y after k of its way. (vx,vy) is where it is heading. */
@@ -130,5 +131,5 @@ export class Effects {
   pullIn(from, to, colour, dur) { this.add(dur, (p, t) => { const a = from(), b = to(); for (let i = 0; i < 26; i++) { const s = h(i) * .45, k = span(t, s, s + .55); if (k <= 0 || k >= 1) continue; const e = k * k, X0 = a.x + (h(i, 1) - .5) * 30, Y0 = a.y - h(i, 2) * a.mid * 2, w = Math.sin(k * 5 + i) * 7 * (1 - k); p.dot(X0 + (b.x - X0) * e + w, Y0 + (b.y - 6 - Y0) * e - Math.sin(k * Math.PI) * 8, k > .6 ? C.light : colour, i % 3 ? 2 : 3); } }); }
   ringOut(at, tones, r = 40, dur = .5) { this.add(dur, (p, t) => { const q = at(), k = out(t); p.ring(q.x, q.y - 4, 4 + k * r, tones[3], t < .5 ? 2 : 1, .7); p.ring(q.x, q.y - 4, 2 + k * r * .8, tones[2], 1, .7); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, z = 5 + k * r * 1.05; if (t < .85) p.dot(q.x + Math.cos(a) * z, q.y - 4 + Math.sin(a) * z * .7, tones[i % 2 ? 2 : 3], t < .5 ? 3 : 1); } }); }
   /** Words and numbers that jump up and hang a moment. */
-  word(at, s, colour, { big = false, up = 0, dur = .8, edge = C.ink } = {}) { this.add(dur, (p, t) => { if (t > .9 && Math.floor(t * 60) % 2) return; const q = at(), j = t < .16 ? Math.sin(t / .16 * Math.PI * .5) * 11 : 11 + Math.sin(Math.min(1, (t - .16) / .14) * Math.PI) * -2, y = Math.max(3, q.y - q.mid * 1.5 - up - j); if (big) p.number(s, q.x, y, colour, edge); else p.text(s, q.x, y, colour, { size: 'small', align: .5, edge }); }, true); }
+  word(at, s, colour, { big = false, up = 0, dur = .8, edge = C.ink } = {}) { this.add(dur, (p, t) => { if (t > .9 && Math.floor(t * 60) % 2) return; const q = at(), j = t < .16 ? Math.sin(t / .16 * Math.PI * .5) * 11 : 11 + Math.sin(Math.min(1, (t - .16) / .14) * Math.PI) * -2, y = Math.max(3, q.y - q.mid * 1.05 - up - j); if (big) p.number(s, q.x, y, colour, edge); else p.text(s, q.x, y, colour, { size: 'small', align: .5, edge }); }, true); }
 }
