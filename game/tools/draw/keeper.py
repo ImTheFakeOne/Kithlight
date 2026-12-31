@@ -9,12 +9,12 @@ FWD = dict(s=(0, .42), se=(.72, .3), e=(1, 0), ne=(.72, -.3), n=(0, -.42)); LEFT
 # How each body differs from m2, for which clothes are drawn: widths at shoulder, chest, waist, hip and hem; depth from front to back; arm and leg thickness;
 # up = legs longer by (units), feet = how far apart they stand, neck, bust.
 BODIES = {
- "m1": dict(sh=.90, ch=.88, wa=.88, hi=.90, he=.93, dep=.88, arm=.86, leg=.88, up=1.5, feet=.92, neck=.88, bust=0),
+ "m1": dict(sh=.86, ch=.82, wa=.80, hi=.86, he=.88, dep=.84, arm=.78, leg=.80, up=1.9, feet=.86, neck=.84, bust=0),
  "m2": dict(sh=1., ch=1., wa=1., hi=1., he=1., dep=1., arm=1., leg=1., up=1.2, feet=1., neck=1., bust=0),
- "m3": dict(sh=1.13, ch=1.18, wa=1.24, hi=1.13, he=1.08, dep=1.24, arm=1.22, leg=1.18, up=.9, feet=1.16, neck=1.2, bust=0),
- "f1": dict(sh=.78, ch=.76, wa=.72, hi=.90, he=.93, dep=.80, arm=.72, leg=.80, up=.5, feet=.82, neck=.72, bust=.6),
- "f2": dict(sh=.87, ch=.86, wa=.80, hi=.98, he=1., dep=.88, arm=.84, leg=.92, up=.7, feet=.92, neck=.78, bust=.8),
- "f3": dict(sh=.98, ch=1.02, wa=1.04, hi=1.16, he=1.12, dep=1.12, arm=1.04, leg=1.12, up=.3, feet=1.08, neck=.9, bust=1.1)}
+ "m3": dict(sh=1.20, ch=1.26, wa=1.36, hi=1.22, he=1.16, dep=1.32, arm=1.34, leg=1.26, up=.6, feet=1.28, neck=1.32, bust=0),
+ "f1": dict(sh=.74, ch=.72, wa=.66, hi=.86, he=.90, dep=.76, arm=.64, leg=.74, up=.7, feet=.74, neck=.66, bust=.7),
+ "f2": dict(sh=.85, ch=.86, wa=.76, hi=1.0, he=1.04, dep=.88, arm=.80, leg=.92, up=.7, feet=.88, neck=.74, bust=.9),
+ "f3": dict(sh=1.0, ch=1.08, wa=1.10, hi=1.26, he=1.22, dep=1.18, arm=1.08, leg=1.20, up=0., feet=1.1, neck=.9, bust=1.2)}
 def joint(a, b, l0, l1, way):
     dx, dy = b[0] - a[0], b[1] - a[1]; D = sqrt(dx * dx + dy * dy) or 1; d = min(D, l0 + l1 - .02); k = (l0 * l0 - l1 * l1 + d * d) / (2 * d); u = sqrt(max(0, l0 * l0 - k * k)); return a[0] + dx / D * k - way * dy / D * u, a[1] + dy / D * k + way * dx / D * u
 #          ankle f, height, pitch of the foot (+ toe up)
@@ -56,18 +56,18 @@ class Figure:
         g.leg[side] = dict(hip=H_, knee=K, ankle=A, r=m["leg"], dim=-.13 if g.far(side) else 0., f=f, s=s, h=h, pitch=pitch, shin=lambda t: (K[0] + (A[0] - K[0]) * t, K[1] + (A[1] - K[1]) * t))
 # ---- things every outfit may use ----------------------------------------------------------------------------------------------
 def trousers(b, g, side, stuff="trousers"):
-    l = g.leg[side]; K = l["knee"]; b.lay(Form(stuff, bias=l["dim"]).tube([l["hip"], K, l["shin"](.45)], [2.9 * l["r"], 2.2 * l["r"], 1.9 * l["r"]]).fold([(K[0] - 2, K[1] - 2), (K[0] + 2, K[1] - 1)], .5, -.3))
+    l = g.leg[side]; K = l["knee"]; b.lay(Form(stuff, bias=l["dim"]).tube([l["hip"], K, l["shin"](.45)], [2.9 * l["r"], 2.2 * l["r"], 1.9 * l["r"]]).fold([(K[0] - 2, K[1] - 2), (K[0] + 2, K[1] - 1)], .5, -.2))
 def boot(b, g, side, stuff="boot", top=.3, cuff="leather"):
     """A boot from `top` (0 the knee, 1 the ankle) down, with a turned cuff (or cuff=None)."""
     l = g.leg[side]; A, K, r, dim, face = l["ankle"], l["knee"], l["r"], l["dim"], g.face; mid = l["shin"]; m0, m1 = mid(top), mid((top + 1) / 2 * .92); pitch = l["pitch"]; c, q = cos(pitch), sin(pitch); foot = Form(stuff, bias=dim); z = .55 + .45 * r
     if face in "sn":                                   # seen from the front: a broad toe cap; from behind: the heel
         n = face == "n"; drop = max(0, -pitch) * 1.4; x, y = A[0] + side * (.5 if not n else .2), A[1] + (.2 if n else 0); t = 3.9 - drop * .8 if not n else 2.5 - drop * .2; w = (1.95 if not n else 1.7) * z
         foot.shape([(x - 1.35 * z, y - 1.2), (x + 1.35 * z, y - 1.2), (x + w, y + t - 1.4), (x + w - .25, y + t, 1), (x - w + .25, y + t, 1), (x - w, y + t - 1.4)], 1.9, .95)
-        if not n: foot.fold([(x - 1.6, y + t - 1.9), (x, y + t - 2.5), (x + 1.6, y + t - 1.9)], .35, -.4, 0)
+        if not n: foot.fold([(x - 1.6, y + t - 1.9), (x, y + t - 2.4), (x + 1.6, y + t - 1.9)], .3, -.3, 0)
     else:                                              # in profile: heel block, arch, instep, toe
         u = [(-1.35, 1.6), (-1.75, -.6), (-1.6, -2.55, 1), (-.1, -2.55, 1), (.4, -2.2), (1.7, -2.55, 1), (4.2, -2.55, 1), (4.7, -1.7), (3.7, -.7), (1.9, .2), (1.35, 1.7)]; k = (1 if face == "e" else 1.12) * z
         foot.shape([(*g.at(l["f"] + k * (a[0] * c - a[1] * q), l["s"], l["h"] + a[0] * q + a[1] * c), *a[2:]) for a in u], 1.8, .95)
-    shaft = Form(stuff, bias=dim, line=0, shade=0).tube([m0, m1, A], [2.25 * r, 2.1 * r, 1.5 * r]).fold([(A[0] - 2, A[1] - 1.6), (A[0] + 1.6, A[1] - .8)], .45, -.45).fold([(A[0] - 1.8, A[1] - 3), (A[0] + 1.2, A[1] - 2.4)], .5, -.35)
+    shaft = Form(stuff, bias=dim, line=0, shade=0).tube([m0, m1, A], [2.25 * r, 2.1 * r, 1.5 * r]).fold([(A[0] - 2, A[1] - 1.9), (A[0] + 1.6, A[1] - 1.2)], .5, -.3)
     if face in ("n", "ne"): b.lay(foot); b.lay(shaft)
     else: b.lay(shaft); foot.line = .12; foot.shade = 0; b.lay(foot)
     k = foot.on & ~np.roll(foot.on, -1, 0); b.L[k & (b.part == b.n)] = .1
