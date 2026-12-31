@@ -41,3 +41,6 @@ Cell (x,z) covers x..x+1, z..z+1. Row 0 is the north edge.
 
 ## House rules
 Each file has one owner. Small commits. Look at your own work in a real picture before calling it done. Report honestly what isn't checked.
+
+## Looking at it
+`node game/tests/shot.mjs <page under game/> <out.png> [width height] [wait ms] [script]` takes a real picture in Chrome (slow software graphics here, so judge looks, not speed) and prints errors. `open()` in the same file drives the page from a test. three.js is pinned at 0.180.0.
