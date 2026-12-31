@@ -16,7 +16,7 @@ export function menu(kit, p, ui) {
   const r = { x: c.x + 23, y: y + th + 10, w: c.w - 46, h: c.h - th - 29 - foot }, shut = () => { kit.sound('Soft'); p.act({ do: 'close' }); }; S.keys = null; PAGE[was === S.tab ? S.tab : was](kit, p, ui, r); kit.layer('menu'); close(kit, c.x + c.w - 6, y + 9, shut);
   if (kit.took('back')) shut(); const said = ui.state.said, fy = y + c.h - 9 - foot; if (said) { const w = kit.measure(said.text) + 24, h = kit.line('normal') + 9, X = Math.round((kit.W - w) / 2), Y = Math.round(y + c.h - h - 16); kit.panel('tag', X, Y, w + 8, h, { lift: 2 }); kit.middle(said.text, X + 20, Y, w - 16, h, { align: 'left', color: 'light', shadow: 'ink1' }); } else if (foot) kit.keys(c.x + c.w - 18, fy + 2, [...(S.keys ?? [['ok', 'Choose']]), ['prev+next', 'Change page'], ['back', 'Close']], { align: 'right' }); if (foot && d.save) purse(kit, c.x + 18, fy + 2, d.save.glimmer);
 }
-export function purse(kit, x, y, n) { kit.icon('glimmer', x, y + 1); kit.text(n.toLocaleString('en-GB'), x + 15, y, { color: 'fire4', shadow: 'ink1' }); }
+export function purse(kit, x, y, n) { const s = n.toLocaleString('en-GB'); kit.icon('glimmer', x, y + 1); kit.middle(s, x + 15, y, kit.measure(s) + 1, 14, { align: 'left', color: 'fire4', shadow: 'ink1' }); }
 
 // ---------- pieces that several pages share ----------
 export const rowHeight = (kit, n = 20) => Math.max(n, kit.line('normal') + 7, kit.touch);
@@ -46,7 +46,7 @@ export { line as seam };
 
 // ---------- the team ----------
 function team(kit, p, ui, r) {
-  const S = p.state, d = p.data, t = d.save.team, act = p.act; if (S.mode === 'skills' && t[S.sel]) return skills(kit, p, ui, r); const lw = Math.round(Math.min(214, r.w * .38)), rh = Math.min(48, Math.floor((r.h + 4) / 6)), h = rh - 4; S.sel = Math.min(S.sel ?? 0, Math.max(0, t.length - 1)); const f = /^team\.(\d)$/.exec(kit.focused ?? ''); if (f && +f[1] < t.length && !S.popup) S.see = +f[1];
+  const S = p.state, d = p.data, t = d.save.team, act = p.act; if (S.mode === 'skills' && t[S.sel]) return skills(kit, p, ui, r); const lw = Math.round(Math.min(214, r.w * .38)), rh = Math.min(48, Math.floor((r.h + 4) / 6)), h = rh - 4; S.sel = Math.min(S.sel ?? 0, Math.max(0, t.length - 1)); const f = /^team\.(\d)$/.exec(kit.focused ?? ''); if (f && +f[1] < t.length && !S.popup && kit.kind !== 'touch') S.see = +f[1];
   if (!t.length) { kit.icon('lamp', r.x + r.w / 2 - 4, r.y + r.h / 2 - 34); kit.text("Nobody yet. They're about, though.", r.x, r.y + r.h / 2 - 10, { align: 'center', w: r.w, color: 'earth2' }); return; }
   for (let i = 0; i < 6; i++) { const y = r.y + i * rh, k = t[i]; if (!k) { for (let x = 6; x < lw - 6; x += 6) { kit.rect(r.x + x, y + 2, 3, 1, 'stone5'); kit.rect(r.x + x, y + h - 2, 3, 1, 'stone5'); } if (i === t.length) kit.middle('Room for one more', r.x, y, lw, h, { font: 'small', color: 'stone3' }); continue; } const a = kithRow(kit, 'team.' + i, r.x, y, lw, h, k, { held: S.first === i, chosen: S.see === i && kit.kind === 'touch' && S.first == null }); if (a.pressed) { if (S.first != null) { const from = S.first; S.first = null; if (from !== i) act({ do: 'swap', a: from, b: i }); } else if (kit.kind === 'touch' && S.see !== i) S.see = i; else { S.popup = 'kith'; S.sel = i; } S.see = i; } }
   const i = Math.min(S.see ?? 0, t.length - 1), k = t[i], X = r.x + lw + 20; line(kit, r.x + lw + 10, r.y, r.h); kithPage(kit, k, X, r.y, r.x + r.w - X, r.h); if (S.first != null) S.keys = [['ok', 'Swap'], ['back', 'Cancel']]; if (S.first != null && kit.took('back')) { S.first = null; kit.sound('Soft'); }
