@@ -17,7 +17,7 @@ export function createField(engine, kit) {
       kit.middle(v || (typing ? '' : o.quiet ?? ''), x + 8, y, w - 16, h, { align: 'left', color: v ? 'ink2' : 'stone3' }); if (typing && kit.t % 1 < .6) kit.rect(x + Math.min(at, w - 8) + 1, y + Math.round(h / 2) - 6, 1, 12, 'ink2');
     },
     /** A sheet of text to copy from, or to paste into. */
-    sheet(id, x, y, w, h, o) { const a = kit.area(id, x, y, w, h, o); kit.panel(typing ? 'lit' : 'well', x, y, w, h); if (a.focus && kit.kind !== 'touch') kit.rim(x, y, w, h); f.place(id, x, y, w, h, { ...o, long: true }); if (a.pressed) f.focus(); const v = o.value ?? ''; kit.clip(x + 4, y + 4, w - 8, h - 8, () => { const n = Math.floor((h - 12) / kit.line('small')); if (v) kit.text(v.slice(0, 1400), x + 8, y + 5, { font: 'small', w: w - 16, lines: n, color: 'earth2' }); else kit.middle(o.quiet ?? '', x + 8, y, w - 16, h, { color: 'earth3', wrap: true }); }); },
+    sheet(id, x, y, w, h, o) { const a = kit.area(id, x, y, w, h, o); kit.panel(typing ? 'lit' : 'well', x, y, w, h); if (a.focus && kit.kind !== 'touch') kit.rim(x, y, w, h); f.place(id, x, y, w, h, { ...o, long: true }); if (a.pressed) f.focus(); const v = o.value ?? ''; kit.clip(x + 4, y + 4, w - 8, h - 8, () => { const n = Math.floor((h - 12) / kit.line('small')); if (v) kit.text(v.slice(0, 1400), x + 8, y + 5, { font: 'small', w: w - 16, lines: n, color: 'earth2', spill: true }); else kit.middle(o.quiet ?? '', x + 8, y, w - 16, h, { color: 'earth3', wrap: true }); }); },
   };
   return f;
 }
