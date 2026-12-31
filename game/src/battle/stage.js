@@ -20,7 +20,7 @@ class Fighter {
   measure() {
     if (this.sized) return; const s = this.sprite.sheet, im = s?.tex?.image, d = s?.d; if (!s?.ready || !im || !d || typeof document === 'undefined') return; this.sized = true; const face = { s: [0, 0], se: [1, 0], e: [2, 0], ne: [3, 0], n: [4, 0], sw: [1, 1], w: [2, 1], nw: [3, 1] }[this.sprite.face] ?? [0, 0], a = d.anims.idle;
     try { const c = document.createElement('canvas'); c.width = d.w; c.height = d.h; const g = c.getContext('2d', { willReadFrequently: true }); for (let f = 0; f < a.frames; f++) g.drawImage(im, f * d.w, (a.row + face[0]) * d.h, d.w, d.h, 0, 0, d.w, d.h); const p = g.getImageData(0, 0, d.w, d.h).data; let x0 = d.w, x1 = 0, y0 = d.h, y1 = 0; for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) if (p[(y * d.w + x) * 4 + 3] > 127) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      if (x1 > x0) { const l = d.foot[0] - x0, r = x1 + 1 - d.foot[0]; this.body = { l: face[1] ? r : l, r: face[1] ? l : r, top: d.foot[1] - y0, low: Math.max(2, y1 - d.foot[1]) }; this.tall = Math.max(16, this.body.top); this.stage.seated = ''; } } catch { /* the guess will do */ }
+      if (x1 > x0) { const k = d.dense || 1, l = Math.round((d.foot[0] - x0) / k), r = Math.round((x1 + 1 - d.foot[0]) / k); this.body = { l: face[1] ? r : l, r: face[1] ? l : r, top: Math.round((d.foot[1] - y0) / k), low: Math.max(2, Math.round((y1 - d.foot[1]) / k)) }; this.tall = Math.max(16, this.body.top); this.stage.seated = ''; } } catch { /* the guess will do */ }
   }
   place() { this.measure(); const s = this.sprite; s.x = this.x; s.z = this.z; s.y = this.lift > .004 ? this.stage.engine.heightAt(this.x, this.z) + this.lift : undefined; }
   see(v) { if (!v || v.teamIndex !== this.view.teamIndex) return; this.view = v; this.conds = v.conditions; this.aim('hp', v.hp); this.aim('sta', v.stamina); }
@@ -231,7 +231,7 @@ export class Stage {
 
   // --- Painting ---
   draw(ctx, W = this.engine.size.w, H = this.engine.size.h) {
-    if (this.shut) return; const p = new Pix(ctx, W, H), t = this.time; this.p = p;
+    if (this.shut) return; const p = new Pix(ctx, W, H, this.engine.size.ink), t = this.time; this.p = p;
     if (this.lamp) { const l = this.lamp, q = l.at(); if (!(l.gone > 0 && Math.floor(l.gone * 9) % 2)) { p.box(q.x - 5, q.y + 1 + l.lift * 24, 10, 2, 'rgba(29,22,38,.45)'); if (l.open > .3 && l.lift > .3) { const H = Math.round((l.lift * 24 + 6) * l.open); for (let j = 0; j < H; j++) { const w = 4 + j * .42, y = Math.round(q.y - 3 + j), thin = j / H; for (let i = -Math.round(w); i < w; i++) { const X = Math.round(q.x) + i, edge = Math.abs(i) / w; if ((X + y) & 1 && (thin > .25 || edge > .6) || edge > .75 && (X & 1)) continue; p.box(X, y, 1, 1, edge < .45 ? C.light : '#ffe88c'); } } } p.lantern(q.x, q.y, l.colour, l); } }
     const marks = this.menu.marks(); this.seat(W, H); this.menu.drawRings(p, marks); for (const f of this.out) if (f.plate > .5 && this.showPlates > .5 && !this.xp) this.plate(p, f, marks); this.fx.draw(p, false); this.fx.draw(p, true); if (marks) this.menu.drawMarks(p, marks);
     if (this.xp) this.drawXp(p); if (this.menu.quiet) this.caption(p); this.menu.draw(p); if (this.iris.r < 1) this.drawIris(p);
