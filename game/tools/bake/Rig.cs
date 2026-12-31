@@ -11,6 +11,7 @@ sealed record Look
     public float Up = .92f, Lean = .42f; // how much of height, and of depth, is seen
     public float Line = .075f;       // depth step that earns an inner line
     public float Swing = 1;          // how far limbs move
+    public (uint, uint)[] Solid = []; // shapes of two colours that keep only the first
     public bool OneTone;             // faces in one colour, so that shade never looks like a beard
     public float Grow = 1;           // larger than life
     public string Mood = "plain";     // for portraits: plain, glad, sad, cross
@@ -39,7 +40,7 @@ sealed class Rig
         for (int c = 0; c < Comps; c++)
         {
             var g = by[c]; var a = m.V[g[0]].C; var far = g.MaxBy(i => Vector3.DistanceSquared(m.V[i].C, a)); var b = m.V[far].C; var a2 = m.V[g.MaxBy(i => Vector3.DistanceSquared(m.V[i].C, b))].C; Tint[c] = (a2, b, Vector3.Distance(Pal.Lab(a2), Pal.Lab(b)) > .035f);
-            Glow[c] = g.Average(i => m.V[i].Glow); Bias[c] = g.Average(i => m.V[i].Bias); PartOf[c] = m.V[g[0]].Part; var mid = g.Aggregate(Vector3.Zero, (s, i) => s + m.V[i].P) / g.Length; Size[c] = g.Max(i => Vector3.Distance(m.V[i].P, mid)); if (k.Skip.Contains(Pal.Hex(a)) || k.Skip.Contains(Pal.Hex(b)) || k.SkipPair.Contains((Pal.Hex(m.V[g[0]].C), Pal.Hex(b)))) Gone[c] = true; if (g.Length == 17 && Bias[c] is > .03f and < .07f && k.Plain) { Gone[c] = true; if (MathF.Abs(mid.X) < .03f && Size[c] < .12f) { Mouth = mid; MouthPart = PartOf[c]; } else Brow = m.V[g[0]].C; }
+            Glow[c] = g.Average(i => m.V[i].Glow); Bias[c] = g.Average(i => m.V[i].Bias); PartOf[c] = m.V[g[0]].Part; var mid = g.Aggregate(Vector3.Zero, (s, i) => s + m.V[i].P) / g.Length; Size[c] = g.Max(i => Vector3.Distance(m.V[i].P, mid)); if (k.Skip.Contains(Pal.Hex(a)) || k.Skip.Contains(Pal.Hex(b)) || k.SkipPair.Contains((Pal.Hex(m.V[g[0]].C), Pal.Hex(b)))) Gone[c] = true; if (k.Solid.Contains((Pal.Hex(m.V[g[0]].C), Pal.Hex(b)))) Tint[c] = (m.V[g[0]].C, m.V[g[0]].C, false); if (g.Length == 17 && Bias[c] is > .03f and < .07f && k.Plain) { Gone[c] = true; if (MathF.Abs(mid.X) < .03f && Size[c] < .12f) { Mouth = mid; MouthPart = PartOf[c]; } else Brow = m.V[g[0]].C; }
         }
         // An eye is three balls in a row: dark, iris, glint
         for (int c = 0; c + 2 < Comps; c++) if (Pal.Hex(m.V[by[c][0]].C) == 0x17131F && Pal.Hex(m.V[by[c + 2][0]].C) == 0xFFFFFF && by[c].Length == 63)
@@ -70,12 +71,12 @@ static class Motion
     public static Pose At(Rig g, string anim, int i, int n)
     {
         var m = g.M; var k = g.K; float p = i / (float)n, t = p * Tau, h = g.Height; bool hover = m.Hover > 0; var o = new Pose { M = new Matrix4x4[m.Parts.Length], Dy = new int[m.Parts.Length], Dx = new int[m.Parts.Length] };
-        bool walk = anim is "walk" or "run", run = anim == "run"; float lean = 0, ahead = 0, squash = 1, roll = 0, flap = walk ? 1.25f : 1, legs = walk ? run ? 1.45f : 1.15f : 0; int body = 0, head = 0;
+        bool walk = anim is "walk" or "run", run = anim == "run"; if (walk) { p = (i + .5f) / n; t = p * Tau; } float lean = 0, ahead = 0, squash = 1, roll = 0, flap = walk ? 1.25f : 1, legs = walk ? run ? 1.45f : 1.15f : 0; int body = 0, head = 0;
         switch (anim)
         {
             case "idle" or "talk" or "sit" or "hold": body = i is 1 or 2 ? 1 : 0; head = i is 2 or 3 ? 1 : 0; if (anim == "talk") { body = 0; head = i % 2; } if (hover) body = head = (int)MathF.Round(-S(t) * 1.4f); break;
-            case "walk" or "run": body = MathF.Abs(S(t)) > .5f ? 1 : 0; head = body; if (run) { body *= 2; head = body; lean = .22f; } if (hover) { body = head = (int)MathF.Round(-S(t) * 1.4f); lean = .16f; } break;
-            case "attack": { float[] q = [-.45f, 1f, .75f, .15f]; lean = q[i] * .30f; ahead = q[i] * MathF.Min(.30f, h * .22f); squash = i == 0 ? .93f : i == 1 ? 1.04f : 1; flap = 1.6f; t = i * Tau / 4 + .8f; legs = i is 1 or 2 ? .6f : 0; break; }
+            case "walk" or "run": body = MathF.Abs(S(t)) > .8f ? 1 : 0; head = body; if (run) { body *= 2; head = body; lean = .22f; } if (hover) { body = head = (int)MathF.Round(-S(t) * 1.4f); lean = .16f; } break;
+            case "attack": { float[] q = [-.45f, 1f, .75f, .15f]; lean = q[i] * .42f; ahead = q[i] * MathF.Min(.42f, h * .30f); if (i == 1) Array.Fill(o.Dy, -2); squash = i == 0 ? .93f : i == 1 ? 1.04f : 1; flap = 1.6f; t = i * Tau / 4 + .8f; legs = i is 1 or 2 ? .6f : 0; break; }
             case "hurt": lean = i == 0 ? -.26f : -.14f; ahead = -.10f * h * (1 - i * .5f); squash = i == 0 ? .90f : .97f; o.Shut = true; break;
             case "faint": { float[] q = [.18f, .55f, 1, 1]; roll = q[i] * 1.36f; squash = i == 3 ? .94f : 1; o.Shut = i > 0; flap = .4f; break; }
             case "sleep": squash = .90f; o.Shut = true; body = i == 1 ? 1 : 0; head = body + 1; if (hover) { body = head = i; } break;
