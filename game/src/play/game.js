@@ -109,7 +109,8 @@ export class Game {
   }
   clock(dt) { const was = this.night; this.save.hour += dt * 24 / DAY; if (this.save.hour >= 24) { this.save.hour -= 24; this.save.day++; } if (this.night !== was) this.tune(6); this.engine.setTime(this.save.hour); }
   control(dt) {
-    const i = this.input, p = this.player, went = p.walk(dt, i, this.people.all); this.speed = went / dt; if (this.routine) return; this.save.x = p.x; this.save.z = p.z; this.save.face = p.face;
+    // Whoever is out for a walk steps aside if you keep pushing.
+    const i = this.input, p = this.player, made = (p.pushing > .3 ? this.slip = 1 : this.slip = Math.max(0, (this.slip ?? 0) - dt)) > 0, went = p.walk(dt, i, made ? this.people.all.filter(a => !a.def.walk) : this.people.all); this.speed = went / dt; if (this.routine) return; this.save.x = p.x; this.save.z = p.z; this.save.face = p.face;
     const e = this.exitHere(); if (e) return this.run(this.travel(e)); const q = this.quests.watch(dt); if (q) return this.run(q); const t = this.facing = this.facingThing();
     if (t && (i.pressed("ok") || i.taps.length)) { i.eat(); p.look(t.x, t.z); p.anim = "idle"; return this.run(t.run()); } if (i.pressed("menu", "back")) { i.eat(); this.audio.play("Open"); return this.run(this.menu()); } for (const k of ["map", "team", "bag"]) if (i.pressed(k)) { i.eat(); return this.run(this.menu(k)); }
     if (!this.able()) return; const a = this.wild.touched(); if (a) { const near = this.wild.all.find(b => b !== a && b.zone === a.zone && b.state !== "sleep" && Math.hypot(b.x - a.x, b.z - a.z) < 2.6), two = near && a.zone.levels[0] >= 8 ? [a, near] : [a]; return this.run(this.wildFight({ foes: two.map(b => b.kith), actors: two })); }
