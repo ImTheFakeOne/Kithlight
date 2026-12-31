@@ -17,7 +17,9 @@ const DIGITS = { 0: ['.####.', '##..##', '##..##', '##..##', '##..##', '##..##',
 
 const fonts = { huge: null, big: null, small: null }, pictures = new Map(), cloth = new Map(); let atlas = {}, palette = null;
 /** Letters, element signs, lanterns and small portraits. Everything still works while they load, or without them. */
-export async function loadArt(base = '', known = null) { if (!isPage) return; await loadFonts(base); try { palette = (await (await fetch(base + 'art/palette.json')).json()).colors; } catch { /* plain boxes */ } try { atlas = known ?? await (await fetch(base + 'art/atlas.json')).json(); const files = new Set(Object.entries(atlas).filter(([k]) => /^icon(24)?\//.test(k)).map(([, d]) => d.image)); await Promise.all([...files].map(async f => { const im = new Image(); im.src = base + f; await im.decode(); pictures.set(f, im); })); } catch { /* names and plain shapes will do */ } }
+let loading = null; export let artReady = !isPage;
+export function loadArt(base = '', known = null) { return loading ??= load(base, known).finally(() => { artReady = true; }); }
+async function load(base, known) { if (!isPage) return; await loadFonts(base); try { palette = (await (await fetch(base + 'art/palette.json')).json()).colors; } catch { /* plain boxes */ } try { atlas = known ?? await (await fetch(base + 'art/atlas.json')).json(); const files = new Set(Object.entries(atlas).filter(([k]) => /^icon(24)?\//.test(k)).map(([, d]) => d.image)); await Promise.all([...files].map(async f => { const im = new Image(); im.src = base + f; await im.decode(); pictures.set(f, im); })); } catch { /* names and plain shapes will do */ } }
 const find = name => { const d = atlas[name], im = d && pictures.get(d.image); return im ? { im, w: d.w, h: d.h, y: d.anims.idle.row * d.h } : null; };
 /** Loads the letters once. Until then, or without them, plain canvas text stands in. */
 export async function loadFonts(base = '') {
