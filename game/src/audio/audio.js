@@ -1,4 +1,5 @@
-// Kithlight's sound: everything is made by code, nothing is loaded. Nothing here ever throws at the game, and without sound it does nothing.
+// Kithlight's sound: everything is made by code, nothing is loaded. MUSIC, SOUNDS and AIRS below list every name; tests/listen.html plays them all.
+// Nothing here ever throws at the game, and without sound it does nothing.
 import { compile, notes, PIECES } from "./score.js"; import { VOICES, sampleOf } from "./voices.js"; import { effect, EFFECTS, PEOPLE } from "./effects.js"; import { PLACES, callersOf } from "./ambience.js"; import { make } from "./make.js"; import { ECHO, LEVELS } from "./mix.js";
 const RATE = 32000, AHEAD = 1.4, BEATS = 50;
 const plain = s => String(s ?? "").replace(/([a-z])([A-Z0-9])/g, "$1-$2").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), squash = s => plain(s).replace(/-/g, "");
@@ -24,7 +25,7 @@ export function createAudio({ context = null, worker = true } = {}) {
   }
   function hire() { if (helper || offline || worker !== true || !globalThis.Worker) { if (worker === true && !helper) worker = "failed"; return; } try { helper = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }); const give = () => { helper?.terminate(); helper = null; worker = "failed"; queue.unshift(...away); away.clear(); }; helper.onerror = give; helper.onmessage = e => { const m = e.data; if (m.ready) { ready = true; return feed(); } busy--; away.delete(m.key); if (!m.error && m.sr === sr) keep(m.key, m); feed(); }; setTimeout(() => { if (!ready) give(); }, 6000); } catch { helper = null; worker = "failed"; } }
   function buffer(key) { let b = buffers.get(key); if (b) return b; let s = raw.get(key); if (!s) { s = make(key, sr); const i = queue.indexOf(key); if (i >= 0) queue.splice(i, 1); } b = ctx.createBuffer(1, s.data.length, sr); b.copyToChannel(s.data, 0); b.loop = s.loop; buffers.set(key, b); raw.delete(key); return b; }
-  const effectKeys = n => Array.from({ length: effect(n)?.kinds || 1 }, (_, k) => `e:${n}:${k}`), pieceKeys = (n, from = 0, to = 1e9) => { const s = new Set(); for (const p of compile(n).passes) for (const e of p) if (e.t >= from && e.t < to) s.add("s:" + sampleOf(e.voice, e.midi).key); return s; };
+  const effectKeys = n => Array.from({ length: effect(n)?.kinds || 1 }, (_, k) => `e:${n}:${k}`), pieceKeys = (n, from = 0, to = 1e9) => { const s = new Set(); for (const p of compile(n).passes) for (const e of p) if (e.t >= from && e.t < to) s.add("s:" + sampleOf(e.voice, e.midi)); return s; };
   function warm() { want(["choose", "move", "back", "open", ...["grass", "path", "cobble", "wood"].map(g => "step-" + g)].flatMap(effectKeys)); for (const n of ["title", "town", "road", "inside", "battle"]) want(pieceKeys(n)); want(Object.keys(EFFECTS).flatMap(effectKeys)); for (const n of MUSIC) want(pieceKeys(n)); }
 
   // ---- The desk
@@ -47,9 +48,9 @@ export function createAudio({ context = null, worker = true } = {}) {
   }
   function pump(d, now) {
     while (d.next && d.zero + d.next.t < now + (offline ? 3 : AHEAD) && d.zero + d.next.t < d.until) {
-      const e = d.next; d.next = d.it.next().value; const t = d.zero + e.t; if (t < now - .03) continue; const { key, rate } = sampleOf(e.voice, e.midi), b = buffer("s:" + key), v = VOICES[e.voice], s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; if (rate !== 1) s.playbackRate.value = rate;
-      let p = d.pans.get(e.part + e.pan); if (!p) { p = ctx.createStereoPanner(); p.pan.value = e.pan; p.connect(d.g); const w = ctx.createGain(); w.gain.value = e.wet; p.send = w; w.connect(d.wet); d.pans.set(e.part + e.pan, p); }
-      let end = 0; const at = Math.max(t, now); g.gain.setValueAtTime(e.vel, at); if (v) { const hold = v.hold ? e.len : e.len * v.after; if (v.hold) { s.loop = true; s.loopStart = b.loop[0]; s.loopEnd = b.loop[1]; } if (v.hold || hold < b.duration / rate) { g.gain.setValueAtTime(e.vel, at + hold); g.gain.linearRampToValueAtTime(0, at + hold + v.rel); end = at + hold + v.rel + .01; } }
+      const e = d.next; d.next = d.it.next().value; const t = d.zero + e.t; if (t < now - .03) continue; const key = sampleOf(e.voice, e.midi), b = buffer("s:" + key), v = VOICES[e.voice], s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b;
+      const spot = e.pan + "|" + e.wet; let p = d.pans.get(spot); if (!p) { p = e.pan ? ctx.createStereoPanner() : ctx.createGain(); if (e.pan) p.pan.value = e.pan; else p.gain.value = Math.SQRT1_2; p.connect(d.g); if (e.wet) { const w = ctx.createGain(); w.gain.value = e.wet; p.send = w; w.connect(d.wet); } d.pans.set(spot, p); }
+      let end = 0; const at = Math.ceil(Math.max(t, now) * sr) / sr; g.gain.setValueAtTime(e.vel, at); if (v) { const hold = v.hold ? e.len : e.len * v.after; if (v.hold) { s.loop = true; s.loopStart = b.loop[0]; s.loopEnd = b.loop[1]; } if (v.hold || hold < b.duration) { g.gain.setValueAtTime(e.vel, at + hold); g.gain.linearRampToValueAtTime(0, at + hold + v.rel); end = at + hold + v.rel + .01; } }
       s.connect(g); g.connect(p); if (e.wet) g.connect(p.send); s.start(at); if (end) s.stop(end);
     }
   }
