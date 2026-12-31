@@ -16,7 +16,13 @@ def mass(f, v, drop=0, close=False):
     f.slope(-1.9, 68, 80, 85, 78, B); f.add(1.2, [(45, 60), (50, 70), (58, 77), (62, 84 + d * .5), (54, 80 + d * .3), (46, 72)], 5, B)
 
 def stubble(f, hd):
-    k = f.mask([(44.6, 56), (46.6, 56), (48.6, 65), (55, 72.6), (62.6, 74), (64.6, 69.4), (69, 67.6), (80, 67.6), (84, 70), (84, 80), (79, 88), (64, 88), (50, 80), (44, 70)])[0] >= .5; k &= ~(f.mask(LIPS)[0] >= .5) & (hd.m == hd.id('skin')); f.shadow = k
+    """A week without a razor: skin a tone down where it thins out, beard-coloured where it is thick, following the light on the jaw."""
+    wide = f.mask([(44.6, 55), (46.6, 56), (48.6, 65), (55, 72.6), (62.6, 74), (64.6, 69.4), (69, 67.6), (80, 67.6), (84, 70), (84, 80), (79, 88), (64, 88), (50, 80), (44, 70)])[0] >= .5; lips = f.mask(LIPS)[0] >= .5; skin = hd.m == hd.id('skin')
+    core = f.mask([(44.4, 63), (47, 69), (53, 76.6), (60, 79.6), (66, 79.4), (70, 78.8), (77, 78.8), (81.4, 76), (82.8, 78), (79, 88), (64, 88), (50, 81), (44, 72)])[0] >= .5
+    f.shadow = wide & ~lips & skin; k = core & ~lips & skin; f.m[k] = f.id(B); f.v[k] = np.clip(hd.t[k] - 1.2, 2.4, 3.8)
+    # its upper border is made of single hairs, all lying down and forward, no line between them
+    for x, y, v in ((45.4, 59, 3), (48.4, 64, 3.4), (50.4, 70, 3), (54, 71.6, 3.6), (56.6, 76, 3), (60.4, 75.4, 3.6), (63.4, 78, 3)): lock(f, [(x, y), (x + .9, y + 1.8), (x + 2.2, y + 3.2)], (.4, .7, .4), v, .3, (), 0, 0)
+    for p, v in (([(73.4, 68), (70, 68.4), (67, 69.8)], 3), ([(77, 68), (79.6, 68.2), (81.6, 69.4)], 2.4)): lock(f, p, (.5, .9, .4), v, .4, (), 0, 0)
 
 def moustache(f, hd): lip(f, [(69, 69), (64.6, 71.6), (62.6, 74.6)], [(80, 68.6), (83, 70.6), (84, 73)], 2.1)
 def handlebar(f, hd): lip(f, [(68, 70.2), (60.6, 72.4), (55.6, 69.6), (57, 65.6)], [(80.6, 69.6), (85.4, 71), (88.6, 68.4), (88, 65.6)], 2.2)
@@ -62,9 +68,9 @@ def tuft(f, hd):
 
 LIST = [stubble, moustache, handlebar, goatee, short, full, long, braided, whiskers, tuft]
 def beard(n, who, hd):
-    f = new(); LIST[n - 1](f, hd); edge(f, B, 80, 64, 100, 0); mine = f.m != 0; k = np.zeros((N, N), bool)
+    f = new(); LIST[n - 1](f, hd); edge(f, B, 80, 64, 100, 0, hd.m != 0); mine = f.m != 0; k = np.zeros((N, N), bool)
     if hasattr(f, 'shadow'): k = f.shadow & ~mine
     else:
         for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)): k |= np.roll(np.roll(mine, dy, 0), dx, 1)
         k &= (hd.m == hd.id('skin')) & ~mine & (YY < 80)
-    done(f); f.m[k] = f.id('skin'); f.t[k] = np.maximum(hd.t[k] - 1, 0); return f
+    done(f); f.m[k] = f.id('skin'); f.t[k] = np.maximum(hd.t[k] - 1, 1); return f
