@@ -12,7 +12,7 @@ export function createWardrobe(kit, keeper) {
     /** Its head in the middle of a box. dy moves it down. The head point is the crown, a head is about 24 high. */
     head(look, x, y, w, h, o = {}) { const f = keeper.figure(look, 'idle', o.face ?? 's', 0); kit.clip(x, y, w, h, () => { if (f) put(f.canvas, x + (w >> 1) - f.head[0], y + (h >> 1) - 11 - f.head[1] + (o.dy ?? 0)); else wait(x, y, w, h); }); return !!f; },
     /** All of it in a box, or from the crown down if the box is lower. */
-    whole(look, x, y, w, h, o = {}) { const f = keeper.figure(look, 'idle', o.face ?? 's', 0); kit.clip(x, y, w, h, () => { if (f) put(f.canvas, x + (w >> 1) - f.x, y + Math.max(h - 13 - f.y, 10 - f.head[1])); else wait(x, y, w, h); }); return !!f; },
+    whole(look, x, y, w, h, o = {}) { const f = keeper.figure(look, 'idle', o.face ?? 's', 0); kit.clip(x, y, w, h, () => { if (f) put(f.canvas, x + (w >> 1) - f.x, y + Math.max(h - 15 - f.y, 10 - f.head[1])); else wait(x, y, w, h); }); return !!f; },
     face(look, x, y, mood = 'plain') { const c = keeper.face(look, mood); if (c) put(c, x, y); return !!c; },
     /** The middle of the face, for a small frame. */
     closeUp(look, x, y, w, h, mood) { const c = keeper.face(look, mood), d = c && { w: c.width, h: c.height, foot: [0, 0], dense: 2 }; if (c) kit.clip(x, y, w, h, () => { const z = sizeOf(d); fine(kit.ctx, c, d, 0, 0, x + Math.round((w - z.w) / 2), y + Math.round(h * .5 - z.h * .46), kit.ink); }); else W.head(look, x, y, w, h); return true; },
