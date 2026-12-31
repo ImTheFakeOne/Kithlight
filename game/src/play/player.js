@@ -2,7 +2,7 @@
 import { Actor, facing } from "./actor.js"; import { over } from "./routine.js";
 export const WALK = 4, RUN = 6.5;
 export class Player extends Actor {
-  constructor(game, at) { super(game, { ...at, sheet: "folk/keeper", id: "player", r: .28, main: true }); this.dist = 0; this.pushing = 0; this.trail = [{ x: this.x, z: this.z }]; }
+  constructor(game, at) { super(game, { ...at, sheet: at.sheet ?? "folk/keeper", id: "player", r: .28, main: true }); this.dist = 0; this.pushing = 0; this.trail = [{ x: this.x, z: this.z }]; }
   walk(dt, input, others) {
     const ix = input.x, iz = input.z; if (!ix && !iz) { this.anim = "idle"; this.pushing = 0; return 0; }
     const run = input.holding("run") !== !!this.game.settings.alwaysRun || input.push > 1, speed = run ? RUN : WALK; this.face = facing(ix, iz);
