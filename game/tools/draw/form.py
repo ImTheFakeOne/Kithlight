@@ -4,6 +4,7 @@ Units: one unit = 2 pixels; x from the middle of the figure, y down the page wit
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
+from numba import njit
 S = 2; W, H = 136, 152; CX, GY = 68, 134; SS = 4      # the drawing board in pixels, and the spot between the feet
 SUN = np.array([-.50, -.62, .60]); SUN /= np.linalg.norm(SUN)
 MATS = []; ID = {}
@@ -25,26 +26,52 @@ def curve(p, closed=True, n=10):
     return np.vstack(out + ([] if closed else [q[-1:]]))
 YY, XX = np.mgrid[0:H, 0:W].astype(float)
 px = lambda x, y: (CX + x * S, GY + (y - 60) * S)
-def along(pts):
-    """For every pixel: distance to a line, and how far along it (0..1) the nearest point lies."""
-    q = np.column_stack(px(pts[:, 0], pts[:, 1])); d = np.full((H, W), 1e9); u = np.zeros((H, W)); L = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; T = max(L[-1], 1e-6)
-    for i in range(len(q) - 1):
-        v = q[i + 1] - q[i]; l = max(v @ v, 1e-9); t = np.clip(((XX - q[i, 0]) * v[0] + (YY - q[i, 1]) * v[1]) / l, 0, 1); e = np.hypot(XX - q[i, 0] - t * v[0], YY - q[i, 1] - t * v[1]); k = e < d; d[k] = e[k]; u[k] = ((L[i] + t * (L[i + 1] - L[i])) / T)[k]
-    return d, u
+def along(pts, pad=1e9):
+    """For every pixel near a line: distance to it, and how far along it (0..1) the nearest point lies. Also the window of the board it looked at."""
+    q = np.column_stack(px(pts[:, 0], pts[:, 1])); w = window(q, pad); X, Y = XX[w], YY[w]; d = np.full(X.shape, 1e9); u = np.zeros(X.shape); L = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; T = max(L[-1], 1e-6)
+    _line(q, L / T, X, Y, d, u); return d, u, w
+def window(q, pad): lo, hi = q.min(0) - pad, q.max(0) + pad; return np.s_[int(max(0, min(H - 1, lo[1]))):int(max(1, min(H, hi[1] + 2))), int(max(0, min(W - 1, lo[0]))):int(max(1, min(W, hi[0] + 2)))]
+@njit(cache=True)
+def _line(q, L, X, Y, d, u):
+    for y in range(X.shape[0]):
+        for x in range(X.shape[1]):
+            for i in range(len(q) - 1):
+                vx, vy = q[i + 1, 0] - q[i, 0], q[i + 1, 1] - q[i, 1]; l = max(vx * vx + vy * vy, 1e-9); a, b = X[y, x] - q[i, 0], Y[y, x] - q[i, 1]; t = min(1., max(0., (a * vx + b * vy) / l)); e = ((a - t * vx) ** 2 + (b - t * vy) ** 2) ** .5
+                if e < d[y, x]: d[y, x] = e; u[y, x] = L[i] + t * (L[i + 1] - L[i])
+@njit(cache=True)
+def _calm(t, part, free, small):
+    """Groups of fewer than `small` pixels take the tone most of their neighbours in the same part have."""
+    h, w = t.shape; seen = np.zeros((h, w), np.bool_); st = np.zeros((h * w, 2), np.int64); D = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    for y in range(h):
+        for x in range(w):
+            if seen[y, x] or not free[y, x]: continue
+            n = 1; st[0, 0], st[0, 1] = y, x; seen[y, x] = True; i = 0; votes = np.zeros(16, np.int64)
+            while i < n:
+                a, b = st[i, 0], st[i, 1]; i += 1
+                for dy, dx in D:
+                    c, e = a + dy, b + dx
+                    if c < 0 or e < 0 or c >= h or e >= w or not free[c, e] or part[c, e] != part[y, x]: continue
+                    if t[c, e] != t[y, x]: votes[t[c, e]] += 1
+                    elif not seen[c, e]: seen[c, e] = True; st[n, 0], st[n, 1] = c, e; n += 1
+            if n < small and votes.sum() > 0:
+                v = votes.argmax()
+                for k in range(n): t[st[k, 0], st[k, 1]] = v
+def grow(a): o = a.copy(); o[1:] |= a[:-1]; o[:-1] |= a[1:]; o[:, 1:] |= a[:, :-1]; o[:, :-1] |= a[:, 1:]; return o
 class Form:
-    def __init__(s, mat, line=.34, shade=.17, bias=0.): s.mat, s.line, s.shade, s.bias = mat, line, shade, bias; s.on = np.zeros((H, W), bool); s.h = np.zeros((H, W)); s.add = np.zeros((H, W)); s.fix = np.full((H, W), -1); s.m2 = np.full((H, W), -1)
+    def __init__(s, mat, line=.34, shade=.17, bias=0.): s.mat, s.line, s.shade, s.bias = mat, line, shade, bias; s.on = np.zeros((H, W), bool); s.h = np.zeros((H, W)); s.add = np.zeros((H, W)); s.spec = np.zeros((H, W))
     def shape(s, pts, full=3., puff=.85, soft=1.2):
         """A closed outline, rounded over from its edge for `full` units."""
-        c = curve(pts); i = Image.new("1", (W * SS, H * SS)); x, y = px(c[:, 0], c[:, 1]); ImageDraw.Draw(i).polygon(list(zip((x + .5) * SS, (y + .5) * SS)), fill=1); m = np.array(i)
-        b = lambda a: a.reshape(H, SS, W, SS).mean((1, 3)); on = b(m.astype(float)) >= .5; R = full * S; d = np.minimum(nd.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1] / SS, R)
-        h = b(R * np.sqrt(np.maximum(0, 1 - (1 - d / R) ** 2))) * puff; w = nd.gaussian_filter(on.astype(float), soft) + 1e-6; h = nd.gaussian_filter(h * on, soft) / w; s.h = np.where(on, np.maximum(h, np.where(s.on, s.h, 0)), s.h); s.on |= on; return s
+        c = curve(pts); x, y = px(c[:, 0], c[:, 1]); w = window(np.column_stack([x, y]), 6); hh, ww = s.on[w].shape; y0, x0 = w[0].start, w[1].start
+        i = Image.new("1", (ww * SS, hh * SS)); ImageDraw.Draw(i).polygon(list(zip((x - x0 + .5) * SS, (y - y0 + .5) * SS)), fill=1); m = np.array(i)
+        b = lambda a: a.reshape(hh, SS, ww, SS).mean((1, 3)); on = b(m.astype(float)) >= .5; R = full * S; d = np.minimum(nd.distance_transform_edt(np.pad(m, 1))[1:-1, 1:-1] / SS, R)
+        h = b(R * np.sqrt(np.maximum(0, 1 - (1 - d / R) ** 2))) * puff; k = nd.gaussian_filter(on.astype(float), soft) + 1e-6; h = nd.gaussian_filter(h * on, soft) / k; s.h[w] = np.where(on, np.maximum(h, np.where(s.on[w], s.h[w], 0)), s.h[w]); s.on[w] |= on; return s
     def tube(s, pts, r, puff=.95, n=8):
         """A sleeve, leg, lock or strap: a line with a half width at each point."""
-        c = curve([p[:2] for p in pts], False, n); r = np.interp(np.linspace(0, len(pts) - 1, len(c)), range(len(pts)), r) * S; d, u = along(c); rr = np.interp(u, np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))] / max(1e-6, np.hypot(*np.diff(c, axis=0).T).sum()), r)
-        on = d <= rr; h = np.sqrt(np.maximum(0, (rr + .5) ** 2 - d ** 2)) * puff; s.h = np.where(on & (~s.on | (h > s.h)), h, s.h); s.on |= on; return s
+        c = curve([p[:2] for p in pts], False, n); r = np.interp(np.linspace(0, len(pts) - 1, len(c)), range(len(pts)), r) * S; d, u, w = along(c, r.max() + 3); L = np.r_[0, np.cumsum(np.hypot(*np.diff(c, axis=0).T))]; rr = np.interp(u, L / max(1e-6, L[-1]), r)
+        on = d <= rr; h = np.sqrt(np.maximum(0, (rr + .5) ** 2 - d ** 2)) * puff; s.h[w] = np.where(on & (~s.on[w] | (h > s.h[w])), h, s.h[w]); s.on[w] |= on; return s
     def fold(s, pts, w, d, taper=1):
-        """A fold: a ridge (d > 0) or a valley (d < 0), w units wide, dying away towards its ends (taper 1), only its end (2) or not at all (0)."""
-        e, u = along(curve(pts, False)); k = np.sin(np.pi * np.clip(u, 0, 1)) ** .6 if taper == 1 else (1 - u) ** .7 if taper == 2 else 1.; s.h = s.h + d * S * k * np.exp(-(e / (w * S)) ** 2); return s
+        """A fold: a ridge (d > 0) or a valley (d < 0), w units wide, dying away towards both ends (taper 1), only its end (2) or not at all (0)."""
+        e, u, k = along(curve(pts, False), w * S * 3.2 + 1); t = np.sin(np.pi * np.clip(u, 0, 1)) ** .6 if taper == 1 else (1 - u) ** .7 if taper == 2 else 1.; s.h[k] += d * S * t * np.exp(-(e / (w * S)) ** 2); return s
     def tone(s, d, pts=None, full=None):
         """Lighter or darker over a whole region."""
         if pts is None: s.add += d; return s
@@ -52,33 +79,39 @@ class Form:
     def slope(s, x=0., y=0., at=(0, 40)): x0, y0 = px(*at); s.add += ((XX - x0) * x + (YY - y0) * y) / S / 10; return s
     def cut(s, other): s.on &= ~other.on; return s
     def inside(s, other): s.on &= other.on; return s
-    def light(s):
-        o = nd.binary_dilation(s.on, iterations=2); h = np.where(s.on, s.h, 0); w = s.on.astype(float); ho = np.where(s.on, h, nd.uniform_filter(h, 3) / np.maximum(nd.uniform_filter(w, 3), 1e-6) * .6)
-        gx = nd.convolve(ho, [[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]][::-1] if 0 else [[1, 0, -1], [2, 0, -2], [1, 0, -1]]) / 8; gy = nd.convolve(ho, [[1, 2, 1], [0, 0, 0], [-1, -2, -1]]) / 8
+    def box(s, pad=5):
+        y, x = np.where(s.on.any(1))[0], np.where(s.on.any(0))[0]
+        return None if not len(y) else np.s_[max(0, y[0] - pad):y[-1] + pad + 1, max(0, x[0] - pad):x[-1] + pad + 1]
+    def light(s, w):
+        on = s.on[w]; h = np.where(on, s.h[w], 0); ho = np.where(on, h, nd.uniform_filter(h, 3) / np.maximum(nd.uniform_filter(on.astype(float), 3), 1e-6) * .6)
+        gx = nd.convolve(ho, [[1, 0, -1], [2, 0, -2], [1, 0, -1]]) / 8; gy = nd.convolve(ho, [[1, 2, 1], [0, 0, 0], [-1, -2, -1]]) / 8
         n = np.stack([-gx, -gy, np.ones_like(gx)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True); lam = np.maximum(n @ SUN, 0); half = SUN + [0, 0, 1]; half /= np.linalg.norm(half); s.spec = np.maximum(n @ half, 0)
-        return .20 + .78 * lam + .10 * np.clip(n @ np.array([.70, .45, .3]), 0, 1) + s.add + s.bias + MATS[ID[s.mat]]["bias"]
+        return .20 + .78 * lam + .10 * np.clip(n @ np.array([.70, .45, .3]), 0, 1) + s.add[w] + s.bias + MATS[ID[s.mat]]["bias"]
 class Board:
     def __init__(s): s.mat = np.full((H, W), -1); s.L = np.zeros((H, W)); s.fix = np.full((H, W), -1); s.part = np.zeros((H, W), int); s.n = 0
     def lay(s, f, cast=(1, 2), keep=False):
-        s.n += 1; L = f.light(); on = f.on; q = s.mat >= 0
+        s.n += 1; w = f.box()
+        if w is None: return s
+        L = f.light(w); on = f.on[w]; q = s.mat[w] >= 0; sL = s.L[w]
         if f.shade:                                    # its shadow on what lies behind, then the line round it
             sh = np.zeros_like(on)
-            for k in range(1, 3): sh |= nd.shift(on, (cast[1] * k, cast[0] * k), order=0)
-            s.L[sh & q & ~on] -= f.shade
+            for k in (1, 2): dy, dx = cast[1] * k, cast[0] * k; sh[dy:, dx:] |= on[:on.shape[0] - dy, :on.shape[1] - dx]
+            sL[sh & q & ~on] -= f.shade
         if f.line:
-            e = nd.binary_dilation(on) & ~on & q; lit = nd.shift(on, (-1, 0), order=0) | nd.shift(on, (0, -1), order=0); s.L[e] -= np.where(lit[e], f.line * .75, f.line * 1.15)
-        s.L[on] = L[on]; s.mat[on] = ID[f.mat]; s.fix[on] = -1; s.part[on] = s.n
+            e = grow(on) & ~on & q; lit = np.zeros_like(on); lit[:-1] |= on[1:]; lit[:, :-1] |= on[:, 1:]; sL[e] -= np.where(lit[e], f.line * .75, f.line * 1.15)
         g = MATS[ID[f.mat]]["gloss"]
-        if g: k = on & (f.spec > g); s.L[k] += .25
-        return s
-    def dab(s, x, y, rows, mats, centre=True):
-        """Finishing by hand, pixel by pixel. '-' '=' '#' darker by 1, 2, 3 steps, '+' '*' lighter by 1, 2; a letter from mats gives a material and a step."""
+        if g: L = L + np.where(f.spec > g, .25, 0)
+        sL[on] = L[on]; s.mat[w][on] = ID[f.mat]; s.fix[w][on] = -1; s.part[w][on] = s.n; return s
+    def dab(s, x, y, rows, mats, centre=True, on=None):
+        """Finishing by hand, pixel by pixel. '-' '=' '#' darker by 1, 2, 3 steps, '+' '*' lighter by 1, 2; a letter from mats gives a material and a step.
+        on="skin": touch only pixels that show that stuff now."""
         rows = rows.strip("\n").split("\n"); x0, y0 = px(x, y); x0 = int(round(x0)); y0 = int(round(y0))
         if centre: x0 -= max(map(len, rows)) // 2
+        ok = None if on is None else s.mat == ID[on]
         for j, r in enumerate(rows):
             for i, c in enumerate(r):
                 X, Y = x0 + i, y0 + j
-                if c in ". " or not (0 <= X < W and 0 <= Y < H): continue
+                if c in ". " or not (0 <= X < W and 0 <= Y < H) or ok is not None and not ok[Y, X]: continue
                 if c in "-=#+*":
                     if s.mat[Y, X] >= 0: m = MATS[s.mat[Y, X]]; s.L[Y, X] += {"-": -1, "=": -2, "#": -3, "+": 1, "*": 2}[c] * (m["cuts"][1] - m["cuts"][0])
                 else: m, t = mats[c]; s.mat[Y, X] = ID[m]; s.fix[Y, X] = t; s.part[Y, X] = s.part[Y, X] or s.n
@@ -87,16 +120,7 @@ class Board:
         t = np.zeros((H, W), int); on = s.mat >= 0
         for i, m in enumerate(MATS): q = s.mat == i; t[q] = np.digitize(s.L[q], m["cuts"]) + 1
         free = on & (s.fix < 0)
-        for _ in range(2):                             # no lone or paired pixels inside one part
-            for p in np.unique(s.part[free]):
-                q = free & (s.part == p)
-                for v in np.unique(t[q]):
-                    lab, c = nd.label(q & (t == v))
-                    if not c: continue
-                    z = np.bincount(lab.ravel())
-                    for j in np.where(z[1:] < 3)[0]:
-                        k = lab == j + 1; r = nd.binary_dilation(k) & q & ~k
-                        if r.any(): t[k] = np.bincount(t[r]).argmax()
+        for _ in range(2): _calm(t, s.part, free, 3)   # no lone or paired pixels inside one part
         t = np.where(s.fix >= 0, s.fix, t); img = np.zeros((H, W, 4), np.uint8)
         for i, m in enumerate(MATS): q = s.mat == i; img[q, :3] = m["ramp"][np.minimum(t[q], m["n"])]; img[q, 3] = 255
         near = np.full((H, W), -1); lit = np.zeros((H, W), bool)   # the outline: the material's own dark, a step softer where light falls
