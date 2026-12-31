@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="icon" href="data:,"><title>Kithlight: listening room</title>
+<style>
+:root{--bg:#1f2a2e;--panel:#2a383c;--line:#40555a;--text:#efe6d2;--dim:#a9b3a4;--lamp:#ffc65a}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Trebuchet MS",Verdana,sans-serif}
+header{position:sticky;top:0;background:var(--bg);border-bottom:2px solid var(--line);padding:10px 20px;display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;z-index:1}
+h1{font-size:19px;margin:0;color:var(--lamp)} main{max-width:1150px;margin:0 auto;padding:6px 20px 60px} h2{font-size:16px;margin:24px 0 4px;color:var(--lamp)} p{margin:2px 0 8px;color:var(--dim)}
+.row{display:flex;flex-wrap:wrap;gap:6px} button{font:inherit;color:var(--text);background:var(--panel);border:2px solid var(--line);border-radius:4px;padding:5px 11px;cursor:pointer}
+button:hover{border-color:var(--lamp)} button:focus-visible{outline:2px solid var(--lamp);outline-offset:2px} button.on{background:var(--lamp);color:#2a2118;border-color:var(--lamp)}
+label{display:flex;gap:6px;align-items:center;color:var(--dim)} input[type=range]{width:100px;accent-color:var(--lamp)} #now{min-width:230px} #meter{width:120px;height:10px;background:var(--panel);border:1px solid var(--line)} #meter i{display:block;height:100%;width:0;background:var(--lamp)}
+</style></head><body>
+<header><h1>Kithlight: listening room</h1><span id="now">Press anything to wake the sound</span><span id="meter" title="Level"><i></i></span>
+<label>Music <input type="range" id="music" min="0" max="1" step=".05" value="1"></label><label>Effects <input type="range" id="effects" min="0" max="1" step=".05" value="1"></label><label>Ambience <input type="range" id="ambience" min="0" max="1" step=".05" value="1"></label></header>
+<main id="main"></main>
+<script type="module">
+import { createAudio, MUSIC, SOUNDS, AIRS } from "../src/audio/audio.js"; import { KITH } from "../src/audio/kith.js"; import { PEOPLE } from "../src/audio/effects.js";
+const audio = window.audio = createAudio(), main = document.getElementById("main"), now = document.getElementById("now"), kithNames = await fetch("../data/species.json").then(r => r.json()).then(l => Object.fromEntries(l.map(s => [s.no, s.name]))).catch(() => ({}));
+addEventListener("pointerdown", () => audio.unlock(), true); addEventListener("keydown", () => audio.unlock(), true);
+const words = s => { const t = s.replace(/-/g, " "); return t[0].toUpperCase() + t.slice(1); };
+function group(title, note, items) { const h = document.createElement("h2"), p = document.createElement("p"), d = document.createElement("div"); h.textContent = title; p.textContent = note; d.className = "row"; for (const [label, act, key] of items) { const b = document.createElement("button"); b.textContent = label; if (key) b.dataset.key = key; b.onclick = () => act(b); d.append(b); } main.append(h, p, d); }
+const TITLES = { title: "Title", town: "Bidewell, day", "town-night": "Bidewell, night", road: "The Dawdle, day", "road-night": "The Dawdle, night", inside: "Indoors", battle: "Battle: wild kith", rival: "Battle: Etta", elder: "Battle: an Elder", etta: "Etta's motif", won: "Won", friend: "A new friend (once)", rest: "Rest (once)", lamp: "The lamp's answer (once)", lost: "Lost (once)" };
+group("Music", "A change waits for the end of the bar. The ones played once go back to what was playing. Day to night keeps its place in the tune.", [...MUSIC.map(n => [TITLES[n] || n, () => audio.music(n), "m:" + n]), ["Stop", () => audio.music(null)], ["Duck for 2 seconds", () => audio.duck(.6, 2)]]);
+const air = {}; group("Ambience", "Press again to turn one off. They can be on together.", AIRS.map(n => [words(n), b => { air[n] = air[n] ? 0 : 1; b.classList.toggle("on", !!air[n]); audio.ambience(air); }]));
+const wait = ms => new Promise(r => setTimeout(r, ms)), walk = async g => { for (let i = 0; i < 8; i++) { audio.step(g); await wait(290); } };
+group("Walking", "Eight steps each.", ["grass", "meadow", "path", "cobble", "floor-wood", "sand", "moss", "water", "thicket"].map(g => [words(g), () => walk(g)]));
+group("Talk", "One line from each person.", PEOPLE.map(p => [words(p), async () => { for (let i = 0; i < 16; i++) { if (i % 6 !== 5) audio.voice(p); await wait(68); } }]));
+const E = "none fire water plant wind earth ice shadow light storm metal venom mind".split(" "), rest = SOUNDS.filter(n => !/^(step|talk)-/.test(n) && !E.some(e => n === e + "-light" || n === e + "-heavy"));
+const set = (t, note, list) => group(t, note, list.map(n => [words(n), () => audio.play(n)])), take = (...l) => l.filter(n => { const i = rest.indexOf(n); if (i < 0) return false; rest.splice(i, 1); return true; });
+set("Attacks, light", "The blow lands 0.12 seconds in.", E.map(e => e + "-light")); set("Attacks, heavy", "The blow lands 0.3 seconds in.", E.map(e => e + "-heavy"));
+group("Attack and hit together", "As in a battle.", E.slice(1).map(e => [words(e), async () => { audio.play(e + "-heavy"); await wait(300); audio.play("hit-strong"); }]));
+set("Hits and help", "", take("hit-weak", "hit", "hit-strong", "faint", "cast", "heal", "boost", "drop", "guard", "stamina", "cleanse")); set("Conditions", "", take("scorched", "blighted", "chilled", "frozen", "dazed", "weary", "rooted", "fading", "alone", "mending", "veiled", "sheltered", "eager", "unmoored"));
+group("A lantern, start to end", "Thrown, open, three shivers, then one of two endings.", [["It stays", 1], ["It breaks out", 0]].map(([l, ok]) => [l, async () => { for (const [n, t] of [["lantern-throw", 550], ["lantern-open", 900], ["shiver-1", 900], ["shiver-2", 900], ["shiver-3", 1100], [ok ? "lantern-lit" : "lantern-out", 1500]]) { audio.play(n); await wait(t); } if (ok) audio.music("friend"); }]));
+set("The lantern, one by one", "", take("lantern-throw", "lantern-open", "lantern-bright", "shiver-1", "shiver-2", "shiver-3", "lantern-lit", "lantern-out"));
+group("The signal", "Two short, one long.", [["The lamp blinks", async () => { audio.play("lamp"); await wait(450); audio.play("lamp"); await wait(450); audio.play("lamp-long"); }]]); set("Everything else", "", rest);
+group("Kith", "Every voice. Small ones speak high, large ones low, and a family shares its phrase.", Object.keys(KITH).map(n => [`${n} ${kithNames[n] || ""}`, () => audio.kith(+n)]));
+for (const k of ["music", "effects", "ambience"]) document.getElementById(k).oninput = e => audio.volume({ [k]: +e.target.value });
+let meter, data; const bar = document.querySelector("#meter i"); setInterval(() => { const s = audio.state; if (audio.context && !meter) { meter = audio.context.createAnalyser(); meter.fftSize = 1024; data = new Float32Array(1024); audio.output.connect(meter); } if (meter) { meter.getFloatTimeDomainData(data); let p = 0; for (const v of data) p = Math.max(p, Math.abs(v)); bar.style.width = Math.min(100, p * 100) + "%"; } now.textContent = s.on ? (s.playing ? `${TITLES[s.playing]}, bar ${s.bar} of ${s.bars}` : "Quiet") + (s.waiting ? `, still making ${s.waiting} sounds` : "") : "Press anything to wake the sound"; document.querySelectorAll("[data-key]").forEach(b => b.classList.toggle("on", b.dataset.key === "m:" + s.playing)); }, 100);
+</script></body></html>

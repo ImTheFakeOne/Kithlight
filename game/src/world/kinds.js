@@ -15,6 +15,8 @@ export const KINDS = {
   pots: [1, 1, 1], scarecrow: [1, 1, 1], letterbox: [1, 1, 1], notice: [2, 1, 1], rowboat: [3, 2, 0],
   oven: [2, 2, 1], waterfall: [4, 1, 0],
   bed: [2, 2, 1], stove: [2, 1, 1], counter: [3, 1, 1], shelf: [2, 1, 1], rug: [3, 2, 0], "lantern-rack": [2, 1, 1], window: [1, 1, 0],
+  hearth: [3, 1, 1], curtain: [2, 1, 0], "coat-stand": [1, 1, 1], sunbeam: [2, 2, 0], kegs: [2, 1, 1], stool: [1, 1, 1], armchair: [1, 1, 1], "lantern-wall": [4, 1, 1], "lantern-stand": [2, 1, 1], "lantern-case": [1, 1, 1],
+  workbench: [3, 1, 1], "dough-cradle": [1, 1, 1], clock: [1, 1, 1], boots: [1, 1, 0], picture: [1, 1, 0],
   "stair-in": [2, 2, 1], bookcase: [2, 1, 1], hook: [1, 1, 0], "door-mat": [1, 1, 0],
 };
 /** The box of cells a prop stands on: its own w and d if it says so, else its kind's, turned. */
