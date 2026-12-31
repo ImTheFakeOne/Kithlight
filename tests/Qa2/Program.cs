@@ -160,6 +160,7 @@ if (mode == "edges") { int fought = 0, cut = 0; long frames = 0, dearest = 0; st
     catch (Exception e) { Note("exception", $"{tag}: {e}"); } g.Dispose(); }
   Console.WriteLine($"edges: {fought} battles fought out, {cut} cut short, {frames} frames, at most {dearest} rays to lay one out"); }
 
+if (mode is "tale" or "steps" or "two" or "cut" or "busy") new JourneyChaos(Note).Run(mode, seeds, count);
 foreach (var (k, v) in notes) Console.WriteLine($"  total {v}x {k}"); if (notes.Count == 0) Console.WriteLine("  nothing wrong found");
 sealed class Player { public required FakeHost H; public required KithGame G; public required Random R; public string Dir = ""; }
 sealed class Snap { public int[][] Hp = new int[2][], Sta = new int[2][]; public FighterView?[,] V = new FighterView?[2, 2]; public Dictionary<(int, int), (int Cost, int Strain, bool Join, int[] F, float[] S)> M = new(); }
