@@ -4,8 +4,14 @@ import { sheet, SIZE, used } from './props/atlas.js';
 import { Mesh } from './props/mesh.js';
 import { houses } from './props/houses.js';
 import { nature } from './props/nature.js';
+import { nature2 } from './props/nature2.js';
 import { town } from './props/town.js';
-export const KINDS = { ...houses, ...nature, ...town };
+import { goods } from './props/goods.js';
+import { goods2 } from './props/goods2.js';
+import { ways } from './props/ways.js';
+import { inside } from './props/inside.js';
+import { rooms } from './props/rooms.js';
+export const KINDS = { ...houses, ...nature, ...nature2, ...town, ...goods, ...goods2, ...ways, ...inside, ...rooms };
 const cache = new Map(); let mat = null, map = null, glow = null, drawn = -1, cv, cg;
 function picture(THREE) {
   if (!mat) { cv = document.createElement('canvas'); cg = document.createElement('canvas'); cv.width = cv.height = cg.width = cg.height = SIZE; const t = c => { const x = new THREE.CanvasTexture(c); x.magFilter = x.minFilter = THREE.NearestFilter; x.generateMipmaps = false; x.colorSpace = THREE.SRGBColorSpace; return x; };
@@ -19,7 +25,7 @@ export function propShape(o) { const { x, z, y, id, ...rest } = o, key = JSON.st
 export function buildProp(o, { THREE }) {
   const s = propShape(o); s.geo ??= s.geometry(THREE); const mesh = new THREE.Mesh(s.geo, picture(THREE)); mesh.name = o.kind; mesh.castShadow = mesh.receiveShadow = true;
   if (!waiting) { waiting = true; queueMicrotask(() => { waiting = false; refresh(); }); }
-  return { object: mesh, solid: s.solid, lights: s.lights, smoke: s.smoke, foot: s.foot };
+  return { object: mesh, solid: s.solid, lights: s.lights, smoke: s.smoke, foot: s.foot, deck: s.deck };
 }
 export function propNight(v) { if (mat) mat.emissiveIntensity = v; }
 export { used };
