@@ -27,6 +27,8 @@ export function createUI(engine, { base = '', atlas = null, keeper = null, key =
     hide(page) { if (open.delete(page)) { kit.forget(page); ui.field.close(); } },
     hud(d) { onScreen = d; }, get hudData() { return onScreen; },
     note(n) { notes.push({ ...n, age: 0 }); if (notes.length > 5) notes.shift(); },
+    /** Portraits and icons before they are needed, and whether one is here. */
+    want: names => kit.want(names), has: name => kit.here(name),
     /** One learning hint. It stays until unhint(id), or about twelve seconds. at: the thing it's about, in small-picture pixels, or none. */
     hint(id, text, at = null) { if (hint?.id === id) { hint.at = at; hint.text = text; return; } hint = { id, text, at, age: 0 }; sound('Hint'); }, unhint(id) { if (hint && (!id || hint.id === id)) hint = null; }, get hinting() { return hint?.id ?? null; },
     /** A few words at the foot of the open page. */

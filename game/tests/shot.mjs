@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module'; import { serve } from './serve.mjs';
 const require = createRequire(process.env.LIB_DIR || '/home/claude/lib/'); const puppeteer = require('puppeteer-core');
 export async function open(page, w = 1920, h = 1080) {
-  const s = await serve(), b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: w, height: h } });
+  const s = await serve(), b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: w, height: h }, protocolTimeout: 900000 });
   const p = await b.newPage(), log = []; p.on('console', m => log.push(m.type() + ': ' + m.text())); p.on('pageerror', e => log.push('ERROR: ' + e.message)); p.on('requestfailed', r => log.push('FAILED: ' + r.url()));
   p.on('response', r => { if (r.status() >= 400) log.push(r.status() + ': ' + r.url()); }); await p.goto(`http://127.0.0.1:${s.port}/${page}`, { waitUntil: 'load' });
   return { page: p, log, close: async () => { await b.close(); s.close(); } };

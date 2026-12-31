@@ -95,7 +95,7 @@ o=vec4(1); }` }) }; propMats.set(key, q); return q;
   const pick = new Array(MAX_LIGHTS).fill(null), far2 = new Float32Array(MAX_LIGHTS), extra = []; let picked = 0;
   function take(l) { const dx = Math.max(0, Math.abs(l.x - cx) - size.w / 48), dz = Math.max(0, Math.abs(l.z - l.y - cz) - size.h / 48), most = low ? 12 : MAX_LIGHTS; if (dx > l.radius || dz > l.radius) return; const d = (l.x - cx) ** 2 + (l.z - l.y - cz) ** 2; if (picked < most) { pick[picked] = l; far2[picked++] = d; return; } let w = 0; for (let i = 1; i < most; i++) if (far2[i] > far2[w]) w = i; if (d < far2[w]) { pick[w] = l; far2[w] = d; } }
   function chooseLights() { picked = 0; const u = light.u; for (let i = 0; i < lamps.length; i++) if (lamps[i].always || lamps[i].day || sky.night > .02) take(lamps[i]); for (let i = 0; i < extra.length; i++) if (extra[i].power > 0) take(extra[i]);
-    for (let i = 0; i < picked; i++) { const l = pick[i], f = l.flicker ? 1 - Math.min(1, l.flicker) * .22 * (.5 + .5 * Math.sin(Math.floor(time * 9) * 2.4 + l.seed * 9)) : 1; u.lights.value[i].set(l.x, l.y, l.z, l.radius * (f * .15 + .85)); u.hues.value[i].set(l.colour[0], l.colour[1], l.colour[2], f * (l.power ?? 1) * (l.day ? 1 - sky.night : l.always || l.extra ? .65 + .35 * sky.night : Math.min(1, sky.night * 1.4))); } u.count.value = picked; stats.lights = picked; }
+    for (let i = 0; i < picked; i++) { const l = pick[i], f = l.flicker ? 1 - Math.min(1, l.flicker) * .22 * (.5 + .5 * Math.sin(Math.floor(time * 9) * 2.4 + l.seed * 9)) : 1; u.lights.value[i].set(l.x, l.y, l.z, l.radius * (f * .15 + .85)); u.hues.value[i].set(l.colour[0], l.colour[1], l.colour[2], f * (l.power ?? 1) * (l.day ? 1 - sky.night : l.always || l.extra ? .65 + .35 * sky.night : Math.min(1, sky.night * 1.4))); u.warms.value[i] = (l.warm || 0) * Math.min(1, l.power ?? 1); } u.count.value = picked; stats.lights = picked; }
   const axis = { r: new THREE.Vector3(), u: new THREE.Vector3(), c: new THREE.Vector3() }; let left = 0, top = 0, remX = 0, remZ = 0;
   function aim(dt) {
     const want = T ? T.heightAt(fx, fz) : 0; ground = fresh ? want : ground + (want - ground) * Math.min(1, dt * 7); fresh = false; let gx = fx, gz = fz - ground - .7;
@@ -122,6 +122,8 @@ o=vec4(1); }` }) }; propMats.set(key, q); return q;
     },
     setTime(h) { hour = h; }, get hour() { return hour; }, follow(x, z) { fx = x; fz = z; }, zoom(level) { zoomed = level | 0; fit(); },
     lookAt(x, z, seconds = 1) { look = { x, z: z - (T ? T.heightAt(x, z) : 0) - .7, x0: cx, z0: cz, t: 0, long: seconds }; }, lookBack(seconds = .6) { if (look) look = { x0: cx, z0: cz, t: 0, long: seconds, back: true }; },
+    /** Loads and reads sheets ahead: a promise for when all can be drawn. has(name) asks without waiting. */
+    want: (names, quiet) => sprites.want(names, quiet), has: name => sprites.has(name),
     addSprite: o => new sprites.Sprite(o), setSheet: (n, c, def) => sprites.setSheet(n, c, def), setAtlas: (a, b) => sprites.setAtlas(a, b),
     walkers(list) { const v = shared.walkers.value; for (let i = 0; i < 16; i++) { const w = list[i]; if (w) v[i].set(w.x, w.z, w.r ?? .35, w.y ?? (T ? T.heightAt(w.x, w.z) : 0)); else v[i].w = -99; } },
     /** Up to six {x, z, r?, y?} that must be seen: trees and houses in front of them thin out. An empty list ends it. */
