@@ -26,9 +26,9 @@ KITH.update({
     24: later('vesperine', (132, 150, 120), .90, ((0, 60, 12), 1.35, 30)),
     37: later('snowpip', (64, 60, 44), 1.0, ((0, 14, 7), 2.35, 34)),
     38: later('edelhare', (92, 100, 76), .92, ((0, 34, 4), 1.75, 32)),
-    39: later('orielight', (112, 92, 68), .95, ((0, 23, 4), 1.7, 32)),
+    39: later('orielight', (112, 92, 68), .95, ((0, 28, 2), 1.6, 32)),
     40: later('tussle', (72, 64, 46), 1.0, ((0, 11, 6), 2.4, 30)),
-    41: later('haybellow', (128, 108, 78), .92, ((0, 30, 20), 1.45, 32)),
+    41: later('haybellow', (128, 108, 78), .92, ((2, 28, 24), 1.5, 32)),
 })
 FILE = {**{n: w[0] for n, w in WHO.items()}, 20: 'bitterush', 21: 'crageram', 22: 'ashwyrm', 23: 'auroreel', 24: 'vesperine', 37: 'snowpip', 38: 'edelhare', 39: 'orielight', 40: 'tussle', 41: 'haybellow'}
 def alone(n):
