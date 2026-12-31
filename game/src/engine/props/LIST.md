@@ -65,7 +65,22 @@ A door you may walk through has a red mat with a lamp on it and a lit lamp besid
 | string-post, chalk (flat, 2x2) | 1x1 | seeds |
 
 ## Inside
-bed 2x2, stove 2x1, counter (`w`) x1, shelf 2x1, bookcase 2x1, table, chair, rug (flat, 3x2), lantern-rack 2x1, window (on a wall, 1 wide), stair-in 2x2, hook, door-mat (flat, 1x1).
+The back wall is 2 high. Things for the wall (window, picture) go at the wall's own z; furniture against it half a unit in front.
+| kind | size | options |
+| --- | --- | --- |
+| hearth | 3x1 | big fire, mantel, kettle, candles |
+| stove 2x1, bed 2x2 (seeds 0-2), curtain 2x1 (`open: true`, seeds 0-2), stair-in 2x2 | | |
+| counter | w x 1 | `with: "inn"` kettle, pies and mugs; `"shop"` till and wrapping; `turn: 90` |
+| shelf | 2x1 | `with: "jars"`, `"bread"`, `"plates"` |
+| table | 2x1 | `with: "meal"`, `"pie"`, `"tea"` for two, `"dough"`, `"none"` |
+| bookcase 2x1, chair, stool, armchair (seeds 0-2), kegs 2x1, clock, coat-stand, boots, rug 3x2 (seeds 0-2), door-mat | | |
+| window 1x1, picture 1x1 (seeds 0-2), sunbeam 2x2 (`on: "stone"` for flagstones, z on a whole or half unit) | | |
+| lantern-wall | w x 1 | a wall of lit lanterns, the eight kinds you can buy |
+| lantern-stand 2x1 (seeds 0-1), lantern-case (the Everlight under glass), lantern-rack 2x1, workbench 3x1 | | |
+| hook | 1x1 | Mr Ambler's bare hook, on its post |
+| dough-cradle | 1x1 | Olwen's very old dough, tucked in |
+
+The nine lanterns are drawn in `lanterns.js`: `lanternOf("paper" ... "everlight", lit)` gives a 17x21 picture, also good for menus.
 
 ## Ground
 grass, meadow, path, dirt, cobble, sand, field, forest (also called woods), moss, stone, water, deep, plank, floor-wood, floor-stone. Cliff faces: earth (default), stone.

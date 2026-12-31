@@ -6,7 +6,9 @@ import { region } from './atlas.js';
 import { U } from './mesh.js';
 import { root, UP } from './nature.js';
 const G = R.grass, STONE = { normal: [-.2, .6, .7] };
-const tuft = (m, y, z, s = 0) => m.card(0, y, z, 'tuft' + s, () => { const p = new Pix(s ? 22 : 40, 9), r = rng('tuft' + s); for (let x = 1; x < p.w - 1; x++) { const h = Math.round((3 + r() * 5) * (.55 + .45 * Math.sin(x / p.w * Math.PI))); if (r.chance(.25)) continue; for (let j = 0; j < h; j++) p.set(x, 8 - j, G[j === h - 1 ? 4 : j < 1 || x % 3 === 0 ? 2 : 3]); } return p; }, UP);
+// a few loose blades where the trunk goes into the ground, never a mat
+const BLADE = [['a..a', '.bb.', '.cc.'], ['.a..', 'ab.a', '.cbc', '.cc.'], ['a.a', 'bcb'], ['..a', 'a.b', 'bcc']];
+const tuft = (m, y, z, s = 0) => m.card(0, y, z, 'tuft' + s, () => { const w = s ? 24 : 42, p = new Pix(w, 8), r = rng('tuft' + s); for (let x = 0; x < w - 4; x += r.int(4, 8)) { const b = r.pick(BLADE); p.stamp(x, 8 - b.length - r.int(0, 1), b, r.chance(.5) ? { a: G[3], b: G[2], c: G[1] } : { a: G[2], b: G[2], c: G[1] }, r.chance(.5)); } return p; }, UP);
 function fruit(m, key, s, ramp, dots) {
   m.card(0, 0, 0, 'frt' + s, () => { const p = new Pix(38, 52), r = rng('frt' + s), c = R.brown; root(p, 14, 34, 4, 48, 7, c, r); root(p, 24, 34, 35, 48, 7, c, r); bark(p, 18, 50, 20, 20, 13, 9, c, r, s ? 3 : -3); bark(p, 18, 26, 6, 4, 7, 4, c, r); bark(p, 21, 26, 34, 2, 7, 4, c, r); return p; }); tuft(m, 0, 2 / U, 1);
   m.card(0, 1.35, -.1, key + 'a', () => leaves(88, 58, [[24, 30, 20], [64, 30, 20], [44, 22, 21]], ramp, key + 'a', { bright: .2, dots }), { ...UP, sway: [0, 1] }); m.card(0, 1.05, .2, key + 'b', () => leaves(86, 46, [[18, 26, 16, 14], [68, 26, 15, 14], [43, 26, 20, 17]], ramp, key + 'b', { dots }), { ...UP, sway: [1, 1] }); m.solid.push([-.35, -.2, .7, .4]);
