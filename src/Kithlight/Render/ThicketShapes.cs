@@ -79,7 +79,7 @@ sealed class ThicketShapes
         Blade(p, .018f, 0, Many(4, 2, 1), a, Vector3.Lerp(a, b, .6f), b, glow * .5f); float gap = .88f / pairs;
         for (int j = 0; j < pairs; j++)
         {
-            float t = .13f + gap * (j + .3f), l = reach * MathF.Pow(MathF.Sin(MathF.PI * (.16f + t * .82f)), .8f); var at = p.Place(t); var n = p.Face(t); if (n.Y < 0) n = -n; var fwd = p.Along(t); float wide = MathF.Min(.040f, gap * p.Length * .62f) * Many(108, 135, 170) / 100f; var root = Mix(a, b, c, t * .62f); var end = Mix(a, b, c, MathF.Min(1, t * t * .62f + .36f));
+            float t = .13f + gap * (j + .3f), l = reach * MathF.Pow(MathF.Sin(MathF.PI * (.16f + t * .82f)), .8f); var at = p.Place(t); var n = p.Face(t); if (n.Y < 0) n = -n; var fwd = p.Along(t); float wide = MathF.Min(.040f, gap * p.Length * .62f) * Many(108, 142, 170) / 100f; var root = Mix(a, b, c, t * .62f); var end = Mix(a, b, c, MathF.Min(1, t * t * .62f + .36f));
             foreach (int side in stackalloc[] { -1, 1 }) { var tip = at + p.Side * (l * side) + fwd * (l * .42f) - n * (l * .10f); var m = n + p.Side * (.25f * side) + Vector3.UnitY * .3f;
                 // A rounded little leaf that lies half over the next one. It bulges, so light slides over it.
                 var way = Vector3.Normalize(tip - at); var to = Vector3.Normalize(fwd - way * Vector3.Dot(fwd, way)); Vector3 At(float u, float s) => Vector3.Lerp(at, tip, u) + to * (s * wide) + n * (.012f * MathF.Sin(u * MathF.PI)); Vector3 Tone(float u) => Vector3.Lerp(root, end, u); int x = Put(at, m, root, 0, 0, 0, 0);
@@ -94,7 +94,7 @@ sealed class ThicketShapes
     /// <summary>A tuft of plain blades, the base of most fillers.</summary>
     void Tuft(int n, float len0, float len1, float lean0, float lean1, float curve, float width, int shape, Vector3 a, Vector3 b, Vector3 c, float glow = 0, int stuff = 0, float spread = .09f)
     {
-        float turn = R(0, 6); int keep = Many(n, n * 3 / 4, (n + 1) / 2); float wide = Many(100, 125, 185) / 100f; for (int i = 0; i < n; i++) { Next(); float yaw = turn + i * 2.4f + R(-.3f, .3f), off = R(.01f, spread), l = R(len0, len1), le = R(lean0, lean1), cu = curve * R(.7f, 1.3f), w = width * R(.8f, 1.2f), tone = R(.88f, 1.1f); if (i >= keep) continue; Blade(new(new(MathF.Cos(yaw) * off, -.05f, MathF.Sin(yaw) * off), yaw + R(-.5f, .5f), le, cu, l), w * wide, shape, Many(4, 2, 1), a, b * tone, c * tone, glow, 0, stuff); }
+        float turn = R(0, 6); int keep = Many(n, n * 3 / 4, (n + 1) / 2); float wide = Many(100, 138, 185) / 100f; for (int i = 0; i < n; i++) { Next(); float yaw = turn + i * 2.4f + R(-.3f, .3f), off = R(.01f, spread), l = R(len0, len1), le = R(lean0, lean1), cu = curve * R(.7f, 1.3f), w = width * R(.8f, 1.2f), tone = R(.88f, 1.1f); if (i >= keep) continue; Blade(new(new(MathF.Cos(yaw) * off, -.05f, MathF.Sin(yaw) * off), yaw + R(-.5f, .5f), le, cu, l), w * wide, shape, Many(4, 2, 1), a, b * tone, c * tone, glow, 0, stuff); }
     }
     void Grow(ThicketKind kind, int layer)
     {
@@ -128,8 +128,8 @@ sealed class ThicketShapes
             }
             case ThicketKind.GlowFern:
             {
-                Vector3 a = Rgb(.03f, .13f, .20f), b = Rgb(.05f, .34f, .36f), c = Rgb(.44f, .95f, .76f); float turn = R(0, 6); if (layer == 0) { for (int i = 0; i < 5; i++) { Next(); var p = new Path(new(0, -.03f, 0), turn + i * 1.257f + R(-.3f, .3f), R(.45f, .8f), R(.5f, .9f), R(.36f, .52f)); Frond(p, .105f, Many(5, 4, 3), a, b * .9f, Rgb(.16f, .56f, .50f), .2f); } break; }
-                for (int i = 0; i < 6; i++) { Next(); var p = new Path(new(0, -.04f, 0), turn + i * 1.047f + R(-.2f, .2f), R(.14f, .40f), R(.95f, 1.35f), R(.90f, 1.16f), 1.7f); if (lod == 2 && i % 2 == 1) continue; Frond(p, Many(150, 160, 190) / 1000f, Many(9, 7, 5), a, b, c, .9f); }
+                Vector3 a = Rgb(.03f, .13f, .20f), b = Rgb(.05f, .34f, .36f), c = Rgb(.44f, .95f, .76f); float turn = R(0, 6); if (layer == 0) { for (int i = 0; i < 5; i++) { Next(); var p = new Path(new(0, -.03f, 0), turn + i * 1.257f + R(-.3f, .3f), R(.45f, .8f), R(.5f, .9f), R(.36f, .52f)); Frond(p, .105f, Many(5, 3, 3), a, b * .9f, Rgb(.16f, .56f, .50f), .2f); } break; }
+                for (int i = 0; i < 6; i++) { Next(); var p = new Path(new(0, -.04f, 0), turn + i * 1.047f + R(-.2f, .2f), R(.14f, .40f), R(.95f, 1.35f), R(.90f, 1.16f), 1.7f); if (lod == 2 && i % 2 == 1) continue; Frond(p, Many(150, 160, 190) / 1000f, Many(9, 6, 5), a, b, c, .9f); }
                 for (int i = 0; i < 2 && lod < 2; i++)
                 {   // Young ones, still rolled up, with a light in the middle
                     Next(); float yaw = R(0, 6), h = R(.50f, .74f); var p = new Path(new(R(-.05f, .05f), -.04f, R(-.05f, .05f)), yaw, .05f, 5.6f, h, 5); Blade(p, .026f, 0, Many(9, 6, 0), a, b, Rgb(.25f, .80f, .70f), .6f, 0, 0, .2f); float r = .030f; Turned(p.Place(.93f) - Vector3.UnitY * r, Vector3.UnitY, lod == 0 ? [new(.003f, 0, 0), new(r, r * .9f, .6f), new(r * .8f, r * 1.5f, 1), new(.003f, r * 2, 1)] : [new(.003f, 0, .4f), new(r, r, 1), new(.003f, r * 2, 1)], Many(6, 4, 0), Rgb(.25f, .90f, .75f), Rgb(.80f, 1, .92f), .9f, 1, 1);
