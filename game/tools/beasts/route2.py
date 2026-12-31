@@ -6,7 +6,7 @@ from pen import *
 import look, bake
 #          file, size of the board (w, h, foot from the top) in units, grow, the portrait: (yaw, scale, x and y of its middle)
 WHO = {14: ('rimekit', (84, 62, 44), 1.0, (32, 2.5, 5, 18.5)), 16: ('dimmoth', (92, 74, 56), .84, (30, 2.5, .5, 17.5)), 18: ('glintlet', (84, 70, 52), 1.0, (32, 2.35, 0, 14.6)),
-       31: ('latchling', (84, 60, 42), 1.0, (34, 2.7, 6.5, 9.5)), 33: ('gillcap', (76, 60, 44), 1.0, (32, 2.45, 1, 11.8)), 35: ('musette', (84, 72, 54), .92, (32, 2.75, .5, 18))}
+       31: ('latchling', (100, 72, 50), 1.16, (34, 2.33, 7.5, 11)), 33: ('gillcap', (76, 60, 44), 1.0, (32, 2.45, 1, 11.8)), 35: ('musette', (84, 72, 54), .92, (32, 2.75, .5, 18))}
 GROUND = (122, 150, 90, 255)
 def make(no, pose='idle', t=0.):
     f, _, g, _ = WHO[no]; b = getattr(importlib.import_module(f), f)(pose, t)
