@@ -8,10 +8,13 @@ public static partial class KithModels
     /// <summary>Folk + 0 Etta, 1 Maud, 2 Pace, 3 Hodge.</summary>
     public const int Folk = 140;
     public static bool IsFolk(int id) => id is >= Folk and < Folk + 4;
-    /// <summary>Something lying about or thrown: a pickup or a lantern, and nobody at all.</summary>
-    public static bool IsThing(int id) => id >= Pickup && !IsFolk(id);
+    /// <summary>An old lamp of the Wickway, cold, and the very same lamp alight: swap one for the other to make it blink.</summary>
+    public const int RoadLamp = 144, RoadLampLit = 145;
+    public static bool IsRoadLamp(int id) => id is RoadLamp or RoadLampLit;
+    /// <summary>Something lying about or thrown, that takes up no room: a pickup or a lantern. A road lamp is solid.</summary>
+    public static bool IsThing(int id) => id >= Pickup && !IsFolk(id) && !IsRoadLamp(id);
     /// <summary>Tallow, a rival or somebody of the story: walks on two feet.</summary>
-    public static bool IsPerson(int id) => id >= Guide && !IsThing(id);
+    public static bool IsPerson(int id) => id >= Guide && !IsThing(id) && !IsRoadLamp(id);
     static KithMesh Person(MeshBuilder b, int id)
     {
         uint look = Story.People.First(p => p.Model == id).Look; float face = (id - Folk) switch { 0 => Etta(b, look), 1 => Maud(b, look), 2 => Pace(b, look), _ => Hodge(b, look) };
@@ -124,5 +127,26 @@ public static partial class KithModels
         b.Ball(c + V(0, .03f, -.045f), V(.21f, .16f, .175f), beard, null, null, 0, 10, 5); b.Bias = .03f; b.Ball(c + V(0, -.14f, .055f), V(.165f, .085f, .125f), beard, Dark(beard, .85f), null, 0, 10, 5); b.Bias = .08f; Sides(q => b.Limb(c + V(q * .015f, -.068f, .197f), c + V(q * .12f, -.085f, .155f), .030f, .012f, 0xA66C44, null, 0, 6)); b.Bias = 0;
         var top = c + V(0, .125f, -.01f); b.Ball(top, V(.43f, .030f, .43f), straw, Dark(straw, .75f), Rot(-5), 0, 18, 4); b.Limb(top, top + V(0, .17f, -.02f), .20f, .165f, straw, 0xF0D898, 0, 13); b.Bias = .03f; b.Ring(top + V(0, .045f, 0), .20f, .026f, band, Rot(-5), 0, 13, 3); b.Bias = 0;
         return 1.37f;
+    }
+
+    // One of forty. Somebody meant this road to be walked at night, and then nobody did.
+    static void RoadLampPost(MeshBuilder b, bool lit)
+    {
+        const uint wood = 0x5C5048, pale = 0x857A6E, iron = 0x4A4744, rust = 0x7A5440, moss = 0x5F7340, ivy = 0x486B38, leaf = 0x86A354, stone = 0x8A8C88; uint pane = lit ? 0xFFF3CCu : 0x8C9FA6u, deep = lit ? 0xFFB84Au : 0x35424Bu; float glow = lit ? 1 : 0;
+        // Foot: a ring of stones the ground has half taken back
+        for (int i = 0; i < 6; i++) { float a = i * 1.047f + .3f, r = .17f + .02f * (i % 3); b.Ball(V(MathF.Sin(a) * r, .035f, MathF.Cos(a) * r), V(.085f, .055f + .012f * (i % 2), .07f), i % 2 == 0 ? moss : stone, Dark(stone), Rot(0, i * 60), 0, 7, 4); }
+        b.Tube([V(0, 0, 0), V(.02f, .36f, 0), V(.075f, .74f, .01f), V(.155f, 1.04f, .02f)], .075f, .050f, wood, pale, 0, 8); b.Bias = .02f; b.Ring(V(.045f, .55f, .005f), .066f, .014f, rust, Rot(0, 0, -8), 0, 9, 3); b.Bias = 0;
+        // Head: tipped the way the post leans, under a hood too big for it
+        var o = V(.155f, 1.03f, .02f); var q = Rot(4, 0, -15); Vector3 At(float x, float y, float z) => o + Vector3.Transform(V(x, y, z), q);
+        b.Cap = .05f; b.Limb(At(0, 0, 0), At(0, .07f, 0), .05f, .125f, iron, rust, 0, 8); b.Ball(At(0, .195f, 0), V(.105f, .135f, .105f), pane, deep, q, glow, 10, 7); for (int i = 0; i < 4; i++) { float a = i * 1.571f + .785f, x = MathF.Sin(a), z = MathF.Cos(a); b.Tube([At(x * .115f, .06f, z * .115f), At(x * .130f, .19f, z * .130f), At(x * .110f, .33f, z * .110f)], .014f, .014f, iron, iron, 0, 4); }
+        b.Limb(At(0, .295f, 0), At(0, .335f, 0), .225f, .205f, Dark(iron, .8f), iron, 0, 8); b.Limb(At(0, .335f, 0), At(-.02f, .455f, 0), .205f, .055f, iron, rust, 0, 8); b.Cap = .7f; b.Ball(At(-.02f, .485f, 0), .034f, rust, null, 0, 7, 4);
+        // A crack across the front pane, and one strand of ivy that has got there first
+        b.Bias = .03f; if (!lit) b.Tube([At(-.05f, .285f, .085f), At(-.012f, .22f, .110f), At(-.035f, .17f, .108f), At(.02f, .10f, .085f)], .006f, .003f, 0xD5E0E2, 0xD5E0E2, 0, 4); b.Bias = 0;
+        Span<Vector3> vine = stackalloc Vector3[12]; for (int i = 0; i < 12; i++) { float t = i / 11f, a = t * 9.5f + .6f, y = t * 1.12f, lean = .155f * MathF.Pow(t, 1.7f), r = .092f - .022f * t + (t > .9f ? .07f : 0); vine[i] = V(lean + MathF.Sin(a) * r, y, .02f * t + MathF.Cos(a) * r); } b.Tube(vine, .018f, .008f, 0x4B4230, ivy, 0, 4);
+        for (int i = 0; i < 13; i++) { float t = i / 13f; var p = Vector3.Lerp(vine[(int)(t * 11)], vine[Math.Min(11, (int)(t * 11) + 1)], t * 11 % 1); float a = t * 9.5f + .6f + (i % 2 == 0 ? .5f : -.5f), s = .15f - .06f * t; var d = V(MathF.Sin(a), .35f - .5f * (i % 3) * .5f, MathF.Cos(a)); b.Leaf(p, p + d * s, V(MathF.Cos(a), .15f, -MathF.Sin(a)), s * .42f, ivy, leaf); }
+        b.Leaf(At(-.10f, .06f, .10f), At(-.03f, .20f, .135f), V(1, 0, 0), .045f, ivy, leaf); b.Leaf(At(.10f, .33f, .19f), At(.13f, .20f, .22f), V(1, 0, .2f), .045f, ivy, leaf);
+        // Long grass, and two toadstools with no idea what it was for
+        for (int i = 0; i < 9; i++) { float a = i * .698f + .2f, h = .20f + .07f * (i * 5 % 4); var p = V(MathF.Sin(a) * .20f, 0, MathF.Cos(a) * .20f); b.Leaf(p, p + V(MathF.Sin(a) * .13f, h, MathF.Cos(a) * .13f), V(MathF.Cos(a), 0, -MathF.Sin(a)), .024f, Dark(moss), 0x9DB062); }
+        foreach (var (x, z, h) in new[] { (-.17f, .19f, .13f), (-.09f, .25f, .08f) }) { b.Limb(V(x, 0, z), V(x, h, z), .018f, .015f, 0xD9CFBA, null, 0, 5); b.Ball(V(x, h, z), V(.05f, .032f, .05f), 0xA8705A, 0xE6D8C0, null, 0, 7, 4); }
     }
 }

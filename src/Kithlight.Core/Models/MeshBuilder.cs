@@ -5,7 +5,8 @@ public enum Anim { None, Body, Leg, Head, Tail, WingL, WingR, Orbit, Wave, Hover
 public struct Part { public int Parent; public Vector3 Pivot; public Anim Anim; public float Amp, Phase; }
 public struct Vtx { public Vector3 P, N, C; public float Glow, Bias; public int Part; }
 public sealed class KithMesh { public required Vtx[] V; public required ushort[] I; public required Part[] Parts; public float Height; public float Hover; /// <summary>How high the face is, for a portrait of somebody tall. 0 shows all of them.</summary>
-    public float Face; }
+    public float Face; /// <summary>A thing that never moves, not even to breathe.</summary>
+    public bool Still; }
 
 /// <summary>Sculpts models out of simple rounded and faceted shapes. Feet at y=0, facing +Z, sizes in yalms.</summary>
 public sealed class MeshBuilder

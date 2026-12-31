@@ -16,9 +16,9 @@ void Sheet(string name, int cols, List<(int id, float yaw, KithPose pose, bool p
 }
 var rest = new KithPose { Time = 1.1f };
 // The people of the story beside Tallow and a rival, all at one scale: front, turned, side, back, as a 60 pixel shape, and in the talk window.
-var cast = new[] { 100, 112, 140, 141, 142, 143 };
-void People(string name, (float Yaw, float Time)[] rows, bool extras)
+void People(string name, (float Yaw, float Time)[] rows, bool extras, int[]? who = null)
 {
+    var cast = who ?? new[] { 100, 112, 140, 141, 142, 143 };
     const int W = 300, H = 380; int hs = rows.Length * H; var r = new Raster(cast.Length * W * SS, (hs + (extras ? 110 + 260 : 0)) * SS); r.Fill((x, y) => y < hs * SS ? new Vector3(.62f, .74f, .80f) * (1.05f - y % (H * SS) / (float)(H * SS) * .25f) : y < (hs + 110) * SS ? new Vector3(.75f, .78f, .72f) : new Vector3(.12f, .13f, .20f)); var fr = new MeshFrame();
     void Draw(int id, float x, float y, float w, float h, Vector3 cam, Vector3 aim, float fov, float yaw, float time, bool flat)
     {
@@ -35,7 +35,8 @@ void People(string name, (float Yaw, float Time)[] rows, bool extras)
 }
 People("models_story.png", [(0, 0), (.6f, 0), (1.57f, 0), (3.14f, 0)], true);
 People("models_story_habits.png", [(.5f, 1.25f), (.3f, 2.35f), (.5f, 4.4f), (-1.57f, .1f)], false);
-Console.WriteLine(string.Join(", ", cast.Select(i => $"{i}: {KithModels.Get(i).V.Length}v {KithModels.Get(i).I.Length / 3}t {KithModels.Get(i).Height:0.00}y")));
+People("models_lamp.png", [(0, 0), (.6f, 1), (1.57f, 2), (3.14f, 3), (4.7f, 4)], true, [100, 144, 145, 142]);
+Console.WriteLine(string.Join(", ", Enumerable.Range(140, 6).Prepend(112).Prepend(100).Select(i => $"{i}: {KithModels.Get(i).V.Length}v {KithModels.Get(i).I.Length / 3}t {KithModels.Get(i).Height:0.00}y")));
 if (args.Contains("story")) return;
 Sheet("models_all.png", 6, Enumerable.Range(1, 24).Select(i => (i, .55f, rest, false, false)).ToList());
 Sheet("models_new.png", 6, Enumerable.Range(25, 12).Select(i => (i, .55f, rest, false, false)).ToList());

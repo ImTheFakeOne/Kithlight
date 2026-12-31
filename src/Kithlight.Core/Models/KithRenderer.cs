@@ -24,6 +24,7 @@ public static class KithRenderer
         float bob = m.Hover > 0 ? S(t * 1.7f) * .04f * h + .02f * h : MathF.Abs(S(stride)) * .035f * h * walk, lunge = S(p.Attack * MathF.PI);
         var root = Matrix4x4.CreateScale(1 + .012f * S(t * 2.2f), 1 - .012f * S(t * 2.2f) + p.Hurt * -.10f, 1 + .012f * S(t * 2.2f)) * Matrix4x4.CreateRotationX(lunge * .22f - p.Hurt * .20f) * Matrix4x4.CreateRotationZ(p.Faint * 1.35f + p.Hurt * S(t * 55) * .06f)
             * Matrix4x4.CreateTranslation(0, bob * (1 - p.Faint) + p.Faint * .10f * h - (m.Hover > 0 ? p.Faint * m.Hover : 0), lunge * .75f * MathF.Max(h, .8f) - p.Hurt * .15f * h);
+        if (m.Still) { into[..m.Parts.Length].Fill(world); return; }
         for (int i = 0; i < m.Parts.Length; i++)
         {
             var a = m.Parts[i]; float w = a.Amp, ph = a.Phase; var r = a.Anim switch
