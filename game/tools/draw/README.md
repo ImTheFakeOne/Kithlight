@@ -16,6 +16,7 @@ python3 keeper.py show /tmp/me/c.png body=f2 outfit=1 face=se anim=walk     # si
 python3 keeper.py show /tmp/me/d.png body=m2 outfit=1,2,3 face=s black=1    # only the outlines
 python3 keeper.py show /tmp/me/e.png hair=3 beard=5 zoom=6
 python3 keeper.py body /tmp/me/f.png body=f2 outfit=1 face=s                # one see-through picture at 1x, bald
+python3 keeper.py bake /tmp/me body=f2 outfit=1                              # the game sheet; its atlas entry is printed
 ```
 
 ## Units and frames

@@ -66,9 +66,9 @@ def boot(b, g, side, stuff="boot", top=.3, cuff="leather"):
         foot.shape([(x - 1.35 * z, y - 1.2), (x + 1.35 * z, y - 1.2), (x + w, y + t - 1.4), (x + w - .25, y + t, 1), (x - w + .25, y + t, 1), (x - w, y + t - 1.4)], 1.9, .95)
         if not n: foot.fold([(x - 1.6, y + t - 1.9), (x, y + t - 2.4), (x + 1.6, y + t - 1.9)], .3, -.3, 0)
     else:                                              # in profile: heel, instep and a round toe on a flat sole
-        F = lambda u, v: g.at(l["f"] + z * (u * c - v * q), l["s"], l["h"] + u * q + v * c); u = 1. if face == "e" else 1.12
-        foot.tube([F(-.7, 1.2), F(-.4, -.8), F(1.2 * u, -1.0), F(3.4 * u, -1.35)], [1.5 * z, 1.75 * z, 1.55 * z, 1.25 * z]); foot.tube([F(.1, .6), F(1.8 * u, -.6)], [1.5 * z, 1.4 * z])
-        foot.shape([(*F(-2.0, -1.6), 1), (*F(-1.9, -2.6), 1), (*F(.2, -2.6), 1), (*F(.7, -2.3), 1), (*F(1.6, -2.6), 1), (*F(4.3 * u, -2.55), 1), F(4.6 * u, -1.8), (*F(3.6 * u, -1.2), 1)], 1, .6)
+        F = lambda u, v: g.at(l["f"] + z * (u * c - v * q), l["s"], l["h"] + u * q + v * c); e = face == "e"
+        foot.tube([F(-.7, 1.2), F(-.4, -.8), F(1.2, -1.0), F(3.4 if e else 3.0, -1.35 if e else -.9)], [1.5 * z, 1.75 * z, 1.6 * z, 1.25 * z if e else 1.5 * z]); foot.tube([F(.1, .6), F(1.8, -.6)], [1.5 * z, 1.4 * z])
+        if e: foot.shape([(*F(-2.0, -1.6), 1), (*F(-1.9, -2.6), 1), (*F(.2, -2.6), 1), (*F(.7, -2.3), 1), (*F(1.6, -2.6), 1), (*F(4.3, -2.55), 1), F(4.6, -1.8), (*F(3.6, -1.2), 1)], 1, .6)
     shaft = Form(stuff, bias=dim, line=0, shade=0).tube([m0, m1, A], [2.25 * r, 2.1 * r, 1.5 * r]).fold([(A[0] - 2, A[1] - 1.9), (A[0] + 1.6, A[1] - 1.2)], .5, -.3)
     if face in ("n", "ne"): b.lay(foot); b.lay(shaft)
     else: b.lay(shaft); foot.line = .12; foot.shade = 0; b.lay(foot)
@@ -160,7 +160,7 @@ def bake(folder, body="m2", outfit="1"):
     for a, n in FRAMES.items():
         anims[a] = dict(row=row, frames=n, fps=3.5 if a == "idle" else 9, loop=True); pts[a] = []
         for f in FACES:
-            for i in range(n): im.paste(fr[a, f, i].crop((CX - m, y0, CX + m, y1)), (i * w, row * h)); ox, oy = head[a, f, i]; pts[a].append([int(m + ox * S), int(GY - 98 + oy * S - y0)])
+            for i in range(n): im.paste(fr[a, f, i].crop((CX - m, y0, CX + m, y1)), (i * w, row * h)); ox, oy = head[a, f, i]; pts[a].append([int(m + ox * S), int(GY - 94 + oy * S - y0)])
             row += 1
     im.save(f"{folder}/keeper-{name}.png", optimize=True); import json; print(json.dumps({f"keeper/{name}": dict(image=f"art/keeper-{name}.png", w=w, h=h, foot=[m, GY - y0], dense=2, faces=5, anims=anims, head=pts)}))
 def body_picture(g, o): return body(g, outfit(o)).done()
