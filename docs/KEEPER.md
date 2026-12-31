@@ -23,3 +23,24 @@ Look: docs/CHARACTERS.md, section "finer". One method for all: hero's shaded for
 ## Who
 hero: bodies, heads, movement, the tool that joins parts, outfit 1. sprites: outfits 2 to 5. tailor: outfits 6 to 10. barber: hair and facial hair. faces: portraits. creator: the page and the joining and colouring in the game.
 Each works in his own files under game/tools/draw/ (`outfit_<n>.py`, `hair.py`, `beard.py`) so nothing collides; hero owns form.py and keeper.py.
+
+## The files, exactly (creator)
+The game takes whatever is in `art/atlas.json` under these names. A real sheet replaces its stand-in by being there; nothing in the code changes. What is missing is not offered. `node game/tests/keeper.mjs` checks every sheet, and says what is wrong with it.
+
+**Colours:** `game/art/keeper.json`, written by `game/tools/keeper/colours.py`. Draw with `base` and with fixed colours of your own that are not in `base`. Every pixel is fully opaque or fully empty. Eyebrows are `hair`, stubble is `beard`, the iris is `eyes`.
+
+| Atlas name | How many | Frames |
+| --- | --- | --- |
+| `keeper/<m1 m2 m3 f1 f2 f3>-<1..10>` | 60 | `faces: 5`, `dense: 2`, `foot: [x, y]`, `head`, `anims`: idle 4, walk 6, run 6, hold 4, throw 4, sit 4, talk 2, as `folk/keeper` has them |
+| `keeper/hair-<1..10>-<m f>`, `keeper/beard-<1..10>-<m f>` | 40 | `faces: 5`, `dense: 2`, `head`, `anims`: `rest` and, if it moves, `sway`; `under` for the layer behind the body |
+| `portrait/keeper-head-<m f>` | 2 | 128x128, one row, `moods` as today: plain, glad, sad, cross |
+| `portrait/keeper-hair-<1..10>-<m f>`, `portrait/keeper-beard-<1..10>-<m f>`, `portrait/keeper-collar-<1..10>-<m f>` | 60 | 128x128, already in their place on the picture; one frame, or one for each mood; `under` for a layer behind the head |
+
+- Rows are as everywhere: the row of an animation, then s, se, e, ne, n. West is mirrored.
+- `head` of a body: `{ "idle": [ [[x, y], one for each frame], one list for each face ], "walk": ... }`, in pixels from the frame's own corner. An animation that shares its rows with another may leave it out if that one has it.
+- `head` of a hair or beard: `[x, y]`, the pixel of its own frame that lies on the head point of the body.
+- `under: n` means that the same frames, n rows further down, are the layer behind the body. Without it there is none.
+- `rest` is shown while standing, sitting and talking, `sway` while walking, running and throwing. Their frames are spread over those of the body. An animation with the body's own name (`walk`) comes before both.
+- A collar or beard that suits both may leave out `-m` and `-f`.
+- Keep body frames at most 116 high: 35 rows of them have to fit in a picture 4096 high, the most that some phones can take.
+- Order: hair under, body with outfit, beard, hair over. In a portrait: hair under, collar under, head, collar, beard, hair over.
