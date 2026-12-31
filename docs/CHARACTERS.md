@@ -26,3 +26,13 @@ Creatures, not plush toys. Same species, names, elements and numbers.
 
 ## Portraits
 Painted pixel busts with the same faces: strong side light, planes of the face, small eyes, dark ground.
+
+## Second word from the director (31 December, 13:07): finer
+"i want the characters more refined i like the seccond new insect style its not overly pixerlated as for the faces we need to work further on that and for the characters even further"
+
+The second insect is Kilnox (kith 2) of the first look: broad calm planes, soft steps between tones, light that wraps round the form, a clean edge, detail only where it matters. That is now the measure for everything alive.
+- **Double detail.** Figures are drawn at 48 pixels to a world unit instead of 24: a grown Keeper is 92 to 100 pixels tall and stands as big on the screen as before. Kith the same way: twice the pixels, same size on screen. In atlas.json such a sheet says `"dense": 2`. Portraits are 128x128 and are shown as big as today's 64.
+- **Smooth, not blocky.** 7 to 9 tones a ramp with small hue shifts; tones follow the form in long clean bands; hand-placed in-between pixels on curves (selective anti-aliasing inside the figure and along its outline where the outline is coloured), but never blur, half-transparent edges, noise or dither.
+- **Calm.** Big shapes first. No busy texture over a whole body; one or two places of fine detail (face, hands, buckle, pauldron edge, lantern) and rest elsewhere.
+- **Faces** are real, handsome or characterful faces: right skull, eye line, ears, cheekbones, lids, lips, stubble; hair in locks with a shine. Not a mask, not a mugshot: a spark of life and a mood.
+- The world keeps its look exactly.
