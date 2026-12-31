@@ -7,11 +7,12 @@ export class Bot {
   tick(n = 1) { for (let i = 0; i < n; i++) { this.steps++; this.game.tick(); if (this.steps % 4 === 0) this.game.draw(.5, STEP * 4); } }
   wait(s) { this.tick(Math.round(s * 60)); }
   press(n) { this.input.down(n); this.tick(); }
-  /** Taps through whatever is said, taking `answers` (by text or place) as questions come. */
-  through(most = 240) {
-    const g = this.game; let last = "", quiet = 0; for (let t = 0; t < most * 60; t++) { if (!g.busy && !g.windows.length) { if (++quiet > 4) return; this.tick(); continue; } quiet = 0; const w = g.windows.at(-1); if (w?.text && w.text !== last && w.view === "talk") { last = w.text; this.said.push((w.who ? w.who + ": " : "") + w.text); }
-      if (g.battle) { this.onBattle?.(); this.tick(); continue; } if (w?.asking && w.answer === undefined) { const a = this.answers[0]; let i = 0; if (a !== undefined) { i = typeof a === "number" ? a : w.items.findIndex(x => (x.text ?? "").includes(a)); if (i >= 0 && i < w.items.length) this.answers.shift(); else i = 0; } w.index = i; this.press("ok"); } else if (w?.ready || w?.view === "card" || w?.view === "talk") this.press("ok"); else this.tick(); if (this.game.stop) return; }
-    if (g.busy || g.windows.length) throw new Error("stuck in " + JSON.stringify(g.windows.map(w => [w.view, w.text])));
+  /** Taps through whatever is said and shown, taking `answers` (an answer's words, or a whole { do }) as questions come. on(page, data) may answer for itself. */
+  through(most = 300) {
+    const g = this.game; let quiet = 0; for (let t = 0; t < most * 60; t++) {
+      if (!g.busy && !g.pages.size) { if (++quiet > 4) return; this.tick(); continue; } quiet = 0; const p = [...g.pages.values()].at(-1); if (g.battle || !p || p.done) { this.onBattle?.(g); this.tick(); continue; } p.done = true; const d = p.data; if (p.page === "talk") this.said.push((d.who ? d.who + ": " : "") + d.text);
+      const own = this.on?.(p.page, d); if (own) p.act(own); else if (this.answers[0]?.do && p.page !== "talk") p.act(this.answers.shift()); else if (p.page === "talk" && d.choices) { const a = this.answers[0], i = typeof a === "string" ? d.choices.findIndex(c => c.text.includes(a)) : -1; if (i >= 0) this.answers.shift(); p.act({ do: "choice", index: Math.max(0, i) }); } else p.act({ title: { do: "new" }, maker: { do: "done", name: "Robin" }, talk: { do: "next" }, card: { do: "next" }, learn: { do: "keep" } }[p.page] ?? { do: "close" }); this.tick();
+    } throw new Error("stuck in " + [...g.pages.keys()]);
   }
   way(x, z, avoid) { const gr = this.game.ground, w = gr.walk, m = this.game.map, p = this.game.player, s = w.at(Math.floor(p.x), Math.floor(p.z)), goal = w.at(Math.floor(x), Math.floor(z)), from = new Int32Array(m.w * m.h).fill(-1), q = [s]; from[s] = s; const people = new Set(this.game.people.all.filter(a => !a.def.walk).map(a => w.at(Math.floor(a.x), Math.floor(a.z)))); for (let i = 0; i < q.length && from[goal] < 0; i++) { const X = q[i] % m.w, Z = (q[i] - X) / m.w; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (w.step(X, Z, a, b)) { const n = w.at(X + a, Z + b); if (from[n] >= 0 || people.has(n) && n !== goal || avoid?.(X + a + .5, Z + b + .5)) continue; from[n] = q[i]; q.push(n); } } if (from[goal] < 0) return null; const l = []; for (let c = goal; c !== s; c = from[c]) l.unshift([c % m.w + .5, Math.floor(c / m.w) + .5]); return l; }
   /** Walks there. Stops early if `until()` is true or something begins. Gives whether it got there. */
