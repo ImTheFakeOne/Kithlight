@@ -87,7 +87,7 @@ static class People
     static uint Lift(uint c) { uint C(int i) => (uint)Math.Min(255, (c >> i & 255) * 1.12f + 22) << i; return C(16) | C(8) | C(0); }
     static void Lantern(MeshBuilder b, int part, Vector3 at, float k)
     {
-        b.Part(part, at, Anim.Swing, 1.6f); var o = at - V(0, .20f * k, 0); b.Bias = .05f; b.Ring(at - V(0, .045f * k, 0), .055f * k, .016f * k, 0x8A5A2C, Rot(90), 0, 10, 4); b.Limb(o + V(0, .065f, 0) * k, o + V(0, .115f, 0) * k, .092f * k, .040f * k, 0xC98F36, null, 0, 8); b.Bias = .07f; b.Ball(o, V(.088f, .088f, .088f) * k, 0xFFE88C, 0xFFBD4A, null, 1, 10, 6); b.Bias = .05f; b.Limb(o - V(0, .105f, 0) * k, o - V(0, .075f, 0) * k, .085f * k, .088f * k, 0xC98F36, null, 0, 8);
+        b.Part(part, at, Anim.Swing, 1.6f); var o = at - V(0, .20f * k, 0); b.Bias = .05f; b.Ring(at - V(0, .045f * k, 0), .055f * k, .016f * k, 0x8A5A2C, Rot(90), 0, 10, 4); b.Limb(o + V(0, .065f, 0) * k, o + V(0, .115f, 0) * k, .092f * k, .040f * k, 0xC98F36, null, 0, 8); b.Bias = .07f; b.Ball(o, V(.092f, .092f, .092f) * k, 0xFFF7D6, 0xFFE88C, null, 1, 10, 6); b.Bias = .05f; b.Limb(o - V(0, .105f, 0) * k, o - V(0, .075f, 0) * k, .085f * k, .088f * k, 0xC98F36, null, 0, 8);
         if (k > 1.5f) for (int i = 0; i < 6; i++) { b.Bias = .10f; b.Tube([o + D(i * 60 + 30, .085f * k, -.08f * k), o + D(i * 60 + 30, .100f * k), o + D(i * 60 + 30, .085f * k, .08f * k)], .013f * k, .013f * k, 0xC98F36, 0xC98F36, 0, 4); } b.Bias = 0;
     }
     static void Hair(MeshBuilder b, int head, Vector3 c, Vector3 r, Who w)
