@@ -1,0 +1,37 @@
+"""Reverowl: tall, thin and far too calm. It remembers tomorrow. Long ragged crest feathers lie back from its brow like horns and lift when it thinks, three pearls wake on its brow, and its wings hang like a coat."""
+from musette import *
+def reverowl(pose='idle', t=0.):
+    b = Body(); w = 2 * np.pi * t; k = int(t * 4 + .01); s1 = np.sin(w); idle, fly = pose == 'idle', pose == 'walk' or (pose == 'attack' and k > 0); lie = pose == 'sleep' or (pose == 'faint' and k > 0); at = k if pose == 'attack' else -1
+    G = {'walk': 8.5 - 1.3 * np.sin(2 * w - .4), 'attack': [0, 7.5, 5.0, 1.2][k]}.get(pose, 0); Z = {'attack': [-2, -4, 8.5, 4][k], 'hurt': -3}.get(pose, 0); lean = {'walk': .66, 'attack': [-.12, -.38, .50, .2][k], 'hurt': -.2, 'faint': [.12, .5, .95, 1.12][k], 'sleep': .12}.get(pose, .06 + .02 * s1); sink = {'sleep': 5.0, 'faint': [1.5, 5, 7.6, 8.4][k], 'hurt': 1.6, 'attack': [2.8, 0, 0, 0][k]}.get(pose, 0); br = s1 * (idle or pose == 'sleep')
+    P = turned((0, 11 + G, Z), lean); p = lambda x, y, z: P(x, y + G - sink, z + Z)
+    def breast(q):
+        a = np.abs(q['v'] - .5); front = a < .19 + .06 * np.sin(q['u'] * np.pi); r = q['u'] * 11; bar = front & (np.abs(np.modf(r)[0] - .5 + .30 * np.cos(q['v'] * 52)) < .19) & (q['u'] > .10) & (q['u'] < .82); return fur(18, 7, .03)(q), np.where(bar, DARK, np.where(front, CREAM, -1))
+    b.loft([p(0, 8.0, -3.4), p(0, 11.0, -1.6), p(0, 16.4, -.4), p(0, 22.4, .2), p(0, 27.4, .8), p(0, 30.4, 1.2)], [2.0, 5.2, 6.8 + br * .12, 6.9, 5.2, 4.0], [2.0, 4.6, 6.0 + br * .15, 6.0, 4.8, 3.8], 'rose', n=40, m=36, up=tuple(p(0, 0, 1) - p(0, 0, 0)), tex=breast, group='trunk')
+    for i in range(7): u = (i - 3) / 3; fan = 2.2 if fly else .9; lock(b, p(u * 1.8, 11, -4.4), p(u * 1.8 + u * fan * 2.2, 2.2 - (2.5 if fly else 0) + .6 * abs(u), -10.6 - (3.4 if fly else 0)), 1.6, 'rosedark' if i % 2 else 'rose', group=f'tl{i}', thick=.18, sag=.5, out=(0, 1, -.4), bias=-.03)
+    # the ruff: a collar of cream blades
+    for i in range(9): a = (i - 4) / 4 * 2.0; lock(b, p(np.sin(a) * 4.0, 29.0, 1.0 + np.cos(a) * 3.2), p(np.sin(a) * 7.0, 23.4 - 1.2 * np.cos(a), 1.0 + np.cos(a) * 5.8), 1.9, 'cream' if i % 2 == 0 else 'rose', group=f'ru{i % 2}', out=(np.sin(a), .1, np.cos(a)), sag=.7, bias=-.03)
+    tl = {'idle': [0, .06, .10, .04][k % 4], 'walk': .04 * s1, 'sleep': .12, 'attack': [.16, 0, 0, 0][k], 'hurt': -.2, 'faint': .24 * k / 3}[pose]; look = {'idle': [0, .28, .52, .30][k % 4]}.get(pose, 0); nod = {'attack': [.1, -.16, .08, 0][k], 'hurt': .15, 'sleep': .32, 'faint': [.1, .22, .28, .28][k]}.get(pose, 0) - .04; q0 = p(0, 33.0, 2.0 + 1.2 * lean); H = turned(q0 - [0, 2, 0], nod, look, tl); h = lambda x, y, z: H(*(q0 + V(x, y, z) * 1.06)); fw = tuple(h(0, 0, 1) - h(0, 0, 0)); off = lambda *o: h(*o) - h(0, 0, 0)
+    b.loft([h(0, -.2, -5.0), h(0, .4, -3.2), h(0, .5, -.4), h(0, .0, 2.4), h(0, -.4, 3.8)], [2.0, 4.8, 6.0, 5.2, 3.2], [1.9, 4.4, 5.2, 4.9, 3.5], 'rose', n=26, m=34, group='head', tex=fur(16, 4, .035), up=tuple(off(0, 1, 0)))
+    # the crest: ragged blades laid back over the nape, the outer ones long as horns
+    op = {'attack': [.7, 1.2, 1.1, .9][k], 'hurt': .3, 'sleep': .05, 'faint': .1, 'walk': .25}.get(pose, .45 + .22 * s1)
+    for i, (x, ln, wd) in enumerate(((0, 6.4, 1.3), (-1.3, 7.6, 1.35), (1.3, 7.2, 1.35), (-2.6, 10.6, 1.5), (2.6, 10.2, 1.5), (-3.8, 14.2, 1.7), (3.8, 14.8, 1.7), (-4.7, 8.4, 1.3), (4.7, 8.0, 1.3))):
+        fl = .35 * np.sin(w + i) * (idle or fly); up_ = .42 + .55 * op; d0 = h(x * .82, 4.9 - abs(x) * .55, -.6 - abs(x) * .1); d1 = d0 + off(x * .10 + np.sign(x) * ln * .16, ln * .42 * up_ * 1.3, -ln * .34); d2 = d0 + off(x * .22 + np.sign(x) * ln * (.34 + .10 * op) + fl, ln * up_, -ln * (.98 - .34 * op)); b.loft([d0, d1, d2], [wd * .75, wd, .08], [wd * .42, wd * .42, .08], ('rose', 'rosedark', 'rosedark', 'rose', 'rose', 'rosedark', 'rosedark', 'rose', 'rose')[i], n=16, m=14, up=tuple(off(0, .75, .66)), group=f'cr{i}', bias=.03, tex=(lambda q: (q['L'], np.where((q['u'] > .30) & (q['u'] < .82) & (np.abs(q['v'] - .5) < .085), CREAM, -1))) if i in (5, 6) else None)
+    for s in (-1, 1):
+        c = h(s * 2.4, -.3, 3.3); o = unit(off(s * .34, 0, 1)); side = unit(np.cross([0, 1, 0], o)); up = np.cross(o, side); X = np.linspace(-1, 1, 11); bow = np.sqrt(np.maximum(0, 1 - X**2))
+        b.loft([c + side * 3.6 * x - o * .55 for x in X], bow * 1.0, bow * 4.6, 'rosedark', n=16, m=16, up=tuple(up), group='rim'); b.loft([c + side * 3.1 * x - o * .20 for x in X], bow * .95, bow * 4.0, 'cream', n=16, m=20, up=tuple(up), group='dish', tex=lambda q, c=c, side=side, up=up: q['L'] - .02 - .16 * smooth(-np.hypot((q['p'] - c) @ side, (q['p'] - c) @ up), -2.6, -1.3))
+        sh = 1. if lie else .5 if pose == 'hurt' else .26; ec = c - side * s * .30 + o * .35 + up * .15; eye(b, ec, 1.62, o, 'owleye', 'owlpit', lid='cream', tilt=-s * .30, shut=sh)
+        if sh < .7: b.ball(ec + o * 1.05, [.50, .66, .5], 'owlpit')
+        lock(b, h(s * .4, .5, 5.0), h(s * 7.4, 5.0, .8), 1.25, 'cream', sag=.6, thick=.55, out=fw, group=f'brow{s}', bias=.04); lock(b, h(s * .6, -2.6, 4.8), h(s * 2.6, -7.0, 3.6), .95, 'cream', sag=.5, out=fw, group=f'chin{s}', bias=-.04)
+        if fly:
+            beat = np.sin(2 * w) * .75 + .18 if at < 0 else [0, 1.0, -.5, .5][k]; n0 = len(b.v); sh_ = p(s * 5.6, 26.0, -.4); wing(b, s, sh_, None, None, 1, beat, .8 + .8 * (beat < 0))
+            for Q in b.v[n0:]: Q[:, :3] = sh_ + (Q[:, :3] - sh_) * 1.42
+        else:                                                  # folded: a long coat of feathers to the ground
+            sp = {'hurt': 2.0, 'faint': .8 * k, 'attack': 1.6}.get(pose, .25 * max(0, br)); b.loft([p(s * 5.2, 28.0, .6), p(s * (7.8 + sp), 23.6, .4), p(s * (8.2 + sp * 1.3), 16.6, -1.4), p(s * (6.4 + sp * 1.4), 9.6, -4.8)], [1.8, 3.2, 3.2, 1.0], [1.2, 1.9, 1.7, .5], 'rose', n=26, m=18, up=tuple(p(s, .2, 0) - p(0, 0, 0)), group=f'w{s}')
+            for row, (y0, z0, ln, m) in enumerate(((21.0, 2.8, 7.4, 'rose'), (15.6, 1.6, 11.6, 'rosedark'))):
+                for i in range(6): z = z0 - i * 1.25; y = y0 - i * .55; e = p(s * (7.0 + sp * 1.5 - row * .8), y - ln - i * .35, z - 3.6 - row * 1.4); e[1] = max(e[1], .4); lock(b, p(s * (8.4 + sp), y, z), e, 1.55, m if i % 2 == row else 'cream' if row and i % 3 == 0 else 'rose', group=f'f{s}{row}{i}', sag=.55, thick=.26, out=p(s, 0, 0) - p(0, 0, 0), bias=.03 - .05 * row)
+        a = p(s * 3.0, 11.0, .8); f = V(s * 3.2, 0, 2.2 + Z) if not fly else p(s * 2.8, 3.4, -2.6 if pose == 'walk' else 6.8); f = f + V(0, .4 * np.sin(2 * w + s) * fly, 0); b.loft([a, a * .5 + f * .5 + [0, 1.0, .3], f + [0, 3.2, -.2]], [2.7, 2.0, 1.1], [2.9, 2.1, 1.1], 'cream', n=14, m=16, up=(0, 0, 1), group=f'lg{s}', bias=-.08); b.loft([f + [0, 3.6, -.2], f + [0, .9, 0]], [.85, .95], None, 'beak', n=8, m=10, bias=-.12)
+        for i in (-1, 0, 1): q = f + [0, .8, .3]; d = V(i * 1.5, 0, 3.0 - abs(i) * .6) if not fly else V(i * 1.2, -2.0, 1.8); b.horn([q, q + d * .65 + [0, .9, 0], q + d * 1.15 + [0, .3, 0], q + d * 1.5 + [0, -.6, 0]], [.82, .70, .52, .06], 'beak', n=10, m=9)
+    b.loft([h(0, 1.0, 4.5), h(0, .1, 5.9), h(0, -1.8, 6.3), h(0, -3.5, 5.0)], [.6, 1.05, .74, .06], [.55, .95, .7, .06], 'beak', n=16, m=12, up=fw)
+    think = {'idle': .35 + .45 * max(0, s1), 'attack': [.7, 1, 1, .5][k], 'walk': .4}.get(pose, .06)
+    for j, (x, y, z, r) in enumerate(((0, 4.3, 4.1, 1.15), (-1.9, 5.0, 3.2, .78), (1.9, 5.0, 3.2, .78))): b.ball(h(x, y, z), [r, r * 1.15, r * .8], 'pearl', bias=-.45 + .6 * think * (1 if j == 0 else .8))
+    return b
