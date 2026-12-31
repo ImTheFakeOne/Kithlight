@@ -25,10 +25,10 @@ void main(){
   });
   const m = new THREE.Mesh(terrain.pond, mat); m.frustumCulled = false; m.matrixAutoUpdate = false; return m;
 }
-/** The mirror: looks up the picture from a water pixel along the reflected ray. Only what is on the screen can be seen in it. */
+/** The mirror: looks up the picture from a water pixel along the reflected ray. Only what is on the screen can be seen in it. Figures have a picture of their own, and stand in front of the world's. */
 export const MIRROR = `
 vec4 mirror(ivec2 at, vec3 P, float jig){
   ivec2 q=at; q.x+=int(floor(sin(floor(P.z*24.)*.9+floor(time*6.)*.8)*1.4*(.4+jig)));
-  for(int i=1;i<=STEPS;i++){ float t=float(i)*GAP; ivec2 s=q+ivec2(0,int(48.*t)); if(s.y>=int(full.y)) break; vec4 k=texelFetch(gShape,s,0); float kind=floor(k.a*8.+.5); if(kind<.5||kind==3.) continue; float y=heightOf(s); if(y>P.y+t-GAP*.9-.05&&y<P.y+t+GAP*1.6+.05&&y>P.y+.12) return vec4(texelFetch(gColour,s,0).rgb,1.); }
+  for(int i=1;i<=STEPS;i++){ float t=float(i)*GAP; ivec2 s=q+ivec2(0,int(48.*t)); if(s.y>=int(full.y)) break; vec4 k=texelFetch(gShape,s,0); bool who=false; if(figures>.5){ vec4 g=texelFetch(fShape,s*int(fine),0); if(g.a>.05){ k=g; who=true; } } float kind=floor(k.a*8.+.5); if(kind<.5||kind==3.) continue; float y=who?heightOfFigure(s):heightOf(s); if(y>P.y+t-GAP*.9-.05&&y<P.y+t+GAP*1.6+.05&&y>P.y+.12) return vec4(who?texelFetch(fColour,s*int(fine),0).rgb:texelFetch(gColour,s,0).rgb,1.); }
   return vec4(0.);
 }`;

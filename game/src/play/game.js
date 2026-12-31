@@ -25,7 +25,7 @@ export class Game {
   /** A line at the top of the screen for a few seconds: { kind, title, text }. */
   note(n) { this.ui.note(n); }
   /** Where somebody's head is in the small picture. */
-  spot(a) { const e = this.engine, q = e.project(a.x, e.heightAt(a.x, a.z) + (a.stand ? 1 : 1.8), a.z); return { x: q.x, y: q.y }; }
+  spot(a) { const e = this.engine, q = e.project(a.x, e.heightAt(a.x, a.z) + (a.stand ? 1 : Math.max(1.8, a.sprite?.tall ?? 0)), a.z); return { x: q.x, y: q.y }; }
   volume() { this.audio.volume({ music: this.settings.music / 10, effects: this.settings.effects / 10, ambience: this.settings.effects / 10 }); }
   /** Something is happening that takes the buttons away until it's over. */
   run(gen, then) { this.routine = new Routine(gen, then); return this.routine; }
@@ -135,6 +135,6 @@ export class Game {
   /** What lies over the world while you walk. */
   hud() {
     if (this.mode !== "walk" || !this.player || this.battle) return { tracker: null, area: null, prompt: null, watch: null, touch: false, dark: this.dark }; const free = !this.busy && !this.pages.size, e = this.engine, t = free ? this.facing : null, w = this.watching, at = (x, z, up) => { const q = e.project(x, e.heightAt(x, z) + up, z); return { x: q.x, y: q.y }; }, k = this.busy && !this.pages.size || free ? this.quests.tracker() : null; let dir; if (k?.map === this.map.id && k.x !== undefined) dir = Math.atan2(k.z - this.player.z, k.x - this.player.x);
-    return { tracker: k && { quest: k.quest, text: k.text, dir, hints: this.quests.hints() }, area: { name: this.map.name, sub: "" }, prompt: t ? { ...at(t.x, t.z, t.a ? t.a.stand ? 1.2 : 1.95 : 1.1), text: t.say ?? "", key: this.key("ok") } : null, watch: w ? { ...at(w.x, w.z, 1.5), part: w.part } : null, glimmer: this.save.glimmer, hour: this.hour, touch: free && this.input.touch.on, stick: this.input.touch.stick, dark: this.dark };
+    return { tracker: k && { quest: k.quest, text: k.text, dir, hints: this.quests.hints() }, area: { name: this.map.name, sub: "" }, prompt: t ? { ...at(t.x, t.z, t.a ? t.a.stand ? 1.2 : Math.max(1.95, (t.a.sprite?.tall ?? 0) + .1) : 1.1), text: t.say ?? "", key: this.key("ok") } : null, watch: w ? { ...at(w.x, w.z, 1.5), part: w.part } : null, glimmer: this.save.glimmer, hour: this.hour, touch: free && this.input.touch.on, stick: this.input.touch.stick, dark: this.dark };
   }
 }
