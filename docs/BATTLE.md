@@ -25,6 +25,8 @@ The director's brief (0.4.0): **combat works like Temtem; capturing, levelling, 
 - **Hits grow after turn 30**, a tenth more each turn (`LongBattle`), so no battle can go on for ever. Duels end before it starts.
 - **Rivals and Elders slip up** now and then; duels don't. With no luck in a fight, a flawless Elder would beat the same team the same way every time. An even team wins about six in ten.
 - **Elders** never Fade, and get half as much from healing. There is only one of them, so a short count would settle it, and healing made them last twenty turns.
+- **Elders are fair to whoever just follows the story.** Four kith at the levels they arrive with (11, 17, 26, 31, 34, 39, 43, 47), no items: about four first tries in five won, at least half with the least suited starter. `tests/ElderTest` measures it with kith really met on the way, and prints how many wins a level takes nearby.
+- **An Elder holds back after beating you** (`Mercy`): she hits 7% softer for each loss to her, 35% at most, and says so (`Zones.Comforts`). With no luck in a fight, a team that loses once would go on losing: before this, 17 in 100 teams with the water starter lost to Oldmother Bramble six times running, and now 2. She stays as hard to wear out. The count is in the save (`ElderLosses`).
 - **Ice kith can't be Chilled**, since ours have an element for it. **Frozen always lasts 2 turns**, or one move could shut down a whole side.
 - **Running away** always works for the quicker side, and never fails twice. A failed escape is only a delay.
 - **One trait per family**, no held gear, and up to six kith in a duel with no bans: enough to choose from for now.

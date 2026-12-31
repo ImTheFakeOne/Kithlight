@@ -44,6 +44,8 @@ public sealed class SaveData
     [JsonConverter(typeof(KithListConverter))] public List<Kith> Team { get; set; } = new(); [JsonConverter(typeof(KithListConverter))] public List<Kith> Den { get; set; } = new();
     /// <summary>From before 0.4. Turned into paper lanterns when a save is opened.</summary>
     public int Oil { get; set; } public int Glimmer { get; set; } = 200; public Dictionary<string, int> Items { get; set; } = new() { ["salve"] = 3, ["paper"] = 10 };
+    /// <summary>How often each Elder, by index, has beaten this Keeper. They hold back a little more each time (BattleEngine.Mercy).</summary>
+    public Dictionary<int, int> ElderLosses { get; set; } = new();
     public int Sigils { get; set; } public HashSet<int> Seen { get; set; } = new(); public HashSet<int> Befriended { get; set; } = new(); public HashSet<int> PrismaticSeen { get; set; } = new();
     public int BattlesWon { get; set; } public int RivalsBeaten { get; set; } public int DuelsWon { get; set; } public bool Started { get; set; }
     /// <summary>Rivals beaten and pickups taken recently, with the time they can be forgotten.</summary>
@@ -148,7 +150,7 @@ public static class SaveStore
     }
     static SaveData Repair(SaveData d)
     {
-        d.Team ??= new(); d.Den ??= new(); d.Items ??= new(); d.Seen ??= new(); d.Befriended ??= new(); d.PrismaticSeen ??= new(); d.Done ??= new(); d.Tips ??= new(); d.Keeper ??= ""; d.Trades ??= new(); d.Trades.Repair();
+        d.Team ??= new(); d.Den ??= new(); d.Items ??= new(); d.Seen ??= new(); d.Befriended ??= new(); d.PrismaticSeen ??= new(); d.Done ??= new(); d.Tips ??= new(); d.ElderLosses ??= new(); foreach (int e in d.ElderLosses.Keys.ToList()) if (e is < 0 or > 7) d.ElderLosses.Remove(e); else d.ElderLosses[e] = Math.Clamp(d.ElderLosses[e], 0, 99); d.Keeper ??= ""; d.Trades ??= new(); d.Trades.Repair();
         for (int i = d.Strays.Count - 1; i >= 0; i--) try { if (d.Strays[i].Deserialize<Kith>(Opt) is { } k && GameData.SpeciesExists(k.Species)) { d.Den.Add(k); d.Strays.RemoveAt(i); } } catch (Exception e) when (e is JsonException or InvalidOperationException) { }
         // Before 0.4 everyone shared one xp curve. Keep how far along each was to its next level.
         bool old = d.Version < 3; if (old) foreach (var k in d.Team.Concat(d.Den)) if (k.Level is >= 1 and < BattleRules.MaxLevel) { static double was(double n) => n <= 1 ? 0 : .3 * n * n * n + 9 * n * n; double part = Math.Clamp((k.Xp - was(k.Level)) / (was(k.Level + 1) - was(k.Level)), 0, .99); int from = KithFactory.XpForLevel(k.Species, k.Level); k.Xp = from + (int)(part * (KithFactory.XpForLevel(k.Species, k.Level + 1) - from)); }

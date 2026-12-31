@@ -79,6 +79,14 @@ public static class Zones
         "Oh, well shone! I shall rise a little early tomorrow, just to tell someone.", "Beaten, and in my own snow. Please don't mention it to the snow.",
         "Right on time after all! The wind owes me a fish.", "You kept your light, and I am not even hungry. How strange. How nice.",
     ];
+    /// <summary>What each Elder says to a Keeper it has just beaten, in the same order. It will hold back a little next time, and says so.</summary>
+    public static readonly IReadOnlyList<string> Comforts =
+    [
+        "You're wearing more of my leaves than I am. Rest, and I'll keep my thorns in a little.", "Sit, get warm, and rest your kith. I shall bank my fire a little for next time.",
+        "The case is adjourned, not closed. Rest, and I shall argue more gently.", "The tide goes out as well as in. Rest, and come back when I am lower.",
+        "Every morning gets another go. Rest, and I'll shine a little softer.", "You're cold. Go and get warm, and I shall put a claw away.",
+        "Too early! Or too late. Rest, and I'll ask the wind to blow a little less.", "You dropped some light. I saved it for you. Rest, and I'll take smaller bites.",
+    ];
     public static ElderInfo? ElderIn(uint territory) => Elders.FirstOrDefault(e => e.Territory == territory);
 }
 

@@ -74,10 +74,11 @@ public static class KithFactory
         return Math.Max(1, (int)(v * mod * (k.Elder ? ElderBoost(k.Species, s) : 1f)));
     }
     /// <summary>How much more an Elder has than others of its kind: Vigor, then what it hits with, then the rest. Set for each by playing them against teams that walked there,
-    /// so that a careless Keeper with only three kith gets past every one within a few tries.</summary>
+    /// so that whoever follows the story without stopping to train wins about two first tries in three (tests/ElderTest).</summary>
+    static readonly Dictionary<int, (float Vigor, float Strike, float Others)> elders = new() { [9] = (1.6f, 1.57f, 1.57f), [3] = (1.9f, 1.22f, 1.22f), [13] = (2.3f, 1.6f, 1.5f), [6] = (2.2f, 1.75f, 1.25f), [19] = (2.2f, 2.1f, 1.45f), [15] = (2.8f, 2.2f, 1.8f), [11] = (2.3f, 2f, 1.65f), [17] = (1.75f, 2f, 1.45f) };
     static float ElderBoost(int species, Stat s)
     {
-        var (vigor, strike, rest) = species switch { 9 => (1.6f, 1.57f, 1.57f), 3 => (1.9f, 1.22f, 1.22f), 13 => (2.8f, 2.2f, 1.56f), 6 => (2.1f, 1.55f, 1.2f), 19 => (1.9f, 1.7f, 1.3f), 15 => (1.85f, 1.6f, 1.6f), 11 => (1.85f, 1.5f, 1.5f), 17 => (1.65f, 1.9f, 1.45f), _ => (2f, 1.3f, 1.3f) };
+        var (vigor, strike, rest) = elders.GetValueOrDefault(species, (2f, 1.3f, 1.3f));
         return s switch { Stat.Vigor => vigor, Stat.Stamina => 1.8f, Stat.Might or Stat.Spirit => strike, _ => rest };
     }
     public static int MaxHp(Kith k) => GetStat(k, Stat.Vigor);
