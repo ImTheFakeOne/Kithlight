@@ -10,8 +10,10 @@ const FX = { Scorched: 'Fire', Blighted: 'Venom', Chilled: 'Ice', Frozen: 'Ice',
 class Fighter {
   constructor(stage, side, slot, view, home) {
     this.stage = stage; this.side = side; this.slot = slot; this.home = { ...home }; this.ox = this.oz = this.lift = 0; this.view = view; this.hp = view.hp; this.sta = view.stamina; this.to = { hp: view.hp, sta: view.stamina }; this.plate = 0; this.conds = view.conditions; this.chip = null;
-    this.sp = getSpecies(view.species); this.tall = 22 + this.sp.height * 17 + (this.sp.flies ? 4 : 0); this.sprite = stage.add({ sheet: 'kith/' + view.species, x: home.x, z: home.z, face: side ? 'sw' : 'e', anim: 'idle', glow: view.elder ? .35 : 0 }); this.where = () => this.spot(); this.body = { l: this.tall * .55, r: this.tall * .55, top: this.tall, low: 5 }; this.seat = null; this.sized = false;
+    this.sp = getSpecies(view.species); this.tall = 22 + this.sp.height * 17 + (this.sp.flies ? 4 : 0); this.sheet = 'kith/' + view.species; this.sprite = stage.add({ sheet: this.sheet, x: home.x, z: home.z, face: side ? 'sw' : 'e', anim: 'idle', glow: view.elder ? .35 : 0 }); this.where = () => this.spot(); this.body = { l: this.tall * .55, r: this.tall * .55, top: this.tall, low: 5 }; this.seat = null; this.sized = false;
   }
+  /** Is there a figure to see? No name tag without one. */
+  get seen() { return this.stage.engine.has?.(this.sheet) ?? true; }
   get x() { return this.home.x + this.ox; } get z() { return this.home.z + this.oz; }
   homeSpot() { const e = this.stage.engine, q = e.project(this.home.x, e.heightAt(this.home.x, this.home.z), this.home.z, {}); return q; }
   /** Its feet on the small picture, and half its height. */
@@ -81,6 +83,8 @@ export class Stage {
     const r = yield* this.finish(); yield* this.leave(); return r;
   }
   /** Until every bar has settled where the rules say it is. */
+  /** Waits until these sheets can be drawn, but never longer than so many seconds of the clock on the wall. */
+  *drawn(sheets, most) { const e = this.engine, here = () => artReady && sheets.every(n => e.has?.(n) ?? true); if (here()) return; e.want?.(sheets); const end = performance.now() + most * 1000; yield () => here() || performance.now() > end; }
   *steady() { yield () => this.out.every(f => f.hp === f.to.hp && f.sta === f.to.sta); this.check?.(this); }
   *shut_(dur, x = .5, y = .5) { this.iris.x = x; this.iris.y = y; yield* this.move(dur, t => { this.iris.r = 1 - t; }, 'both'); }
   *enter() {
@@ -88,7 +92,8 @@ export class Stage {
     this.audio.music(this.kind === 'wild' ? 'battle' : this.kind); const own = b.standing(0, 1) ? 2 : 1, foes = b.standing(1, 1) ? 2 : 1;
     this.ground = findGround(this.map, at, own, foes, { flags: this.flags, walk: this.walk, size: now, low: this.menu.height(now.w, now.h), crowd: this.others.filter(o => !o.wild) }); const g = this.ground;
     const p = e.project(at.x, e.heightAt(at.x, at.z) + .7, at.z, {}); // Everybody who may come out is fetched while the light closes in, so nobody arrives late.
-    const early = [...new Set([...b.teams[0], ...b.teams[1]].map(x => 'kith/' + x.k.species))].map(sheet => { const s = this.add({ sheet, x: at.x, z: at.z }); s.hidden = true; return s; }); yield .1; yield* this.shut_(.26, p.x / size.w, p.y / size.h); let left = 2; yield () => (left -= this.dt) < 0 || artReady && early.every(s => s.sheet?.ready !== undefined ? s.sheet.ready : typeof s.sheet === 'string' || s.sheet?.d === undefined); for (const s of early) this.drop(s);
+const first = [this.keeper, this.trainer && (this.trainer.sheet ?? 'folk/etta'), ...[0, 1].flatMap(t => [0, 1].filter(i => b.standing(t, i)).map(i => 'kith/' + b.view(t, i).species))].filter(Boolean), rest = [...b.teams[0], ...b.teams[1]].flatMap(x => [x.k.species, getSpecies(x.k.species).evolvesTo]).filter(Boolean).map(n => 'kith/' + n);
+    e.want?.(first); e.want?.(rest, true); yield .1; yield* this.shut_(.26, p.x / size.w, p.y / size.h); yield* this.drawn(first, 4);
     for (const q of this.hide) q.hidden = true; this.makeRoom(); if (zoom) { e.zoom?.(1); this.zoomed = 1; } this.aimCamera(now);
     this.me = { ...g.keeper, sprite: this.add({ sheet: this.keeper, x: g.keeper.x, z: g.keeper.z, face: 'e', anim: 'idle', main: true }) }; if (this.trainer) this.them = { ...g.rival, sprite: this.add({ sheet: this.trainer.sheet ?? 'folk/etta', x: g.rival.x, z: g.rival.z, face: 'sw', anim: 'idle' }) };
     this.iris.x = .5; this.iris.y = .42; yield .05; this.tween(.34, t => { this.iris.r = t; }, 'both'); yield .12; this.tween(.3, t => { this.showPlates = t; });
@@ -135,7 +140,7 @@ export class Stage {
   *steps(list) {
     let last = 0; for (const [n, e] of list.entries()) {
       this.say(e.text); const old = this.fighter(e.side, e.slot), keeper = e.side ? this.them : this.me; if (old) { this.sides[e.side][e.slot] = null; const s = old.sprite; this.tween(.2, t => { s.alpha = 1 - t; s.z = old.z + (e.side ? -.5 : .5) * t; }, 'in', () => this.drop(s)); this.audio.play('Swap', { pan: this.pan(e.side) }); yield .16; }
-      const g = this.ground[e.side ? 'foe' : 'own'], home = g[e.slot] ?? { x: g[0].x + (e.side ? 2.4 : -2), z: g[0].z + 1.3 }, f = new Fighter(this, e.side, e.slot, e.view, home); this.sides[e.side][e.slot] = f; this.tween(.3, t => { f.plate = t; }); const no = e.view.species, wild = e.side === 1 && !this.them, L = f.tall / 26;
+      const g = this.ground[e.side ? 'foe' : 'own'], home = g[e.slot] ?? { x: g[0].x + (e.side ? 2.4 : -2), z: g[0].z + 1.3 }, sheet = 'kith/' + e.view.species; if (this.engine.has?.(sheet) === false) yield* this.drawn([sheet], 3); const f = new Fighter(this, e.side, e.slot, e.view, home); this.sides[e.side][e.slot] = f; this.tween(.3, t => { f.plate = t; }); const no = e.view.species, wild = e.side === 1 && !this.them, L = f.tall / 26;
       if (wild) { const elder = e.view.elder; f.sprite.alpha = elder ? 0 : 1; this.tween(.34, t => { f.lift = Math.sin(t * Math.PI) * .45; if (elder) f.sprite.alpha = t; }, 'line', () => { this.burst('dust', f, { count: 5 }, .05); if (elder) this.bump(3); }); if (elder) { this.fx.ringOut(f.where, WARM, 46, .7); this.shine(f, '#ffe88c', 1, 1.2, 7); } if (e.view.prismatic) this.fx.glow(f.where, TONES.Light, .9); last = elder ? .7 : .36; }
       else {
         const dx = (keeper?.x ?? home.x) - home.x, dz = (keeper?.z ?? home.z) - home.z, tone = e.side ? TONES.Mind : WARM; if (keeper) { keeper.sprite.play(e.side ? 'talk' : 'hold'); keeper.sprite.anim = 'idle'; }
@@ -226,14 +231,14 @@ export class Stage {
   *grow(x, renew) {
     let f = this.sides[0].find(q => q && this.battle.activeIndex(0, q.slot) === x.team); if (!f) { const slot = this.sides[0][0] ? this.ground.own[1] && !this.sides[0][1] ? 1 : -1 : 0; if (slot < 0) { this.audio.play('grow'); yield* this.tell(x.text, .9); return; } const v = { ...this.battle.view(0, 0) ?? {}, species: x.species.from, hp: 1, stamina: 1, conditions: [], teamIndex: -9 }; f = this.sides[0][slot] = new Fighter(this, 0, slot, v, this.ground.own[slot]); f.sprite.alpha = 0; yield* this.move(.2, t => { f.sprite.alpha = t; }); }
     this.audio.play('grow'); this.audio.duck(.5, 1.6); this.shine(f, '#fff7d6', 1.3, 1.8, 7); for (let k = 0; k < 7; k++) { f.sprite.flash = 1; this.fx.glow(f.where, WARM, .4); yield .16 - k * .015; f.sprite.flash = k < 6 ? 0 : 1; yield .1 - k * .012; }
-    f.sprite.setSheet?.('kith/' + x.species.to); f.sized = false; renew(x); f.sp = getSpecies(x.species.to); f.tall = 22 + f.sp.height * 17; this.fx.ringOut(f.where, WARM, 52, .7); this.burst('motes', f, { count: 30 }); this.engine.flash?.(.3, '#fff7d6'); this.bump(2); yield .12; this.engine.flash?.(0); yield* this.move(.25, t => { f.sprite.flash = 1 - t; }); this.audio.kith(x.species.to); f.sprite.play('attack'); yield* this.tell(x.text, 1.1);
+    if (this.engine.has?.('kith/' + x.species.to) === false) yield* this.drawn(['kith/' + x.species.to], 3); f.sheet = 'kith/' + x.species.to; f.sprite.setSheet?.(f.sheet); f.sized = false; renew(x); f.sp = getSpecies(x.species.to); f.tall = 22 + f.sp.height * 17; this.fx.ringOut(f.where, WARM, 52, .7); this.burst('motes', f, { count: 30 }); this.engine.flash?.(.3, '#fff7d6'); this.bump(2); yield .12; this.engine.flash?.(0); yield* this.move(.25, t => { f.sprite.flash = 1 - t; }); this.audio.kith(x.species.to); f.sprite.play('attack'); yield* this.tell(x.text, 1.1);
   }
 
   // --- Painting ---
   draw(ctx, W = this.engine.size.w, H = this.engine.size.h) {
     if (this.shut) return; const p = new Pix(ctx, W, H, this.engine.size.ink), t = this.time; this.p = p;
     if (this.lamp) { const l = this.lamp, q = l.at(); if (!(l.gone > 0 && Math.floor(l.gone * 9) % 2)) { p.box(q.x - 5, q.y + 1 + l.lift * 24, 10, 2, 'rgba(29,22,38,.45)'); if (l.open > .3 && l.lift > .3) { const H = Math.round((l.lift * 24 + 6) * l.open); for (let j = 0; j < H; j++) { const w = 4 + j * .42, y = Math.round(q.y - 3 + j), thin = j / H; for (let i = -Math.round(w); i < w; i++) { const X = Math.round(q.x) + i, edge = Math.abs(i) / w; if ((X + y) & 1 && (thin > .25 || edge > .6) || edge > .75 && (X & 1)) continue; p.box(X, y, 1, 1, edge < .45 ? C.light : '#ffe88c'); } } } p.lantern(q.x, q.y, l.colour, l); } }
-    const marks = this.menu.marks(); this.seat(W, H); this.menu.drawRings(p, marks); for (const f of this.out) if (f.plate > .5 && this.showPlates > .5 && !this.xp) this.plate(p, f, marks); this.fx.draw(p, false); this.fx.draw(p, true); if (marks) this.menu.drawMarks(p, marks);
+    const marks = this.menu.marks(); this.seat(W, H); this.menu.drawRings(p, marks); for (const f of this.out) if (f.plate > .5 && this.showPlates > .5 && !this.xp && f.seen) this.plate(p, f, marks); this.fx.draw(p, false); this.fx.draw(p, true); if (marks) this.menu.drawMarks(p, marks);
     if (this.xp) this.drawXp(p); if (this.menu.quiet) this.caption(p); this.menu.draw(p); if (this.iris.r < 1) this.drawIris(p);
   }
   /** Finds a place for everybody's plate: over the head for them, under the feet for yours, and never over another fighter. Only looked for again when somebody comes or goes. */

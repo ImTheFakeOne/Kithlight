@@ -6,6 +6,8 @@ import { heal } from "../rules/kith.js"; import { isNight, timeOf } from "../rul
 import { Ground } from "./ground.js"; import { WAY } from "./actor.js"; import { Player, Follower } from "./player.js"; import { People } from "./people.js"; import { Wild } from "./wild.js"; import { Quests, itemName } from "./quests.js"; import { Routine, over } from "./routine.js"; import { speak, askFor } from "./talk.js"; import { Saves, fresh } from "./save.js"; import { nameOf } from "./input.js"; import { makeAround } from "./around.js"; import { pretendUi } from "./pretend.js"; import * as menus from "./menus.js";
 export const STEP = 1 / 60, DAY = 24 * 60; // a day lasts this many seconds
 const DEFAULTS = { music: 6, effects: 8, text: 1, alwaysRun: false, shake: true, fastBattles: false, big: false };
+/** Others who carry a flame: how high, how far, how strong. */
+const FLAMES = [["corin", 2.1, 3.4, 1.1], ["pip", 1, 3, 1], ["tallow", 1, 2.6, .9]];
 export class Game {
   constructor({ engine, input, audio, store, fight, random = Math.random, maps = MAPS, ui = pretendUi() }) {
     Object.assign(this, { engine, input, audio, random, maps, ui, dt: STEP }); this.fighter = fight; this.saves = new Saves(store); this.settings = { ...DEFAULTS, ...this.saves.settings() }; this.actors = []; this.pages = new Map(); this.mode = "title"; this.routine = null; this.dark = 1; this.speed = 0; this.save = fresh(); this.flags = new Set(); this.quests = new Quests(this); this.people = new People(this); this.wild = new Wild(this); this.age = 0; this.last = 0; this.around = makeAround(this); this.slot = 0; this.volume();
@@ -42,6 +44,15 @@ export class Game {
     if (this.map !== m) { this.map = m; this.engine.setMap(m).then(() => { done = true; }, e => { bad = e; done = true; }); yield () => done; if (bad) { this.map = null; throw bad; } }
     this.ground = new Ground(m, this.flags); this.engine.setGround?.(this.ground); let [x, z] = at; if (!this.ground.free(x, z)) { const n = this.ground.nearest(x, z); x = n.x; z = n.z; } this.ground.settle(x, z);
     this.player = new Player(this, { x, z, face, sheet: this.dressed }); this.save.map = id; this.engine.setTime(this.hour); this.engine.follow(x, z); this.lean = null; this.gates(); this.lead(); this.people.load(); this.wild.load(); this.wild.calm(); this.leaving = true; this.tune(first ? 1.5 : 1); this.keep(true);
+    yield* this.ready([this.player, this.follower, ...this.people.all.filter(a => this.sees(a.x, a.z))].filter(Boolean).map(a => a.sheet)); this.ahead();
+  }
+  /** Waits, behind a curtain or before a talk, until these sheets and portraits can be drawn, but never longer than so many seconds of the clock on the wall. */
+  *ready(sheets, faces = [], most = 4) {
+    const e = this.engine, u = this.ui, here = () => sheets.every(n => e.has?.(n) ?? true) && faces.every(n => u?.has?.(n) ?? true); if (here()) return; e.want?.(sheets); u?.want?.(faces); const end = performance.now() + most * 1000; yield () => here() || performance.now() > end;
+  }
+  /** What may be needed soon on this map is read ahead while nobody waits: your team, the kith that live here, and the faces. */
+  ahead() {
+    const m = this.map, team = this.save.team.map(k => k.species); this.engine.want?.([...team, ...(m.spawns ?? []).map(s => s.species)].map(n => `kith/${n}`), true); this.ui?.want?.([...(m.people ?? []).map(p => `portrait/${p.id}`), ...team.map(n => `portrait/kith-${n}`)]);
   }
   gates() { for (const g of this.map.gates ?? []) this.engine.openGate(g.id, this.has(g.opens)); }
   /** Flags have changed: gates, people, what the ground is like. */
@@ -132,9 +143,13 @@ export class Game {
     const p = this.player, s = p?.sprite; if (p && !this.battle) { p.show(a); this.follower?.show(a); this.people.show(a); this.wild.show(a); for (const x of this.actors) x.show(a); this.aim(dt); const w = [{ x: s.x, z: s.z, r: .5 }]; if (this.follower) w.push({ x: this.follower.sprite.x, z: this.follower.sprite.z, r: .4 }); for (const b of this.wild.all) if (w.length < 14) w.push({ x: b.sprite.x, z: b.sprite.z, r: .35 }); this.engine.walkers(this.mode === "title" ? w.slice(1) : w); }
     this.shine(); if (p) this.engine.render(dt); if (this.battle?.draw && this.engine.overlay) { const c = this.engine.overlay; const g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height); this.battle.draw(g); } else { if (this.mode === "walk") this.ui.teach?.(this, dt); this.ui.hud(this.mode === "title" ? null : this.hud()); this.ui.draw(dt); }
   }
-  /** The Keeper's lantern: from dusk on it throws a small warm pool of light, on the road and in a battle. */
+  /** Carried lanterns: from dusk on they throw a pool of amber light, the Keeper's on the road and in a battle, and a smaller one round the others who carry a flame. */
   shine() {
-    const e = this.engine, k = this.battle ? this.battle.me : this.mode === "walk" ? this.player?.sprite : null, l = this.lantern ??= e.addLight({ x: 0, y: 0, z: 0, colour: "#ffa648", radius: 3.7, flicker: .3, power: 0 }), night = Math.min(1, (e.sky?.night ?? 0) * 1.4); l.power = k && !k.hidden ? 1.1 * night * (k.alpha ?? 1) : 0; if (l.power) { l.x = k.x; l.z = k.z + .25; l.y = (k.y ?? e.heightAt(k.x, k.z)) + .8; }
+    const e = this.engine, dark = e.sky?.night ?? 0, night = dark * (.5 + .5 * dark), all = this.flames ??= new Map(), put = (id, s, up, radius, power) => {
+      let l = all.get(id); const on = s && !s.hidden && night > .02; if (!l) { if (!on) return; all.set(id, l = e.addLight({ x: 0, y: 0, z: 0, colour: "#ff8f2e", radius, flicker: .45, power: 0, warm: 1 })); }
+      l.power = on ? power * night * (s.alpha ?? 1) : 0; if (on) { l.x = s.x; l.z = s.z + .25; l.y = (s.y ?? e.heightAt(s.x, s.z)) + up; }
+    };
+    put("me", this.battle ? this.battle.me?.sprite : this.mode === "walk" ? this.player?.sprite : null, .8, 5, 1.5); for (const [id, up, radius, power] of FLAMES) put(id, this.mode === "walk" ? this.people?.all.find(a => a.id === id)?.sprite : null, up, radius, power);
   }
   /** What lies over the world while you walk. */
   hud() {

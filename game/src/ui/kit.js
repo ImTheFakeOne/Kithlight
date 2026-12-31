@@ -29,6 +29,8 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
   kit.colour = c => colours[c] ?? c; kit.picture = f => load(f); kit.has = n => !!atlas[n];
   /** The atlas the engine uses, once the game has put its own sheets in it. */
   kit.setAtlas = a => { atlas = kit.atlas = a; };
+  /** Fetches pictures of the atlas before they are needed. A promise for when all are here; has(name) asks without waiting. */
+  kit.want = names => Promise.all(names.map(n => { const d = atlas[n]; return d && !d.canvas ? load(d.image).ready.then(p => p.image.decode?.().catch(() => {})) : null; })); kit.here = n => { const d = atlas[n]; return !d || !!d.canvas || load(d.image).ok; };
   const pictureOf = d => d.canvas ?? (p => p.ok ? p.image : null)(load(d.image));
 
   // ---------- letters ----------

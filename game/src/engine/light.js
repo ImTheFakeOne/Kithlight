@@ -18,10 +18,10 @@ export function makeLight(low) {
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const u = {
     gColour: { value: null }, gShape: { value: null }, gDepth: { value: null }, shadowMap: { value: null }, shadowMatrix: { value: new THREE.Matrix4() }, full: { value: new THREE.Vector2() }, corner: { value: new THREE.Vector2() }, eye: { value: new THREE.Vector2() }, span: { value: new THREE.Vector2() }, sun: { value: new THREE.Vector3() }, sunColour: { value: new THREE.Vector3() }, shade: { value: new THREE.Vector3() }, night: { value: 0 }, rich: { value: 1 }, time: { value: 0 }, clouds: { value: 1 }, indoor: { value: 0 }, void_: { value: new THREE.Vector3() },
-    lights: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) }, hues: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) }, count: { value: 0 }, flash: { value: new THREE.Vector4(0, 0, 0, 0) }, fColour: { value: null }, fShape: { value: null }, fDepth: { value: null }, fine: { value: 2 }, figures: { value: 0 },
+    lights: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) }, hues: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) }, warms: { value: new Float32Array(MAX_LIGHTS) }, count: { value: 0 }, flash: { value: new THREE.Vector4(0, 0, 0, 0) }, fColour: { value: null }, fShape: { value: null }, fDepth: { value: null }, fine: { value: 2 }, figures: { value: 0 },
   };
   const frag = figures => HEAD + `${figures ? '\n#define FIGURES' : ''}
-uniform sampler2D gColour,gShape,gDepth,shadowMap; uniform mat4 shadowMatrix; uniform vec2 full,corner,eye,span; uniform vec3 sun,sunColour,shade,void_; uniform float night,rich,time,clouds,indoor; uniform vec4 lights[${MAX_LIGHTS}],hues[${MAX_LIGHTS}],flash; uniform int count; uniform sampler2D fColour,fShape,fDepth; uniform float fine,figures; out vec4 o;
+uniform sampler2D gColour,gShape,gDepth,shadowMap; uniform mat4 shadowMatrix; uniform vec2 full,corner,eye,span; uniform vec3 sun,sunColour,shade,void_; uniform float night,rich,time,clouds,indoor; uniform vec4 lights[${MAX_LIGHTS}],hues[${MAX_LIGHTS}],flash; uniform float warms[${MAX_LIGHTS}]; uniform int count; uniform sampler2D fColour,fShape,fDepth; uniform float fine,figures; out vec4 o;
 #define STEPS ${low ? 0 : 30}
 #define GAP .125
 float slant(ivec2 q){ return (corner.y+full.y-1.-float(q.y)+.5)/24.; }        // z - y
@@ -53,7 +53,8 @@ void main(){
   if(clouds>0.){ vec2 cp=P.xz-sun.xz*(P.y*.8)+vec2(-time*.38,time*.12); float k=n(cp*.085)+.42*n(cp*.21+7.); k=(k-.98)*22.; lit*=1.-clouds*(thin?.45*clamp(k,0.,1.):k>by?.45:0.); }
   vec3 L=shade+sunColour*(face*lit); if(kind==1.&&N.y<.5) L*=.97;
   // Lamps: rings that fall off in a few steps, their borders dithered.
-  vec3 lamp=vec3(0.); for(int i=0;i<count;i++){ vec4 l=lights[i]; vec3 d=l.xyz-P; if(kind==2.) d.y*=.5; d.z*=1.05; float r=length(d)/l.w; if(r<1.){ float k=(1.-r); k=k*k*1.15+k*.25; if(kind==1.) k*=.45+.55*clamp(dot(N,normalize(d+vec3(0,.35,0)))+.35,0.,1.); k=min(k,.72); k=thin?k:floor(k*7.+by*.8)/7.; lamp+=hues[i].rgb*(k*hues[i].w); } }
+  vec3 lamp=vec3(0.); float warm=0.; for(int i=0;i<count;i++){ vec4 l=lights[i]; vec3 d=l.xyz-P; if(kind==2.) d.y*=.5; d.z*=1.05; float r=length(d)/l.w; if(r<1.){ float k=(1.-r); k=k*k*1.15+k*.25; if(kind==1.) k*=.45+.55*clamp(dot(N,normalize(d+vec3(0,.35,0)))+.35,0.,1.); k=min(k,.72); k=thin?k:floor(k*7.+by*.8)/7.; lamp+=hues[i].rgb*(k*hues[i].w); warm=max(warm,k*warms[i]); } }
+  L*=mix(vec3(1.),vec3(1.,.7,.3),min(warm*(kind==2.?.5:1.5),1.)); // a carried flame drives the blue of the night away, so its light is amber even on grey stone; less so on people, whose coats keep their colours
   lamp=lamp/(vec3(1.)+lamp*.62); L+=lamp;
   
 #ifndef FIGURES
