@@ -1,44 +1,56 @@
-"""8 Scholar: a narrow robe-coat buttoned from throat to knee and falling to the ankle, a long stole with worked ends, two strapped books hung from the belt."""
+"""Outfit 8, the Scholar: a narrow robe-coat buttoned from throat to knee and falling to the ankle, a long stole with worked ends, two strapped books hung from the belt."""
 from keeper import *
-def arm(b, g, side):
-    l = g.limb[side]; r, dim = l["r"], l["dim"]
-    S0, E, Q = l["shoulder"], l["elbow"], l["wrist"]; d = np.array(l["dir"]); d = d / max(np.hypot(*d), .1); q = np.array(Q)
-    f = Form("main", bias=dim).tube([S0, ((S0[0] + E[0]) / 2, (S0[1] + E[1]) / 2), E, tuple(q - d * .6)], [2.5 * r, 2.35 * r, 2.3 * r, 2.7 * r])
-    f.fold([(E[0] - 2.2, E[1] - 1.2), (E[0] + .8, E[1] - .6)], .5, -.5).fold([(S0[0] - .6, S0[1] + 2), (E[0] - .4, E[1] - 1)], .6, .35).fold([(E[0] - 1, E[1] + 1), tuple(q - d + (-.6, 0))], .5, -.4); b.lay(f)
-    b.lay(Form("trim", bias=dim, shade=.1).tube([tuple(q - d * 1.6), tuple(q - d * .3)], [2.6 * r, 3 * r], .8))
-def _robe(b, g, P, under=False):
-    a, w, ph = g.air, g.sway, g.ph; l, r = max(0, -ph), max(0, ph); H = 56.8
-    if under: b.lay(Form("main", shade=0, bias=-.36).shape(P((-4.6, 40, 1), (4.6, 40, 1), (6.4 + w * .5, H - 1.4, 1), (-6.4 + w * .5, H - 1.4, 1)), 3, .4)); return
-    q = Form("main").shape(P((-5.6, 25.4), (5.6, 25.4), (6.6, 28.6), (5.6, 33), (5.1, 36.4), (5.9, 41), (6.9 + r * .4, 49), (7.9 + w, H - .8 - r * .6, 1), (4.6 + w, H + .3 - r * .6), (1.3 + w, H + .4 - r, 1), (.7 + w * .4, 50), (0, 45.6, 1), (-.7 + w * .4, 50), (-1.1 + w, H + .4 - l, 1), (-4.6 + w, H + .3 - l * .6), (-7.9 + w, H - .8 - l * .6, 1), (-6.9 - l * .4, 49), (-5.9, 41), (-5.1, 36.4), (-5.6, 33), (-6.6, 28.6)), 4.2, .9).slope(-.04, -.022, (0, 41))
-    q.fold(P((-4.4, 37), (-5.2, 46), (-6 + w, H)), .8, .7, 0).fold(P((-2.6, 38), (-3.2, 47), (-3.8 + w, H + .4)), .7, -.95, 2 if 0 else 0).fold(P((3.6, 37), (4.2, 46), (5 + w, H)), .7, -.95, 0).fold(P((2, 40), (2.4, 48), (2.9 + w, H)), .7, .55).fold(P((5, 38), (5.8, 47), (6.6 + w, H - .4)), .5, .5).fold(P((-5, 32.4), (-2.6, 34.6)), .5, -.4).fold(P((5, 32), (2.8, 34.4)), .5, -.4); b.lay(q)
-    s = Form("main").tube(P((0, 26), (0, 36), (0, 45.6)), [.3] * 3); b.L[s.on & (b.part == b.n)] -= .3
-    for y in np.arange(27.6, 46, 2.1): X, Y = P((.1, y))[0]; b.dab(X, Y, "ab\nbc", dict(a=("metal", 8), b=("metal", 6), c=("metal", 3)))
-def _stole(b, g, P):
-    w = g.sway
-    for s, k in ((-1, .06), (1, -.06)):
-        f = Form("trim", bias=k, shade=.2).tube(P((s * 3, 23.6), (s * 3.3, 28), (s * 2.9, 36), (s * 3.1 + w * .4, 44), (s * 3.3 + w * .9, 50.4)), [1.45, 1.55, 1.45, 1.5, 1.65], .55); (x, y), = P((s * 3.3 + w * .9, 50.4)); y1 = y
-        f.on &= YY <= px(0, y1)[1]; f.fold(P((s * 3.6, 27), (s * 3.2, 36), (s * 3.4, 44)), .4, -.35); b.lay(f)
-        for v in (-3.4, -1.7): b.lay(Form("metal", line=.15, shade=0, bias=k - .06).tube([(x - 1.6 - w * .1, y1 + v), (x + 1.6 - w * .1, y1 + v)], [.34, .34]).inside(f))
-        X, Y = px(x, y1)                                                     # the fringe
-        for i in range(-3, 4, 2): b.lay(Form("trim", bias=k - .04, line=0, shade=.05).tube([(x + i * .5, y1 + .2), (x + i * .5 + w * .15, y1 + 1.9)], [.36, .3]))
-def _belt(b, g, P): b.lay(Form("leather", bias=-.04, shade=.2).shape(P((-5.3, 35.6, 1), (0, 36.2), (5.3, 35.6, 1), (5.3, 37.2, 1), (0, 37.9), (-5.3, 37.2, 1)), .9, .8).slope(-.05, 0)); X, Y = P((0, 35.8))[0]; b.dab(X, Y, "dccb\nc..b\nc..a\nbbba", dict(a=("metal", 3), b=("metal", 5), c=("metal", 7), d=("metal", 8)))
-def _books(b, g, P):
-    """Two books in a crossed strap: boards of leather, pale leaves between."""
-    x, y = P((-7.4, 46.6))[0]; t = .10; R = lambda u, v: (x + u * cos(t) - v * sin(t), y + u * sin(t) + v * cos(t)); B = lambda u0, v0, u1, v1: [(*R(u0, v0), 1), (*R(u1, v0), 1), (*R(u1, v1), 1), (*R(u0, v1), 1)]
-    for u in (-1.6, 1.6): b.lay(Form("leather", line=.2, shade=.1).tube([(P((-4.6, 36.8))[0]), R(u, 0)], [.36, .36]))
-    b.lay(Form("trim", bias=.0, shade=.2).shape(B(-3.4, .5, 3.1, 5.1), .8, .8))
-    b.lay(Form("trim", bias=.26, line=.2, shade=0).shape(B(-3.2, 2.9, 3, 4.4), .4, .5)); b.lay(Form("trim", line=.2, shade=0).shape(B(-3.6, 4.4, 3.2, 5.3), .5))
-    b.lay(Form("leather", bias=-.02, shade=.16).shape(B(-3.1, -2.7, 3.5, .7), .8, .8)); b.lay(Form("trim", bias=.26, line=.2, shade=0).shape(B(-2.9, -1.9, 3.3, -.1), .4, .5)); b.lay(Form("leather", bias=.04, line=.3, shade=0).shape(B(-3.2, -2.9, 3.5, -1.9), .5)); b.lay(Form("leather", line=.2, shade=0).shape(B(-3.2, -.1, 3.5, .8), .5))
-    for u in (-1.6, 1.7): b.lay(Form("leather", line=.25, shade=.08, bias=-.1).tube([R(u, -2.9), R(u, 5.2)], [.42, .42]))
-    X, Y = R(1.7, 1.2); b.dab(X, Y, "ab\nbc", dict(a=("metal", 8), b=("metal", 6), c=("metal", 3)))
-def _collar(b, g, P, back):
-    if back: b.lay(Form("main", bias=-.3).shape(P((-3.4, 21.8), (3.4, 21.8), (3.6, 26, 1), (-3.6, 26, 1)), 2)); return
-    b.lay(Form("main", bias=.03, line=.32).shape(P((-3.3, 22.4, 1), (-1.6, 24), (0, 24.9, 1), (0, 27, 1), (-2.8, 26.2), (-3.9, 24.8)), 1.1)); b.lay(Form("main", bias=-.06, line=.32).shape(P((3.3, 22.4, 1), (1.6, 24), (0, 24.9, 1), (0, 27, 1), (2.8, 26.2), (3.9, 24.8)), 1.1))
-    b.lay(Form("trim", bias=.12, line=.2, shade=0).tube(P((-3.2, 22.5), (-1.6, 24), (0, 24.9), (1.6, 24), (3.2, 22.5)), [.35] * 5)); X, Y = P((.1, 25.6))[0]; b.dab(X, Y, "ab\nbc", dict(a=("metal", 8), b=("metal", 6), c=("metal", 3)))
+from outfit_6 import WAIST, BACK, bell, bodice, inside, stud
+FALL = [(.1, .7, .5), (.24, .75, -.85), (.4, .7, .45), (.64, .75, -.9), (.8, .7, .5), (.93, .6, -.5)]; FRONT = dict(s=0, se=3.4, e=3.9)
 def leg(b, g, side): trousers(b, g, side); boot(b, g, side, "boot", .55, None)
-def under(b, g):
-    if g.face in ("s", "se", "e"): _robe(b, g, g.hips, True)
-def skirt(b, g): _robe(b, g, g.hips)
-def behind_neck(b, g): _collar(b, g, g.chest, True)
-def belt(b, g): _belt(b, g, g.hips); _stole(b, g, g.hips); _books(b, g, g.hips)
-def top(b, g): _collar(b, g, g.chest, False)
+def arm(b, g, side):
+    l = g.limb[side]; r, dim = l["r"], l["dim"]; A, E, Q, d = (np.array(l[k]) for k in ("shoulder", "elbow", "wrist", "dir"))
+    f = Form("main", bias=dim).tube([tuple(A), tuple((A + E) / 2), tuple(E), tuple(Q - d * .6)], [2.45 * r, 2.3 * r, 2.25 * r, 2.7 * r]); f.fold([(E[0] - 2.2, E[1] - 1.2), (E[0] + .8, E[1] - .6)], .5, -.5).fold([(A[0] - .6, A[1] + 2), (E[0] - .4, E[1] - 1)], .6, .35).fold([(E[0] - .6, E[1] + 1), tuple(Q - d + (-.4, 0))], .5, -.45); b.lay(f)
+    b.lay(Form("linen", bias=dim, shade=.14).tube([tuple(Q - d * 1.7), tuple(Q - d * .4)], [2.55 * r, 2.95 * r], .8))
+def under(b, g): inside(b, g, "main", 56.4, 2.2)
+def skirt(b, g):
+    f, at = bell("main", g, 56.6, 2.3, FALL, dict(s=.5, se=.74, n=.5).get(g.face), grow=.3); b.lay(f)
+def torso(b, g): b.lay(bodice("main", g, 5))
+def _line(b, g):
+    """The front edge and its row of small buttons."""
+    if g.face not in FRONT: return
+    x = FRONT[g.face]; X = round(g.hips((x, 32))[0][0] * S) / S; ys = [g.hips((x, y))[0][1] for y in (26, 46)]
+    if g.face != "e": q = Form("main").tube([(X, ys[0]), (X, ys[1])], [.3] * 2); b.L[q.on & (b.mat == ID["main"])] -= .3
+    for y in np.arange(28, 47, 2.3):
+        if g.face != "e": stud(b, X, g.hips((x, y))[0][1])
+def belt(b, g):
+    P = g.hips; x0, x1 = WAIST[g.face]; m = (x0 + x1) / 2; s = .5 if g.face in ("s", "se") else .1; _line(b, g)
+    b.lay(Form("leather", bias=-.04, shade=.2).shape(P((x0, 35.5, 1), (m, 35.6 + s), (x1, 35.5, 1), (x1, 37.2, 1), (m, 37.3 + s), (x0, 37.2, 1)), .9, .8).slope(-.05, 0))
+    if g.face in ("s", "se"): X, Y = P((FRONT[g.face] * .92, 35.6))[0]; b.dab(X, Y, "dccb\nc..b\nc..a\nbbba", dict(a=("metal", 3), b=("metal", 5), c=("metal", 7), d=("metal", 8)))
+def _band(b, g, x, k, top=23.6, w0=1.5):
+    """One end of the stole: a long flat band, two worked bars and a fringe."""
+    P, w = g.hips, g.sway; e = (x[3] + w * .9 - BACK[g.face] * g.air * .5, 50); f = Form("linen", bias=k, shade=.22).tube(P((x[0], top), (x[1], 28), (x[2], 36), (x[2] + (e[0] - x[2]) * .5, 44), e), [w0 * .95, w0, w0 * .95, w0, w0 * 1.1], .55); X, Y = P(e)[0]; f.on &= YY <= px(0, Y)[1]
+    f.fold(P((x[1] + .4, 27), (x[2] + .3, 36), (e[0] + .2, 46)), .4, -.4); b.lay(f)
+    for v in (-3.8, -2.0): b.lay(Form("main", line=.15, shade=0, bias=.04).tube([(X - 2, Y + v), (X + 2, Y + v)], [.42, .42]).inside(f))
+    b.lay(Form("metal", line=0, shade=0).tube([(X - 2, Y - 2.9), (X + 2, Y - 2.9)], [.28, .28]).inside(f)); n = max(2, round(w0 * 2))
+    for i in range(n): u = (i + .5) / n * 2 - 1; b.lay(Form("linen", bias=k - .02, line=0, shade=.06).tube([(X + u * w0, Y + .2), (X + u * w0 + w * .15, Y + 2)], [.36, .3]))
+def _books(b, g):
+    """Two books in a crossed strap: boards of leather and cloth, pale leaves between."""
+    q = dict(s=(-7.2, 46.4, 1), se=(-5.2, 46, 1), e=(-1.4, 46.2, .96), ne=(4.8, 46, .96), n=(7, 46.2, 1))[g.face]; x, y = g.hips(q[:2])[0]; k = q[2]; t = .08 + g.sway * .05; R = lambda u, v: (x + (u * cos(t) - v * sin(t)) * k, y + u * sin(t) + v * cos(t)); B = lambda u0, v0, u1, v1: [(*R(u0, v0), 1), (*R(u1, v0), 1), (*R(u1, v1), 1), (*R(u0, v1), 1)]; X, Y = g.hips((q[0] * .72, 36.8))[0]
+    for u in (-1.5, 1.7): b.lay(Form("leather", line=.24, shade=.1).tube([(X + u * .4, Y), R(u, -3)], [.36, .36]))
+    b.lay(Form("main", bias=.02, shade=.22).shape(B(-4, -4, 2.6, 3.4), .7, .6))                              # the thin one behind, bound in cloth
+    b.lay(Form("linen", bias=.16, shade=.2).shape(B(-2.8, -2.4, 3.9, 5), .4, .4)); q = Form("linen").tube([R(-2.6, 4.5), R(3.4, 4.5), R(3.4, -2)], [.2] * 3); b.L[q.on & (b.part == b.n)] -= .2      # its neighbour's leaves
+    c = Form("leather", bias=.03, shade=0).shape(B(-3.1, -2.9, 3.1, 4.1), .7, .7); b.lay(c); q = Form("leather").shape(B(-2.3, -2.1, 2.3, 3.3), .5); b.L[q.on & ~nd.binary_erosion(q.on)] -= .13
+    for p0, p1 in ((R(0, -3.4), R(0, 4.6)), (R(-3, .6), R(3.2, .6))): b.lay(Form("leather", line=.34, shade=.1, bias=-.16).tube([p0, p1], [.45, .45]))
+    b.dab(*R(0, .1), "ab\nbc", dict(a=("metal", 8), b=("metal", 6), c=("metal", 3)))
+def gear(b, g):
+    f = g.face
+    if f == "s": _band(b, g, (-3, -3.4, -2.9, -3.2), .06); _band(b, g, (3, 3.4, 2.9, 3.2), -.05)
+    if f == "se": _band(b, g, (4.4, 5.6, 4.9, 5.4), -.08, w0=1.0); _band(b, g, (-.6, .6, .8, .4), .06)
+    if f == "e": _band(b, g, (.6, 2, 1.9, 1.6), .05)
+    _books(b, g)
+def shoulder(b, g):
+    if g.face in ("n", "ne"):                              # the stole's loop behind the neck, dipping between the shoulders
+        k = 1 if g.face == "n" else .88; b.lay(Form("linen", shade=.22).shape(g.chest((-4.6 * k, 23.8, 1), (0, 24.6), (4.6 * k, 23.8, 1), (4.8 * k, 26), (2.6 * k, 28.6), (0, 30.2, 1), (-2.6 * k, 28.6), (-4.8 * k, 26)), 1.6).fold(g.chest((-4 * k, 25), (0, 27.6), (4 * k, 25)), .45, -.5, 0))
+def behind_neck(b, g): b.lay(Form("main", bias=-.3).shape(g.chest((-3.4, 21.8), (3.4, 21.8), (3.6, 26, 1), (-3.6, 26, 1)), 2))
+def top(b, g):
+    P = g.chest; F = lambda k=0.: Form("main", bias=k, line=.32); L = lambda *q: b.lay(Form("linen", bias=.12, line=.2, shade=0).tube(P(*q), [.36] * len(q)))
+    if g.face == "s": b.lay(F(.03).shape(P((-3.3, 22.4, 1), (-1.6, 24), (0, 24.9, 1), (0, 28.4, 1), (-2.8, 27.2), (-3.9, 24.8)), 1.1)); b.lay(F(-.06).shape(P((3.3, 22.4, 1), (1.6, 24), (0, 24.9, 1), (0, 28.4, 1), (2.8, 27.2), (3.9, 24.8)), 1.1)); L((-3.2, 22.5), (-1.6, 24), (0, 24.9), (1.6, 24), (3.2, 22.5)); stud(b, *P((.1, 25.6))[0])
+    if g.face == "se": b.lay(F(-.06).shape(P((4.2, 23.4, 1), (2.9, 25, 1), (3, 28, 1), (4.6, 26.4)), 1)); b.lay(F(.03).shape(P((-3.4, 22, 1), (-.4, 23.6), (2.8, 25, 1), (3, 28.2, 1), (-1.4, 27.4), (-4, 25)), 1.2)); L((-3.3, 22.1), (-.4, 23.7), (2.8, 25)); stud(b, *P((2.6, 25.7))[0])
+    if g.face == "e": b.lay(F(.02).shape(P((-3.4, 21.8, 1), (-.8, 23.2), (2.7, 24.6, 1), (2.8, 28, 1), (-1.4, 27.2), (-4, 25)), 1.3)); L((-3.3, 21.9), (-.8, 23.3), (2.7, 24.7))
+    if g.face in ("ne", "n"): k = 1 if g.face == "n" else .9; b.lay(F(-.03).shape(P((-3.5 * k, 22.2, 1), (0, 22.8), (3.5 * k, 22.2, 1), (3.9 * k, 25.2), (0, 26.2), (-3.9 * k, 25.2)), 1.3)); L((-3.4 * k, 22.3), (0, 22.9), (3.4 * k, 22.3))
