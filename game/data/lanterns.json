@@ -1,0 +1,11 @@
+[
+{"key":"paper","name":"Paper Lantern","price":20,"sigils":0,"colour":"#FFC65A","description":"A folded paper light. It does the job."},
+{"key":"glass","name":"Glass Lantern","price":60,"sigils":1,"colour":"#7FD0E8","description":"Burns steadier than paper. Half as good again."},
+{"key":"silver","name":"Silver Lantern","price":120,"sigils":3,"colour":"#DCE6F2","description":"Twice as good as paper."},
+{"key":"moonlit","name":"Moonlit Lantern","price":100,"sigils":1,"colour":"#9A7BE0","description":"Three times as good at night. By day, the same as paper."},
+{"key":"dawn","name":"Dawn Lantern","price":100,"sigils":1,"colour":"#FF9E7A","description":"Five times as good on the first turn, and no better after."},
+{"key":"patient","name":"Patient Lantern","price":100,"sigils":2,"colour":"#8CD08A","description":"Gets better every turn, until it is four times as good."},
+{"key":"kindred","name":"Kindred Lantern","price":100,"sigils":2,"colour":"#F08FB4","description":"Three and a half times as good for kinds you have befriended before."},
+{"key":"cradle","name":"Cradle Lantern","price":80,"sigils":1,"colour":"#C9A06A","description":"Best for the very young. From level 31, no better than paper."},
+{"key":"everlight","name":"Everlight","price":0,"sigils":9,"colour":"#FFF3C4","description":"No kith has ever turned away from it. There is only one."}
+]
