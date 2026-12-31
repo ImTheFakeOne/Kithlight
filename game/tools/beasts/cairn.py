@@ -1,8 +1,8 @@
 """Cobblet: a cairn that got up and walked. Rough stones, one on another, held by moss and habit."""
 import numpy as np
 from pen import *; from parts import *
-Mat('granite', ['#17141c', '#292630', '#433e47', '#625a5c', '#837970', '#a89d8a', '#cfc5aa', '#ece4c9'], lo=.22, hi=1.10)
-Mat('dusk', ['#13121b', '#211f2b', '#35323e', '#4d484f', '#696260', '#8b8275', '#b0a78f'], lo=.24, hi=1.14)
+Mat('granite', ['#17141c', '#292630', '#433e47', '#625a5c', '#837970', '#a89d8a', '#cfc5aa', '#ece4c9'], lo=.15, hi=1.0)
+Mat('dusk', ['#13121b', '#211f2b', '#35323e', '#4d484f', '#696260', '#8b8275', '#b0a78f'], lo=.13, hi=.96)
 Mat('lichen', ['#2c2418', '#5a4a24', '#8d7433', '#b99a48', '#dcc473', '#f1e3a6'], hi=1.05)
 Mat('mossy', ['#101d1a', '#1b3528', '#2c5232', '#47733a', '#719648', '#a6bd61'], hi=1.05)
 Mat('petal', ['#6d6a72', '#b9b4b8', '#e8e4de', '#ffffff'], n=5, hi=.95)

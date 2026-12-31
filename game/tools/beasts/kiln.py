@@ -63,7 +63,7 @@ def beetle(no, pose='idle', t=0.):
     for sd in (-1, 1):
         if no == 1: eye(b, h(sd * .52, .10, .34), (sd * .80, .16, .56), 1.55, 'amber', shut=1 if pose == 'still' else 0)
         else:
-            b.ball(h(sd * .52, .10, .26), np.array([.17, .19, .24]) * hd * (1.18 if no == 1 else 1), 'soot'); e = {1: 1.0, 2: 1.0, 3: 1.35}[no]; b.ball(h(sd * (.67 if no == 1 else .66), .08, .34), [e * .7, e * .75, e * 1.2], 'ember', bias=.06)
+            b.ball(h(sd * .52, .10, .26), np.array([.17, .19, .24]) * hd * (1.18 if no == 1 else 1), 'soot'); e = {1: 1.0, 2: 1.0, 3: 1.35}[no]; pose == 'still' or b.ball(h(sd * (.67 if no == 1 else .66), .08, .34), [e * .7, e * .75, e * 1.2], 'ember', bias=.06)
         if no == 1: b.loft([h(sd * .30, .46, .02), h(sd * .52, .42, .34), h(sd * .50, .30, .62)], np.array([.05, .09, .04]) * hd, np.array([.05, .07, .04]) * hd, 'shell', n=12, m=12, bias=.12)
         else: b.loft([h(sd * .42, .36, -.10), h(sd * .62, .34 + .06 * (no == 1), .26), h(sd * .46, .16 + .1 * (no == 1), .66)], np.array([.12, .17, .07]) * hd * (.7 if no == 1 else 1), np.array([.10, .13, .06]) * hd * (.8 if no == 1 else 1), 'shell', n=12, m=12, bias=.14)
         if no > 1:

@@ -1,6 +1,6 @@
 """Thornwold: an old stag the forest has grown over."""
 import numpy as np
-from pen import *
+from pen import *; from parts import mix, spin
 Mat('coat', ['#110d16', '#21161f', '#362529', '#503530', '#6f4a3a', '#926a4a', '#b8905f'], hi=1.12)
 Mat('moss', ['#0a131a', '#112631', '#18383d', '#235048', '#36684f', '#5b8558', '#94a668'], hi=1.12)
 Mat('bark', ['#17121a', '#30262b', '#514140', '#78644f', '#a08a68', '#c6b088', '#e6d8ae'], hi=1.0)
@@ -22,8 +22,8 @@ def limb(b, j, r, mats, **k):
     j = [np.asarray(x, float) for x in j]; n = len(j)
     b.loft(j[:n-2] , r[0][0], r[0][1], mats[0], n=20, m=16, up=(0, 0, 1), **k)
 def thornwold(pose='idle', t=0.):
-    b = Body(); w2 = 2 * np.pi * t; idle, walk = pose == 'idle', pose == 'walk'; br = np.sin(w2) * idle; dip = -np.cos(2 * w2) * .7 * walk; Y = 41 + dip + br * .25; sway = np.sin(w2) * .5 * walk
-    nod = {'attack': [-.2, .1, .75, .35]}.get(pose, [0])[int(t * 4) if pose == 'attack' else 0] + .03 * br + .05 * np.sin(2 * w2) * walk
+    b = Body(); w2 = 2 * np.pi * t; idle, walk = pose == 'idle', pose == 'walk'; br = np.sin(w2) * idle; i = int(t * {'faint': 4, 'sleep': 2}.get(pose, 1) + .01); lie = {'sleep': 1., 'faint': [.12, .5, .9, 1.][i % 4]}.get(pose, 0.); dead = pose == 'faint'; dip = -np.cos(2 * w2) * .7 * walk; Y = 41 - 29.5 * lie + dip + br * .25; sway = np.sin(w2) * .5 * walk
+    nod = {'attack': [-.2, .1, .75, .35]}.get(pose, [0])[int(t * 4) if pose == 'attack' else 0] + .03 * br + .05 * np.sin(2 * w2) * walk + (.62 if dead else .16) * lie
     # trunk: deep in the chest, tucked at the loin
     P = [[0, Y - 1, -25], [sway, Y + .5, -20], [sway, Y - .5, -10], [0, Y - .8, 2], [0, Y - .3, 12], [0, Y - .5, 20]]
     b.loft(P, [3.0, 7.8, 7.2, 9.4 + br * .2, 8.6, 4.5], [4.0, 9.2, 8.0, 12.6, 13.2, 8.0], 'coat', n=36, m=32, sq=2.2, tex=fur(34, 9), group='trunk')
@@ -36,7 +36,7 @@ def thornwold(pose='idle', t=0.):
     b.loft(hd, [3.4, 4.7, 3.7, 2.6, 1.9], [3.6, 4.9, 3.9, 2.7, 1.8], 'coat', n=26, m=24, sq=2.4, tex=face, group='head')
     b.loft([R([0, 17.8, 27]), R([0, 14.8, 33]), R([0, 12.9, 38.8])], [2.9, 2.0, 1.2], [2.8, 1.8, 1.0], 'coat', n=12, m=14, group='jaw', bias=-.06)
     for sd in (-1, 1):
-        b.ball(R([sd * 3.9, 21.4, 30.0]), [1.4, 1.9, 2.6], 'pit'); b.ball(R([sd * 4.6, 21.1, 30.4]), [.95, .95, 1.5], 'wisp', bias=-.12)
+        b.ball(R([sd * 3.9, 21.4, 30.0]), [1.4, 1.9, 2.6], 'pit'); (None if lie > .5 else b.ball(R([sd * 4.6, 21.1, 30.4]), [.95, .95, 1.5], 'wisp', bias=-.12))
         b.loft([R([sd * 2.6, 24.6, 27.5]), R([sd * 4.5, 23.8, 29.6]), R([sd * 3.8, 21.6, 33.2])], [.9, 1.15, .5], [.8, .9, .4], 'bark', n=10, m=10, bias=.05)
         fl = .6 * np.sin(w2 + 1) * idle; b.loft([R([sd * 3.4, 23.6, 23.8]), R([sd * 7.6, 24.6 + fl, 21.6]), R([sd * 11.4, 23.2 + fl * 1.6, 20.0])], [.9, 2.3, .2], [.7, .8, .15], 'coat', n=12, m=12, up=(0, .5, .8), bias=.04)
         # antlers: heavy, thorned, never the same on both sides
@@ -74,15 +74,20 @@ def thornwold(pose='idle', t=0.):
             fold = lf / 5.5
             if front:
                 x = sd * 6.0; foot = np.array([sd * 5.8, 1.6 + lf, 13 + st]); hip = np.array([x, Y - 2, 12.5]); elb = np.array([x * 1.08, Y - 12.5, 10.5 + st * .18]); knee = np.array([x * 1.03, 18 + lf * .9 + dip * .4, 13.5 + st * .62 + fold * 3]); fet = foot + [0, 3.4, -1.2 - fold * 1.5]
+                x_ = sd * 8.2; elb, knee, fet, foot = (mix(p, q, lie) for p, q in ((elb, [x_, 5.6, 7.5]), (knee, [x_ * 1.05, 2.6, 19.5]), (fet, [x_ * .92, 2.2, 10.5]), (foot, [x_ * .9, 1.6, 8.0])))
                 b.loft([hip + [0, 5, -1], hip, elb], [3.4, 4.5, 2.7], [4.5, 6.2, 3.4], 'coat', n=16, m=18, up=(0, 0, 1), tex=fur(18, 5), group='trunk', bias=.03)
                 b.loft([elb + [0, 1, 0], elb * .6 + knee * .4, knee], [2.6, 2.1, 1.7], [3.1, 2.4, 1.9], 'coat', n=12, m=14, up=(0, 0, 1), group=f'leg{sd}{front}')
             else:
                 x = sd * 5.6; foot = np.array([sd * 5.8, 1.6 + lf, -20.5 + st]); hip = np.array([x, Y + 1, -17.5]); stf = np.array([x * 1.25, Y - 11, -13.5 + st * .3]); hock = np.array([x * 1.08, 19 + lf * .8, -24.5 + st * .7]); fet = foot + [0, 3.6, -1.4 - fold * 1.5]; knee = hock
+                x_ = sd * 9.4; stf, hock, fet, foot = (mix(p, q, lie) for p, q in ((stf, [x_, 7.0, -7.0]), (hock, [x_ * 1.08, 2.8, -20.5]), (fet, [x_ * 1.0, 2.2, -8.5]), (foot, [x_ * 1.0, 1.6, -5.6]))); knee = hock
                 b.loft([hip + [0, 4, 0], hip + [sd * .8, -3, .8], stf], [3.0, 4.6, 2.9], [5.5, 7.6, 4.0], 'coat', n=16, m=18, up=(0, 0, 1), tex=fur(18, 5), group='trunk', bias=.03)
                 b.loft([stf + [0, 2, 0], stf * .5 + hock * .5 + [0, 0, -.6], hock], [2.8, 2.2, 1.6], [3.9, 2.7, 1.9], 'coat', n=14, m=14, up=(0, 0, 1), group=f'leg{sd}{front}')
             b.ball(knee, [1.75, 1.9, 2.0], 'coat', group=f'leg{sd}{front}', bias=.05)
             b.loft([knee, knee * .5 + fet * .5, fet], [1.55, 1.25, 1.45], [1.7, 1.35, 1.6], 'coat', n=12, m=12, up=(0, 0, 1), group=f'leg{sd}{front}', bias=-.10)
             for k in range(3): a = (k - 1) * 1.1; tuft(b, fet + [np.sin(a) * 1.2, 1.4, np.cos(a) * -1], fet + [np.sin(a) * 2.4, -2.6, -np.cos(a) * 1.6 - .4], 1.3, 'moss' if front else 'coat', sag=.4, bias=.02)
             for k in (-1, 1): b.loft([fet + [k * .7, -.6, .4], (fet + foot) / 2 + [k * .95, -.4, 1.0], foot + [k * 1.05, -1.0, 2.0]], [1.1, 1.35, .9], [1.2, 1.5, .8], 'hoof', n=9, m=10, up=(0, 1, .3))
+    # the whole of it leans into a charge, back from a blow, and over when it is spent
+    k = int(t * {'attack': 4, 'hurt': 2}.get(pose, 1) + .01); ang, push, roll = {'attack': ([-.07, -.12, .10, .03][k % 4], [-4, -6, 10, 4][k % 4], 0), 'hurt': ([-.14, -.05][k % 2], [-5, -2][k % 2], 0), 'faint': (0, 0, [.02, .06, .12, .15][i % 4])}.get(pose, (0, 0, 0)); M = spin(ang, 0, roll)
+    for v in b.v: v[:, :3] = v[:, :3] @ M.T + [0, 0, push]; v[:, 3:6] = v[:, 3:6] @ M.T; v[:, 1] = np.maximum(v[:, 1], .1)
     return b
-KITH = {9: dict(make=thornwold, size=(150, 150, 122), grow=.94, face=((0, 55, 24), .98, 34))}
+KITH = {9: dict(make=thornwold, size=(150, 150, 122), grow=.94, own=True, face=((0, 55, 24), .98, 34))}

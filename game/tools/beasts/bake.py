@@ -1,21 +1,21 @@
 """python3 bake.py 4 7: draws whole sheets, portraits and icons into game/art and notes them in atlas.json. The rows are the engine's: five faces for each movement.
 w, h and foot count the sheet's own pixels; "dense": 2 says two of them make one pixel of the world. Movements stand side by side (`col`) so that no side is over 4096.
-python3 bake.py faces 4 7: only portraits and icons.   One process only; WORKERS=2 for two."""
+python3 bake.py faces 4 7: only portraits and icons.   One process only; WORKERS=2 for two, ART=folder for another place (it needs an atlas.json), PLAIN=1 for no `col`."""
 import os, sys, json, time, numpy as np; from pathlib import Path; from concurrent.futures import ProcessPoolExecutor; from pen import *; from look import make, SIZE, KITH
-ART = Path(__file__).resolve().parents[2] / 'art'; DENSE = 2
+ART = Path(os.environ.get('ART') or Path(__file__).resolve().parents[2] / 'art'); DENSE = 2
 #        name, frames, fps, loops, place when side by side (first row, first column)
 MOVES = [('idle', 4, 4, True, 0, 0), ('walk', 6, 9, True, 0, 4), ('attack', 4, 10, False, 5, 0), ('hurt', 2, 7, False, 5, 4), ('faint', 4, 7, False, 5, 6), ('sleep', 2, 1.2, True, 0, 10)]
 def posed(no, move, i, n):
     if KITH[no].get('own'): return make(no, move, i / n)
-    b = make(no, move if move in ('idle', 'walk', 'attack') else 'still', i / n); tall = {1: 9, 2: 14, 3: 23, 9: 34}.get(no, 15)
+    b = make(no, move if move in ('idle', 'walk', 'attack') else 'still' if move != 'hurt' else 'stand', i / n); tall = {1: 9, 2: 14, 3: 23, 9: 34}.get(no, 15)
     for V in b.v:
         P, N = V[:, :3], V[:, 3:6]; ang, ax, off = 0, 0, np.zeros(3)
         if move == 'attack': off[2] = [-3, -4, 7, 3][i] * (1 + tall / 40); ang = [-.06, -.10, .10, .03][i]
         if move == 'hurt': off[2] = [-4, -2][i]; ang = [-.13, -.05][i]
-        if move == 'faint': ang, ax = [.12, .55, 1.1, 1.38][i], 2
+        if move == 'faint': ang, ax = [.10, .24, .38, .44][i], 2; off[1] = -tall * [.10, .34, .54, .58][i]
         if move == 'sleep': off[1] = -(tall * .52) - i * .6
         c, s = np.cos(ang), np.sin(ang); R = np.array([[1, 0, 0], [0, c, s], [0, -s, c]]) if ax == 0 else np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]]); P[:] = P @ R + off; N[:] = N @ R
-        if move == 'faint': P[:, 1] += np.sin(ang) * tall * .30
+        if move == 'faint': P[:, 1] += np.sin(ang) * tall * .12
         P[:, 1] = np.maximum(P[:, 1], 0)
     return b
 def one(a): no, move, i, n, f = a; w, h, y = SIZE[no]; pad = 20; return draw(posed(no, move, i, n), YAW[f], w + pad * 2, h + pad * 2, (w // 2 + pad, y + pad), DENSE)
