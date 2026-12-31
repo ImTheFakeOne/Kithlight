@@ -19,7 +19,7 @@ export const ALL = { bodies: BODIES, hair: Array.from({ length: MANY + 1 }, (_, 
 const ODD = new Set(["sea", "violet", "rose", "moss"]);
 /** Somebody new. random() gives 0..1. Women begin without a beard, and hair is mostly a colour that grows. */
 export function anyLook(random, have = ALL) {
-  const any = l => l[Math.floor(random() * l.length)], hairs = have.colours.hair, grown = hairs.filter(h => !ODD.has(h)), body = any(have.bodies), full = have.hair.filter(h => h > 0), beards = have.beard.filter(b => b > 0), main = any(have.colours.main), others = have.colours.trim.filter(c => c !== main), outfit = any(have.outfit), own = random() < .5 ? have.own?.[outfit] : null;
+  const any = l => l[Math.floor(random() * l.length)], hairs = have.colours.hair, grown = hairs.filter(h => !ODD.has(h)), body = any(have.bodies), full = have.hair.filter(h => h > 0), beards = have.beard.filter(b => b > 0), main = any(have.colours.main), others = have.colours.trim.filter(c => c !== main), outfit = any(have.outfits?.(body) ?? have.outfit), own = random() < .5 ? have.own?.[outfit] : null;
   return { body, hair: random() < .05 || !full.length ? 0 : any(full), beard: body[0] === "m" && beards.length && random() < .6 ? any(beards) : 0, outfit, colours: { skin: any(have.colours.skin), hair: any(random() < .15 || !grown.length ? hairs : grown), beard: null, eyes: any(have.colours.eyes), main, trim: any(others.length ? others : have.colours.trim), leather: any(have.colours.leather), metal: any(have.colours.metal), ...own } };
 }
 
