@@ -9,7 +9,7 @@ def arm(b, g, side):
     b.lay(Form("linen", bias=dim, shade=.14).tube([tuple(Q - d * 1.7), tuple(Q - d * .4)], [2.35 * r, 2.7 * r], .8))
 def under(b, g): inside(b, g, "main", 56.6, 1)
 def skirt(b, g):
-    f, at = bell("main", g, 57, 1.1, FALL, dict(s=.5, se=.74, n=.5).get(g.face), grow=.3); b.lay(f)
+    f, at = bell("main", g, 57, 1.1, FALL, dict(s=.5, se=.74, n=.5).get(g.face), grow=.3 + .12 * abs(g.ph), step=3.9); b.lay(f)
 def torso(b, g): b.lay(bodice("main", g, 5))
 def _line(b, g):
     """The front edge and its row of small buttons."""

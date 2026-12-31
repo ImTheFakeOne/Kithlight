@@ -13,10 +13,10 @@ def bodice(stuff, g, full=5.6):
     if k and g.face in ("s", "se"):
         for x in ((-3.4, 3.4) if g.face == "s" else (-1.4, 4)): f.fold(P((x - 2, 31.3), (x, 32.2), (x + 2, 31.3)), .75, -.55 * k).fold(P((x - 1.5, 29.8), (x, 30.2), (x + 1.5, 29.6)), 1.1, .65 * k)
     return f
-def bell(stuff, g, hem, flare, folds, split=None, top=36.8, grow=.35, bias=0., full=4.4):
-    """A skirt from the belt to `hem`: it widens by `flare`, trails behind and opens with the stride. folds: (place 0..1, width, height), hanging from the belt. Gives the form and a way along its hem."""
+def bell(stuff, g, hem, flare, folds, split=None, top=36.8, grow=.35, bias=0., full=4.4, step=1.4):
+    """A skirt from the belt to `hem`: it widens by `flare`, trails behind and opens with the stride (`step`: how far). folds: (place 0..1, width, height), hanging from the belt. Gives the form and a way along its hem."""
     P, a, w, z = g.hips, g.air, g.sway * .8, abs(g.ph); x0, x1 = WAIST[g.face]; q = BACK[g.face]; r, l = max(0, g.ph), max(0, -g.ph); u = lambda t: a_ + (b_ - a_) * t
-    a_ = x0 - flare - q * (a * 1.1 + z * 1.3) + w * (1 - q * .6); b_ = x1 + flare * (1 - q * .35) + z * q * 1.5 + w * (1 - q * .6); y = lambda t: hem + .7 - 5.2 * (t - .5) ** 2 + (r if t > .5 else l) * (.7 if q == 0 else 0); m = top + (hem - top) * .42
+    a_ = x0 - flare - q * (a * 1.1 + z * step) + w * (1 - q * .6); b_ = x1 + flare * (1 - q * .35) + z * q * step + w * (1 - q * .6); y = lambda t: hem + .7 - 5.2 * (t - .5) ** 2 + (r if t > .5 else l) * (.7 if q == 0 else 0); m = top + (hem - top) * .42
     pts = [(x0, top, 1), (x1, top, 1), (x1 + (b_ - x1) * grow, m), (b_, y(1), 1), (u(.76), y(.76))]
     if split is not None: s = split; c = x0 + (x1 - x0) * s; pts += [(u(s) + .5, y(s + .05), 1), ((c + u(s)) / 2 + .1, hem - (hem - top) * .42, 1), (u(s) - .6, y(s - .05), 1)]
     else: pts += [(u(.5), y(.5))]
