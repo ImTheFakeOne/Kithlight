@@ -152,7 +152,7 @@ public sealed class Tale(KithGame g)
     string Through(Way w, NextStep n)
     {
         string to = w.To == Zone(n) ? Final(n) : Journey.ZoneName(w.To), by = w.Place == "" ? "" : Find(w.Place) is { } p ? p.Name.Split('\n')[0].Trim() : w.Place;
-        return w.By switch { By.Airship => $"By airship from the {by}, to {to}", By.Road => by == "" ? $"On foot to {to}" : w.Place.Contains("Lift") ? $"By {by}, to {to}" : $"Through the {by}, to {to}", _ => by == "" ? $"By ship to {to}" : $"By boat from the {by}, to {to}" };
+        return w.By switch { By.Airship => $"By airship to {to}", By.Road => by == "" ? $"On foot to {to}" : w.Place.Contains("Lift") ? $"By {by}, to {to}" : $"Through the {by}, to {to}", _ => $"By boat to {to}" };
     }
 
     // --- Somebody no ship will take ---
@@ -252,7 +252,7 @@ public sealed class Tale(KithGame g)
         if (to != 0 && to != Host.Territory)
         {
             var you = Host.PlayerPos; bool foot = Save.Journey.Ashore != 0 && Ways.Left(Host.Territory, to, true) > 0; if (Ways.Next(Host.Territory, you.X, you.Z, to, foot) is not { } w) { lost = Host.FieldZone || Journey.Cities.ContainsKey(Host.Territory); return; }
-            Way = new(w, Ways.Left(Host.Territory, to, foot), Through(w, n)); if (!Stuck(n.Quest)) Mark = new(new(w.X, you.Y, w.Z), $"To {Journey.ZoneName(w.To)}", false, false); else if (Target(new(Host.Territory), out _) is { } rest) Mark = new(rest, "Aetheryte", Host.Aetheryte is not null, false); return;
+            Way = new(w, Ways.Left(Host.Territory, to, foot), Through(w, n)); if (!Stuck(n.Quest)) Mark = new(new(w.X, you.Y, w.Z), (w.By switch { By.Road => "To ", By.Airship => "Airship to ", _ => "Boat to " }) + Journey.ZoneName(w.To), false, false); else if (Target(new(Host.Territory), out _) is { } rest) Mark = new(rest, "Aetheryte", Host.Aetheryte is not null, false); return;
         }
         if (n.Do is { Kind: StepKind.Reach } && posts.FirstOrDefault(p => p.Light == LampLight.Blinking && p.L.Place == n.Do.At.Place) is { } lamp) { Mark = new(lamp.A.Pos, Find(n.Do.At.Place)?.Name.Split('\n')[0].Trim() ?? "", true, false); return; }
         bool here = to == Host.Territory; if (here && (who != "" || n.Do.Kind is StepKind.Reach or StepKind.Rest or StepKind.Elder) && Target(n.Do.At, out bool by) is { } at) Mark = new(at, who != "" ? Story.People.FirstOrDefault(p => p.Id == who)?.Name ?? "" : by ? "Aetheryte" : Find(n.Do.At.Place)?.Name.Split('\n')[0].Trim() ?? "", by && Host.Aetheryte is not null, false);
