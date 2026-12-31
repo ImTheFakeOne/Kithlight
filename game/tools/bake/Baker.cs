@@ -25,6 +25,8 @@ static class Baker
         float cx = (R - L) / 2 * px / 100, cy = (D - U) / 2 * px / 100; if (px > fit * 1.02f && g.Eyes.Count > 0) { var at = g.Eyes.Select(e => Where(g, p, yaw, e.C, e.Part, px)).ToArray(); float t = MathF.Min(1, (px / fit - 1) / .7f), ex = at.Average(a => a.X), ey = at.Average(a => a.Y); cx += (ex - cx) * t; cy += (ey - cy) * t; float hw = size / 2f - margin - 1, x0 = -L * px / 100, x1 = R * px / 100, y0 = -U * px / 100, y1 = D * px / 100; if (x1 - x0 > 2 * hw) cx = Math.Clamp(cx, x0 + hw, x1 - hw); else cx = (x0 + x1) / 2; if (y1 - y0 > 2 * hw) cy = Math.Clamp(cy, y0 + hw, y1 - hw); else cy = (y0 + y1) / 2; }
         const int pad = 40; return Painter.Draw(g, p, yaw, size + pad * 2, size + pad * 2, pad + size / 2 - (int)MathF.Round(cx), pad + size / 2 - (int)MathF.Round(cy), 1, px, portrait: detail).Cut(pad, pad, size, size);
     }
+    /// <summary>A thing fitted into a small square.</summary>
+    public static Pix Small(Rig g, int size, float yaw) { var p = Motion.At(g, "idle", 0, 4); Array.Clear(p.Dy); var (l, r, u, d) = Painter.Reach(g, p, yaw, 100); float L = l - 2, R = r - 2, U = u - 3, D = d - 2, px = 100 * (size - 2.6f) / MathF.Max(L + R, U + D); return Painter.Draw(g, p, yaw, size, size, size / 2 - (int)MathF.Round((R - L) / 2 * px / 100), size / 2 - (int)MathF.Round((D - U) / 2 * px / 100), 1, px); }
     /// <summary>Head and shoulders of a person.</summary>
     public static Pix Bust(string who, float px, float yaw, float eyeY)
     {

@@ -87,7 +87,7 @@ static class People
     static uint Lift(uint c) { uint C(int i) => (uint)Math.Min(255, (c >> i & 255) * 1.12f + 22) << i; return C(16) | C(8) | C(0); }
     static void Lantern(MeshBuilder b, int part, Vector3 at, float k)
     {
-        b.Part(part, at, Anim.Swing, 1.6f); var o = at - V(0, .20f * k, 0); b.Bias = .05f; b.Ring(at - V(0, .045f * k, 0), .055f * k, .016f * k, 0x8A5A2C, Rot(90), 0, 10, 4); b.Limb(o + V(0, .065f, 0) * k, o + V(0, .115f, 0) * k, .092f * k, .040f * k, 0xC98F36, null, 0, 8); b.Bias = .07f; b.Ball(o, V(.088f, .088f, .088f) * k, 0xFFE88C, 0xFFBD4A, null, 1, 10, 6); b.Bias = .05f; b.Limb(o - V(0, .105f, 0) * k, o - V(0, .075f, 0) * k, .085f * k, .088f * k, 0xC98F36, null, 0, 8);
+        b.Part(part, at, Anim.Swing, 1.6f); var o = at - V(0, .20f * k, 0); b.Bias = .05f; b.Ring(at - V(0, .045f * k, 0), .055f * k, .016f * k, 0x8A5A2C, Rot(90), 0, 10, 4); b.Limb(o + V(0, .065f, 0) * k, o + V(0, .115f, 0) * k, .092f * k, .040f * k, 0xC98F36, null, 0, 8); b.Bias = .07f; b.Ball(o, V(.092f, .092f, .092f) * k, 0xFFF7D6, 0xFFE88C, null, 1, 10, 6); b.Bias = .05f; b.Limb(o - V(0, .105f, 0) * k, o - V(0, .075f, 0) * k, .085f * k, .088f * k, 0xC98F36, null, 0, 8);
         if (k > 1.5f) for (int i = 0; i < 6; i++) { b.Bias = .10f; b.Tube([o + D(i * 60 + 30, .085f * k, -.08f * k), o + D(i * 60 + 30, .100f * k), o + D(i * 60 + 30, .085f * k, .08f * k)], .013f * k, .013f * k, 0xC98F36, 0xC98F36, 0, 4); } b.Bias = 0;
     }
     static void Hair(MeshBuilder b, int head, Vector3 c, Vector3 r, Who w)
@@ -122,6 +122,17 @@ static class People
             case "tophat": b.Ball(top + V(0, .02f, 0), V(.33f, .03f, .32f) * s, 0x343A63, null, Rot(-5), 0, 16, 5); b.Limb(top, top + V(.01f, .27f, -.03f) * s, .215f * s, .235f * s, 0x343A63, null, 0, 13); b.Bias = .02f; b.Ring(top + V(0, .055f, 0) * s, .22f * s, .026f * s, 0xCF5C42, null, 0, 13, 4); b.Bias = 0; break;
             case "glasses": b.Bias = .10f; Sides(q => b.Ring(c + V(q * .10f, .185f, .175f) * s, .060f * s, .014f * s, 0xFFBD4A, Rot(60, q * 14), 0, 10, 4)); b.Bias = 0; break;
         }
+    }
+    /// <summary>One of forty: a leaning post with a lamp too big for it, a hood of old iron, and the ivy that got there first.</summary>
+    public static KithMesh RoadLamp(bool lit)
+    {
+        const uint wood = 0x6E4739, pale = 0x966544, iron = 0x4B4657, edge = 0x6C6673, leaf = 0x6EA84E, dark = 0x2F6145, stone = 0x928B8C; var b = new MeshBuilder(); uint pane = lit ? 0xFFF7D6u : 0x4C5F8Fu, low = lit ? 0xFFBD4Au : 0x343A63u; float glow = lit ? 1 : 0;
+        for (int i = 0; i < 6; i++) b.Ball(D(i * 60 + 20, .20f, .05f), V(.12f, .085f, .10f), i % 2 == 0 ? stone : edge); b.Tube([V(0, 0, 0), V(.02f, .6f, 0), V(.07f, 1.15f, 0), V(.12f, 1.42f, 0)], .092f, .070f, wood, pale, 0, 8); b.Bias = .02f; b.Ring(V(.03f, .62f, 0), .095f, .022f, iron, null, 0, 10, 4); b.Bias = 0; b.Cap = .05f;
+        var o = V(.135f, 1.42f, 0); var q = Rot(0, 0, -9); Vector3 At(float x, float y, float z) => o + Vector3.Transform(V(x, y, z), q); b.Limb(At(0, 0, 0), At(0, .07f, 0), .10f, .19f, iron, null, 0, 8); b.Limb(At(0, .07f, 0), At(0, .22f, 0), .175f, .205f, low, lit ? 0xFFE88Cu : pane, glow, 8); b.Limb(At(0, .22f, 0), At(0, .40f, 0), .205f, .185f, pane, null, glow, 8);
+        if (lit) { b.Bias = .05f; b.Ball(At(0, .23f, .16f), V(.055f, .10f, .05f), 0xFFF7D6, 0xFFE88C, null, 1); b.Bias = 0; } b.Bias = .04f; for (int i = 0; i < 4; i++) { var d = D(i * 90 + 45, .20f); b.Tube([At(d.X * .93f, .06f, d.Z * .93f), At(d.X * 1.08f, .23f, d.Z * 1.08f), At(d.X, .40f, d.Z)], .024f, .024f, iron, iron, 0, 4); } b.Bias = 0;
+        b.Limb(At(0, .39f, 0), At(0, .45f, 0), .29f, .25f, edge, null, 0, 10); b.Limb(At(0, .45f, 0), At(0, .63f, 0), .25f, .07f, iron, null, 0, 10); b.Ball(At(0, .67f, 0), .055f, edge); b.Cap = .7f;
+        foreach (var (a, y, s) in new[] { (35f, .30f, .12f), (-40f, .52f, .11f), (50f, .86f, .10f), (-60f, 1.16f, .09f), (170f, .5f, .12f), (200f, .9f, .11f) }) b.Ball(D(a, .10f, y) + V(.05f * y, 0, 0), V(s * .75f, s * .55f, s * .5f), y > .7f ? leaf : dark); foreach (float a in new[] { 40f, -60f, 130f, 215f }) for (int i = -1; i < 2; i++) b.Leaf(D(a, .22f, .02f), D(a + i * 14, .30f, .26f - .05f * MathF.Abs(i)), V(1, 0, 0), .035f, dark, 0xA2C95A);
+        var m = b.Build(b.Top); return m;
     }
     /// <summary>Tuppence: stout, grey, and one ear that never got up again. `pose` is stand, sit or sleep.</summary>
     public static KithMesh Cat(string pose)

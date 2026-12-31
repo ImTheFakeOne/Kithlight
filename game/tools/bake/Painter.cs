@@ -20,7 +20,7 @@ static class Painter
     public static Pix Draw(Rig g, Pose pose, float yaw, int w, int h, int fx, int fy, float zoom = 1, float px = 0, float up = -1, float leanBack = -1, bool portrait = false, Vector3 aim = default)
     {
         var k = g.K; float s = (px > 0 ? px : k.Px) * zoom, ky = up >= 0 ? up : k.Up, kz = leanBack >= 0 ? leanBack : k.Lean; int W = w * K, H = h * K; var m = g.M; int n = m.V.Length;
-        var turn = Matrix4x4.CreateRotationY(yaw * MathF.PI / 180); var root = pose.Root * turn;
+        var turn = Matrix4x4.CreateRotationY(yaw * MathF.PI / 180); var root = pose.Root * turn * pose.Spin;
         // Keep a fallen body on the ground
         float sink = Sink(g, pose);
         Vector3 View(Vector3 p, int part) { var q = Vector3.Transform(Vector3.Transform(p, pose.M[part]), root); q.Y += sink; q -= aim; return new((fx + pose.Dx[part]) * K + q.X * s * K, (fy + pose.Dy[part]) * K - (q.Y * ky - q.Z * kz) * s * K, q.Z * .82f + q.Y * .57f); }
@@ -109,7 +109,7 @@ static class Painter
             p[x0 + i, y0 + j] = ink;
         }
         if (h >= 7 && w >= 5) { for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { float a = ((i + .5f) / w * 2 - 1) / .70f, b = (((j + .5f) / h * 2 - 1) - .30f) / .56f; if (a * a + b * b < 1) p[x0 + i, y0 + j] = b > .25f ? col : low; } int g = Math.Max(1, w / 4); for (int j = 0; j < g + (h > 9 ? 1 : 0); j++) for (int i = 0; i < g; i++) p[x0 + 1 + (w > 6 ? 1 : 0) + i, y0 + 1 + (h > 8 ? 1 : 0) + j] = white; if (w >= 8) p[x0 + w - 3, y0 + h - 3] = glint; return; }
-        if (h >= 3) { if (w >= 4) for (int i = 1; i < w - 1; i++) { p[x0 + i, y0 + h - 2] = i == 1 && w > 4 ? low : col; if (h >= 6) p[x0 + i, y0 + h - 3] = low; } else if (w == 3) { p[x0 + 1, y0 + h - 1] = col; if (h >= 5) p[x0 + 1, y0 + h - 2] = low; } else if (w == 2) { p[x0 + (turn > .3f ? 1 : turn < -.3f ? 0 : left ? 1 : 0), y0 + h - 1] = col; } }
+        if (h >= 3) { if (w >= 4) for (int i = 1; i < w - 1; i++) { p[x0 + i, y0 + h - 2] = i == 1 && w > 4 ? low : col; if (h >= 6) p[x0 + i, y0 + h - 3] = low; } else if (w == 3) { int side = turn > .3f ? 2 : turn < -.3f ? 0 : left ? 2 : 0; p[x0 + 1, y0 + h - 1] = col; p[x0 + side, y0 + h - 1] = low; if (h >= 4) p[x0 + 1, y0 + h - 2] = low; } else if (w == 2) { p[x0 + (turn > .3f ? 1 : turn < -.3f ? 0 : left ? 1 : 0), y0 + h - 1] = col; } }
         if (w >= 2) { p[x0 + (w >= 4 ? 1 : 0), y0 + (h >= 4 ? 1 : 0)] = white; if (w >= 5 && h >= 5) p[x0 + 1, y0 + 2] = p[x0 + 1, y0 + 2]; } else if (h >= 3) p[x0, y0] = white;
     }
     static void Smooth(int[] lev, int[] comp, int w, int h)
