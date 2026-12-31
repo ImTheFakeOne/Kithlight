@@ -1,0 +1,83 @@
+// The ground, painted in code. materials() gives tiling pictures, 96 pixels for 4 units. paintGround() paints a whole map at once with grown-together borders.
+import { Pix, rng, clamp, hash } from './props/pix.js';
+import { R } from './props/ramps.js';
+const S = 96;
+const tile = (seed, f) => { const p = new Pix(S, S); p.wrap = true; f(p, rng(seed)); return p; };
+// spots that keep their distance on the tile
+function spots(r, n, gap) { const l = []; for (let i = 0; i < n * 30 && l.length < n; i++) { const x = r.int(0, S - 1), y = r.int(0, S - 1); if (l.every(([a, b]) => { const u = Math.min(Math.abs(a - x), S - Math.abs(a - x)), v = Math.min(Math.abs(b - y), S - Math.abs(b - y)); return u * u + v * v > gap * gap; })) l.push([x, y]); } return l; }
+const BLADES = [['a...a', '.b.b.', '.bcb.', '..c..'], ['.a...', '.b.a.', 'cb.b.', '.cbc.'], ['a.a', 'bcb', '.c.'], ['..a.', 'a.b.', 'bcb.', '.cc.'], ['.a.a.a', '.b.b.b', 'cbcbc.', '.cccc.']];
+const G = R.grass;
+function turf(p, r, o = {}) {
+  p.rect(0, 0, S, S, G[3]);
+  for (const [x, y] of spots(r, o.patch ?? 7, 22)) { const n = r.int(3, 5); for (let k = 0; k < n; k++) { const a = x + r.int(-8, 8), b = y + r.int(-5, 5), w = r.int(5, 11); for (let j = 0; j < 3; j++) for (let i = j === 1 ? 0 : 2; i < (j === 1 ? w : w - 2); i++) if (r.chance(.93)) p.set(a + i, b + j, o.patchTone ?? 0x6ea84e); } }
+  for (const [x, y] of spots(r, o.dark ?? 26, 11)) p.stamp(x, y, r.pick(BLADES), { a: G[3], b: G[2], c: G[2] }, r.chance(.5));
+  for (const [x, y] of spots(r, o.light ?? 16, 14)) p.stamp(x, y, r.pick(BLADES), { a: G[4], b: G[4], c: G[2] }, r.chance(.5));
+  for (const [x, y] of spots(r, 14, 12)) p.set(x, y, G[4]);
+}
+const FL = { white: [0xfff7d6, 0xffbd4a, 0xdcd3b8], rose: [0xee8ba8, 0xffe88c, 0xc2528a], blue: [0xc5a5e3, 0xfff7d6, 0x8f6cc4], gold: [0xffe88c, 0xf58432, 0xffbd4a] };
+const bloom = (p, x, y, k, big) => { const c = FL[k]; big ? p.stamp(x, y, ['.a.', 'aba', '.c.'], { a: c[0], b: c[1], c: c[2] }) : p.stamp(x, y, ['aa', 'ac'], { a: c[0], c: c[2] }); p.set(x + 1, y + (big ? 3 : 2), G[2]); };
+function pebbles(p, r, n, gap, c) { for (const [x, y] of spots(r, n, gap)) { const w = r.int(2, 4); p.rect(x, y, w, 1, c[1]); p.rect(x - (w > 2 ? 1 : 0), y + 1, w + (w > 2 ? 2 : 0), 1, c[0]); p.rect(x, y + 2, w, 1, c[2]); } }
+function streaks(p, r, n, c, a = 4, b = 10) { for (const [x, y] of spots(r, n, 7)) { const w = r.int(a, b); p.rect(x, y, w, 1, c); if (w > 6) p.rect(x + 2, y + 1, w - 4, 1, c); } }
+const P = R.path, T = R.stone, E = R.brown;
+const PAINT = {
+  grass: [1, 2, 3].map(k => () => tile('grass' + k, (p, r) => { turf(p, r, { dark: 20 + k * 4, light: 10 + k * 3 }); if (k === 2) for (const [x, y] of spots(r, 4, 30)) bloom(p, x, y, 'white'); })),
+  meadow: [() => tile('meadow', (p, r) => { turf(p, r, { dark: 34, light: 30 }); for (const [x, y] of spots(r, 26, 13)) { const k = r.pick(['white', 'white', 'gold', 'rose', 'blue']); for (let i = 0; i < r.int(1, 3); i++) bloom(p, x + r.int(-5, 5), y + r.int(-4, 4), k, r.chance(.4)); } })],
+  path: [() => tile('path', (p, r) => { p.rect(0, 0, S, S, P[3]); streaks(p, r, 34, P[4]); streaks(p, r, 22, P[2], 3, 7); pebbles(p, r, 9, 20, [P[2], P[5], P[1]]); })],
+  dirt: [() => tile('dirt', (p, r) => { p.rect(0, 0, S, S, P[2]); streaks(p, r, 30, P[3]); streaks(p, r, 26, P[1], 3, 7); pebbles(p, r, 10, 18, [T[3], T[4], P[0]]); })],
+  cobble: [() => tile('cobble', (p, r) => { p.rect(0, 0, S, S, T[1]); let y = 0; for (const rh of [8, 7, 8, 9, 8, 8, 7, 9, 8, 8, 8, 8]) { let x = r.int(0, 6); const e = x + S; while (x < e - 3) { let w = r.int(7, 12); if (e - x - w < 6) w = e - x; const t = r.pick([3, 3, 3, 4, 2]); for (let j = 0; j < rh - 1; j++) for (let i = 0; i < w - 1; i++) { const cr = (i === 0 || i === w - 2) && (j === 0 || j === rh - 2); if (cr) continue; p.set(x + i, y + j, T[clamp(j === rh - 2 || (i === w - 2 && j > 1) ? t - 1 : j === 0 || (i === 0 && j < rh - 3) ? t + 1 : t, 1, 5)]); } if (r.chance(.25)) p.rect(x + 2, y + 2 + r.int(0, 2), r.int(2, 4), 1, T[t - 1]); x += w; } y += rh; }
+    for (const [a, b] of spots(r, 12, 18)) for (let k = 0; k < 7; k++) { const x = a + r.int(-4, 4), q = b + r.int(-3, 3); if (p.get(x, q) === T[1]) p.set(x, q, G[2 + k % 2]); } })],
+  plank: [() => tile('plank', (p, r) => boardsH(p, r, R.wood, 8))],
+  'floor-wood': [() => tile('floorwood', (p, r) => boardsH(p, r, [0x5b3032, 0x874a38, 0x966544, 0xbd8b57, 0xdcb578, 0xf1d9a2], 12, true))],
+  'floor-stone': [() => tile('floorstone', (p, r) => { p.rect(0, 0, S, S, T[1]); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const x = i * 24 + (j % 2 ? 12 : 0), t = r.pick([2, 3, 3]); for (let v = 0; v < 23; v++) for (let u = 0; u < 23; u++) p.set(x + u, j * 24 + v, T[v === 0 || u === 0 ? t + 1 : v === 22 || u === 22 ? t - 1 : t]); for (let k = 0; k < 4; k++) p.rect(x + r.int(3, 16), j * 24 + r.int(3, 19), r.int(2, 5), 1, T[t + (k % 2 ? 1 : -1)]); } })],
+  sand: [() => tile('sand', (p, r) => { p.rect(0, 0, S, S, P[4]); for (const [x, y] of spots(r, 20, 15)) { const w = r.int(6, 14); for (let i = 0; i < w; i++) p.set(x + i, y + Math.round(Math.sin(i / w * Math.PI) * -2), P[3]); } for (const [x, y] of spots(r, 14, 14)) p.rect(x, y, r.int(2, 5), 1, P[5]); pebbles(p, r, 4, 26, [T[4], T[5], P[2]]); })],
+  field: [() => tile('field', (p, r) => { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const q = (y + Math.round(Math.sin(x * Math.PI * 2 / S * 2) * .8) + S) % 12; p.set(x, y, E[q < 1 ? 4 : q < 5 ? 3 : q < 9 ? 2 : 1]); } for (const [x, y] of spots(r, 90, 6)) { const c = p.get(x, y); p.rect(x, y, r.int(2, 4), 1, c === E[3] ? E[4] : c === E[1] ? E[2] : E[3]); } })],
+  water: [() => tile('water', (p, r) => { const W = R.water; p.rect(0, 0, S, S, W[3]); for (const [x, y] of spots(r, 18, 16)) { const w = r.int(7, 16); for (let i = 0; i < w; i++) { p.set(x + i, y + Math.round(-Math.sin(i / w * Math.PI) * 2), W[2]); } } for (const [x, y] of spots(r, 9, 22)) { p.rect(x, y, r.int(4, 8), 1, W[4]); p.rect(x + 2, y - 1, 2, 1, W[5]); } })],
+  deep: [() => tile('deep', (p, r) => { const W = R.water; p.rect(0, 0, S, S, W[2]); for (const [x, y] of spots(r, 18, 16)) { const w = r.int(8, 18); for (let i = 0; i < w; i++) p.set(x + i, y + Math.round(-Math.sin(i / w * Math.PI) * 2), W[1]); } for (const [x, y] of spots(r, 6, 28)) p.rect(x, y, r.int(4, 8), 1, W[3]); })],
+  stone: [() => tile('stone', (p, r) => { p.rect(0, 0, S, S, T[3]); for (const [x, y] of spots(r, 22, 13)) { const w = r.int(6, 15); p.rect(x, y, w, 1, T[4]); p.rect(x + 1, y + 1, w - 3, 1, T[4]); } for (const [x, y] of spots(r, 9, 22)) { let a = x, b = y; for (let k = 0; k < r.int(8, 18); k++) { p.set(a, b, T[1]); p.set(a, b + 1, T[2]); a += 1; b += r.int(-1, 1); } } streaks(p, r, 16, T[2], 3, 7); })],
+  forest: [() => tile('forest', (p, r) => { p.rect(0, 0, S, S, E[2]); streaks(p, r, 26, E[1], 4, 9); streaks(p, r, 18, E[3], 3, 7); for (const [x, y] of spots(r, 46, 9)) { const c = r.pick([[G[1], G[2]], [G[2], G[3]], [0x8a5a2c, 0xc98f36], [0x874a38, 0xb56f45]]); p.stamp(x, y, r.pick([['.a.', 'aab', '.b.'], ['aa.', '.ab'], ['.aa', 'ab.']]), { a: c[1], b: c[0] }); } for (const [x, y] of spots(r, 8, 24)) p.stamp(x, y, r.pick(BLADES), { a: G[3], b: G[2], c: G[1] }); })],
+  moss: [() => tile('moss', (p, r) => { p.rect(0, 0, S, S, G[2]); for (const [x, y] of spots(r, 40, 9)) { const w = r.int(3, 5); p.disc(x, y, w, w * .7, (u, v) => u + v < -.5 ? G[4] : u + v < .4 ? G[3] : G[1]); } for (const [x, y] of spots(r, 20, 12)) p.set(x, y, G[5]); })],
+};
+PAINT.board = PAINT.plank; PAINT['forest-floor'] = PAINT.forest; PAINT.tilled = PAINT.field; PAINT['water-deep'] = PAINT.deep; PAINT.shallow = PAINT.water;
+function boardsH(p, r, c, bh, calm) { for (let b = 0; b < S / bh; b++) { const y = b * bh, t = 3 - (b % 3 === 1 ? 1 : 0) - (calm ? 0 : 0); p.rect(0, y, S, bh, c[t]); p.rect(0, y, S, 1, c[t + 1]); p.rect(0, y + bh - 1, S, 1, c[0]); const j = r.int(0, S); p.rect(j, y, 1, bh - 1, c[0]); p.rect(j + 1, y + 1, 1, bh - 2, c[t + 1]); p.set(j - 2, y + 2, c[1]); p.set(j + 3, y + 2, c[1]); for (let k = 0; k < (calm ? 4 : 6); k++) p.rect(r.int(0, S), y + r.int(1, bh - 2), r.int(5, 14), 1, c[k % 2 ? t - 1 : t + 1]); } }
+// cliffs: 4 units wide, 4 high, the top row is the top of the cliff
+const FACE = {
+  earth: () => { const p = new Pix(S, S); p.wrap = true; const r = rng('cliffe'), c = R.cliff; cliff(p, r, c); return p; },
+  stone: () => { const p = new Pix(S, S); p.wrap = true; const r = rng('cliffs'), c = [0x47344d, ...T]; cliff(p, r, c); return p; },
+};
+function cliff(p, r, c) { // upright slabs, broken into ledges every unit, light on the upper left
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) p.set(x, y, c[2]);
+  for (let row = 0; row < 4; row++) { let x = r.int(0, 8); const e = x + S; while (x < e) { let w = r.int(9, 19); if (e - x - w < 8) w = e - x; const y0 = row * 24 + r.int(-3, 3), h = 24 + r.int(0, 5), t = r.pick([3, 3, 4, 2]); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const cut = j < 3 && (i < 3 - j || i > w - 4 + j); if (cut) continue; const u = i / w; let k = u < .16 ? t + 1 : u < .55 ? t : u < .82 ? t - 1 : t - 2; if (j < 2) k = t + 2; if (j > h - 4) k--; p.set(x + i, y0 + j, c[clamp(k, 0, 5)]); } for (let q = 0; q < 3; q++) { const a = x + r.int(2, Math.max(3, w - 5)), b = y0 + r.int(5, 19); p.rect(a, b, r.int(2, 5), 1, c[clamp(t - 2, 0, 5)]); p.rect(a, b + 1, 2, 1, c[clamp(t + 1, 0, 5)]); } x += w; } }
+}
+function lip(seed) { const p = new Pix(S, 12), r = rng(seed); for (let x = 0; x < S; x++) { const h = 4 + Math.round(2 * Math.sin(x * Math.PI * 2 / 32 + 1) + Math.sin(x * Math.PI * 2 / 12)) + (x % 3 === 0 ? 2 : 0) + ((x * 7) % 5 === 0 ? 1 : 0); for (let y = 0; y < Math.min(12, h); y++) p.set(x, y, y === 0 ? G[4] : y >= h - 1 ? G[1] : y >= h - 3 ? G[2] : G[3]); } return p; }
+const cache = new Map();
+export function groundPix(name, k = 0) { const l = PAINT[name] || PAINT.grass, key = name + k % l.length; let p = cache.get(key); if (!p) cache.set(key, p = l[k % l.length]()); return p; }
+export function materials() { const out = {}, side = { earth: FACE.earth().canvas(), stone: FACE.stone().canvas() }, edge = lip('lip').canvas(); for (const k in PAINT) { out[k] = { top: groundPix(k).canvas(), side: ['stone', 'cobble', 'floor-stone', 'moss'].includes(k) ? side.stone : side.earth }; if (['grass', 'meadow', 'moss', 'forest'].includes(k)) out[k].edge = edge; } out.grass1 = out.grass; out.grass2 = { ...out.grass, top: groundPix('grass', 1).canvas() }; out.grass3 = { ...out.grass, top: groundPix('grass', 2).canvas() }; out['cliff-earth'] = { top: out.dirt.top, side: side.earth }; out['cliff-stone'] = { top: out.stone.top, side: side.stone }; return out; }
+
+/* ---------- a whole map in one painting ---------- */
+const RANK = { deep: 0, water: 1, sand: 2, field: 3, dirt: 4, path: 5, stone: 6, cobble: 7, forest: 8, moss: 9, grass: 10, meadow: 11, plank: 20, 'floor-wood': 20, 'floor-stone': 20 };
+const SOFT = new Set(['grass', 'meadow', 'moss', 'forest']);
+function field(seed) { const g = 64, r = rng(seed), v = Float32Array.from({ length: g * g }, () => r()); return (x, y) => { const a = Math.floor(x), b = Math.floor(y), u = x - a, w = y - b, s = t => t * t * (3 - 2 * t), q = (i, j) => v[((j % g + g) % g) * g + (i % g + g) % g]; const m = (p, q, t) => p + (q - p) * s(t); return m(m(q(a, b), q(a + 1, b), u), m(q(a, b + 1), q(a + 1, b + 1), u), w); }; }
+export function paintGround({ w, h, at, seed = 1 }) {
+  const W = w * 24, H = h * 24, out = new Pix(W, H), names = [], ids = new Map(), cell = new Int16Array((w + 2) * (h + 2)); const id = n => { if (!n) return -1; let i = ids.get(n); if (i === undefined) { i = names.length; ids.set(n, i); names.push(n); } return i; };
+  for (let z = -1; z <= h; z++) for (let x = -1; x <= w; x++) cell[(z + 1) * (w + 2) + x + 1] = id(at(clamp(x, 0, w - 1), clamp(z, 0, h - 1)));
+  const n1 = field(seed), n2 = field(seed + 7), n3 = field(seed + 13), own = new Int16Array(W * H), C = (x, z) => cell[(clamp(z, -1, h) + 1) * (w + 2) + clamp(x, -1, w) + 1], hard = i => i < 0 || RANK[names[i]] >= 20;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const cx = Math.floor(x / 24), cz = Math.floor(y / 24), here = C(cx, cz); let v = here;
+    if (!hard(here)) { // corners round off and lines wander: sample a soft blob of the neighbourhood
+      const a = C(cx - 1, cz), b = C(cx + 1, cz), c = C(cx, cz - 1), d = C(cx, cz + 1); if (a !== here || b !== here || c !== here || d !== here || C(cx - 1, cz - 1) !== here || C(cx + 1, cz - 1) !== here || C(cx - 1, cz + 1) !== here || C(cx + 1, cz + 1) !== here) {
+        const jx = (n1(x / 13, y / 13) - .5) * 13 + (n2(x / 5, y / 5) - .5) * 5, jy = (n2(x / 13 + 9, y / 13) - .5) * 13 + (n1(x / 5, y / 5 + 9) - .5) * 5, X = (x + .5 + jx) / 24, Y = (y + .5 + jy) / 24, votes = new Map(); const X0 = Math.floor(X - .5), Y0 = Math.floor(Y - .5), fu = X - .5 - X0, fv = Y - .5 - Y0;
+        for (const [i, j, q] of [[0, 0, (1 - fu) * (1 - fv)], [1, 0, fu * (1 - fv)], [0, 1, (1 - fu) * fv], [1, 1, fu * fv]]) { let k = C(X0 + i, Y0 + j); if (hard(k)) k = here; votes.set(k, (votes.get(k) || 0) + q); } let best = -1; for (const [k, q] of votes) if (q > best) { best = q; v = k; } } }
+    own[y * W + x] = v; }
+  const pics = names.map(n => (PAINT[n] || PAINT.grass).map((_, k) => groundPix(n, k)));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = own[y * W + x]; if (v < 0) continue; const l = pics[v]; let k = 0; if (l.length > 1) { const q = n3(x / 90, y / 90); k = q < .4 ? 0 : q < .62 ? 1 : 2; } out.set(x, y, l[k].get(x % S, y % S)); }
+  // borders: the higher one overlaps, with a light lip and a shadow under it
+  const RK = n => n === 'meadow' ? 10 : RANK[n] ?? 10; const rk = (x, y) => { const v = own[clamp(y, 0, H - 1) * W + clamp(x, 0, W - 1)]; return v < 0 ? -1 : RK(names[v]); }, nm = (x, y) => names[own[clamp(y, 0, H - 1) * W + clamp(x, 0, W - 1)]];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const me = rk(x, y); if (me < 0 || me >= 20) continue; const up = rk(x, y - 1), dn = rk(x, y + 1), lf = rk(x - 1, y), rt = rk(x + 1, y), n = nm(x, y);
+    if (SOFT.has(n)) { if ((dn < me && dn >= 0)) out.set(x, y, G[1]); else if (rk(x, y + 2) < me && rk(x, y + 2) >= 0) out.set(x, y, G[2]); else if ((lf < me && lf >= 0) || (rt < me && rt >= 0)) out.set(x, y, G[2]); else if (up < me && up >= 0) out.set(x, y, G[4]); }
+    else if (up > me && up < 20 && SOFT.has(nm(x, y - 1))) out.set(x, y, shade(out.get(x, y))); else if (rk(x, y - 2) > me && rk(x, y - 2) < 20 && SOFT.has(nm(x, y - 2)) && (x + y) % 2) out.set(x, y, shade(out.get(x, y)));
+    else if (n === 'cobble' && ((dn < me && dn >= 0) || (rt < me && rt >= 0))) out.set(x, y, T[1]); }
+  const r = rng(seed + 99); // tufts and stray stones along the borders
+  for (let i = 0; i < W * H / 260; i++) { const x = r.int(3, W - 8), y = r.int(5, H - 6), a = nm(x, y), b = nm(x + 2, y + 5); if (!a || !b || a === b) continue; if (SOFT.has(a) && !SOFT.has(b) && RANK[b] < 20 && RANK[b] > 1) out.stamp(x, y + 1, r.pick(BLADES), { a: G[4], b: G[3], c: G[2] }, r.chance(.5)); else if (SOFT.has(b) && !SOFT.has(a) && RANK[a] > 1 && RANK[a] < 20) out.stamp(x, y + 3, r.pick(BLADES), { a: G[4], b: G[3], c: G[2] }, r.chance(.5)); }
+  return out.canvas();
+}
+const DARK = new Map(); for (const k of ['path', 'stone', 'brown', 'water']) R[k].forEach((c, i) => DARK.set(c, R[k][Math.max(0, i - 1)])); DARK.set(P[0], E[1]);
+const shade = c => DARK.get(c) ?? c;
