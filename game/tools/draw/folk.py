@@ -10,6 +10,16 @@ from keeper import *
 from outfit_6 import WAIST, BACK, bell, bodice, inside
 zone("brass", "2a1410", "42250f", "6f4517", "9c6a20", "c8932f", "e9bd52", "f4d070", "fbe08e", "fff8d4"); mat("brass", "brass", -.02, (.26, 1.0), .985)
 PLAIN = dict(DABS=dict(heads.D), FACE=dict(heads.FACE), ZONES=dict(ZONES)); GEM = dict(a=("brass", 8), b=("brass", 6), c=("brass", 3))
+def tones(text, n=9):
+    """An outline and eight tones, evenly between a few hand-picked colours (the portraits' ramps are written so)."""
+    r = np.array([[int(c[i:i + 2], 16) for i in (0, 2, 4)] for c in text.split()], float); t = np.linspace(0, len(r) - 1, n); i = np.minimum(t.astype(int), len(r) - 2); k = (t - i)[:, None]; return " ".join("%02x%02x%02x" % tuple(int(v) for v in c) for c in np.round(np.sqrt(r[i] ** 2 * (1 - k) + r[i + 1] ** 2 * k)))
+def cloth(name, text, bias=-.05, **k): zone(name, *tones(text).split()); mat(name, name, bias, **k)
+def wrap(t, w, face):
+    """Where a point on the front of the body lands on the page: t from -1 (its right side) over 0 (the middle) to 1, on a body w wide to each side."""
+    y = dict(s=0, se=.62, e=np.pi / 2)[face]; return dict(s=1, se=.95, e=.74)[face] * w * np.sin(min(np.pi / 2, np.arcsin(np.clip(t, -1, 1)) + y))
+def panel(g, rows, full=1.6):
+    """A flat piece on the front (an apron, a bib): rows of (y, half its width, half the body's width there), top to bottom -> the points of its outline."""
+    P = lambda y, t, w: g.hips((wrap(t, w, g.face), y, 1))[0]; return [P(y, -a / w, w) for y, a, w in rows] + [P(y, a / w, w) for y, a, w in rows[::-1]]
 def person_file(name): return importlib.import_module("folk_" + name)
 def ink(zones):
     """Give the zones other colours. Every stuff made of them follows."""
@@ -53,6 +63,10 @@ def paint(g):
 def grip(b, g, side, stuff="skin"):
     """A fist round a staff or a strap."""
     a = g.limb[side]; v, w = np.array(a["dir"]), np.array(a["wrist"]); k = .55 + .45 * a["r"]; e = w + v * 1.5; b.lay(Form(stuff, line=.42, shade=.14, bias=a["dim"] * .5).tube([tuple(w), tuple(e)], [1.15 * k, 1.5 * k]).tube([tuple(e + (0, -.5)), tuple(e + (0, .7))], [1.45 * k, 1.35 * k])); b.dab(e[0], e[1] - .7, "+.-.=\n-.-.=\n+.-.=\n-.-.#", {}, on=stuff)
+def below(b, g, y, draw):
+    """Legs under a long skirt: draw them, and keep only what shows below y."""
+    old = [a.copy() for a in (b.mat, b.L, b.fix, b.part)]; draw(); k = YY < px(0, g.hips((0, y))[0][1])[1]
+    for a, o in zip((b.mat, b.L, b.fix, b.part), old): a[k] = o[k]
 def forearm(b, g, side, start=.12):
     a = g.limb[side]; b.lay(Form("skin", bias=a["dim"], line=.36).tube([a["mid"](start), a["mid"](.45), a["wrist"]], [1.6 * a["r"], 1.55 * a["r"], 1.1 * (.4 + .6 * a["r"])]))
 def cells(name, want): who = person_file(name); return [paint(Walker(who, c[0], c[1] if len(c) > 1 else "idle", int(c[2]) if len(c) > 2 else 0)) for c in (w.split(":") for w in want.split(","))]

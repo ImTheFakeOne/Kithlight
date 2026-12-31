@@ -80,7 +80,7 @@ def back(b, g):
     if F != "e":
         for k in (.17, .30, .70, .83): c = np.array(e0) + v * l * k; b.lay(Form("wool-y" if k in (.17, .83) else "jerkin", line=.3, shade=.08, bias=dim).tube([tuple(c - n * 3 - v * .2), tuple(c + v * .5), tuple(c + n * 3 - v * .2)], [.5] * 3).inside(f))
     if F in ("se", "e", "ne"):                             # the near end: its spiral
-        c = np.array(e0); w = dict(se=.62, ne=.62, e=1.)[F]; b.lay(Form("rug", bias=.08, line=.4, shade=0).shape([(c[0] + r * w * np.cos(a), c[1] + r * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 10, endpoint=False)], .8, .7)); s = Form("rug").tube([(c[0] + w * r * .78 * (1 - a / 15) * np.cos(a), c[1] + r * .78 * (1 - a / 15) * np.sin(a)) for a in np.linspace(.3, 4.2 * np.pi, 26)], [.32] * 26); b.L[s.on] -= .3
+        c = np.array(e0); w = dict(se=.62, ne=.62, e=1.)[F]; b.lay(Form("rug", bias=.08, line=.4, shade=0).shape([(c[0] + r * w * np.cos(a), c[1] + r * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 10, endpoint=False)], .8, .7)); s = Form("rug").tube([(c[0] + w * r * .78 * (1 - a / 15) * np.cos(a), c[1] + r * .78 * (1 - a / 15) * np.sin(a)) for a in np.linspace(.3, 3.4 * np.pi, 26)], [.24] * 26); b.L[s.on] -= .26
     if F in ("n", "ne"): hang()
 def under(b, g): inside(b, g, "main", 46.6, 1.6)
 def skirt(b, g):

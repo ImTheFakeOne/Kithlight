@@ -60,7 +60,7 @@ def pose(p, m):
         p.lean = -.3; p.legs = {1: (2.4, 3.2, 2.6, 0), -1: (-.6, -2.6, 2.6, 0)}; f0, s0, up = 4.2, -8.8, 28 + u + p.breath * .5; p.hands[1] = (.8, 7.7 * w, 19.6 + u + p.breath * .4)
         if p.anim == "talk": p.hands[1] = [(5, 8.6 * w, 26 + u), (6.4, 9.4 * w, 28.4 + u)][p.k]
     df, ds = dict(s=(0, -1.4), se=(-3, -2.6), e=(3.4, 2.4), ne=(0, 0), n=(0, -1.2))[p.face]; p.hands[-1] = (f0 + df, (s0 + ds) * w, up)            # where the pole stands clear of the face
-def leg(b, g, side): trousers(b, g, side, "night"); boot(b, g, side, "peak", .3, None)
+def leg(b, g, side): below(b, g, 50, lambda: (trousers(b, g, side, "night"), boot(b, g, side, "peak", .3, None)))
 def arm(b, g, side):
     sleeve(b, g, side, "main", 1., .9); _cuff(b, g, side)
 def _cuff(b, g, side):
