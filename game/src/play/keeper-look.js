@@ -18,9 +18,9 @@ export const sexOf = l => l.body[0];
 export const ALL = { bodies: BODIES, hair: Array.from({ length: MANY + 1 }, (_, i) => i), beard: Array.from({ length: MANY + 1 }, (_, i) => i), outfit: Array.from({ length: MANY }, (_, i) => i + 1), colours: Object.fromEntries(ZONES.map(z => [z, [LOOK.colours[z] ?? LOOK.colours.hair]])) };
 const ODD = new Set(["sea", "violet", "rose", "moss"]);
 /** Somebody new. random() gives 0..1. Women begin without a beard, and hair is mostly a colour that grows. */
-export function anyLook(random, have = ALL, keep = {}) {
-  const any = l => l[Math.floor(random() * l.length)], hairs = have.colours.hair, grown = hairs.filter(h => !ODD.has(h)), body = keep.body ?? any(have.bodies), full = have.hair.filter(h => h > 0), beards = have.beard.filter(b => b > 0), main = any(have.colours.main), others = have.colours.trim.filter(c => c !== main);
-  return { body, hair: random() < .05 || !full.length ? 0 : any(full), beard: body[0] === "m" && beards.length && random() < .6 ? any(beards) : 0, outfit: any(have.outfit), colours: { skin: any(have.colours.skin), hair: any(random() < .15 || !grown.length ? hairs : grown), beard: null, eyes: any(have.colours.eyes), main, trim: any(others.length ? others : have.colours.trim), leather: any(have.colours.leather), metal: any(have.colours.metal) } };
+export function anyLook(random, have = ALL) {
+  const any = l => l[Math.floor(random() * l.length)], hairs = have.colours.hair, grown = hairs.filter(h => !ODD.has(h)), body = any(have.bodies), full = have.hair.filter(h => h > 0), beards = have.beard.filter(b => b > 0), main = any(have.colours.main), others = have.colours.trim.filter(c => c !== main), outfit = any(have.outfit), own = random() < .5 ? have.own?.[outfit] : null;
+  return { body, hair: random() < .05 || !full.length ? 0 : any(full), beard: body[0] === "m" && beards.length && random() < .6 ? any(beards) : 0, outfit, colours: { skin: any(have.colours.skin), hair: any(random() < .15 || !grown.length ? hairs : grown), beard: null, eyes: any(have.colours.eyes), main, trim: any(others.length ? others : have.colours.trim), leather: any(have.colours.leather), metal: any(have.colours.metal), ...own } };
 }
 
 const STEPS = 9, OWN = 1 + ZONES.length * STEPS, FACES = { s: 0, se: 1, e: 2, ne: 3, n: 4, nw: 3, w: 2, sw: 1 }, WEST = new Set(["nw", "w", "sw"]), MOVING = new Set(["walk", "run", "throw"]);
@@ -37,7 +37,7 @@ export function createKeeper({ atlas, extra = null, pal, base = "" }) {
 
   // ---------- what there is ----------
   const bodies = BODIES.filter(b => ALL.outfit.some(n => parts[`keeper/${b}-${n}`])), both = (what, n) => ["m", "f"].every(s => !bodies.some(b => b[0] === s) || bit(`keeper/${what}`, n, s));
-  const have = { bodies, hair: ALL.hair.filter(n => !n || both("hair", n)), beard: ALL.beard.filter(n => !n || both("beard", n)), outfits: b => ALL.outfit.filter(n => parts[`keeper/${b}-${n}`]), colours: Object.fromEntries(ZONES.map(z => [z, Object.keys(pal.options[z])])) }; have.outfit = ALL.outfit.filter(n => bodies.every(b => parts[`keeper/${b}-${n}`]));
+  const have = { bodies, hair: ALL.hair.filter(n => !n || both("hair", n)), beard: ALL.beard.filter(n => !n || both("beard", n)), outfits: b => ALL.outfit.filter(n => parts[`keeper/${b}-${n}`]), colours: Object.fromEntries(ZONES.map(z => [z, Object.keys(pal.options[z])])) }; have.own = pal.outfits ?? {}; have.outfit = ALL.outfit.filter(n => bodies.every(b => parts[`keeper/${b}-${n}`]));
   const near = (l, v) => l.includes(v) ? v : l[0];
   /** The same look, with only what is there. */
   function fit(raw) { const l = mendLook(raw), body = have.bodies.includes(l.body) ? l.body : have.bodies.find(b => b[0] === l.body[0]) ?? have.bodies[0] ?? l.body, c = {}; for (const z of ZONES) c[z] = z === "beard" && l.colours.beard === null ? null : near([LOOK.colours[z] ?? LOOK.colours.hair, ...have.colours[z]].filter(k => pal.options[z][k]), l.colours[z]); return { body, hair: near(have.hair, l.hair), beard: near(have.beard, l.beard), outfit: near(have.outfits(body), l.outfit) ?? 1, colours: c }; }
