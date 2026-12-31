@@ -3,12 +3,12 @@
 //   mode "walk"   you have the buttons, unless a routine or a window has them
 import { MAPS, START } from "../world/index.js"; import { SIGNS, OBJECTS } from "../world/story.js"; import { footprint } from "../world/kinds.js";
 import { heal } from "../rules/kith.js"; import { isNight, timeOf } from "../rules/spawn.js"; import { rest, give } from "../rules/shop.js"; import { see } from "../rules/save.js";
-import { Ground } from "./ground.js"; import { WAY } from "./actor.js"; import { Player, Follower } from "./player.js"; import { People } from "./people.js"; import { Wild } from "./wild.js"; import { Quests, itemName } from "./quests.js"; import { Routine, over } from "./routine.js"; import { speak, askFor } from "./talk.js"; import { Saves, fresh } from "./save.js"; import { nameOf } from "./input.js"; import { pretendUi } from "./pretend.js"; import * as menus from "./menus.js";
+import { Ground } from "./ground.js"; import { WAY } from "./actor.js"; import { Player, Follower } from "./player.js"; import { People } from "./people.js"; import { Wild } from "./wild.js"; import { Quests, itemName } from "./quests.js"; import { Routine, over } from "./routine.js"; import { speak, askFor } from "./talk.js"; import { Saves, fresh } from "./save.js"; import { nameOf } from "./input.js"; import { makeAround } from "./around.js"; import { pretendUi } from "./pretend.js"; import * as menus from "./menus.js";
 export const STEP = 1 / 60, DAY = 24 * 60; // a day lasts this many seconds
 const DEFAULTS = { music: 6, effects: 8, text: 1, alwaysRun: false, shake: true, fastBattles: false, big: false };
 export class Game {
   constructor({ engine, input, audio, store, fight, random = Math.random, maps = MAPS, ui = pretendUi() }) {
-    Object.assign(this, { engine, input, audio, random, maps, ui, dt: STEP }); this.fighter = fight; this.saves = new Saves(store); this.settings = { ...DEFAULTS, ...this.saves.settings() }; this.actors = []; this.pages = new Map(); this.mode = "title"; this.routine = null; this.dark = 1; this.speed = 0; this.save = fresh(); this.flags = new Set(); this.quests = new Quests(this); this.people = new People(this); this.wild = new Wild(this); this.age = 0; this.last = 0; this.slot = 0; this.volume();
+    Object.assign(this, { engine, input, audio, random, maps, ui, dt: STEP }); this.fighter = fight; this.saves = new Saves(store); this.settings = { ...DEFAULTS, ...this.saves.settings() }; this.actors = []; this.pages = new Map(); this.mode = "title"; this.routine = null; this.dark = 1; this.speed = 0; this.save = fresh(); this.flags = new Set(); this.quests = new Quests(this); this.people = new People(this); this.wild = new Wild(this); this.age = 0; this.last = 0; this.around = makeAround(this); this.slot = 0; this.volume();
   }
   // --- small words the rest uses ---
   has(f) { return this.flags.has(f); }
@@ -82,7 +82,7 @@ export class Game {
     yield* speak(this, ["Everybody is as good as new.", ...(n ? ["Somebody has left three paper lanterns for you."] : [])]);
   }
   *shop(d) { yield* menus.shop(this, d); this.keep(true); }
-  *menu(page) { yield* menus.menu(this, page); if (this.mode !== "walk") return; this.lead(); this.keep(true); }
+  *menu(page) { this.set("used:menu"); this.around.stop(); yield* menus.menu(this, page); if (this.mode !== "walk") return; this.lead(); this.keep(true); }
   // --- what is in front of you ---
   things() {
     const m = this.map, p = this.player, l = [], add = (x, z, r, run, o = {}) => { if (Math.hypot(x - p.x, z - p.z) <= r) l.push({ x, z, r, run, ...o }); }, box = q => { const b = footprint({ ...q, solid: true }); return [Math.max(b.x0, Math.min(b.x1, p.x)), Math.max(b.z0, Math.min(b.z1, p.z))]; };
@@ -107,12 +107,12 @@ export class Game {
     const open = this.pages.size > 0; i.wantStick = this.mode === "walk" && !open && !this.busy && !this.battle ? this.engine.size.w * .45 : 0; if (open && !this.battle) { i.feed(this.ui); for (const w of this.pages.values()) w.age += dt; }
     const r = this.routine; if (r) { if (r.step(dt) && this.routine === r) { this.routine = null; this.keep(); } } else if (this.mode === "walk" && this.player) this.control(dt);
     if (this.mode === "title" && this.player) { this.drift += dt; this.people.update(dt); return; } if (this.mode !== "walk" || !this.player || this.battle || this.paused) return;
-    this.save.seconds += dt; if (!this.busy) this.clock(dt); this.follower?.update(dt); this.people.update(dt); this.wild.update(dt); if (this.save.seconds - this.last > 25) this.keep();
+    this.save.seconds += dt; if (!this.busy) this.clock(dt); this.follower?.update(dt); this.people.update(dt); this.wild.update(dt); this.around.tick(dt, !this.busy && !this.pages.size); if (this.save.seconds - this.last > 25) this.keep();
   }
   clock(dt) { const was = this.night; this.save.hour += dt * 24 / DAY; if (this.save.hour >= 24) { this.save.hour -= 24; this.save.day++; } if (this.night !== was) this.tune(6); this.engine.setTime(this.save.hour); }
   control(dt) {
     // Whoever is out for a walk steps aside if you keep pushing.
-    const i = this.input, p = this.player, near = (i.x || i.z) && this.people.all.some(a => a.def.walk && Math.hypot(a.x - p.x, a.z - p.z) < a.r + p.r + .06), made = (this.slip = (this.rub = near ? (this.rub ?? 0) + dt : 0) > .3 ? 1 : Math.max(0, (this.slip ?? 0) - dt)) > 0, went = p.walk(dt, i, made ? this.people.all.filter(a => !a.def.walk) : this.people.all); this.speed = went / dt; if (this.routine) return; this.save.x = p.x; this.save.z = p.z; this.save.face = p.face;
+    const i = this.input, p = this.player, near = (i.x || i.z) && this.people.all.some(a => a.def.walk && Math.hypot(a.x - p.x, a.z - p.z) < a.r + p.r + .06), made = (this.slip = (this.rub = near ? (this.rub ?? 0) + dt : 0) > .3 ? 1 : Math.max(0, (this.slip ?? 0) - dt)) > 0, went = p.walk(dt, i, made ? this.people.all.filter(a => !a.def.walk) : this.people.all); this.speed = went / dt; this.walkedFar = (this.walkedFar ?? 0) + went; if (this.routine) return; this.save.x = p.x; this.save.z = p.z; this.save.face = p.face;
     const e = this.exitHere(); if (e) return this.run(this.travel(e)); const q = this.quests.watch(dt); if (q) return this.run(q); const t = this.facing = this.facingThing();
     if (t && (i.pressed("ok") || i.taps.length)) { i.eat(); p.look(t.x, t.z); p.anim = "idle"; return this.run(t.run()); } if (i.pressed("menu", "back")) { i.eat(); this.audio.play("Open"); return this.run(this.menu()); } for (const k of ["map", "team", "bag"]) if (i.pressed(k)) { i.eat(); return this.run(this.menu(k)); }
     if (!this.able()) return; const a = this.wild.touched(); if (a) { const near = this.wild.all.find(b => b !== a && b.zone === a.zone && b.state !== "sleep" && Math.hypot(b.x - a.x, b.z - a.z) < 2.6), two = near && a.zone.levels[0] >= 8 ? [a, near] : [a]; return this.run(this.wildFight({ foes: two.map(b => b.kith), actors: two })); }
