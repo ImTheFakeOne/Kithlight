@@ -42,12 +42,12 @@ void main(){
   if(clouds>0.){ vec2 cp=P.xz-sun.xz*(P.y*.8)+vec2(-time*.38,time*.12); float k=n(cp*.085)+.42*n(cp*.21+7.); k=(k-.98)*22.; lit*=1.-clouds*(k>by?.45:0.); }
   vec3 L=shade+sunColour*(face*lit); if(kind==1.&&N.y<.5) L*=.97;
   // Lamps: rings that fall off in a few steps, their borders dithered.
-  vec3 lamp=vec3(0.); for(int i=0;i<count;i++){ vec4 l=lights[i]; vec3 d=l.xyz-P; if(kind==2.) d.y*=.5; d.z*=1.05; float r=length(d)/l.w; if(r<1.){ float k=(1.-r); k=k*k*1.15+k*.25; if(kind==1.) k*=.45+.55*clamp(dot(N,normalize(d+vec3(0,.35,0)))+.35,0.,1.); k=floor(k*7.+by*.9)/7.; lamp+=hues[i].rgb*(k*hues[i].w); } }
-  lamp=lamp/(vec3(1.)+lamp*.42); L+=lamp;
+  vec3 lamp=vec3(0.); for(int i=0;i<count;i++){ vec4 l=lights[i]; vec3 d=l.xyz-P; if(kind==2.) d.y*=.5; d.z*=1.05; float r=length(d)/l.w; if(r<1.){ float k=(1.-r); k=k*k*1.15+k*.25; if(kind==1.) k*=.45+.55*clamp(dot(N,normalize(d+vec3(0,.35,0)))+.35,0.,1.); k=min(k,.72); k=floor(k*7.+by*.8)/7.; lamp+=hues[i].rgb*(k*hues[i].w); } }
+  lamp=lamp/(vec3(1.)+lamp*.62); L+=lamp;
   if(kind==3.){ vec4 m=vec4(0.); if(STEPS>0&&S.r>.5) m=mirror(at,P,S.g); if(m.a>.5) c=mix(c,m.rgb*vec3(.62,.78,.92),.42); else if(S.r>.5) c=mix(c,vec3(.42,.42,.80),night*.12); if(S.r>.5&&dot(lamp,vec3(1))>.25&&S.g>.35) c+=lamp*.16; }
-  vec3 col=c*L; col=mix(col,c*1.04,A.a); if(kind==4.) col=c*(shade*.8+.25)+lamp*.08; if(kind==5.) col=c;
+  vec3 own=mix(c,vec3(dot(c,vec3(.36,.5,.14)))*1.08,.68); vec3 col=c*(L-lamp)+own*lamp; col=mix(col,c*1.04,A.a); if(kind==4.) col=c*(shade*.8+.25)+lamp*.08; if(kind==5.) col=c;
   // A little of a lamp's own light hangs in the air around it.
-  for(int i=0;i<count;i++){ vec4 l=lights[i]; vec2 d=vec2(l.x*24.,(l.z-l.y)*24.)-(wpx+.5); float r=length(d*vec2(1.,1.08))/(l.w*8.); if(r<1.&&night>.05){ float k=floor((1.-r)*(1.-r)*4.+by)/4.; col+=(vec3(1.)-col*.6)*hues[i].rgb*(k*.16*hues[i].w); } }
+  for(int i=0;i<count;i++){ vec4 l=lights[i]; vec2 d=vec2(l.x*24.,(l.z-l.y)*24.)-(wpx+.5); float r=length(d*vec2(1.,1.08))/(l.w*8.); if(r<1.&&night>.05){ float k=floor((1.-r)*(1.-r)*4.+by*.7)/4.; col+=(vec3(1.)-col*.6)*hues[i].rgb*(k*.16*hues[i].w); } }
   // Grade: deeper colour, warm lights and cool darks, then the fifteen-bit steps of old picture chips.
   float g=dot(col,vec3(.3,.55,.15)); col=max(vec3(0.),mix(vec3(g),col,rich*1.02)); col=col+(col*(1.-col))*(col-.5)*.12; col=mix(col,flash.rgb,flash.a); col=floor(clamp(col,0.,1.)*31.+.5)/31.;
   o=vec4(col,1.); }`;
