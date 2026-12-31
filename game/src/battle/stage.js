@@ -1,7 +1,7 @@
 // The stage: a battle told right where it happens. The rules decide what happened (src/rules/battle.js); this shows it, brisk and clear.
 // Everything runs from step(dt), so a test can play it without a picture or a clock. draw(ctx) paints what isn't a sprite.
 import { Battle } from '../rules/battle.js'; import { elders, getMove, getSpecies, rules } from '../rules/data.js'; import { displayName, xpForLevel } from '../rules/kith.js'; import { getLantern } from '../rules/lanterns.js'; import { settle, take } from '../rules/shop.js';
-import { C, Pix, TONES, widthOf, wrap } from './pix.js'; import { BURST, Effects, FLIES, levelOf } from './fx.js'; import { findGround } from './place.js'; import { Menu } from './menu.js';
+import { C, Pix, artReady, TONES, widthOf, wrap } from './pix.js'; import { BURST, Effects, FLIES, levelOf } from './fx.js'; import { findGround } from './place.js'; import { Menu } from './menu.js';
 const ease = { out: t => 1 - (1 - t) ** 3, in: t => t * t, both: t => t * t * (3 - 2 * t), line: t => t }, HP = [['#2f6145', '#6ea84e', '#a2c95a'], ['#8a5a2c', '#ffbd4a', '#ffe88c'], ['#6b2738', '#d9482f', '#ee8f58']], STA = ['#1f2f5c', '#3580b0', '#8fdcdc'], XP = ['#3a2760', '#8f6cc4', '#c5a5e3'];
 const SHORT = { Might: 'Might', Ward: 'Ward', Spirit: 'Spirit', Swift: 'Swift', Poise: 'Poise', Vigor: 'Vigor', Stamina: 'Stamina' }, GOOD = ['#2f6145', '#6ea84e', '#a2c95a', '#fff7d6'], POOR = ['#3a2760', '#5f4396', '#8f6cc4', '#c5a5e3'], WARM = ['#c98f36', '#ffbd4a', '#ffe88c', '#fff7d6'];
 const FX = { Scorched: 'Fire', Blighted: 'Venom', Chilled: 'Ice', Frozen: 'Ice', Fading: 'Shadow', Dazed: 'Mind', Rooted: 'Plant', Weary: 'Earth', Alone: 'Shadow', Unmoored: 'Mind' };
@@ -30,7 +30,7 @@ class Fighter {
 export class Stage {
   /** o: { engine, input, audio, save, settings, map, hour, night, kind:"wild"|"rival"|"elder", foes, trainer:{name, sheet, x, z, lose}, elder:index, prize, at, from:{x,z}, flags, walk, seed, keeper:sheet, hide:[sprites], place, pilot } */
   constructor(o) {
-    Object.assign(this, { settings: {}, pilot: null, kind: 'wild', hide: [], place: '', keeper: 'folk/keeper', hour: 12 }, o); this.audio = new Proxy(o.audio ?? {}, { get: (a, k) => typeof a[k] === 'function' ? (...x) => { try { return a[k](...x); } catch { return undefined; } } : () => undefined });
+    Object.assign(this, { settings: {}, pilot: null, kind: 'wild', hide: [], others: [], place: '', keeper: 'folk/keeper', hour: 12 }, o); this.audio = new Proxy(o.audio ?? {}, { get: (a, k) => typeof a[k] === 'function' ? (...x) => { try { return a[k](...x); } catch { return undefined; } } : () => undefined });
     this.night = o.night ?? (this.hour < 6 || this.hour >= 20); this.time = 0; this.tweens = []; this.fx = new Effects(); this.sprites = []; this.sides = [[null, null], [null, null]]; this.lines = []; this.iris = { r: 1, x: .5, y: .5 }; this.freeze = 0; this.fast = false; this.lock = false; this.done = false; this.usedItems = []; this.lamp = null; this.showPlates = 0; this.calm = 0; this.lights = []; this.acting = null; this.xp = null;
     const { save, foes, kind } = this; this.elder = kind === 'elder' ? o.elder ?? elders.find(e => e.species === foes[0].species)?.index ?? 0 : -1;
     this.battle = new Battle(save.team, foes, { wild: kind === 'wild', seed: o.seed, night: this.night, known: save.befriended, losses: this.elder >= 0 ? save.elderLosses?.[this.elder] ?? 0 : 0 }); this.menu = new Menu(this); this.gen = this.main(); this.wait = 0; this.until = null; this.zoomed = 0;
@@ -65,11 +65,11 @@ export class Stage {
       for (let j = 0; j < 400; j++) { if (this.until) { give = this.until(); if (!give) break; this.until = null; } r = this.gen.next(give); give = undefined; if (r.done) { this.outcome = r.value; this.close(); break; } if (typeof r.value === 'number') { if (r.value > 0) { this.wait = r.value; break; } } else if (typeof r.value === 'function') this.until = r.value; else break; }
     }
     for (const s of this.sprites) if (this.freeze <= 0) s.speed = this.fast ? 2 : 1; for (const f of this.out) f.place(); if (this.lamp) this.lamp.t = this.time;
-    if (!this.done) this.engine.clearView?.([...this.out, ...[this.me, this.them].filter(Boolean)].map(f => ({ x: f.x, z: f.z, r: 1.1 })));
+    if (!this.done) this.engine.clearView?.([...this.sides[0], ...this.sides[1], this.me, this.them].map(f => f && { x: f.x, z: f.z, r: 1.1 }));
     if (!this.done) this.engine.walkers?.([...this.out, ...[this.me, this.them].filter(Boolean)].map(f => ({ x: f.x, z: f.z, r: .4 })));
   }
   /** Takes everything down. Safe to call at any time, more than once. */
-  close() { if (this.shut) return; this.shut = this.done = true; for (const s of [...this.sprites]) this.drop(s); for (const l of this.lights) l.remove?.(); this.lights = []; this.fx.clear(); this.tweens.length = 0; this.sides = [[null, null], [null, null]]; this.me = this.them = null; const e = this.engine; if (this.zoomed) e.zoom?.(0); this.zoomed = 0; e.lookBack?.(0); e.fade?.(0); e.flash?.(0); e.walkers?.([]); e.clearView?.([]); for (const s of this.hide) s.hidden = false; this.menu.close(); }
+  close() { if (this.shut) return; this.shut = this.done = true; for (const s of [...this.sprites]) this.drop(s); for (const l of this.lights) l.remove?.(); this.lights = []; this.fx.clear(); this.tweens.length = 0; this.sides = [[null, null], [null, null]]; this.me = this.them = null; const e = this.engine; if (this.zoomed) e.zoom?.(0); this.zoomed = 0; e.lookBack?.(0); e.fade?.(0); e.flash?.(0); e.walkers?.([]); e.clearView?.([]); for (const s of this.hide) s.hidden = false; for (const f of this.moved ?? []) f(); this.moved = []; this.menu.close(); }
 
   // --- The whole battle ---
   *main() {
@@ -85,18 +85,20 @@ export class Stage {
   *shut_(dur, x = .5, y = .5) { this.iris.x = x; this.iris.y = y; yield* this.move(dur, t => { this.iris.r = 1 - t; }, 'both'); }
   *enter() {
     const e = this.engine, b = this.battle, at = this.at, size = e.size, s = size.scale ?? 1, big = { w: Math.floor(size.w * s / (s + 1)), h: Math.floor(size.h * s / (s + 1)) }, zoom = big.w >= 400 && big.h >= 250 || (big.w >= 290 && big.h >= 420) ? 1 : 0, now = zoom ? big : { w: size.w, h: size.h };
-    this.audio.play('Meet'); this.audio.music(this.kind === 'wild' ? 'battle' : this.kind); const own = b.standing(0, 1) ? 2 : 1, foes = b.standing(1, 1) ? 2 : 1;
-    this.ground = findGround(this.map, at, own, foes, { flags: this.flags, walk: this.walk, size: now, low: this.menu.height(now.w, now.h) }); const g = this.ground;
+    this.audio.music(this.kind === 'wild' ? 'battle' : this.kind); const own = b.standing(0, 1) ? 2 : 1, foes = b.standing(1, 1) ? 2 : 1;
+    this.ground = findGround(this.map, at, own, foes, { flags: this.flags, walk: this.walk, size: now, low: this.menu.height(now.w, now.h), crowd: this.others.filter(o => !o.wild) }); const g = this.ground;
     const p = e.project(at.x, e.heightAt(at.x, at.z) + .7, at.z, {}); // Everybody who may come out is fetched while the light closes in, so nobody arrives late.
-    const early = [...new Set([...b.teams[0], ...b.teams[1]].map(x => 'kith/' + x.k.species))].map(sheet => { const s = this.add({ sheet, x: at.x, z: at.z }); s.hidden = true; return s; }); yield .1; yield* this.shut_(.26, p.x / size.w, p.y / size.h); let left = 2; yield () => (left -= this.dt) < 0 || early.every(s => s.sheet?.ready !== undefined ? s.sheet.ready : typeof s.sheet === 'string' || s.sheet?.d === undefined); for (const s of early) this.drop(s);
-    for (const q of this.hide) q.hidden = true; if (zoom) { e.zoom?.(1); this.zoomed = 1; } this.aimCamera(now);
+    const early = [...new Set([...b.teams[0], ...b.teams[1]].map(x => 'kith/' + x.k.species))].map(sheet => { const s = this.add({ sheet, x: at.x, z: at.z }); s.hidden = true; return s; }); yield .1; yield* this.shut_(.26, p.x / size.w, p.y / size.h); let left = 2; yield () => (left -= this.dt) < 0 || artReady && early.every(s => s.sheet?.ready !== undefined ? s.sheet.ready : typeof s.sheet === 'string' || s.sheet?.d === undefined); for (const s of early) this.drop(s);
+    for (const q of this.hide) q.hidden = true; this.makeRoom(); if (zoom) { e.zoom?.(1); this.zoomed = 1; } this.aimCamera(now);
     this.me = { ...g.keeper, sprite: this.add({ sheet: this.keeper, x: g.keeper.x, z: g.keeper.z, face: 'e', anim: 'idle', main: true }) }; if (this.trainer) this.them = { ...g.rival, sprite: this.add({ sheet: this.trainer.sheet ?? 'folk/etta', x: g.rival.x, z: g.rival.z, face: 'sw', anim: 'idle' }) };
     this.iris.x = .5; this.iris.y = .42; yield .05; this.tween(.34, t => { this.iris.r = t; }, 'both'); yield .12; this.tween(.3, t => { this.showPlates = t; });
   }
+  /** Wild kith wandering near by slip off for now. People step out of the way too if they stand among the fighters; the rest turn and watch. */
+  makeRoom() { const g = this.ground, spots = [...g.own, ...g.foe, g.keeper, g.rival]; this.moved = []; for (const o of this.others) { const s = o.sprite; if (!s || s.hidden) continue; const near = Math.min(...spots.map(p => Math.hypot(p.x - o.x, p.z - o.z))); if (near < 1.9 || o.wild && near < 7) { s.hidden = true; this.moved.push(() => { s.hidden = false; }); } else if (!o.wild && near < 8) { const was = s.face, anim = s.anim, a = Math.atan2(g.z - o.z, g.x - o.x); s.face = ['e', 'se', 's', 'sw', 'w', 'nw', 'n', 'ne'][(Math.round(a / (Math.PI / 4)) + 8) % 8]; if (anim === 'walk' || anim === 'run') s.anim = 'idle'; this.moved.push(() => { s.face = was; s.anim = anim; }); } } }
   /** Puts the fight in the middle of what the menu leaves free. */
   aimCamera(now = this.engine.size) { const e = this.engine, g = this.ground, low = this.menu.height(now.w, now.h), want = g.z - g.y - .3 + low / 48; let z = want + .7 + g.y; for (let i = 0; i < 4; i++) z = want + .7 + e.heightAt(g.x, z); this.engine.lookAt?.(g.x, z, 0); }
   *leave() { yield .1; yield* this.shut_(.24); this.close2(); yield .05; this.iris.x = .5; this.iris.y = .5; yield* this.move(.26, t => { this.iris.r = t; }, 'both'); }
-  close2() { const keep = this.iris; this.fx.clear(); for (const s of [...this.sprites]) this.drop(s); this.sides = [[null, null], [null, null]]; this.me = this.them = null; this.showPlates = 0; this.lines = []; if (this.zoomed) this.engine.zoom?.(0); this.zoomed = 0; this.engine.lookBack?.(0); for (const s of this.hide) s.hidden = false; this.engine.walkers?.([]); this.engine.clearView?.([]); this.tweens.length = 0; keep.r = 0; }
+  close2() { const keep = this.iris; this.fx.clear(); for (const s of [...this.sprites]) this.drop(s); this.sides = [[null, null], [null, null]]; this.me = this.them = null; this.showPlates = 0; this.lines = []; if (this.zoomed) this.engine.zoom?.(0); this.zoomed = 0; this.engine.lookBack?.(0); for (const s of this.hide) s.hidden = false; for (const f of this.moved ?? []) f(); this.moved = []; this.engine.walkers?.([]); this.engine.clearView?.([]); this.tweens.length = 0; keep.r = 0; }
 
   // --- Telling a list of events ---
   *show(events) {
@@ -127,7 +129,7 @@ export class Stage {
     }
     yield* this.steady();
   }
-  spent(key) { take(this.save, key); this.usedItems.push(key); }
+  spent(key) { if (take(this.save, key)) this.usedItems.push(key); }
 
   /** Everybody in the list steps in, and whoever stood there steps back. */
   *steps(list) {
@@ -170,7 +172,7 @@ export class Stage {
     else { if (e.status !== 'None') this.fx.land(FX[e.status] ?? 'None', 1, f.where, 1); this.audio.play(e.status !== 'None' ? e.status : 'hit-weak', { pan: this.pan(e.side), volume: .7 }); }
     yield next?.kind === 'Damage' && move && next.moveKey === e.moveKey ? .07 : next?.kind === 'Faint' ? .2 : move ? .3 : .24;
   }
-  *shift(e, f, next) { this.say(e.text); f?.see(e.view); const up = e.value > 0; if (f && e.value) { this.fx.lift(f.where, up, up ? GOOD : POOR, Math.abs(e.value) * 2); this.fx.word(f.where, `${SHORT[e.stat]} ${up ? '+' : ''}${e.value}`, up ? '#d6e27e' : '#c5a5e3', { up: next?.kind === 'StatChange' && next.side === e.side && next.slot === e.slot ? 9 : 0, dur: .9 }); this.audio.play(up ? 'boost' : 'drop', { pan: this.pan(e.side) }); } yield next?.kind === 'StatChange' ? .12 : .28; }
+  *shift(e, f, next) { this.say(e.text); f?.see(e.view); const up = e.value > 0; if (f && e.value) { this.fx.lift(f.where, up, up ? GOOD : POOR, Math.abs(e.value) * 2); this.fx.word(f.where, `${SHORT[e.stat]} ${up ? '+' : ''}${e.value}`, up ? '#d6e27e' : '#fbc6c4', { up: next?.kind === 'StatChange' && next.side === e.side && next.slot === e.slot ? 9 : 0, dur: .9 }); this.audio.play(up ? 'boost' : 'drop', { pan: this.pan(e.side) }); } yield next?.kind === 'StatChange' ? .12 : .28; }
   *blocked(e, f) {
     this.say(e.text); if (!f) { yield .3; return; } f.see(e.view); if (e.status === 'Veiled') { this.fx.word(f.where, 'Missed', '#fff7d6'); this.audio.play('guard', { pan: this.pan(e.side) }); yield* this.move(.3, t => { f.ox = Math.sin(t * Math.PI) * .5 * (f.side ? 1 : -1); f.sprite.alpha = 1 - Math.sin(t * Math.PI) * .7; }, 'line'); f.ox = 0; f.sprite.alpha = 1; return; }
     const cold = f.conds.some(c => c.status === 'Frozen'); this.fx.land(cold ? 'Ice' : 'Mind', 1, f.where, 1); yield* this.move(.28, t => { f.ox = Math.sin(t * 30) * .05; }, 'line'); f.ox = 0;
@@ -206,22 +208,25 @@ export class Stage {
   }
   *growth(after) {
     const rows = after.filter(x => x.kind === 'Xp').map(x => ({ team: x.team, kith: x.kith, from: x.from, to: x.to, gain: x.value, xp: x.from.xp, level: x.from.level, species: after.find(y => y.kind === 'Grown' && y.kith === x.kith)?.species.from ?? x.kith.species, flash: 0 }));
+    // A new form is fetched while the bars fill, and plates keep up with whoever grows.
+    for (const x of after) if (x.kind === 'Grown') this.add({ sheet: 'kith/' + x.species.to, x: this.ground.x, z: this.ground.z }).hidden = true;
+    const renew = x => { const f = this.sides[0].find(q => q && q.view.teamIndex === x.team); if (!f) return; const k = x.kith, max = x.stats ? x.stats.to[0] : f.view.maxHp; f.view = { ...f.view, name: displayName(k), level: k.level, maxHp: Math.max(max, k.hp), hp: k.hp }; f.aim('hp', k.hp); };
     if (rows.length) { this.xp = rows; this.lines = []; yield .22; const ups = rows.reduce((n, x) => Math.max(n, x.to.level - x.from.level), 0); let beep = 0, before = rows.map(x => x.level); const dur = .75 + Math.min(3, ups) * .25; this.tween(dur, t => { rows.forEach((x, i) => { x.xp = x.from.xp + (x.to.xp - x.from.xp) * t; while (x.level < x.to.level && x.xp >= xpForLevel(x.species, x.level + 1)) x.level++; if (t >= 1) x.level = x.to.level; if (x.level > before[i]) { before[i] = x.level; x.flash = this.time; this.audio.play('level-up'); } }); if (this.time - beep > .06) { beep = this.time; this.audio.play('xp', { pitch: 1 + t }); } }, 'both'); yield dur + .25; }
     for (const x of after) {
       const row = rows.find(r => r.kith === x.kith); if (x.kind === 'Xp') continue;
-      if (x.kind === 'LevelUp') { if (row) { row.stats = x.stats; row.shown = this.time; } this.audio.play('level-up'); yield* this.tell(x.text, this.battle.fought.has(x.team) ? .9 : .35); if (row) row.stats = null; }
+      if (x.kind === 'LevelUp') { renew(x); if (row) { row.stats = x.stats; row.shown = this.time; } this.audio.play('level-up'); yield* this.tell(x.text, this.battle.fought.has(x.team) ? .9 : .35); if (row) row.stats = null; }
       else if (x.kind === 'Learned') { this.audio.play('new-skill'); yield* this.tell(x.text, .8); }
       else if (x.kind === 'MovesFull') { this.audio.play('new-skill'); const keep = this.xp; this.xp = null; const n = this.pilot ? this.pilot(this, x) : yield* this.menu.forget(x.kith, x.move); this.xp = keep; if (Number.isInteger(n) && n >= 0 && n < 4) { const old = getMove(x.kith.moves[n]).name; x.kith.moves[n] = x.move; yield* this.tell(`${displayName(x.kith)} forgets ${old}, and learns ${getMove(x.move).name}.`, .7); } }
-      else if (x.kind === 'Grown') { this.xp = null; yield* this.grow(x); this.xp = rows; if (row) row.species = x.species.to; }
+      else if (x.kind === 'Grown') { this.xp = null; yield* this.grow(x, renew); this.xp = rows; if (row) row.species = x.species.to; }
       else { if (x.kind === 'Sigil') { this.audio.play('new-skill'); if (this.me) this.fx.ringOut(() => this.spotOf(this.me), WARM, 40, .8); } yield* this.tell(x.text, .6); }
     }
     this.xp = null; if (rows.length) yield .15;
   }
   spotOf(o, tall = 38) { const q = this.engine.project(o.x, this.engine.heightAt(o.x, o.z), o.z, {}); return { x: q.x, y: q.y, mid: tall / 2 }; }
-  *grow(x) {
+  *grow(x, renew) {
     let f = this.sides[0].find(q => q && this.battle.activeIndex(0, q.slot) === x.team); if (!f) { const slot = this.sides[0][0] ? this.ground.own[1] && !this.sides[0][1] ? 1 : -1 : 0; if (slot < 0) { this.audio.play('grow'); yield* this.tell(x.text, .9); return; } const v = { ...this.battle.view(0, 0) ?? {}, species: x.species.from, hp: 1, stamina: 1, conditions: [], teamIndex: -9 }; f = this.sides[0][slot] = new Fighter(this, 0, slot, v, this.ground.own[slot]); f.sprite.alpha = 0; yield* this.move(.2, t => { f.sprite.alpha = t; }); }
     this.audio.play('grow'); this.audio.duck(.5, 1.6); this.shine(f, '#fff7d6', 1.3, 1.8, 7); for (let k = 0; k < 7; k++) { f.sprite.flash = 1; this.fx.glow(f.where, WARM, .4); yield .16 - k * .015; f.sprite.flash = k < 6 ? 0 : 1; yield .1 - k * .012; }
-    f.sprite.setSheet?.('kith/' + x.species.to); f.sp = getSpecies(x.species.to); f.tall = 22 + f.sp.height * 17; this.fx.ringOut(f.where, WARM, 52, .7); this.burst('motes', f, { count: 30 }); this.engine.flash?.(.3, '#fff7d6'); this.bump(2); yield .12; this.engine.flash?.(0); yield* this.move(.25, t => { f.sprite.flash = 1 - t; }); this.audio.kith(x.species.to); f.sprite.play('attack'); yield* this.tell(x.text, 1.1);
+    f.sprite.setSheet?.('kith/' + x.species.to); f.sized = false; renew(x); f.sp = getSpecies(x.species.to); f.tall = 22 + f.sp.height * 17; this.fx.ringOut(f.where, WARM, 52, .7); this.burst('motes', f, { count: 30 }); this.engine.flash?.(.3, '#fff7d6'); this.bump(2); yield .12; this.engine.flash?.(0); yield* this.move(.25, t => { f.sprite.flash = 1 - t; }); this.audio.kith(x.species.to); f.sprite.play('attack'); yield* this.tell(x.text, 1.1);
   }
 
   // --- Painting ---

@@ -13,7 +13,7 @@ export function doIt(game, a) {
     case "move": case "den": { const from = a.from === "den" ? s.den : t, to = a.to === "den" ? s.den : t, k = from[a.index]; if (!k) return "Nobody there."; if (from === to) { from.splice(a.index, 1); to.splice(Math.min(to.length, a.at ?? to.length), 0, k); return ok("Click"); } const o = to[a.at];
       if (to === t) { if (t.length < 6 && !o) { from.splice(a.index, 1); t.push(k); } else if (o) { t[a.at] = k; heal(o); s.den[a.index] = o; } else return "Six is as many as fit round one light."; } else { t.splice(a.index, 1, ...(o ? [o] : [])); if (!up(s)) { t.splice(a.index, o ? 1 : 0, k); return "Somebody who can still battle has to stay with you."; } heal(k); if (o) s.den[a.at] = k; else s.den.push(k); } return ok("Click"); }
     case "set": if (!(a.key in game.settings)) return undefined; game.settings[a.key] = a.value; game.volume(); game.saves.keep(game.settings); return "";
-    case "track": s.track = a.quest; return "";
+    case "track": s.track = s.track === a.quest ? null : a.quest; return "";
   } return undefined;
 }
 const pageData = (game, tab) => ({ tab, save: game.save, saves: game.saves.list(), slot: game.slot, kept: game.saves.kept, quests: game.quests.list(), tracker: game.quests.tracker(), hints: game.quests.hints(), map: game.map, player: game.player && { x: game.player.x, z: game.player.z }, cap: levelCap(game.save), settings: game.settings, place: game.map?.name });

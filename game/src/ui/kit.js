@@ -11,8 +11,9 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 export const mix = (a, b, t) => a + (b - a) * t;
 export const makeCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
 
+const ARROWS = { left: '←', right: '→', up: '↑', down: '↓' };
 export function createKit(engine, { base = '', key = n => n, sound = () => {} } = {}) {
-  const kit = { t: 0, dt: 0, W: 640, H: 360, touch: 15, level: 0, kind: 'keys', key: n => ({ left: '←', right: '→', up: '↑', down: '↓' })[n] ?? key(n) ?? n, sound }, colours = {}, fonts = {}, pictures = new Map(), tinted = new Map(), lines = new Map(), panels = new Map();
+  const kit = { t: 0, dt: 0, W: 640, H: 360, touch: 15, level: 0, kind: 'keys', key: n => key(n) ?? ARROWS[n] ?? n, sound }, colours = {}, fonts = {}, pictures = new Map(), tinted = new Map(), lines = new Map(), panels = new Map();
   let ctx = null, atlas = {}, events = [], hits = [], last = [], cur = '', top = '', focus = null, fire = null, sideOf = 0, held = null, words = new Set(), reveal = false, regions = new Map(), region = null, drag = null, lamp = null, glow = 0, order = [], wish = null, wishes = 0, ghosts = new Map(); const remembered = new Map(), clips = [];
   const at = f => base + f;
 
@@ -62,7 +63,7 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
       const w = width(r, n); most = Math.max(most, w); if (left <= 0) return; const px = o.align === 'center' ? x + Math.floor(((o.w ?? 0) - w) / 2) : o.align === 'right' ? x + (o.w ?? 0) - w : x, py = y + i * lh;
       if (left < r.length) letters(ctx, r.slice(0, Math.floor(left)), px, py, n, col); else if (r) { const c = lineOf(r, n, col, out, sh); ctx.drawImage(c, px - c.pad, py - c.pad); } left -= r.length + 1;
     }); ctx.globalAlpha = 1;
-    if (kit.watch) kit.watch.push({ kind: 'text', s, cut: cut || s.endsWith('…') && !!o.fitted, x: o.align === 'center' ? x + Math.floor(((o.w ?? 0) - most) / 2) : o.align === 'right' ? x + (o.w ?? 0) - most : x, y: y + F.base - F.cap, w: most, h: rows.length * lh - (lh - F.cap), clip: clips.at(-1), layer: cur });
+    if (kit.watch) kit.watch.push({ kind: 'text', s, cut: !o.spill && cut || s.endsWith('…') && !!o.fitted, x: o.align === 'center' ? x + Math.floor(((o.w ?? 0) - most) / 2) : o.align === 'right' ? x + (o.w ?? 0) - most : x, y: y + F.base - F.cap, w: most, h: rows.length * lh - (lh - F.cap), clip: clips.at(-1), layer: cur });
     return { w: most, h: rows.length * lh, count: rows.length };
   };
   /** Text in the middle of a box, both ways. o.wrap: over more lines if it needs them. */
@@ -86,7 +87,7 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
   const cache = (k, make) => { let c = panels.get(k); if (c) panels.delete(k); else { if (panels.size > 260) for (const old of panels.keys()) { panels.delete(old); if (panels.size < 200) break; } c = make(); } panels.set(k, c); return c; };
   /** A panel made to measure, so its grain and its edge are never stretched: paper note leather button pressed off dark tag brass slot lit well night tab tabon key frame. o.lift: a shadow under it. */
   kit.panel = (style, x, y, w, h, o = {}) => {
-    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h); if (w < 3 || h < 3) return; const c = cache(`${style}|${w}|${h}|${o.seed ?? 0}`, () => paint(style, w, h, kit.colour, o.seed ?? 0));
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h); if (w < 3 || h < 3) return; if (kit.watch) kit.watch.push({ kind: 'panel', style, x, y, w, h, clip: clips.at(-1), layer: cur }); const c = cache(`${style}|${w}|${h}|${o.seed ?? 0}`, () => paint(style, w, h, kit.colour, o.seed ?? 0));
     if (o.lift) { kit.rect(x + 2, y + h - 2, w - 4, o.lift + 2, 'ink1', .4); kit.rect(x + w - 2, y + 3 + o.lift, 1 + (o.lift >> 1), h - 5, 'ink1', .4); } ctx.globalAlpha = o.alpha ?? 1; ctx.drawImage(c, x, y); ctx.globalAlpha = 1;
   };
   /** A dithered pool of lantern light. */
@@ -96,6 +97,8 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
   };
   /** A soft dark patch, dithered at its edges, for words over the world. */
   kit.shadow = (x, y, w, h, a = 1) => { w = Math.round(w); h = Math.round(h); const c = cache(`soft|${w}|${h}`, () => { const c = makeCanvas(w, h), g = c.getContext('2d'); g.fillStyle = kit.colour('ink1'); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const e = Math.min(i, w - 1 - i, (j) * 1.2, (h - 1 - j) * 1.2) / 26; if (e > (BAYER[(j & 3) * 4 + (i & 3)] + .5) / 16) g.fillRect(i, j, 1, 1); } return c; }); ctx.globalAlpha = .58 * a; ctx.drawImage(c, Math.round(x), Math.round(y)); ctx.globalAlpha = 1; };
+  /** Darkness that thins out over h, dithered: from the top down, or from the foot up. */
+  kit.fadeEdge = (y, h, a = .6, up = false) => { const W = kit.W, c = cache(`edge|${W}|${h}|${up}`, () => { const c = makeCanvas(W, h), g = c.getContext('2d'); g.fillStyle = kit.colour('ink1'); for (let j = 0; j < h; j++) { const t = (up ? j + 1 : h - j) / h * 4; for (let i = 0; i < W; i++) { const q = Math.floor(t + (BAYER[(j & 3) * 4 + (i & 3)] + .5) / 16); if (q > 0) { g.globalAlpha = q / 4 > 1 ? 1 : q / 4; g.fillRect(i, j, 1, 1); } } } return c; }); ctx.globalAlpha = a; ctx.drawImage(c, 0, Math.round(y)); ctx.globalAlpha = 1; };
   /** The world steps back: dark at the edges, a little lighter in the middle. */
   kit.dim = (a = 1) => { const W = kit.W, H = kit.H, c = cache(`dim|${W}|${H}`, () => { const c = makeCanvas(W, H), g = c.getContext('2d'), im = g.createImageData(W, H), p = im.data; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = Math.hypot((x - W / 2) / W, (y - H / 2) / H) * 1.5, i = (y * W + x) * 4, q = Math.floor(d * 3 + (BAYER[(y & 3) * 4 + (x & 3)] + .5) / 16); p[i] = 29; p[i + 1] = 22; p[i + 2] = 38; p[i + 3] = [140, 166, 192, 212][Math.max(0, Math.min(3, q))]; } g.putImageData(im, 0, 0); return c; }); ctx.globalAlpha = a; ctx.drawImage(c, 0, 0); ctx.globalAlpha = 1; };
   const BARS = { vigor: ['grass3', 'grass4', 'grass5'], low: ['gold2', 'fire3', 'fire4'], last: ['roof2', 'fire1', 'roof4'], stamina: ['water2', 'water4', 'water5'], xp: ['violet2', 'violet3', 'violet4'], light: ['gold2', 'fire3', 'fire4'] };
@@ -107,6 +110,8 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
   };
   /** A round leather button with a brass rim, for thumbs. */
   kit.disc = (x, y, r, lit = false) => { x = Math.round(x); y = Math.round(y); r = Math.round(r); const c = cache(`disc|${r}|${lit}`, () => { const n = r * 2 + 1, c = makeCanvas(n, n), g = c.getContext('2d'); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const d = Math.hypot(i - r, j - r), up = i + j < r * 2; if (d > r + .3) continue; const q = d > r - .8 ? 'ink1' : d > r - 3 ? up ? lit ? 'fire4' : 'fire3' : lit ? 'fire3' : 'gold1' : d > r - 4 ? 'ink2' : lit ? 'wood2' : 'wood1'; g.globalAlpha = q === 'wood1' ? .8 : 1; g.fillStyle = kit.colour(q); g.fillRect(i, j, 1, 1); } return c; }); ctx.drawImage(c, x - r, y - r); };
+  /** A faint ring, for the thumb that walks. */
+  kit.ring = (x, y, r, a = .7) => { x = Math.round(x); y = Math.round(y); const c = cache(`ring|${r}`, () => { const n = r * 2 + 1, c = makeCanvas(n, n), g = c.getContext('2d'); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const d = Math.hypot(i - r, j - r); if (d > r + .3) continue; const e = d > r - 1; g.globalAlpha = e ? .9 : d > r - 2 ? .7 : .35; g.fillStyle = kit.colour(e || d <= r - 2 ? 'ink1' : 'earth6'); g.fillRect(i, j, 1, 1); } return c; }); ctx.globalAlpha = a; ctx.drawImage(c, x - r, y - r); ctx.globalAlpha = 1; };
   /** Draws only inside this box. */
   kit.clip = (x, y, w, h, draw) => { ctx.save(); ctx.beginPath(); ctx.rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); ctx.clip(); const c = clips.at(-1), n = { x, y, w, h }; if (c) { n.x = Math.max(x, c.x); n.y = Math.max(y, c.y); n.w = Math.min(x + w, c.x + c.w) - n.x; n.h = Math.min(y + h, c.y + c.h) - n.y; } clips.push(n); draw(); clips.pop(); ctx.restore(); };
 
@@ -174,7 +179,7 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
   };
   /** Which button does what, in one quiet line. list: [['ok', 'Choose'], ['prev+next', 'Pages']]. Gives its width. Nothing on a touch screen. */
   kit.keys = (x, y, list, { align = 'left', color = 'earth6' } = {}) => {
-    if (kit.kind === 'touch') return 0; const m = list.map(([k, s]) => { const n = k.split('+').map(q => kit.key(q)); return { n, s, w: n.reduce((a, q) => a + kit.capWidth(q) + 2, 0) + 2 + kit.measure(s, 'small') + 10 }; }), all = m.reduce((a, q) => a + q.w, 0) - 10, h = kit.capHeight(); if (align === 'right') x -= all; else if (align === 'center') x -= Math.round(all / 2);
+    if (kit.kind === 'touch') return 0; const m = list.map(([k, s]) => { const n = k.split('+').map(q => ARROWS[q] ?? kit.key(q)); return { n, s, w: n.reduce((a, q) => a + kit.capWidth(q) + 2, 0) + 2 + kit.measure(s, 'small') + 10 }; }), all = m.reduce((a, q) => a + q.w, 0) - 10, h = kit.capHeight(); if (align === 'right') x -= all; else if (align === 'center') x -= Math.round(all / 2);
     for (const q of m) { let X = x; for (const n of q.n) { kit.keycap(n, X, y); X += kit.capWidth(n) + 2; } kit.middle(q.s, X + 2, y - 1, kit.measure(q.s, 'small'), h, { font: 'small', color, outline: 'ink1' }); x += q.w; } return all;
   };
   kit.capWidth = n => Math.max(kit.capHeight(), kit.measure(n, 'small') + 8); kit.capHeight = () => Math.max(13, kit.cap('small') + 7);
