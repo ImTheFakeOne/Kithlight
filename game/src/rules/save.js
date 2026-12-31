@@ -37,7 +37,7 @@ export const levelCap = d => { const n = d.chapters.length; return n < rules.lev
 const whole = (x, lo, hi) => Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.trunc(x))) : lo, isObject = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const list = x => Array.isArray(x) ? x : [], species = x => [...new Set(list(x).filter(speciesExists))];
 /** Checks and repairs what was read back, so that nothing in it can break the game. One kith that makes no sense never costs anybody the rest.
- *  @param {unknown} raw what JSON.parse gave @returns {Save|null} null if this isn't a save at all: keep the old text somewhere before starting anew */
+ *  @param {any} raw what JSON.parse gave @returns {Save|null} null if this isn't a save at all: keep the old text somewhere before starting anew */
 export function openSave(raw) {
   if (!isObject(raw) || !Array.isArray(raw.team)) return null;
   /** @type {Save} */ const d = { ...newSave(), ...raw }; d.version = Math.max(VERSION, whole(raw.version, 0, 1e6)); d.keeper = cleanName(d.keeper);
