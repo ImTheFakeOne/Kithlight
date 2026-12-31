@@ -12,8 +12,8 @@ export const mix = (a, b, t) => a + (b - a) * t;
 export const makeCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
 
 export function createKit(engine, { base = '', key = n => n, sound = () => {} } = {}) {
-  const kit = { t: 0, dt: 0, W: 640, H: 360, touch: 15, level: 0, kind: 'keys', key, sound }, colours = {}, fonts = {}, pictures = new Map(), tinted = new Map(), lines = new Map(), panels = new Map();
-  let ctx = null, atlas = {}, events = [], hits = [], last = [], cur = '', top = '', focus = null, fire = null, sideOf = 0, held = null, words = new Set(), reveal = false, regions = new Map(), region = null, drag = null, lamp = null, glow = 0, ghosts = new Map(); const remembered = new Map(), clips = [];
+  const kit = { t: 0, dt: 0, W: 640, H: 360, touch: 15, level: 0, kind: 'keys', key: n => ({ left: '←', right: '→', up: '↑', down: '↓' })[n] ?? key(n) ?? n, sound }, colours = {}, fonts = {}, pictures = new Map(), tinted = new Map(), lines = new Map(), panels = new Map();
+  let ctx = null, atlas = {}, events = [], hits = [], last = [], cur = '', top = '', focus = null, fire = null, sideOf = 0, held = null, words = new Set(), reveal = false, regions = new Map(), region = null, drag = null, lamp = null, glow = 0, order = [], wish = null, wishes = 0, ghosts = new Map(); const remembered = new Map(), clips = [];
   const at = f => base + f;
 
   // ---------- art ----------
@@ -103,14 +103,16 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
     const c = BARS[o.color === 'vigor' || !o.color ? share > .5 ? 'vigor' : share > .2 ? 'low' : 'last' : o.color] ?? BARS.vigor, iw = w - 2, ih = h - 2, n = share > 0 ? Math.max(1, Math.round(iw * share)) : 0; if (!o.bare) { kit.rect(x + 1, y, w - 2, h, 'ink2'); kit.rect(x, y + 1, w, h - 2, 'ink2'); } kit.rect(x + 1, y + 1, iw, ih, 'ink3');
     if (from > share) kit.rect(x + 1, y + 1, Math.round(iw * Math.min(1, from)), ih, 'light', .75); if (n) { kit.rect(x + 1, y + 1, n, ih, c[1]); if (ih > 1) kit.rect(x + 1, y + 1, n, 1, c[2]); if (ih > 2) kit.rect(x + 1, y + ih, n, 1, c[0]); }
   };
+  /** A round leather button with a brass rim, for thumbs. */
+  kit.disc = (x, y, r, lit = false) => { x = Math.round(x); y = Math.round(y); r = Math.round(r); const c = cache(`disc|${r}|${lit}`, () => { const n = r * 2 + 1, c = makeCanvas(n, n), g = c.getContext('2d'); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const d = Math.hypot(i - r, j - r), up = i + j < r * 2; if (d > r + .3) continue; const q = d > r - .8 ? 'ink1' : d > r - 3 ? up ? lit ? 'fire4' : 'fire3' : lit ? 'fire3' : 'gold1' : d > r - 4 ? 'ink2' : lit ? 'wood2' : 'wood1'; g.globalAlpha = q === 'wood1' ? .8 : 1; g.fillStyle = kit.colour(q); g.fillRect(i, j, 1, 1); } return c; }); ctx.drawImage(c, x - r, y - r); };
   /** Draws only inside this box. */
   kit.clip = (x, y, w, h, draw) => { ctx.save(); ctx.beginPath(); ctx.rect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); ctx.clip(); const c = clips.at(-1), n = { x, y, w, h }; if (c) { n.x = Math.max(x, c.x); n.y = Math.max(y, c.y); n.w = Math.min(x + w, c.x + c.w) - n.x; n.h = Math.min(y + h, c.y + c.h) - n.y; } clips.push(n); draw(); clips.pop(); ctx.restore(); };
 
   // ---------- focus, pressing, pointing ----------
   kit.press = n => { events.push({ n }); }; kit.point = (kind, x = 0, y = 0, dy = 0) => { events.push({ kind, x, y, dy }); };
-  kit.device = d => { kit.kind = d; }; kit.focus = id => { focus = id; reveal = true; }; Object.defineProperty(kit, 'focused', { get: () => focus }); kit.isTop = () => cur === top;
+  kit.device = d => { kit.kind = d; }; kit.focus = id => { focus = wish = id; wishes = 4; reveal = true; }; Object.defineProperty(kit, 'focused', { get: () => focus }); kit.isTop = () => cur === top;
   /** Everything after this is on top of what came before, and takes the input. The focus comes back when it's gone. */
-  kit.layer = id => { cur = id; };
+  kit.layer = id => { cur = id; if (!order.includes(id)) order.push(id); };
   /** True once if that word was pressed and nothing nearer took it: 'back', 'prev', 'next', and 'ok' when nothing has the focus. */
   kit.took = n => cur === top && words.delete(n);
   /** A place that can have the focus. o: off (can't be pressed), nav false (only for pointing), side (left and right belong to it), first (has the focus to begin with), silent. Gives { focus, down, pressed, tried, side }. */
@@ -179,12 +181,12 @@ export function createKit(engine, { base = '', key = n => n, sound = () => {} } 
   // ---------- a frame ----------
   kit.begin = (dt, { clear = true } = {}) => {
     const s = engine.size, c = engine.overlay; ctx = kit.ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false; kit.dt = Math.min(.1, dt); kit.t += kit.dt; kit.W = c.width; kit.H = c.height; const dpr = globalThis.devicePixelRatio || 1; kit.touch = Math.ceil(44 * dpr / (s.scale || 1)); if (clear) ctx.clearRect(0, 0, kit.W, kit.H);
-    hits = []; words.clear(); fire = null; sideOf = 0; cur = ''; lamp = null; kit.missed = false; kit.tried = null; clips.length = 0; region = null; if (kit.watch) kit.watch.length = 0;
+    hits = []; words.clear(); fire = null; sideOf = 0; cur = ''; order = ['']; lamp = null; kit.missed = false; kit.tried = null; clips.length = 0; region = null; if (kit.watch) kit.watch.length = 0;
     // One press a frame, so that nothing is pressed on a page that isn't there yet.
     while (events.length) { const e = events.shift(); if (e.kind) { pointed(e); if (fire !== null || kit.missed) break; continue; } if (e.n === 'up' || e.n === 'down' || e.n === 'left' || e.n === 'right') { go(e.n); if (focus === null) words.add(e.n); break; } if (e.n === 'ok') { const h = last.find(h => h.id === focus && h.layer === top); if (h) hit(h); else words.add('ok'); break; } words.add(e.n); break; }
   };
   kit.end = () => {
-    if (cur !== top) { remembered.set(top, focus); top = cur; focus = remembered.get(top) ?? null; held = drag = null; events = []; } last = hits; const mine = last.filter(h => h.layer === top && h.nav); if (!mine.some(h => h.id === focus)) { const f = mine.find(h => h.first) ?? mine[0]; focus = f?.id ?? null; if (f) reveal = true; }
+    const now = order.at(-1); if (now !== top) { if (order.includes(top)) remembered.set(top, focus); else remembered.delete(top); top = now; focus = remembered.get(top) ?? null; held = drag = null; events = []; } last = hits; const mine = last.filter(h => h.layer === top && h.nav); if (wish !== null) { if (mine.some(h => h.id === wish)) { focus = wish; wish = null; reveal = true; } else if (--wishes < 0) wish = null; } if (!mine.some(h => h.id === focus)) { const f = mine.find(h => h.first) ?? mine[0]; focus = f?.id ?? null; if (f) reveal = true; }
     if (reveal) { reveal = false; const h = mine.find(h => h.id === focus), r = h?.region && regions.get(h.region); if (r) { const y = h.y - r.y + Math.round(r.pos), pad = Math.min(12, h.h / 2); if (y - pad < r.target) r.target = Math.max(0, y - pad); else if (y + h.h + pad > r.target + r.h) r.target = Math.min(r.most, y + h.h + pad - r.h); } }
     if (lamp && (!lamp.clip || inside(lamp.clip, lamp.clip.x, lamp.y + 7))) { glow += (lamp.y - glow) * Math.min(1, kit.dt * 26); if (Math.abs(glow - lamp.y) > 160 || Math.abs(glow - lamp.y) < 1) glow = lamp.y; const x = Math.max(6, lamp.x); kit.light(x, glow + 8, 14, { alpha: .34 }); kit.icon('lamp', x - 5, glow + Math.round(Math.sin(kit.t * 4) * .9)); }
     for (const [id, r] of regions) if (kit.t - r.seen > 2) regions.delete(id);

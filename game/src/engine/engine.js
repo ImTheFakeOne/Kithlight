@@ -17,7 +17,7 @@ export function createEngine(canvas, options = {}) {
   let light = makeLight(low), target, lit, shadow; const size = { w: 640, h: 360, scale: 3 }, stats = { calls: 0, triangles: 0, ms: 0, low, lights: 0 }, sky = { dir: new THREE.Vector3(), sun: new THREE.Vector3(), shade: new THREE.Vector3(), night: 0, rich: 1 };
   const overlay = options.overlay === false ? null : document.createElement('canvas'); if (overlay) { overlay.style.cssText = 'position:absolute;pointer-events:none;image-rendering:pixelated;'; overlay.className = 'kith-overlay'; canvas.after(overlay); }
   const sprites = makeSprites(shared, world, shade, options.base ?? ''), thickets = makeThickets(shared), effects = makeEffects(shared, world), propMats = new Map(), shake = { t: 0, s: 0 };
-  let map = null, T = null, terrain = null, water = null, grown = null, lamps = [], batches = [], moving = [], smokes = [], puff = 0, hour = 12, zoomed = 0, time = 0, fx = 0, fz = 0, cx = 0, cz = 0, ground = 0, fresh = true, look = null, lost = false, mats, props, paint, slow = 0, gone = false;
+  let map = null, T = null, lamps = [], moving = [], smokes = [], puff = 0, now = null, hour = 12, zoomed = 0, time = 0, fx = 0, fz = 0, cx = 0, cz = 0, ground = 0, fresh = true, look = null, lost = false, mats, props, paint, slow = 0, gone = false;
   if (options.atlas) sprites.setAtlas(options.atlas);
 
   // --- The size of the small picture: whole steps, as near 360 high as the window allows ---
@@ -55,12 +55,12 @@ o=vec4(1); }` }) }; propMats.set(key, q); return q;
   const m3 = new THREE.Matrix3(), v3 = new THREE.Vector3(), bin = () => ({ p: [], n: [], u: [], s: [], a: [], c: [], i: [] });
   function pour(b, geo, M) { const { position: p, normal: n, uv: u, sway: s, always: a, color: c } = geo.attributes, base = b.p.length / 3; m3.getNormalMatrix(M); for (let i = 0; i < p.count; i++) { v3.fromBufferAttribute(p, i).applyMatrix4(M); b.p.push(v3.x, v3.y, v3.z); if (n) { v3.fromBufferAttribute(n, i).applyMatrix3(m3).normalize(); b.n.push(v3.x, v3.y, v3.z); } else b.n.push(0, 1, 0); b.u.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0); b.s.push(s ? s.getX(i) : 0); b.a.push(a ? a.getX(i) : 0); if (c) b.c.push(c.getX(i), c.getY(i), c.getZ(i)); else b.c.push(1, 1, 1); } const ix = geo.index; if (ix) for (let i = 0; i < ix.count; i++) b.i.push(base + ix.getX(i)); else for (let i = 0; i < p.count; i++) b.i.push(base + i); }
   function weld(b) { const g = new THREE.BufferGeometry(), A = (k, v, n) => g.setAttribute(k, new THREE.Float32BufferAttribute(v, n)); A('position', b.p, 3); A('normal', b.n, 3); A('uv', b.u, 2); A('sway', b.s, 1); A('always', b.a, 1); A('colour', b.c, 3); g.setIndex(b.i); g.computeBoundingSphere(); g.boundingSphere.radius += .5; return g; }
-  function pair(geo, q) { const two = [new THREE.Mesh(geo, q.m), new THREE.Mesh(geo, q.s)]; for (const m of two) m.matrixAutoUpdate = false; world.add(two[0]); shade.add(two[1]); batches.push(...two); return two; }
+  function pair(P, geo, q) { const two = [new THREE.Mesh(geo, q.m), new THREE.Mesh(geo, q.s)]; for (const m of two) m.matrixAutoUpdate = false; P.world.push(two[0]); P.shade.push(two[1]); return two; }
   function pourAll(object, bins, chunk, M0) { object.updateMatrixWorld(true); object.traverse(o => { if (!o.isMesh || !o.geometry) return; const M = M0 ? M0.clone().multiply(o.matrixWorld) : o.matrixWorld, q = propMaterial(Array.isArray(o.material) ? o.material[0] : o.material), key = chunk + '|' + q.key; let b = bins.get(key); if (!b) { b = { q, ...bin() }; bins.set(key, b); } if (o.isInstancedMesh) { const I = new THREE.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, I); pour(b, o.geometry, M.clone().multiply(I)); } } else pour(b, o.geometry, M); }); }
   const colourOf = c => { if (Array.isArray(c)) return c[0] > 1 || c[1] > 1 || c[2] > 1 ? c.map(v => v / 255) : c; const k = new THREE.Color(c ?? '#ffbd4a').convertLinearToSRGB(); return [k.r, k.g, k.b]; };
-  const lampOf = (l, x, y, z) => ({ x, y, z, colour: colourOf(l.colour), radius: l.radius || 4, flicker: l.flicker || 0, always: !!l.always, seed: lamps.length * 1.7 }), warned = new Set();
-  function placeProps() {
-    const bins = new Map(), M = new THREE.Matrix4(); lamps = [];
+  const lampOf = (lamps, l, x, y, z) => ({ x, y, z, colour: colourOf(l.colour), radius: l.radius || 4, flicker: l.flicker || 0, always: !!l.always, seed: lamps.length * 1.7 }), warned = new Set();
+  async function placeProps(P, rest_) {
+    const { map, T, lamps, moving, smokes } = P, bins = new Map(), M = new THREE.Matrix4();
     const put = (p, gate) => {
       const ramp = T.ramps.find(r => r.prop === p), bridge = T.bridges.find(r => r.prop === p); if (ramp && RAMP.test(p.kind)) return true;
       // Size would break the pixels, so a tree's scale only picks another drawing of it.
@@ -68,14 +68,18 @@ o=vec4(1); }` }) }; propMats.set(key, q); return q;
       const block = r => { const q = { x0: x + r[0], z0: z + r[1], x1: x + r[0] + r[2], z1: z + r[1] + r[3], on: true }; T.solids.push(q); return q; }, W = p.w ?? 1, D = p.d ?? 1;
       if (!b?.object) return { meshes: [], solid: ramp || bridge || p.solid === false || (!gate && p.w === undefined && !/tree|house|fence|hedge/.test(p.kind)) ? [] : [block([-W / 2, -D / 2, W, D])] };
       const X = Math.max(0, Math.min(T.w - 1, Math.floor(x))), Z = Math.max(0, Math.min(T.h - 1, Math.floor(z))), y = p.y ?? (ramp ? ramp.low : T.height[Z * T.w + X]), rx = Math.round(x * PX) / PX, rz = Math.round(z * PX) / PX; M.makeTranslation(rx, y, rz);
-      const solid = p.solid === false || ramp || bridge ? [] : (b.solid || []).map(block); for (const l of b.lights || []) lamps.push(lampOf(l, rx + l.x, y + l.y, rz + l.z + .5)); for (const s of b.smoke || []) smokes.push(Array.isArray(s) ? [x + s[0], y + s[1], z + s[2]] : [x + s.x, y + s.y, z + s.z]);
-      if (gate || b.tick || p.moves) { const own = new Map(), meshes = []; pourAll(b.object, own, 'own'); for (const o of own.values()) for (const m of pair(weld(o), o.q)) { m.matrix.copy(M); m.matrixWorld.copy(M); meshes.push(m); } moving.push({ id: gate?.id ?? id, meshes, solid, tick: b.tick, base: M.clone(), prop: p }); return true; }
+      const solid = p.solid === false || ramp || bridge ? [] : (b.solid || []).map(block); for (const l of b.lights || []) lamps.push(lampOf(lamps, l, rx + l.x, y + l.y, rz + l.z + .5)); for (const s of b.smoke || []) smokes.push(Array.isArray(s) ? [x + s[0], y + s[1], z + s[2]] : [x + s.x, y + s.y, z + s.z]);
+      if (gate || b.tick || p.moves) { const own = new Map(), meshes = []; pourAll(b.object, own, 'own'); for (const o of own.values()) for (const m of pair(P, weld(o), o.q)) { m.matrix.copy(M); m.matrixWorld.copy(M); meshes.push(m); } moving.push({ id: gate?.id ?? id, meshes, solid, tick: b.tick, base: M.clone(), prop: p }); return true; }
       pourAll(b.object, bins, Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK), M); return true;
     };
-    for (const p of map.props || []) put(p); for (const g of map.gates || []) { const r = put(g, g); if (r !== true) moving.push({ id: g.id, ...r, prop: g }); }
-    for (const b of bins.values()) pair(weld(b), b.q); for (const l of map.lamps || []) lamps.push(lampOf(l, l.x, (l.y ?? 1.6) + (l.y === undefined ? T.heightAt(l.x, l.z) : 0), l.z));
+    let t = performance.now(); for (const p of map.props || []) { put(p); if (performance.now() - t > 14) { await rest_(); t = performance.now(); } } for (const g of map.gates || []) { const r = put(g, g); if (r !== true) moving.push({ id: g.id, ...r, prop: g }); }
+    for (const b of bins.values()) pair(P, weld(b), b.q); for (const l of map.lamps || []) lamps.push(lampOf(lamps, l, l.x, (l.y ?? 1.6) + (l.y === undefined ? T.heightAt(l.x, l.z) : 0), l.z));
   }
-  function clear() { for (const m of batches) { m.removeFromParent(); m.geometry.dispose(); } batches = []; moving = []; smokes = []; if (terrain) { for (const m of [...terrain.meshes, ...terrain.shades]) m.removeFromParent(); water.removeFromParent(); water.material.dispose(); terrain.dispose(); terrain = null; } if (grown) { grown.mesh.removeFromParent(); grown.dark.removeFromParent(); thickets.clear(); grown = null; } }
+  // A place that has been built is kept for a while, so going through a door and back costs nothing.
+  const kept = [], KEEP = 4;
+  function leave() { if (!now) return; for (const m of now.world) world.remove(m); for (const m of now.shade) shade.remove(m); now = null; }
+  function enter(P) { leave(); now = P; ({ map, T, lamps, moving, smokes } = P); for (const m of P.world) world.add(m); for (const m of P.shade) shade.add(m); for (const g of moving) { for (const x of g.meshes) x.visible = true; for (const q of g.solid) q.on = true; } fresh = true; look = null; const i = kept.indexOf(P); if (i >= 0) kept.splice(i, 1); kept.push(P); while (kept.length > KEEP) drop(kept.shift()); }
+  function drop(P) { P.terrain.dispose(); P.water.material.dispose(); for (const m of [...P.world, ...P.shade]) m.geometry.dispose(); }
 
   // --- Parts made by others. Without them the engine still draws ---
   const plain = c => { const k = document.createElement('canvas'); k.width = k.height = 96; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 96, 96); return k; };
@@ -100,14 +104,15 @@ o=vec4(1); }` }) }; propMats.set(key, q); return q;
     axis.c.set(0, 0, 0).addScaledVector(axis.r, a).addScaledVector(axis.u, b).addScaledVector(s, c + 60); sunCam.left = sunCam.bottom = -hw; sunCam.right = sunCam.top = hw; sunCam.updateProjectionMatrix(); sunCam.matrixWorld.makeBasis(axis.r, axis.u, s).setPosition(axis.c); sunCam.matrixWorldInverse.copy(sunCam.matrixWorld).invert(); shared.shadowMatrix.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse); light.u.shadowMatrix.value.copy(shared.shadowMatrix.value);
   }
   const onLost = e => { e.preventDefault(); lost = true; }, onBack = () => { lost = false; target = shadow = lit = null; makeShadow(); } /* the old pictures went with the old context */; canvas.addEventListener('webglcontextlost', onLost); canvas.addEventListener('webglcontextrestored', onBack);
-  let stirAt = 0; const black = new THREE.Color(0, 0, 0);
+  let stirAt = 0, asked = 0; const voidOf = m => m.inside || m.indoor ? [.075, .06, .10] : [.10, .16, .20], black = new THREE.Color(0, 0, 0);
   const api = {
     ready, size, stats, overlay, renderer, sky, sprites: sprites.all,
     async setMap(m) {
-      await ready; if (gone) return api; clear(); map = m; T = readMap(m); fresh = true; look = null; const cells = new Set(); for (const t of m.thickets || []) for (const [x, z] of t.cells) cells.add(z * T.w + x);
-      terrain = buildTerrain(T, shared, mats, paint, cells); for (const x of terrain.meshes) world.add(x); for (const x of terrain.shades) shade.add(x); water = buildWater(terrain, shared); world.add(water); placeProps();
-      const foot = (x, z) => T.solids.some(s => x >= s.x0 - .2 && x < s.x1 + .2 && z >= s.z0 - .2 && z < s.z1 + .3) || T.ramps.some(r => x > r.x0 - .2 && x < r.x1 + .2 && z > r.z0 - .3 && z < r.z1 + .3); grown = thickets.build(T, foot, options.decor ?? m.decor ?? 1); if (grown) { world.add(grown.mesh); shade.add(grown.dark); }
-      light.u.void_.value.set(...(m.inside || m.indoor ? [.075, .06, .10] : [.10, .16, .20])); return api;
+      const turn = ++asked; await ready; if (gone) return api; const old = kept.find(P => P.map === m); if (old) { enter(old); light.u.void_.value.set(...voidOf(m)); return api; }
+      const pause = () => new Promise(r => setTimeout(r)), P = { map: m, T: readMap(m), world: [], shade: [], lamps: [], moving: [], smokes: [] }, cells = new Set(), t = P.T; for (const g of m.thickets || []) for (const [x, z] of g.cells) cells.add(z * t.w + x);
+      P.terrain = buildTerrain(t, shared, mats, paint, cells); P.world.push(...P.terrain.meshes); P.shade.push(...P.terrain.shades); P.water = buildWater(P.terrain, shared); P.world.push(P.water); await pause(); await placeProps(P, pause); await pause();
+      const foot = (x, z) => t.solids.some(s => x >= s.x0 - .2 && x < s.x1 + .2 && z >= s.z0 - .2 && z < s.z1 + .3) || t.ramps.some(r => x > r.x0 - .2 && x < r.x1 + .2 && z > r.z0 - .3 && z < r.z1 + .3), grown = thickets.build(t, foot, options.decor ?? m.decor ?? 1); if (grown) { P.world.push(grown.mesh); P.shade.push(grown.dark); }
+      if (gone || turn !== asked) { drop(P); return api; } enter(P); light.u.void_.value.set(...voidOf(m)); return api;
     },
     setTime(h) { hour = h; }, get hour() { return hour; }, follow(x, z) { fx = x; fz = z; }, zoom(level) { zoomed = level | 0; fit(); },
     lookAt(x, z, seconds = 1) { look = { x, z: z - (T ? T.heightAt(x, z) : 0) - .7, x0: cx, z0: cz, t: 0, long: seconds }; }, lookBack(seconds = .6) { if (look) look = { x0: cx, z0: cz, t: 0, long: seconds, back: true }; },
@@ -121,14 +126,14 @@ o=vec4(1); }` }) }; propMats.set(key, q); return q;
     heightAt: (x, z) => T ? T.heightAt(x, z) : 0, solid: (x, z, from) => T ? T.solid(x, z, from) : false,
     render(dt = 1 / 60) {
       if (lost || gone) return; const t0 = performance.now(), inside = map?.inside || map?.indoor; fit(); if (options.quality !== 'high' && !low) { slow = dt > .024 && dt < .2 ? slow + 1 : Math.max(0, slow - 2); if (slow > 150) lower(); } dt = Math.min(dt, .1); time += dt; shared.time.value = time; shared.beat.value = Math.floor(time * 10) / 10;
-      skyAt(inside ? (hour > 6 && hour < 18.5 ? 12 : 0) : hour, sky); if (inside) { sky.shade.set(.80, .74, .74).lerp(v3.set(.46, .40, .56), sky.night); sky.sun.set(.22, .18, .10).multiplyScalar(1 - sky.night); }
+      skyAt(inside ? (hour > 6 && hour < 18.5 ? 12 : 0) : hour, sky); if (inside) { sky.shade.set(.80, .74, .74).lerp(v3.set(.60, .51, .60), sky.night); sky.sun.set(.22, .18, .10).multiplyScalar(1 - sky.night); }
       shared.nightGlow.value = Math.floor(Math.min(1, sky.night * 1.8) * 8) / 8; const u = light.u; u.sun.value.copy(sky.dir); u.sunColour.value.copy(sky.sun); u.shade.value.copy(sky.shade); u.night.value = sky.night; u.rich.value = sky.rich; u.time.value = time; u.clouds.value = inside ? 0 : 1 - sky.night * .6; aim(dt); aimSun(); chooseLights();
       const mw = size.w / 48 + 4, mh = size.h / 48 + 12; sprites.update(dt, api.heightAt, fx, fz, cx - mw, cx + mw, cz - mh, cz + mh); puff -= dt; if (puff < 0) { puff = .22; for (let i = 0; i < smokes.length; i++) { const s = smokes[i]; if (Math.abs(s[0] - cx) < mw && Math.abs(s[2] - cz) < mh) effects.burst('smoke', s[0], s[1], s[2], SMOKE); } }
       effects.update(dt, time, inside ? 0 : sky.night, cx, cz, size.w / 24 + 3, size.h / 24 + 3, api.heightAt); for (const m of moving) if (m.tick) m.tick(time, m.meshes, m.base);
       renderer.info.reset(); renderer.setClearColor(black, 0); renderer.setRenderTarget(shadow); renderer.clear(); renderer.render(shade, sunCam); renderer.setRenderTarget(target); renderer.clear(); renderer.render(world, cam); renderer.setRenderTarget(lit); renderer.render(light.scene, still); renderer.setRenderTarget(null); renderer.render(light.screen, still);
       stats.calls = renderer.info.render.calls; stats.triangles = renderer.info.render.triangles; stats.ms += (performance.now() - t0 - stats.ms) * .05;
     },
-    dispose() { gone = true; canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); clear(); sprites.dispose(); thickets.dispose(); effects.dispose(); light.dispose(); target?.dispose(); lit?.dispose(); shadow?.dispose(); overlay?.remove(); renderer.dispose(); },
+    dispose() { gone = true; canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); leave(); for (const P of kept) drop(P); sprites.dispose(); thickets.dispose(); effects.dispose(); light.dispose(); target?.dispose(); lit?.dispose(); shadow?.dispose(); overlay?.remove(); renderer.dispose(); },
   };
   fit(); return api;
 }

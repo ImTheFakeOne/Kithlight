@@ -7,8 +7,11 @@ import { nature } from './props/nature.js';
 import { nature2 } from './props/nature2.js';
 import { town } from './props/town.js';
 import { goods } from './props/goods.js';
+import { goods2 } from './props/goods2.js';
 import { ways } from './props/ways.js';
-export const KINDS = { ...houses, ...nature, ...nature2, ...town, ...goods, ...ways };
+import { inside } from './props/inside.js';
+import { rooms } from './props/rooms.js';
+export const KINDS = { ...houses, ...nature, ...nature2, ...town, ...goods, ...goods2, ...ways, ...inside, ...rooms };
 const cache = new Map(); let mat = null, map = null, glow = null, drawn = -1, cv, cg;
 function picture(THREE) {
   if (!mat) { cv = document.createElement('canvas'); cg = document.createElement('canvas'); cv.width = cv.height = cg.width = cg.height = SIZE; const t = c => { const x = new THREE.CanvasTexture(c); x.magFilter = x.minFilter = THREE.NearestFilter; x.generateMipmaps = false; x.colorSpace = THREE.SRGBColorSpace; return x; };

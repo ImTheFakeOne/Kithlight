@@ -6,7 +6,7 @@ import { U } from './mesh.js';
 import * as K from './housekit.js';
 const px = v => Math.round(v * U), DECK = 4 / U;
 const treadPix = (w, d, st, seed) => { const p = new Pix(w, d), r = rng(seed), c = st ? R.stone : R.wood; p.rect(0, 0, w, d, c[4]); for (let i = 0; i < w * d / 45; i++) p.rect(r.int(0, w), r.int(1, d - 1), r.int(2, 6), 1, c[3]); p.rect(0, d - 1, w, 1, c[5]); p.rect(0, 0, w, 1, c[st ? 2 : 1]); if (st) for (let i = r.int(8, 14); i < w; i += r.int(12, 20)) p.rect(i, 1, 1, d - 2, c[2]); return p; };
-const riserPix = (w, h, st, seed) => { const p = new Pix(w, h), r = rng(seed), c = st ? R.stone : R.wood; p.rect(0, 0, w, h, c[2]); p.rect(0, 0, w, 1, c[3]); p.rect(0, h - 1, w, 1, c[1]); for (let i = r.int(6, 12); i < w; i += r.int(9, 17)) p.rect(i, 0, 1, h, c[st ? 0 : 1]); return p; };
+const riserPix = (w, h, st, seed) => { const p = new Pix(w, h), r = rng(seed), c = st ? R.stone : R.wood; p.rect(0, 0, w, h, c[st ? 3 : 2]); p.rect(0, 0, w, 1, c[st ? 2 : 1]); p.rect(0, h - 1, w, 1, c[1]); for (let i = r.int(6, 12); i < w; i += r.int(9, 17)) p.rect(i, 0, 1, h, c[1]); return p; };
 function deck(p, r, ns, c = R.wood) { const L = ns ? p.h : p.w, W = ns ? p.w : p.h, set = (a, i, k) => ns ? p.set(i, a, k) : p.set(a, i, k); // boards lie across the way
   for (let a = 0; a < L; a++) { const b = Math.floor(a / 6), q = a % 6, t = 4 - ((b * 5 + 2) % 7 === 0 ? 1 : 0); for (let i = 0; i < W; i++) set(a, i, c[q === 5 ? 1 : q === 0 ? Math.min(5, t + 1) : t]); if (q === 2) for (const i of [3, W - 4]) set(a, i, c[1]); }
   for (let k = 0; k < L * W / 90; k++) { const a = r.int(0, L / 6 - 1) * 6 + r.int(1, 4), i = r.int(2, W - 9); for (let j = 0; j < r.int(3, 7); j++) set(a, i + j, c[3]); } }
