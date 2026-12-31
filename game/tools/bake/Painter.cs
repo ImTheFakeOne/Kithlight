@@ -20,7 +20,7 @@ static class Painter
     public static Pix Draw(Rig g, Pose pose, float yaw, int w, int h, int fx, int fy, float zoom = 1, float px = 0, float up = -1, float leanBack = -1, bool portrait = false, Vector3 aim = default)
     {
         var k = g.K; float s = (px > 0 ? px : k.Px) * zoom, ky = up >= 0 ? up : k.Up, kz = leanBack >= 0 ? leanBack : k.Lean; int W = w * K, H = h * K; var m = g.M; int n = m.V.Length;
-        var turn = Matrix4x4.CreateRotationY(yaw * MathF.PI / 180); var root = pose.Root * turn;
+        var turn = Matrix4x4.CreateRotationY(yaw * MathF.PI / 180); var root = pose.Root * turn * pose.Spin;
         // Keep a fallen body on the ground
         float sink = Sink(g, pose);
         Vector3 View(Vector3 p, int part) { var q = Vector3.Transform(Vector3.Transform(p, pose.M[part]), root); q.Y += sink; q -= aim; return new((fx + pose.Dx[part]) * K + q.X * s * K, (fy + pose.Dy[part]) * K - (q.Y * ky - q.Z * kz) * s * K, q.Z * .82f + q.Y * .57f); }

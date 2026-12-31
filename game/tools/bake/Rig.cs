@@ -60,7 +60,8 @@ sealed class Rig
     }
 }
 /// <summary>One drawing's pose: where every part is turned, and how many whole pixels it is moved.</summary>
-sealed class Pose { public Matrix4x4[] M = []; public Matrix4x4 Root = Matrix4x4.Identity; public int[] Dy = [], Dx = []; public bool Shut; }
+sealed class Pose { public Matrix4x4[] M = []; public Matrix4x4 Root = Matrix4x4.Identity; public int[] Dy = [], Dx = []; public bool Shut; /// <summary>A whole turn of the thing in the plane of the picture.</summary>
+    public Matrix4x4 Spin = Matrix4x4.Identity; }
 static class Motion
 {
     static float S(float x) => MathF.Sin(x); const float Tau = MathF.Tau;
