@@ -5,7 +5,7 @@ import { MAPS, START } from "../world/index.js"; import { SIGNS, OBJECTS } from 
 import { heal } from "../rules/kith.js"; import { isNight, timeOf } from "../rules/spawn.js"; import { rest, give } from "../rules/shop.js"; import { see } from "../rules/save.js";
 import { Ground } from "./ground.js"; import { WAY } from "./actor.js"; import { Player, Follower } from "./player.js"; import { People } from "./people.js"; import { Wild } from "./wild.js"; import { Quests, itemName } from "./quests.js"; import { Routine, over } from "./routine.js"; import { speak, askFor } from "./talk.js"; import { Saves, fresh } from "./save.js"; import { nameOf } from "./input.js"; import { pretendUi } from "./pretend.js"; import * as menus from "./menus.js";
 export const STEP = 1 / 60, DAY = 24 * 60; // a day lasts this many seconds
-const DEFAULTS = { music: 6, effects: 8, text: 1, alwaysRun: false, shake: true, fastBattles: false };
+const DEFAULTS = { music: 6, effects: 8, text: 1, alwaysRun: false, shake: true, fastBattles: false, big: false };
 export class Game {
   constructor({ engine, input, audio, store, fight, random = Math.random, maps = MAPS, ui = pretendUi() }) {
     Object.assign(this, { engine, input, audio, random, maps, ui, dt: STEP }); this.fighter = fight; this.saves = new Saves(store); this.settings = { ...DEFAULTS, ...this.saves.settings() }; this.actors = []; this.pages = new Map(); this.mode = "title"; this.routine = null; this.dark = 1; this.speed = 0; this.save = fresh(); this.flags = new Set(); this.quests = new Quests(this); this.people = new People(this); this.wild = new Wild(this); this.age = 0; this.last = 0; this.slot = 0; this.volume();
@@ -31,13 +31,15 @@ export class Game {
   run(gen, then) { this.routine = new Routine(gen, then); return this.routine; }
   // --- starting ---
   begin(save, slot) { this.save = save; this.slot = slot; this.flags = new Set(save.flags); this.last = save.seconds; this.mode = "walk"; this.dress?.(save.look); }
+  /** Bidewell at dusk, alive behind the title. You aren't in it yet. */
+  *backdrop() { this.mode = "title"; this.begun = false; this.save = { ...fresh(), flags: ["one-night", "stowaways"], hour: 18.8 }; this.flags = new Set(this.save.flags); yield* this.enter("bidewell", [28.5, 34.5], "n"); this.player.sprite.hidden = true; this.player.solid = false; this.drift = 0; }
   /** Back to the title: nothing of the journey stays. */
-  quit() { this.wild.clear(); this.people.clear(); this.player?.remove(); this.follower?.remove(); this.player = this.follower = this.facing = null; this.mode = "title"; this.lit = false; }
+  quit() { this.wild.clear(); this.people.clear(); this.player?.remove(); this.follower?.remove(); this.player = this.follower = this.facing = null; this.mode = "title"; }
   *play(save, slot) { this.begin(save, slot); const ok = this.maps[save.map]; yield* this.enter(ok ? save.map : START.map, ok ? [save.x, save.z] : START.at, save.face, true); yield* this.lighten(.6); }
   // --- maps ---
   *enter(id, at, face = "s", first = false) {
     const m = this.maps[id]; let done = false, bad = null; this.wild.clear(); this.people.clear(); for (const a of this.actors) a.remove(); this.actors = []; this.player?.remove(); this.follower?.remove(); this.player = this.follower = this.facing = this.watching = null;
-    this.map = m; this.engine.setMap(m).then(() => { done = true; }, e => { bad = e; done = true; }); yield () => done; if (bad) throw bad;
+    if (this.map !== m) { this.map = m; this.engine.setMap(m).then(() => { done = true; }, e => { bad = e; done = true; }); yield () => done; if (bad) { this.map = null; throw bad; } }
     this.ground = new Ground(m, this.flags); this.engine.setGround?.(this.ground); let [x, z] = at; if (!this.ground.free(x, z)) { const n = this.ground.nearest(x, z); x = n.x; z = n.z; } this.ground.settle(x, z);
     this.player = new Player(this, { x, z, face, sheet: this.dressed }); this.save.map = id; this.engine.setTime(this.hour); this.engine.follow(x, z); this.gates(); this.lead(); this.people.load(); this.wild.load(); this.wild.calm(); this.leaving = true; this.tune(first ? 1.5 : 1); this.keep(true);
   }
@@ -63,7 +65,7 @@ export class Game {
   /** Give it foes and it gives back what happened, whatever kind of battle. */
   *fight(o) {
     const p = this.player, zone = o.zone ?? this.wild.zoneAt(p.x, p.z)?.id, actors = [...(o.actors ?? [])], staying = [o.who, o.stand].filter(Boolean); for (const k of o.foes) see(this.save, k.species); this.watching = null; this.audio.play("Meet"); if (o.stand) actors.push(o.stand); for (const a of [...actors, ...staying]) a.scripted = true;
-    let r; try { r = yield* this.fighter(this, { ...o, zone, actors, spot: o.spot ?? { x: p.x, z: p.z } }); }
+    let r; try { r = yield* this.fighter(this, { pilot: this.pilot, ...o, zone, actors, spot: o.spot ?? { x: p.x, z: p.z } }); }
     finally { this.battle = null; for (const a of staying) { a.scripted = false; a.sprite.hidden = false; } p.sprite.hidden = false; if (this.follower) this.follower.sprite.hidden = false; for (const a of actors) if (a !== o.stand) a.remove(); this.wild.all = this.wild.all.filter(a => !a.gone); this.wild.calm(); }
     r = { caught: [], ...r, zone }; this.lead(); this.tune(1.5); this.keep(true); return r;
   }
@@ -104,7 +106,7 @@ export class Game {
     if (this.player) { this.player.before(); this.follower?.before(); this.people.before(); this.wild.before(); for (const a of this.actors) a.before(); }
     const open = this.pages.size > 0; i.wantStick = this.mode === "walk" && !open && !this.busy && !this.battle ? this.engine.size.w * .45 : 0; if (open && !this.battle) { i.feed(this.ui); for (const w of this.pages.values()) w.age += dt; }
     const r = this.routine; if (r) { if (r.step(dt) && this.routine === r) { this.routine = null; this.keep(); } } else if (this.mode === "walk" && this.player) this.control(dt);
-    if (this.mode !== "walk" || !this.player || this.battle || this.paused) return;
+    if (this.mode === "title" && this.player) { this.drift += dt; this.people.update(dt); return; } if (this.mode !== "walk" || !this.player || this.battle || this.paused) return;
     this.save.seconds += dt; if (!this.busy) this.clock(dt); this.follower?.update(dt); this.people.update(dt); this.wild.update(dt); if (this.save.seconds - this.last > 25) this.keep();
   }
   clock(dt) { const was = this.night; this.save.hour += dt * 24 / DAY; if (this.save.hour >= 24) { this.save.hour -= 24; this.save.day++; } if (this.night !== was) this.tune(6); this.engine.setTime(this.save.hour); }
@@ -122,8 +124,8 @@ export class Game {
   keep(now = false) { const p = this.player; if (this.mode !== "walk" || !p || this.battle || !now && this.routine) return; this.last = this.save.seconds; this.save.x = p.x; this.save.z = p.z; this.save.face = p.face; this.kept = this.saves.write(this.slot, this.save); }
   // --- drawing, between the last step and the next ---
   draw(a, dt) {
-    const p = this.player, s = p?.sprite; if (p && !this.battle) { p.show(a); this.follower?.show(a); this.people.show(a); this.wild.show(a); for (const x of this.actors) x.show(a); const e = this.eye?.sprite, k = e ? .35 : 0; this.engine.follow(s.x + (k && (e.x - s.x) * k), s.z + (k && (e.z - s.z) * k)); const w = [{ x: s.x, z: s.z, r: .5 }]; if (this.follower) w.push({ x: this.follower.sprite.x, z: this.follower.sprite.z, r: .4 }); for (const b of this.wild.all) if (w.length < 14) w.push({ x: b.sprite.x, z: b.sprite.z, r: .35 }); this.engine.walkers(w); }
-    if (p) this.engine.render(dt); if (this.battle?.draw && this.engine.overlay) { const c = this.engine.overlay; const g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height); this.battle.draw(g); } else { this.ui.hud(this.hud()); this.ui.draw(dt); }
+    const p = this.player, s = p?.sprite; if (p && !this.battle) { p.show(a); this.follower?.show(a); this.people.show(a); this.wild.show(a); for (const x of this.actors) x.show(a); const e = this.eye?.sprite, k = e ? .35 : 0; if (this.mode === "title") { const q = (1 - Math.cos((this.drift ?? 0) * Math.PI / 30)) / 2; this.engine.follow(24 + q * 9, 25 + q * 3.5); } else this.engine.follow(s.x + (k && (e.x - s.x) * k), s.z + (k && (e.z - s.z) * k)); const w = [{ x: s.x, z: s.z, r: .5 }]; if (this.follower) w.push({ x: this.follower.sprite.x, z: this.follower.sprite.z, r: .4 }); for (const b of this.wild.all) if (w.length < 14) w.push({ x: b.sprite.x, z: b.sprite.z, r: .35 }); this.engine.walkers(this.mode === "title" ? w.slice(1) : w); }
+    if (p) this.engine.render(dt); if (this.battle?.draw && this.engine.overlay) { const c = this.engine.overlay; const g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height); this.battle.draw(g); } else { this.ui.hud(this.mode === "title" ? null : this.hud()); this.ui.draw(dt); }
   }
   /** What lies over the world while you walk. */
   hud() {
