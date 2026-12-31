@@ -314,7 +314,7 @@ export default {
     { id: "etta", name: "Etta Quick", sheet: "folk/etta", x: 24.5, z: 21.5, face: "s", when: "first-light", until: "one-nil", keeper: { team: [[10, 5], [4, 7]], prize: 150, flag: "beat:etta" } },
     { id: "etta", name: "Etta Quick", sheet: "folk/etta", x: 22.5, z: 6.5, face: "n", when: "one-nil", until: "somebody-home" },
   ],
-  stands: [],
+  stands: [{ id: "pin-cobblet", species: 12, level: 3, x: 25.5, z: 78.5, face: "s", when: "good-morning-post.watch", until: "good-morning-post.pin" }],
 
   finds: [
     { id: "d-log", x: 29.5, z: 100.5, item: "paper", count: 2 },
@@ -332,5 +332,5 @@ export default {
   ],
   rests: [{ id: "sit", x: 18, z: 55.5, r: 2.5, name: "the Sit" }], // sit down here and everybody is as good as new
   lamps: [{ x: 18, z: 55.5, y: .6, radius: 5, flicker: true }],
-  marks: { thicket: [21.5, 90], gatepost: [20.5, 86], sit: [18.5, 57], lamp: [9.5, 41.5], bridge: [24, 21], brambles: [24, 5], view: [39, 8.5] },
+  marks: { foot: [24, 101], pin: [25.5, 79.5], thicket: [21.5, 90], gatepost: [20.5, 86], sit: [18.5, 57], lamp: [9.5, 41.5], bridge: [24, 21], brambles: [24, 5], view: [39, 8.5] },
 };

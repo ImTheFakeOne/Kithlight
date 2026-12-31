@@ -175,8 +175,10 @@ export default {
     { id: "marsh", name: "Mrs Marsh", sheet: "folk/marsh", x: 48.5, z: 28.5, face: "s", hours: [6, 20], walk: [[48.5, 28.5], [48.5, 30.5], [50.5, 30.5], [50.5, 28.5]] },
     { id: "tam", name: "Tam Weir", sheet: "folk/tam", x: 10, z: 39.5, face: "n" },
     { id: "dot", name: "Dot Dunnock", sheet: "folk/dot", x: 24.5, z: 27.5, face: "e", hours: [7, 20], walk: [[24.5, 27.5], [22.5, 24.5], [24.5, 20.5], [31.5, 19.5], [34.5, 24.5], [31.5, 28.5]], fast: true },
-    { id: "silas", name: "Silas Ambler", sheet: "folk/silas", x: 27.5, z: 20.5, face: "n", hours: [7, 18], walk: [[27.5, 20.5], [30.5, 20.5]] },
-    { id: "silas", name: "Silas Ambler", sheet: "folk/silas", x: 32.5, z: 13.5, face: "w", hours: [18, 21] }, // every dusk, by the dead lamp, one hand up
+    { id: "silas", name: "Silas Ambler", sheet: "folk/silas", x: 27.5, z: 20.5, face: "n", hours: [7, 18], until: "somebody-home.home", walk: [[27.5, 20.5], [30.5, 20.5]] },
+    { id: "silas", name: "Silas Ambler", sheet: "folk/silas", x: 32.5, z: 13.5, face: "w", hours: [18, 21], until: "somebody-home.home" }, // every dusk, by the dead lamp, one hand up
+    { id: "silas", name: "Silas Ambler", sheet: "folk/silas", x: 27.5, z: 20.5, face: "n", hours: [7, 20], when: "somebody-home", walk: [[27.5, 20.5], [30.5, 20.5]] },
+    { id: "silas", name: "Silas Ambler", sheet: "folk/silas", x: 32.5, z: 13.5, face: "w", when: "somebody-home.home", until: "somebody-home.silas" }, // and once more, for the end
     { id: "cat", name: "Tuppence", sheet: "folk/cat", x: 30.5, z: 13.5, face: "e", until: "cat-knows.lamp" },
     { id: "cat", name: "Tuppence", sheet: "folk/cat", x: 48.5, z: 21.5, face: "n", when: "cat-knows.lamp", until: "cat-knows.yard" },
     { id: "cat", name: "Tuppence", sheet: "folk/cat", x: 43.5, z: 4.5, face: "w", when: "cat-knows.yard", until: "cat-knows" },
