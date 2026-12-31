@@ -5,11 +5,11 @@ FALL = [(.1, .7, .5), (.24, .75, -.85), (.4, .7, .45), (.64, .75, -.9), (.8, .7,
 def leg(b, g, side): trousers(b, g, side); boot(b, g, side, "boot", .55, None)
 def arm(b, g, side):
     l = g.limb[side]; r, dim = l["r"], l["dim"]; A, E, Q, d = (np.array(l[k]) for k in ("shoulder", "elbow", "wrist", "dir"))
-    f = Form("main", bias=dim).tube([tuple(A), tuple((A + E) / 2), tuple(E), tuple(Q - d * .6)], [2.45 * r, 2.3 * r, 2.25 * r, 2.7 * r]); f.fold([(E[0] - 2.2, E[1] - 1.2), (E[0] + .8, E[1] - .6)], .5, -.5).fold([(A[0] - .6, A[1] + 2), (E[0] - .4, E[1] - 1)], .6, .35).fold([(E[0] - .6, E[1] + 1), tuple(Q - d + (-.4, 0))], .5, -.45); b.lay(f)
-    b.lay(Form("linen", bias=dim, shade=.14).tube([tuple(Q - d * 1.7), tuple(Q - d * .4)], [2.55 * r, 2.95 * r], .8))
-def under(b, g): inside(b, g, "main", 56.4, 2.2)
+    f = Form("main", bias=dim).tube([tuple(A), tuple((A + E) / 2), tuple(E), tuple(Q - d * .6)], [2.3 * r, 2.05 * r, 2.0 * r, 2.45 * r]); f.fold([(E[0] - 2.2, E[1] - 1.2), (E[0] + .8, E[1] - .6)], .5, -.5).fold([(A[0] - .6, A[1] + 2), (E[0] - .4, E[1] - 1)], .6, .35).fold([(E[0] - .6, E[1] + 1), tuple(Q - d + (-.4, 0))], .5, -.45); b.lay(f)
+    b.lay(Form("linen", bias=dim, shade=.14).tube([tuple(Q - d * 1.7), tuple(Q - d * .4)], [2.35 * r, 2.7 * r], .8))
+def under(b, g): inside(b, g, "main", 56.6, 1)
 def skirt(b, g):
-    f, at = bell("main", g, 56.6, 2.3, FALL, dict(s=.5, se=.74, n=.5).get(g.face), grow=.3); b.lay(f)
+    f, at = bell("main", g, 57, 1.1, FALL, dict(s=.5, se=.74, n=.5).get(g.face), grow=.3 + .12 * abs(g.ph), step=3.9); b.lay(f)
 def torso(b, g): b.lay(bodice("main", g, 5))
 def _line(b, g):
     """The front edge and its row of small buttons."""
