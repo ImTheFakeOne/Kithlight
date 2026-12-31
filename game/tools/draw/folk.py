@@ -16,6 +16,7 @@ def stuff(name, colours, bias=-.05, **k): zone(name, *tones(colours)); mat(name,
 def person_of(name):
     m = importlib.import_module(f"folk_{name}")
     if hasattr(m, "BODY"): BODIES[name] = dict(dict(sex="m", sh=1., ch=1., wa=1., hi=1., he=1., dep=1., arm=1., leg=1., up=1.2, feet=1., neck=1., bust=0), **m.BODY)
+    if getattr(m, "on_head", None) and m.on_head.__module__ == m.__name__: m.crown = m.on_head     # not keeper.on_head, which comes along with the import
     return m
 def recolour(im, colours):
     """Every zone's exact colours into this person's own."""

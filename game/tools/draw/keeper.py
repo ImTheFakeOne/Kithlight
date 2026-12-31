@@ -154,7 +154,7 @@ def body(g, out):
         elif w == "neck": neck(b, g)
         elif w == "head":
             head(b, g)
-            if get("on_head"): get("on_head")(b, g)             # hair, beard and hat of the people who are drawn whole
+            if hasattr(out, "crown"): out.crown(b, g)          # hair, beard and hat of the people who are drawn whole (folk.py)
         elif get(w): get(w)(b, g)
     return b
 def style(kind, n):
