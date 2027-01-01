@@ -30,7 +30,7 @@ public sealed class Plugin : IDalamudPlugin
     double tickMean, tickWorst;
     void Draw() { try { game.Draw(); } catch (Exception e) { Fault(e); } }
     /// <summary>If something keeps going wrong, hand FFXIV back rather than get in the way.</summary>
-    void Fault(Exception e) { Svc.Log.Error(e, "Kithlight had a problem"); if (++trouble < 5) return; trouble = 0; try { game.Leave(); } catch (Exception x) { Svc.Log.Error(x, "Leaving failed"); } host.ShowNativeHud(true); Svc.Chat.PrintError("Kithlight ran into a problem and switched itself off. Your progress is saved. /xllog has the details."); }
+    void Fault(Exception e) { Svc.Log.Error(e, "Kithlight had a problem"); if (++trouble < 5) return; trouble = 0; try { game.Leave(); } catch (Exception x) { Svc.Log.Error(x, "Leaving failed"); } host.ShowNativeHud(true); Svc.Chat.PrintError("Kithlight ran into a problem and switched itself off. " + (game.Kept ? "Your progress is saved." : "The last moments could not be saved.") + " /xllog has the details."); }
     public void Dispose()
     {
         var pi = Svc.Pi; Svc.Framework.Update -= Tick; pi.UiBuilder.Draw -= Draw; pi.UiBuilder.OpenMainUi -= Toggle; pi.UiBuilder.OpenConfigUi -= Config; foreach (var c in new[] { "/kith", "/kithlight" }) Svc.Commands.RemoveHandler(c); try { game.Dispose(); } finally { host.Dispose(); } // The host holds the hook, so it goes whatever happens.
