@@ -58,7 +58,7 @@ sealed unsafe class MeadowField : IDisposable
     // --- The same numbers stand in MeadowShaders, under the same names: change both ---
     public const float Dense = 88, Finest = 560;
     /// <summary>The share of plants left where a yalm covers this many pixels, 1 for the grid of Base and Fine, up to 2 with the Thick between them.</summary>
-    float Keep(float px) => MathF.Min(2.7f, MathF.Pow(px / Dense, how.Thins)); float WideKeep(float px) { px /= how.Spread; return MathF.Min(1.35f, px * px); }
+    float Keep(float px) => MathF.Min(3.6f, MathF.Pow(px / Dense, how.Thins)); float WideKeep(float px) { px /= how.Spread; return MathF.Min(1.35f, px * px); }
     /// <summary>The level of detail there, and behind the point how far it has turned into the next.</summary>
     public static float Level(float px) => Math.Clamp(MathF.Log2(Finest / px) * .74f, 0, 3.99f);
     static readonly float[] starts = [0, Start(1), Start(2), Start(3)]; static float Start(int level) => Finest * MathF.Pow(2, -(level - .10f) / .74f);
@@ -70,21 +70,23 @@ sealed unsafe class MeadowField : IDisposable
     void Table(float thins) { if (thins == madeThins) return; madeThins = thins; for (int i = 0; i < Steps; i++) { float lo = BitConverter.Int32BitsToSingle(i + Lowest << 18), hi = BitConverter.Int32BitsToSingle(i + 1 + Lowest << 18); shows[i] = new() { Keep = Keep(hi), From = MathF.Max(0, Level(hi) - .10f), To = Level(lo) + .10f }; } }
     [MethodImpl(MethodImplOptions.AggressiveInlining)] ref Show About(float px) => ref shows[Math.Clamp((BitConverter.SingleToInt32Bits(px) >> 18) - Lowest, 0, Steps - 1)];
     static float Gap(float a, float lo, float size) => a < lo ? lo - a : a > lo + size ? a - lo - size : 0;
-    float Gap(int x, int z, float size) { float dx = Gap(hub.X, x * size, size), dz = Gap(hub.Z, z * size, size); return MathF.Max(0, MathF.Sqrt(dx * dx + dz * dz) - closer); }
+    float Gap(int x, int z, float size) { float dx = Gap(hub.X, x * size, size), dz = Gap(hub.Z, z * size, size); return MathF.Max(0, MathF.Sqrt(dx * dx + dz * dz) - MathF.Max(0, closer)); }
     /// <summary>Whom the camera turns round, feet on the ground. Null: the eye itself.</summary>
     public Vector3? Hub; Vector3 hub, seen; float rise, closer, flat = 1; bool held, zooming;
     /// <summary>For the shader: the hub as seen from the eye and how much closer everything counts, and how much heights count.</summary>
     public Vector4 From => new(seen, closer); public float Flat => flat;
     /// <summary>
-    /// Detail goes by the distance from a place that stays where it is when somebody turns the camera: over the head of whoever it turns round. Measured from the eye, half the grass would come and go in every turn, because the eye swings round them by twice its distance. How high it is and how much is added for a camera far behind follow slowly, so tilting and zooming is gentle as well.
+    /// Detail goes by the distance from a place that stays where it is when somebody turns the camera: over the head of whoever it turns round. Measured from the eye, half the grass would come and go in every turn, because the eye swings round them by twice its distance. How high it is and how much is added for a camera far behind (so that the land beyond is as fine as it is seen from there) follow slowly, so tilting and zooming is gentle as well.
     /// </summary>
     void Stand(Vector3 eye, float dt)
     {
-        if (Hub is not { } h || !float.IsFinite(h.X + h.Y + h.Z) || Vector3.DistanceSquared(h, eye) > 40 * 40) { hub = eye; seen = default; closer = 0; flat = 1; held = false; return; }
-        float up = MathF.Max(.5f, eye.Y - h.Y), near = Vector3.Distance(eye, h) * .12f, go = held ? 1 - MathF.Exp(-dt * 1.6f) : 1; rise += (up - rise) * go; closer += (near - closer) * go; zooming = MathF.Abs(near - closer) > .1f; held = true; flat = .6f; hub = h + new Vector3(0, rise, 0); seen = hub - eye;
+        if (Hub is not { } h || !float.IsFinite(h.X + h.Y + h.Z) || Vector3.DistanceSquared(h, eye) > 30 * 30) { hub = eye; seen = default; closer = 0; flat = 1; held = false; return; }
+        float up = MathF.Max(.5f, eye.Y - h.Y), near = Vector3.Distance(eye, h) * -.35f, go = held ? 1 - MathF.Exp(-dt * 1.6f) : 1; rise += (up - rise) * go; closer += (near - closer) * go; zooming = MathF.Abs(near - closer) > .1f; held = true; flat = .6f; hub = h + new Vector3(0, rise, 0); seen = hub - eye;
     }
     /// <summary>How far off something counts that is seen there from the eye. The shader has the same.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)] float Away(Vector3 at) { at -= seen; at.Y *= flat; return MathF.Max(.1f, at.Length() - closer); }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] float Away(Vector3 at) => MathF.Max(.1f, MathF.Min(at.Length(), Round(at)));
+    /// <summary>The same without regard to the eye.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)] float Round(Vector3 at) { at -= seen; at.Y *= flat; return MathF.Max(.1f, at.Length() - closer); }
     struct Want { public float D; public int X, Z, Set; } readonly Want[] want = new Want[8]; readonly int[] coming = new int[Sets]; readonly float[] needed = new float[Sets], spare = new float[Sets];
     /// <summary>Looks after the squares: lets go of those far behind, takes finished ones in, and has the nearest missing ones planted. Never waits. `late`: when to stop taking in, as a Stopwatch says it.</summary>
     void Tend(IMeadowSource source, Vector3 eye, float scale, Put put, long late)
@@ -116,7 +118,7 @@ sealed unsafe class MeadowField : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void Look(Vector3 eye, bool wide, int idle, ref int wanted)
     {
-        float size = wide ? MeadowBroad.Size : MeadowTile.Size, most = needed[wide ? OfWide : OfBase]; int reach = (int)MathF.Ceiling((most + closer) / size), ex = (int)MathF.Floor(hub.X / size), ez = (int)MathF.Floor(hub.Z / size); reach = Math.Min(reach, Around / 2 - 1); float lastFine = free[OfFine].Count > coming[OfFine] ? float.MaxValue : (Furthest(OfFine)?.Near ?? 0) - 20, lastThick = free[OfThick].Count > coming[OfThick] ? float.MaxValue : (Furthest(OfThick)?.Near ?? 0) - 20;
+        float size = wide ? MeadowBroad.Size : MeadowTile.Size, most = needed[wide ? OfWide : OfBase]; int reach = (int)MathF.Ceiling((most + MathF.Max(0, closer)) / size), ex = (int)MathF.Floor(hub.X / size), ez = (int)MathF.Floor(hub.Z / size); reach = Math.Min(reach, Around / 2 - 1); float lastFine = free[OfFine].Count > coming[OfFine] ? float.MaxValue : (Furthest(OfFine)?.Near ?? 0) - 20, lastThick = free[OfThick].Count > coming[OfThick] ? float.MaxValue : (Furthest(OfThick)?.Near ?? 0) - 20;
         for (int z = ez - reach; z <= ez + reach; z++) for (int x = ex - reach; x <= ex + reach; x++)
             {
                 int i = At(x, z, wide); var p = grid[i]; if (p != null && p.X == x && p.Z == z && (wide || p.Bare || p.Near > needed[OfFine])) continue; float d = Gap(x, z, size); if (d > most) continue; if (p != null && (p.X != x || p.Z != z)) { Drop(i); p = null; }
@@ -178,16 +180,16 @@ sealed unsafe class MeadowField : IDisposable
     {
         float end = set == OfWide ? how.Horizon : how.Far; var runs = part.Runs; foreach (ref var c in part.Cells.AsSpan())
         {
-            var mid = at + c.Mid; float sum = 0, d = Away(mid), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > end || set == OfWide && d + c.R < how.Far * .62f) continue; ref var far = ref About(px); float keep = (set == OfWide ? WideKeep(px) : MathF.Min(far.Keep, most)) * Shrink; if (set == OfFine && keep <= MeadowGarden.BaseShare || set == OfThick && keep <= 1) continue; int e0 = Step(keep, set); float l0 = far.From, l1 = About(scale / (d + c.R)).To;
+            var mid = at + c.Mid; float sum = 0, d = Round(mid), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > end || set == OfWide && d + c.R < how.Far * .62f) continue; ref var far = ref About(px); float keep = (set == OfWide ? WideKeep(px) : MathF.Min(far.Keep, most)) * Shrink; if (set == OfFine && keep <= MeadowGarden.BaseShare || set == OfThick && keep <= 1) continue; int e0 = Step(keep, set); float l0 = far.From, l1 = About(scale / (d + c.R)).To;
             for (int i = c.At; i < c.At + c.N; i++) { ref var r = ref runs[i]; int n = r.Most(e0); if (n == 0) continue; if (set == OfWide) { sum += n * (float)triangles[MeadowShapes.At(r.Shape, 0)]; continue; } bool small = r.Shape >= MeadowShapes.Herb; if (small && px < Specks) continue; int from = small ? l0 >= 1.6f ? 1 : 0 : (int)l0, to = small ? l1 < 1.5f ? 0 : 1 : Math.Min(3, (int)l1); float one = 0; for (int l = from; l <= to; l++) one += triangles[MeadowShapes.At(r.Shape, l)] * (float)(l == from || small ? n : r.Most(Math.Min(e0, Step(MathF.Min(Keep(starts[l]), most) * Shrink, set)))); sum += d0 < 8 && to > from ? one / (to - from + 1) * 1.1f : one; /* close by every plant is drawn at one level only */ }
-            mid -= seen; float flatly = MathF.Sqrt(mid.X * mid.X + mid.Z * mid.Z); /* a camera behind somebody sees all that is round them */ if (flatly < c.R * 1.2f + closer * 5.8f) close += sum * (closer > .5f ? .85f : .5f); else weights[(int)((MathF.Atan2(mid.Z, mid.X) / MathF.Tau + 1) * Sectors) % Sectors] += sum;
+            mid -= seen; float flatly = MathF.Sqrt(mid.X * mid.X + mid.Z * mid.Z); /* a camera behind somebody sees all that is round them */ if (flatly < c.R * 1.2f - closer * 2) close += sum * (closer < -.5f ? .85f : .5f); else weights[(int)((MathF.Atan2(mid.Z, mid.X) / MathF.Tau + 1) * Sectors) % Sectors] += sum;
         }
     }
-    static float Full(Patch p) => p.Wide ? 9 : MeadowGarden.BaseShare + (p.Of[OfFine].Done ? 1.2f : 0) + (p.Of[OfThick].Done ? 1.5f : 0);
+    static float Full(Patch p) => p.Wide ? 9 : MeadowGarden.BaseShare + (p.Of[OfFine].Done ? 1.2f : 0) + (p.Of[OfThick].Done ? 2.3f : 0);
     /// <summary>A square's low corner, seen from the eye.</summary>
     static Vector3 Place(Patch p, Vector3 eye) => new((float)(p.X * (double)p.Size - eye.X), -eye.Y, (float)(p.Z * (double)p.Size - eye.Z));
     /// <summary>The highest share that may show in a square while its sets are still growing.</summary>
-    static float Most(Patch p) => p.Wide ? 9 : MeadowGarden.BaseShare + p.Of[OfFine].Grown * 1.2f + p.Of[OfThick].Grown * 1.5f;
+    static float Most(Patch p) => p.Wide ? 9 : MeadowGarden.BaseShare + p.Of[OfFine].Grown * 1.2f + p.Of[OfThick].Grown * 2.3f;
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     long Choose(in Lens L, Vector3 eye, float scale)
     {

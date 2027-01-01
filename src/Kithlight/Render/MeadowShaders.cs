@@ -41,13 +41,13 @@ static class MeadowShaders
         float swell = .62 + .38 * sin(t * Beat(.21) + a * .012 + sin(t * Beat(.083) + b * .02)); return saturate((big * big * (.70 + .40 * small) + .14 * small) * swell);
     }
     // MeadowField.Keep, WideKeep and Level say the same.
-    float Keep(float px) { return min(2.7, pow(px / DENSE, Note(uint(COMMON) + 4u).x)); }
+    float Keep(float px) { return min(3.6, pow(px / DENSE, Note(uint(COMMON) + 4u).x)); }
     float WideKeep(float px) { float a = px / Note(uint(COMMON) + 4u).y; return min(1.35, a * a); }
     // How much of a plant is there, 0 to 1, by its rank among the share that is left. Spread over so many ranks that it takes many steps of a walker for one plant to come or go.
     float Grows(float keep, float rank) { return saturate((keep * SHRINK - rank) / (keep * .66)); }
     // From where the meadow is looked at, as far as its detail goes: MeadowField.Away says the same. Not the eye, which swings about as the camera turns, but the place of whoever it turns round.
     float3 From(float3 at) { return at - Note(6u).xyz; }
-    float Away(float3 at) { float3 q = From(at); q.y = q.y * Note(14u).x; return max(length(q) - Note(6u).w, .1); }
+    float Away(float3 at) { float3 q = From(at); q.y = q.y * Note(14u).x; return max(min(length(q) - Note(6u).w, length(at)), .1); } // right before the eye by the eye, or its blades would be as coarse as round the player
     float Level(float px) { return clamp(log2(FINEST / px) * .74, 0, 3.99); }
 
     struct Plant { float3 At; float2 World; float High, Yaw, Dry, Rank, Room, Seed; float2 Tilt; float3 Tint; float Up, Most; uint SpotAt, SpotN, Id; };
@@ -151,7 +151,7 @@ static class MeadowShaders
         float few = rsqrt(clamp(keep * .5, .008, 1)); if (Hidden(p.At, high * (tuft > .5 ? 1.25 : 1.05), .25 * min(few, 5) + .8 * high)) return o; float4 foot1 = Foot(i.A % uint(LIGHTW), i.A / uint(LIGHTW)); g = foot1.a > 0 ? saturate(foot1.r / foot1.a) : 1.0; if (g < .999) { high *= g; if (high < .01) return o; }
         float mat = floor(i.U.z), var = i.U.z - mat, along = lerp(i.U.y, i.R.z, turn), s, c; sincos(p.Yaw, s, c); float leaf = Rnd(p.Seed * 17 + var * 31), t = FogD.z;
         // The fewer there are, the wider apart their blades stand and the broader they are. Nothing is thinner than a pixel: it gives up its contrast instead.
-        float3 q = (i.P + i.D.xyz * turn) * high; float2 root = i.R.xy * (tuft > .5 ? lerp(1, min(few, 5), p.Room) * lerp(.8, 1, g) : 1.0); float3 hub = From(p.At); float over = max(length(hub), .1), top = saturate(-hub.y / over); top = top * top * smoothstep(4, 16, over) * (1.9 + 2.2 * saturate(.85 / max(high, .1) - 1)); /* seen from above it spreads, low plants the most, so that no soil shows */ float w0 = length(i.W.xyz), w1 = w0 * (1 + top * tuft) * lerp(1, i.D.w, turn) * (mat == 2 ? .01 * min(1.8, few) : more.y * (1 + .4 * wild.x) * (tuft > .5 ? pow(few, 1.15) * (1.9 - .9 * low) : min(2.2, few))) * lerp(.55, 1, saturate(g * 1.5)) * lean, thin1 = 1, least = .68 * far / FogD.w * lean * lerp(1, saturate(i.D.w * 4), turn);
+        float3 q = (i.P + i.D.xyz * turn) * high; float2 root = i.R.xy * (tuft > .5 ? lerp(1, min(few, 5), p.Room) * lerp(.8, 1, g) : 1.0); float3 hub = From(p.At); float over = max(length(hub), .1), top = saturate(-hub.y / over); top = top * top * smoothstep(4, 16, over) * (1.9 + 2.2 * saturate(.85 / max(high, .1) - 1)); /* seen from above it spreads, low plants the most, so that no soil shows */ float w0 = length(i.W.xyz), w1 = w0 * (1 + top * tuft) * lerp(1, i.D.w, turn) * (mat == 2 ? .01 * min(1.8, few) : more.y * (1 + .4 * wild.x) * (tuft > .5 ? pow(few, 1.15) * (1.9 - .9 * low) : min(2.2, few))) * lerp(.55, 1, saturate(g * 1.5)) * lean, thin1 = 1, least = .68 * far / FogD.w * saturate(lean * 4) * lerp(1, saturate(i.D.w * 4), turn);
         if (w0 > 1e-6 && w1 < least) { thin1 = w1 / least; w1 = least; } float3 w = w0 > 1e-6 ? i.W.xyz / w0 * w1 : float3(0, 0, 0);
         float2 r2 = float2(root.x * c - root.y * s, root.x * s + root.y * c); float3 v = float3(q.x * c - q.z * s, q.y, q.x * s + q.z * c), n = float3(i.N.x * c - i.N.z * s, i.N.y, i.N.x * s + i.N.z * c); w = float3(w.x * c - w.z * s, w.y, w.x * s + w.z * c);
         // A blade seen edge on turns a little towards the eye, or it would come and go.
