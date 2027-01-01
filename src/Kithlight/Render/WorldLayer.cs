@@ -71,7 +71,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     void Warm(WorldFrame f)
     {
         if (single || f.Kith.Count == 0) return; var w = new WorldFrame(); w.Kith.AddRange(f.Kith); warming = true;
-        making = Task.Run(() => { try { lock (gate) if (!closing) renderer?.Ready(w); } catch (Exception e) { Svc.Log.Warning(e, "Shapes couldn't be made ahead"); } finally { warming = false; } });
+        making = Task.Run(() => { try { lock (gate) if (!closing) renderer?.Ready(w); } catch (Exception e) { if (!closing) Svc.Log.Warning(e, "Shapes couldn't be made ahead"); } finally { warming = false; } });
     }
     void Enter(Step s, string why) { step = s; Judge(s == Step.OnTop ? 2 : 1); if (notes++ < 8) Svc.Log.Information(why + " " + Facts()); }
 
@@ -133,7 +133,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         if (making is not null) return; var dev = Device.Instance(); if (dev == null || dev->D3D11DeviceContext == null || dev->SwapChain == null) return; var c = Gpu.Real((ID3D11DeviceContext*)dev->D3D11DeviceContext); ID3D11Device* d = null, given = null; c->GetDevice(&given); if (given == null) { c->Release(); return; } d = Gpu.Real(given); given->Release(); nint device = (nint)d; context = (nint)dev->D3D11DeviceContext; lock (gate) { Gpu.Free(ref real); real = c; }
         void Work()
         {
-            WorldRenderer? r = null; CameraProof? p = null; Saved? s = null; Arrival? a = null; try { r = new WorldRenderer((ID3D11Device*)device); p = new CameraProof((ID3D11Device*)device); s = new Saved((ID3D11Device*)device); a = new Arrival(); r.Watch = a; } catch (Exception e) { GiveUp("The renderer couldn't be made", e); } finally { ((ID3D11Device*)device)->Release(); }
+            WorldRenderer? r = null; CameraProof? p = null; Saved? s = null; Arrival? a = null; try { r = new WorldRenderer((ID3D11Device*)device); p = new CameraProof((ID3D11Device*)device); s = new Saved((ID3D11Device*)device); a = new Arrival(); r.Watch = a; } catch (Exception e) { if (!closing) GiveUp("The renderer couldn't be made", e); } finally { ((ID3D11Device*)device)->Release(); }
             if (a is null) { s?.Dispose(); p?.Dispose(); r?.Dispose(); return; } lock (gate) { if (closing) { a.Dispose(); s!.Dispose(); p!.Dispose(); r!.Dispose(); return; } renderer = r; proof = p; aside = s; arrival = a; ready = true; }
         }
         single = (d->GetCreationFlags() & (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_SINGLETHREADED) != 0; if (single) { making = Task.CompletedTask; Work(); } else making = Task.Run(Work);
@@ -303,12 +303,13 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     void MomentOff(string why, Exception? e) { if (momentOff) return; momentOff = true; trouble = why; Svc.Log.Warning(e, "Kith can't be drawn inside FFXIV's frame: " + why); }
     void GiveUp(string why, Exception? e) { if (gaveUp) return; gaveUp = true; trouble = why; Svc.Log.Warning(e, "Kith are painted the simple way: " + why); }
 
-    /// <summary>Hook off and empty, then the worker, then what they used.</summary>
+    /// <summary>Hook off and empty, then what they used. Nobody waits for the worker, who may be building shaders for seconds: it sees that we are closing and lets go of its own. Should it hold the lock, somebody else waits for that.</summary>
     public void Dispose()
     {
-        closing = true; if (showing == this) showing = null; Svc.Pi.UiBuilder.Draw -= OnUiDraw; Svc.Pi.UiBuilder.ResizeBuffers -= OnResize; bool clear = false; try { clear = Unhook(); } catch (Exception e) { Svc.Log.Warning(e, "The hook couldn't be taken off"); } try { making?.Wait(15000); } catch (Exception e) { Svc.Log.Warning(e, "The renderer's worker ended badly"); }
+        closing = true; if (showing == this) showing = null; Svc.Pi.UiBuilder.Draw -= OnUiDraw; Svc.Pi.UiBuilder.ResizeBuffers -= OnResize; bool clear = false; try { clear = Unhook(); } catch (Exception e) { Svc.Log.Warning(e, "The hook couldn't be taken off"); }
         if (!clear) Svc.Log.Warning("A drawing call never came back, so the renderer is left in memory.");
-        else lock (gate) { ready = false; try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); } steps.Rest();
+        else if (Monitor.TryEnter(gate, 20)) try { LetGo(); } finally { Monitor.Exit(gate); } else Task.Run(() => { try { lock (gate) LetGo(); } catch { } }); steps.Rest();
+        void LetGo() { ready = false; try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); }
     }
 
     // --- For bug reports ---

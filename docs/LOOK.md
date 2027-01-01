@@ -62,6 +62,7 @@ How a body with real joints is built, so that it moves by itself. `Anim` and `Ki
 | `Hang` | anything, Hang | Cloth, moss, barbels: hangs straight down and swings. 1 to 4 | looseness | |
 | `Coil` | part 0, Coil | A snake's body, from behind its head backwards: it lies where the head has been. 6 to 12. Part 0 is the piece behind the neck | size of the wave | |
 | `Fin` | anything | Fans slowly | size | offset, radians |
+| `Orbit` | anything | A ring that turns about Axis (upright if zero) round its Pivot, slower asleep; lies down flat when its kith faints | radians a second | not used on a jointed body |
 
 **Chains.** Four legs: part 0 > Spine > Chest > Neck > Neck > Skull > Jaw, Lid, Ear. Fore legs Hip > Knee > Foot > Toe on Chest, hind legs on part 0, tail on part 0. Bird: the same with wings on Chest and legs on part 0. Insect: six or eight Hip > Knee > Foot on part 0 or Chest, Skull on Chest, Case and wings on part 0. Snake: Neck > Neck > Skull forward from part 0, Coil backward. Flyer without feet: wings on Chest, `Hover` set. A leg without a Foot ends at the lowest point of its Knee part.
 

@@ -149,12 +149,14 @@ public sealed unsafe class WorldRenderer : IDisposable
     Shape? Find(KithMesh m, ref long late)
     {
         if (shapes.TryGetValue(m, out var s)) { s.Used = ticks; return s; } if (late == 0) return null; if (shapes.Count >= 160) foreach (var (k, old) in shapes) if (ticks - old.Used > 1800) { old.Free(); shapes.Remove(k); }
+        // Should the painter of sculpted kith have failed, this one draws them, and then their furthest level will do.
+        var from = m.Skin is { } whole ? KithSkin.Stiff(whole.Levels[^1]) : m.V; var ix0 = m.Skin is { } w2 ? w2.Levels[^1].I : m.I;
         // The outline needs one direction for each corner, even where faces have their own, or it comes apart there.
-        var smooth = new Dictionary<(int, int, int, int), Vector3>(m.V.Length); static (int, int, int, int) At(in Vtx x) => ((int)MathF.Round(x.P.X * 2000), (int)MathF.Round(x.P.Y * 2000), (int)MathF.Round(x.P.Z * 2000), x.Part); foreach (ref var x in m.V.AsSpan()) { var q = At(x); smooth[q] = smooth.GetValueOrDefault(q) + x.N; }
-        var v = new Corner[m.V.Length]; var mn = new Vector3[m.Parts.Length]; var mx = new Vector3[m.Parts.Length]; Array.Fill(mn, new(1e9f)); Array.Fill(mx, new(-1e9f)); s = new Shape { Id = ++nextId, Used = ticks, Count = (uint)m.I.Length, Balls = new Vector4[m.Parts.Length] };
-        for (int i = 0; i < v.Length; i++) { ref var x = ref m.V[i]; var o = smooth[At(x)]; v[i] = new Corner { P = x.P, Bias = x.Bias, N = x.N, Part = (uint)x.Part, C = x.C, Glow = x.Glow, O = o.LengthSquared() > .01f ? Vector3.Normalize(o) : x.N }; mn[x.Part] = Vector3.Min(mn[x.Part], x.P); mx[x.Part] = Vector3.Max(mx[x.Part], x.P); }
+        var smooth = new Dictionary<(int, int, int, int), Vector3>(from.Length); static (int, int, int, int) At(in Vtx x) => ((int)MathF.Round(x.P.X * 2000), (int)MathF.Round(x.P.Y * 2000), (int)MathF.Round(x.P.Z * 2000), x.Part); foreach (ref var x in from.AsSpan()) { var q = At(x); smooth[q] = smooth.GetValueOrDefault(q) + x.N; }
+        var v = new Corner[from.Length]; var mn = new Vector3[m.Parts.Length]; var mx = new Vector3[m.Parts.Length]; Array.Fill(mn, new(1e9f)); Array.Fill(mx, new(-1e9f)); s = new Shape { Id = ++nextId, Used = ticks, Count = (uint)ix0.Length, Balls = new Vector4[m.Parts.Length] };
+        for (int i = 0; i < v.Length; i++) { ref var x = ref from[i]; var o = smooth[At(x)]; v[i] = new Corner { P = x.P, Bias = x.Bias, N = x.N, Part = (uint)x.Part, C = x.C, Glow = x.Glow, O = o.LengthSquared() > .01f ? Vector3.Normalize(o) : x.N }; mn[x.Part] = Vector3.Min(mn[x.Part], x.P); mx[x.Part] = Vector3.Max(mx[x.Part], x.P); }
         for (int i = 0; i < mn.Length; i++) if (mx[i].X >= mn[i].X) s.Balls[i] = new((mn[i] + mx[i]) / 2, Vector3.Distance(mn[i], mx[i]) / 2 + .001f);
-        try { fixed (Corner* p = v) s.V = Gpu.Buffer(dev, (uint)(v.Length * sizeof(Corner)), Gpu.Vertex, p); fixed (ushort* p = m.I) s.I = Gpu.Buffer(dev, (uint)m.I.Length * 2, Gpu.Index, p); } catch { s.Free(); throw; } if (Stopwatch.GetTimestamp() > late) late = 0; return shapes[m] = s;
+        try { fixed (Corner* p = v) s.V = Gpu.Buffer(dev, (uint)(v.Length * sizeof(Corner)), Gpu.Vertex, p); fixed (ushort* p = ix0) s.I = Gpu.Buffer(dev, (uint)ix0.Length * 2, Gpu.Index, p); } catch { s.Free(); throw; } if (Stopwatch.GetTimestamp() > late) late = 0; return shapes[m] = s;
     }
 
     // --- Drawing ---

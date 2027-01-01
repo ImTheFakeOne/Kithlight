@@ -31,7 +31,8 @@ sealed unsafe class SkinPainter : IDisposable
     public float Detail = 1; /// <summary>What the last frame took: calls, layers of hair, kith with hair and with shadows, and milliseconds of processor time to work out and to hand over.</summary>
     public int Calls { get; private set; } public int HairLayers { get; private set; } public int Haired { get; private set; } public int Shadowed => squares; public double TookFill { get; private set; } public double TookPaint { get; private set; }
     /// <summary>Shadows they throw can be left out.</summary>
-    public bool Shadows = true;
+    public bool Shadows = true; /// <summary>And so can hair, to see what it adds.</summary>
+    public bool Fur = true;
 
     /// <summary>Slow, safe on a worker thread, throws on failure.</summary>
     public SkinPainter(ID3D11Device* device)
@@ -109,7 +110,7 @@ sealed unsafe class SkinPainter : IDisposable
         if (byAway.Length < n) { byAway = new int[n * 2]; away_ = new float[n * 2]; } for (int j = 0; j < n; j++) { byAway[j] = j; away_[j] = seen[j].Away; } Array.Sort(away_, byAway, 0, n); float hairLeft = how.Hair;
         for (int z = 0; z < n; z++)
         {
-            ref var s = ref seen[byAway[z]]; if (s.Size <= 0) continue; ref var k = ref all[s.Kith]; bool whole = k.Alpha > .996f; float hairPx = s.S.Hair * s.Scale * pixels / s.Away, fur = Ease(1, 2.6f, hairPx) * Ease(NearSize * 1.1f, NearSize * 1.5f, s.Size) * (1 - Ease(how.HairReach * .75f, how.HairReach, s.Away)); float layers = Math.Clamp(MathF.Ceiling(hairPx * 1.1f), 5, 14); if (s.S.HairCount > 0 && fur > .02f) { float cost = s.S.HairCount / 3 * layers, part = Math.Clamp(hairLeft / cost, 0, 1); fur *= Ease(.25f, 1, part); layers = MathF.Max(4, MathF.Ceiling(layers * (.4f + .6f * part))); hairLeft -= cost * part; }
+            ref var s = ref seen[byAway[z]]; if (s.Size <= 0) continue; ref var k = ref all[s.Kith]; bool whole = k.Alpha > .996f; float hairPx = s.S.Hair * s.Scale * pixels / s.Away, fur = Ease(1, 2.6f, hairPx) * Ease(NearSize * 1.1f, NearSize * 1.5f, s.Size) * (1 - Ease(how.HairReach * .75f, how.HairReach, s.Away)); float layers = Math.Clamp(MathF.Ceiling(hairPx * 1.1f), 5, 14); if (!Fur) fur = 0; if (s.S.HairCount > 0 && fur > .02f) { float cost = s.S.HairCount / 3 * layers, part = Math.Clamp(hairLeft / cost, 0, 1); fur *= Ease(.25f, 1, part); layers = MathF.Max(4, MathF.Ceiling(layers * (.4f + .6f * part))); hairLeft -= cost * part; }
             var b = new Beast { Alpha = whole ? 1 : k.Alpha, Flash = k.Flash, Dim = k.Dim, Time = (k.Time + k.Seed * 7.3f) % 3600, FlashC = k.FlashColor == default ? Vector3.One : k.FlashColor, InvH = 1 / MathF.Max(.05f, k.Mesh.Height), Prismatic = k.Prismatic ? 1 : 0, Elder = k.Elder ? 1 : 0, From = 0, To = 1.1f, Parts = s.Parts, Tile = s.Tile, Fur = s.S.HairCount > 0 ? fur : 0, Layers = layers, Ball = new(s.Mid, s.R), Small = 1 / s.Scale }; float away = 1e7f - s.Away;
             void Put(int level, float from, float to, ref Seen s, ref Beast b) { level = Math.Min(level, s.S.Levels - 1); if (count == jobs.Length) { Array.Resize(ref jobs, count * 2); Array.Resize(ref order, count * 2); Array.Resize(ref keys, count * 2); } b.From = from; b.To = to; jobs[count++] = new Job { S = s.S, Level = level, B = b, Solid = whole, Key = whole ? s.S.Id * 4 + level : away }; }
             // Round the border between two levels both are drawn, each in the pixels the other leaves out.

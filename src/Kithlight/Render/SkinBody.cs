@@ -10,7 +10,7 @@ static partial class SkinShaders
     static const float2 Ring[8] = { float2(.92, .30), float2(-.30, .92), float2(-.92, -.30), float2(.30, -.92), float2(.38, .44), float2(-.44, .38), float2(-.38, -.44), float2(.44, -.38) };
     float Shaded(float3 p, int tile, float4 ball, float soft, float give)
     {
-        float3 x = SunSide(), y = cross(Sun.xyz, x), d = p - ball.xyz; float2 uv = float2(dot(d, x), dot(d, y)) / ball.w * .5 + .5; float z = .5 - (dot(d, Sun.xyz) + give) / ball.w * .5; if (any(abs(uv - .5) > .495)) return 1; float2 cell = float2((uint)tile % 4, (uint)tile / 4), at = (cell + uv) * .25, lo = (cell + .004) * .25, hi = (cell + .996) * .25;
+        float3 x = SunSide(), y = cross(Sun.xyz, x), d = p - ball.xyz; float2 uv = float2(dot(d, x), dot(d, y)) / ball.w * .5 + .5; float z = min(.5 - (dot(d, Sun.xyz) + give) / ball.w * .5, .9998); /* ground further from the sun than the sheet reaches lies behind whatever is on it, and behind nothing where it is empty */ if (any(abs(uv - .5) > .495)) return 1; float2 cell = float2((uint)tile % 4, (uint)tile / 4), at = (cell + uv) * .25, lo = (cell + .004) * .25, hi = (cell + .996) * .25;
         float s = Cast.SampleCmpLevelZero(CastS, at, z) * 2; [unroll] for (int i = 0; i < 8; i++) s += Cast.SampleCmpLevelZero(CastS, clamp(at + Ring[i] * (soft / 2048.0), lo, hi), z); return s * .1;
     }
     """;
@@ -39,7 +39,8 @@ static partial class SkinShaders
         Beast k = Beasts[i.K]; float4 a = 0, b = 0, c = 0; [unroll] for (int j = 0; j < 4; j++) { Part m = Parts[k.Parts + i.J[j]]; a += m.X * i.W[j]; b += m.Y * i.W[j]; c += m.Z * i.W[j]; }
         float4 q = float4(i.P, 1); float3 p = float3(dot(a, q), dot(b, q), dot(c, q)); Mid o; o.N = normalize(float3(dot(a.xyz, i.N.xyz), dot(b.xyz, i.N.xyz), dot(c.xyz, i.N.xyz))); o.T = float3(dot(a.xyz, i.T.xyz), dot(b.xyz, i.T.xyz), dot(c.xyz, i.T.xyz)); float layer = -1;
     #ifdef HAIR
-        layer = 1 - i.Shell / k.Layers; // from the tips down float len = i.T.w * i.T.w * .25 * k.Fur * length(a.xyz); p += normalize(o.N * (1 - .55 * layer) + normalize(o.T + 1e-5) * (.35 + .75 * layer)) * (len * layer);
+        layer = 1 - i.Shell / k.Layers; /* from the tips down */
+        float len = i.T.w * i.T.w * .25 * k.Fur * length(a.xyz); p += normalize(o.N * (1 - .55 * layer) + normalize(o.T + 1e-5) * (.35 + .75 * layer)) * (len * layer);
     #endif
         o.Pos = mul(float4(p, 1), VP); o.P = float4(p, o.Pos.w); o.R = float4(i.P, layer); o.Nr = i.N.xyz; o.Tr = i.T.xyz; o.C = i.C; o.X = float4(i.M.z / 255.0, i.M.w / 255.0, i.N.w, i.T.w); o.K = uint4(i.K, i.M.x & 127, i.M.y, i.M.x >> 7);
         o.Sunny = k.Tile >= 0 ? UnderT.Load(int3(k.Tile, 0, 0)) : 1; o.Pos.z = .05; return o; // our own depth: 1 near, 0 far away
