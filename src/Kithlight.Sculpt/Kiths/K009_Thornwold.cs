@@ -6,7 +6,7 @@ public static class Thornwold
 {
     [Kith(9)] public static void Make(Sculpt s)
     {
-        var fur = new Coat(Stuff.ShortFur, 0x553E2E, 0x3A2A22, Hair: 1.25f); var wood = new Coat(Stuff.Bark, 0x9C8868, 0x6B5A48); var moss = new Coat(Stuff.Moss, 0x3F5F3C, 0x263F30); var nose = new Coat(Stuff.WetSkin, 0x1A1316); var hoof = new Coat(Stuff.Horn, 0x3B2E30); var haw = new Coat(Stuff.Chitin, 0x93281E, 0x56161A, Gloss: .2f); var skin = new Coat(Stuff.Skin, 0x6A4A40, 0x4A332E);
+        var fur = new Coat(Stuff.ShortFur, 0x624834, 0x42302A, Hair: 1.25f); var wood = new Coat(Stuff.Bark, 0x9C8868, 0x6B5A48); var moss = new Coat(Stuff.Moss, 0x3F5F3C, 0x263F30); var nose = new Coat(Stuff.WetSkin, 0x1A1316); var hoof = new Coat(Stuff.Horn, 0x3B2E30); var haw = new Coat(Stuff.Chitin, 0x93281E, 0x56161A, Gloss: .2f); var skin = new Coat(Stuff.Skin, 0x6A4A40, 0x4A332E);
         s.Joint("spine", "root", 0, 41, -4, Anim.Spine).Joint("chest", "spine", 0, 40.5f, 7, Anim.Chest).Joint("neck1", "chest", 0, 43.5f, 15, Anim.Neck).Joint("neck2", "neck1", 0, 49.5f, 22, Anim.Neck).Joint("head", "neck2", 0, 55, 27, Anim.Skull).Joint("jaw", "head", 0, 53, 31, Anim.Jaw, .22f).Joint("earL", "head", 3.4f, 57.2f, 25.8f, Anim.Ear).Chain("tail", "root", Anim.Link, [V(0, 44.5f, -22.6f), V(0, 42.5f, -25.6f)]).Joint("hangL", "head", 11.3f, 69, 20.7f, Anim.Hang, .8f).Joint("trailL", "head", 18, 77, 20.8f, Anim.Hang, .8f).Joint("beard", "chest", 0, 33, 17, Anim.Hang, .5f);
 
         s.Use("trunk", melt: 2.8f, fine: .4f);
@@ -16,7 +16,6 @@ public static class Thornwold
         s.Loft([V(0, 45, -21.4f), V(0, 43.6f, -25), V(0, 39.5f, -26.8f)], [1.7f, 1.7f, .9f], [1.4f, 1.4f, .8f], fur).On("tail1", "tail2").Blend(1.4f); foreach (float k in new[] { -1f, 0, 1 }) s.Lock(V(k * .8f, 42.6f, -25.6f), V(k * 1.4f, 36 + MathF.Abs(k), -27.2f), 1.3f, k == 0 ? moss : fur, V(k, .2f, -1), .8f).On("tail2");
         s.Tint((ref Spot p) => { StagParts.Pelt(ref p, 1.8f, Rgb(0x2C1E1B), Rgb(0x75513A), 48); p.C = Vector3.Lerp(p.C, Rgb(0x2E201E), .65f * Smooth(28, 12, p.P.Y)); p.C = Vector3.Lerp(p.C, Rgb(0x6E5A4A), .5f * Smooth(3.2f, 1.2f, p.P.Y)); if (p.P.Y < 30) { float inn = Smooth(.2f, -.9f, p.N.X * MathF.Sign(p.P.X)); p.C = Vector3.Lerp(p.C, Rgb(0x7E6450), inn * .35f); } p.C = Vector3.Lerp(p.C, Rgb(0x8A6A4C), .6f * (1 - Smooth(2.2f, 5, new Vector2(p.P.X, p.P.Y - 39).Length())) * Smooth(-20, -23, p.P.Z)); });
 
-        foreach (var (a, b, c) in new[] { (V(5.4f, 46, -17), V(6.6f, 41, -16), V(6.6f, 36, -14)), (V(4.4f, 44.6f, -21), V(5, 40, -20.6f), V(5.2f, 36, -19)) }) s.Loft([a, b, c], [1.6f, 1.2f, .5f], [2.2f, 1.6f, .6f], moss).Paint(.9f, 1, true).Pair();
         // Moss: a quilt over the back with a torn edge, and a mane of it in locks.
         float Torn(Vector3 p) => Noise(p * .30f) * .6f + Noise(p * .8f + V(4, 1, 7)) * .4f;
         s.Use("quilt", melt: .6f, fine: .36f).Plate([V(0, 41.2f, -20.5f), V(0, 40.6f, -14), V(0, 39.6f, -6), V(0, 39.5f, 2), V(0, 40.8f, 9), V(0, 43, 15)], [6.6f, 7.4f, 7.3f, 8.2f, 7.9f, 6.6f], [7.9f, 8.7f, 8.9f, 11.3f, 12.2f, 11.5f], moss, .33f, .67f, 2).On("root", "spine", "chest").Blend(.3f);
