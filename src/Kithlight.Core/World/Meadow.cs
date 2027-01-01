@@ -48,3 +48,21 @@ public interface IMeadowSource
     MeadowBroad? Broad(int x, int z) => null;
     bool BroadComing(int x, int z) => false;
 }
+
+public static class MeadowAsk
+{
+    /// <summary>
+    /// What a finished square says about one spot: how thick the meadow stands (0 bare, 1 full), the height of the ground (NaN: none there) and what grows. False as long as the square isn't made, and then asking has ordered it; Coming tells whether it ever will be.
+    /// Costs two looks into a table and never allocates. The square already knows of paving, steps, lamps, walls and water. Kind is None exactly where cover is 0.
+    /// </summary>
+    public static bool Ask(this IMeadowSource from, float x, float z, out float cover, out float ground, out MeadowKind kind)
+    {
+        cover = 0; ground = float.NaN; kind = MeadowKind.None; if (!(MathF.Abs(x) < 1e6f && MathF.Abs(z) < 1e6f)) return false; int tx = (int)MathF.Floor(x / MeadowTile.Size), tz = (int)MathF.Floor(z / MeadowTile.Size); if (from.Tile(tx, tz) is not { } t) return false;
+        float fx = Math.Clamp(x - tx * MeadowTile.Size, 0, MeadowTile.Size), fz = Math.Clamp(z - tz * MeadowTile.Size, 0, MeadowTile.Size); int i = Math.Min((int)fx, MeadowTile.Side - 2), k = Math.Min((int)fz, MeadowTile.Side - 2); fx -= i; fz -= k; float known = 0, height = 0, best = 0;
+        for (int n = 0; n < 4; n++)
+        {
+            int at = (k + (n >> 1)) * MeadowTile.Side + i + (n & 1); float w = ((n & 1) == 0 ? 1 - fx : fx) * (n < 2 ? 1 - fz : fz); if (w <= 0) continue; float y = t.Ground[at]; if (!float.IsNaN(y)) { known += w; height += w * y; } float c = w * t.Cover[at] / 255; cover += c; if (c > best) (best, kind) = (c, t.Kind[at]);
+        }
+        if (known > 0) ground = height / known; return true;
+    }
+}
