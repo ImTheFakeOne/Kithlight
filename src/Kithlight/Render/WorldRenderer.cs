@@ -47,6 +47,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     void Make()
     {
         if (dev->GetFeatureLevel() < D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_0) throw new InvalidOperationException("Direct3D 11.0 is needed"); saved = new Saved(dev);
+        Gpu.Warm((SkinShaders.Body, "PS", null), (SkinShaders.Body, "PS", "HAIR"), (SkinShaders.Body, "VS", null), (SkinShaders.Body, "VS", "HAIR"), (SkinShaders.Ground, "PS", null), (SkinShaders.Sunward, "VS", null), (SkinShaders.Under, "PS", null), (ThicketShaders.Plant, "PS", null), (ThicketShaders.Plant, "VS", null), (ThicketShaders.Soil, "PS", null), (Shaders.Kith, "PS", null), (Shaders.Kith, "PS", "HULL"), (Shaders.Decal, "PS", null), (Shaders.Mote, "PS", null));
         var b = Gpu.Compile(Shaders.Kith, "VS", "vs_5_0"); try { bodyVs = Vs(b); MakeLayout(b); } finally { Gpu.Free(ref b); }
         hullVs = Vs(Shaders.Kith, "HULL"); patchVs = Vs(Shaders.Decal); dotVs = Vs(Shaders.Mote); wholeVs = Vs(Shaders.Join); bodyPs = Ps(Shaders.Kith); hullPs = Ps(Shaders.Kith, "HULL"); patchPs = Ps(Shaders.Decal); dotPs = Ps(Shaders.Mote); joinPs = Ps(Shaders.Join); straightPs = Ps(Shaders.Straight); spotPs = Ps(Shaders.Spot);
         front = Raster(D3D11_CULL_MODE.D3D11_CULL_BACK); back = Raster(D3D11_CULL_MODE.D3D11_CULL_FRONT); flat = Raster(D3D11_CULL_MODE.D3D11_CULL_NONE);
