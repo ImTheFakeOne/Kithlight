@@ -21,7 +21,7 @@ public sealed class MeadowLand
     sealed class Square { public required GrassPoint[] Plants; public long Used; }
 
     // Yalms. What one point of ground can depend on reaches Margin far; a tile looks that far over its own edge.
-    const int Margin = 20, Wide = MeadowTile.Side + 2 * Margin, All = Wide * Wide, Nearby = 14; const float Grown = 4.5f, Layer = 2, Enough = 40; public const int MostPlates = 12, MostSquares = 140, Samples = 24;
+    const int Margin = 24, Wide = MeadowTile.Side + 2 * Margin, All = Wide * Wide, Nearby = 14; const float Grown = 4.5f, Layer = 2, Enough = 40; public const int MostPlates = 12, MostSquares = 140, Samples = 24;
     readonly IGameFiles files; readonly Func<bool> stop; readonly GrassZone? grass; readonly Dictionary<(int, int), List<int>> byTile = new(); readonly Dictionary<(int X, int Z), int> plateAt = new(); readonly int size; readonly Dictionary<(int, int), Plate?> plates = new(); readonly Dictionary<int, Square> squares = new(); long clock;
     readonly Dictionary<string, int> coats = new(StringComparer.Ordinal); readonly List<Coat> coatList = new(); readonly Dictionary<string, int> paints = new(StringComparer.Ordinal); readonly List<Paint> paintList = new(); readonly Dictionary<(string, int), int> uses = new(); readonly List<Use> useList = new(); readonly bool forest; readonly List<Water> water = new();
     public string Zone { get; } public IReadOnlyList<Paint> Paints => paintList; public IReadOnlyList<Use> Uses => useList; public GrassZone? Grass => grass; public int Plates => plateAt.Count;
@@ -90,10 +90,12 @@ public sealed class MeadowLand
         if (plates.Count >= MostPlates) { var oldest = plates.MinBy(p => p.Value?.Used ?? 0).Key; plates.Remove(oldest); }
         var made = Flatten(GroundModel.Read(files.File(TerrainPlates.Path(Zone, number)))); if (made is not null) made.Used = ++clock; return plates[(px, pz)] = made;
     }
+    // Kept from one tile to the next, so that making one leaves little rubbish behind: collecting it would hold up the game.
+    readonly List<Spot> spotsNow = new(24000); readonly List<GrassPoint> plantsNow = new(), squareNow = new();
     /// <summary>Looks straight down on a plate at every whole yalm, and notes each piece of ground that faces up there.</summary>
     Plate? Flatten(List<GroundMesh>? meshes)
     {
-        if (meshes is null) return null; int side = size + 1; var first = new int[side * side]; Array.Fill(first, -1); var spots = new List<Spot>(side * side + 4096); float half = size / 2f; long work = 0;
+        if (meshes is null) return null; int side = size + 1; var first = new int[side * side]; Array.Fill(first, -1); var spots = spotsNow; spots.Clear(); float half = size / 2f; long work = 0;
         foreach (var m in meshes)
         {
             int coat = CoatOf(m.Material);
@@ -119,7 +121,7 @@ public sealed class MeadowLand
     GrassPoint[] PlantsOf(int cell)
     {
         if (squares.TryGetValue(cell, out var s)) { s.Used = ++clock; return s.Plants; } if (squares.Count >= MostSquares) squares.Remove(squares.MinBy(q => q.Value.Used).Key);
-        var l = new List<GrassPoint>(); foreach (char part in GrassCell.Parts) GrassSquare.Read(files.File(grass!.Cells[cell].Path(Zone, part)), l); squares[cell] = s = new() { Plants = [.. l], Used = ++clock }; return s.Plants;
+        var l = squareNow; l.Clear(); foreach (char part in GrassCell.Parts) GrassSquare.Read(files.File(grass!.Cells[cell].Path(Zone, part)), l); squares[cell] = s = new() { Plants = [.. l], Used = ++clock }; return s.Plants;
     }
 
     /// <summary>Looks at some plates, always the same ones, spread over those with plants on them. In every eighth of a plate it compares how many plants each texture carries with how many would be due to it.</summary>
@@ -159,7 +161,7 @@ public sealed class MeadowLand
     /// <summary>Makes a tile. Null if there is no ground there, or if it was told to stop.</summary>
     public MeadowTile? Make(int tx, int tz)
     {
-        if (!Has(tx, tz)) return null; int ox = tx * 32 - Margin, oz = tz * 32 - Margin; var plants = new List<GrassPoint>(); var seen = new SortedSet<int>(); float mid = (Wide - 1) / 2f, far = mid + Grown + GrassCell.Reach;
+        if (!Has(tx, tz)) return null; int ox = tx * 32 - Margin, oz = tz * 32 - Margin; var plants = plantsNow; plants.Clear(); var seen = new SortedSet<int>(); float mid = (Wide - 1) / 2f, far = mid + Grown + GrassCell.Reach;
         for (int x = tx - 3; x <= tx + 3; x++) for (int z = tz - 3; z <= tz + 3; z++) if (byTile.TryGetValue((x, z), out var l)) foreach (int c in l) { var m = grass!.Cells[c].Centre; if (MathF.Abs(m.X - ox - mid) < far + 16 && MathF.Abs(m.Z - oz - mid) < far + 16) seen.Add(c); }
         // Inside FFXIV's own squares of grass its artists decided about every spot; some yalms outside them nobody did.
         Array.Clear(tended); foreach (int c in seen) { var m = grass!.Cells[c].Centre; for (int z = 0; z < Wide; z++) for (int x = 0; x < Wide; x++) tended[z * Wide + x] = MathF.Max(tended[z * Wide + x], Math.Clamp(2.2f - MathF.Max(MathF.Abs(ox + x - m.X), MathF.Abs(oz + z - m.Z)) / 16, 0, 1)); }
@@ -247,7 +249,7 @@ public sealed class MeadowLand
             float most = Most(paintList[paint].Word); Box(here1, i => Counts(i) ? Part(i, paint) : 0); Box(here2, i => Counts(i) ? roots[i] * Part(i, paint) : 0);
             for (int i = 0; i < All; i++)
             {
-                float w = Part(i, paint); if (w < .004f) continue; var c = coatList[coat[i]]; var use = Judged(c.First == paint ? c.FirstUse : c.SecondUse); float zone = use.Elsewhere + (use.Grass - use.Elsewhere) * tended[i], due = around1[i] < 1 ? 0 : here1[i] * around2[i] / around1[i], all = around1[i] < 1 ? 0 : around2[i] / around1[i], sure = Math.Clamp((all - .03f) / .1f, 0, 1) * Math.Clamp(due / 6, 0, 1), share = due < .1f ? 0 : here2[i] / due, good = MathF.Max(Smooth(.7f, .95f, share) * use.Grass, Smooth(.15f, .4f, share) * Beside(close[i], all)) * most, belongs = zone + (good - zone) * sure;
+                float w = Part(i, paint); if (w < .004f) continue; var c = coatList[coat[i]]; var use = Judged(c.First == paint ? c.FirstUse : c.SecondUse); float zone = use.Elsewhere + (use.Grass - use.Elsewhere) * tended[i], due = around1[i] < 1 ? 0 : here1[i] * around2[i] / around1[i], all = around1[i] < 1 ? 0 : around2[i] / around1[i], sure = Math.Clamp((all - .03f) / .1f, 0, 1) * Math.Clamp(due / 6, 0, 1), share = due < .1f ? 0 : here2[i] / due, good = MathF.Max(Smooth(.7f, .95f, share) * use.Grass, Smooth(.15f, .4f, share) * Beside(thick[i], all)) * most, belongs = zone + (good - zone) * sure;
                 fit[i] += w * belongs; path[i] += w * (1 - belongs);
             }
         }
@@ -258,9 +260,11 @@ public sealed class MeadowLand
             float t = thick[i], own = Math.Clamp(t * 4, 0, 1) * (.5f + .5f * Math.Clamp(t / 1.5f, 0, 1)), bare = Math.Clamp(MathF.Max(hard[i] + .6f * sand[i], path[i]), 0, 1), stays = close[i] < .5f ? .5f : 0; if (close[i] < .5f) path[i] *= .4f;
             cover[i] = Math.Clamp(MathF.Max(own * (1 - bare * (1 - stays)), fit[i] * (.68f + .32f * own)), 0, 1) * Smooth(.75f, .86f, up[i]);
         }
+        // Patches too small to be meant, among bare ground and with no more than a stray plant: gone. Looks three yalms to each side, no further, so that neighbours agree.
+        Box(here1, i => cover[i] > .2f ? 1 : 0, 3); Box(here2, i => roots[i], 3); for (int i = 0; i < All; i++) if (here1[i] < 17 && here2[i] < 4) cover[i] = 0;
     }
-    /// <summary>Some paths are overgrown along their edges. On such ground only the spots count that have a plant as near as the others stand from each other.</summary>
-    static float Beside(float close, float thick) { float gap = Math.Clamp(1 / MathF.Sqrt(MathF.Max(thick, .01f)), .8f, 3); return 1 - Smooth(gap, 2 * gap, MathF.Sqrt(MathF.Min(close, 1e6f))); }
+    /// <summary>Some paths are overgrown along their edges. On such ground only the spots count where FFXIV's plants stand about as close as they do around it; a stray one is not enough.</summary>
+    static float Beside(float here, float all) => Smooth(.25f, .6f, here / MathF.Max(all, .3f));
     /// <summary>For each point the sum over a square, so many yalms to each side.</summary>
     void Box(float[] into, Func<int, float> v, int reach = Nearby)
     {
@@ -270,7 +274,7 @@ public sealed class MeadowLand
     /// <summary>The colour of the grassy ground round each point, for its kind. Bare spots hardly count, so a path doesn't change what grows beside it.</summary>
     void Colours()
     {
-        const int reach = 5; float W(int i) => tint[i].X < 0 ? 0 : fit[i] + .02f; Box(around1, W, reach); Box(around2, i => tint[i].X < 0 ? 0 : W(i) * tint[i].X, reach); Box(here1, i => tint[i].X < 0 ? 0 : W(i) * tint[i].Y, reach); Box(here2, i => tint[i].X < 0 ? 0 : W(i) * tint[i].Z, reach);
+        const int reach = 9; float W(int i) => tint[i].X < 0 ? 0 : fit[i] + .02f; Box(around1, W, reach); Box(around2, i => tint[i].X < 0 ? 0 : W(i) * tint[i].X, reach); Box(here1, i => tint[i].X < 0 ? 0 : W(i) * tint[i].Y, reach); Box(here2, i => tint[i].X < 0 ? 0 : W(i) * tint[i].Z, reach);
         for (int i = 0; i < All; i++) around[i] = around1[i] < .001f ? new(-1) : new Vector3(around2[i], here1[i], here2[i]) / around1[i];
     }
     float Lowest(out float high) { float low = float.MaxValue; high = float.MinValue; for (int z = Margin; z < Margin + MeadowTile.Side; z++) for (int x = Margin; x < Margin + MeadowTile.Side; x++) { float v = y[z * Wide + x]; if (v < low) low = v; if (v > high) high = v; } if (low > high) low = high = 0; return low; }
