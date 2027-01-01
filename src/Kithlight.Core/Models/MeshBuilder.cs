@@ -1,8 +1,10 @@
 using System.Numerics;
 namespace Kithlight.Core.Models;
 
-public enum Anim { None, Body, Leg, Head, Tail, WingL, WingR, Orbit, Wave, Hover, /*people: hanging things, a fixed turn, and one habit each*/ Swing, Turn, Tap, Lookout, Reach, Tug, Nod }
-public struct Part { public int Parent; public Vector3 Pivot; public Anim Anim; public float Amp, Phase; }
+public enum Anim { None, Body, Leg, Head, Tail, WingL, WingR, Orbit, Wave, Hover, /*people: hanging things, a fixed turn, and one habit each*/ Swing, Turn, Tap, Lookout, Reach, Tug, Nod,
+    /*bodies with real joints, see "Joints" in docs/LOOK.md*/ Spine, Chest, Neck, Skull, Jaw, Lid, Ear, Feeler, Hip, Knee, Foot, Toe, Arm, Elbow, Hand, WingA, WingB, WingC, Case, Link, Hang, Coil, Fin }
+public struct Part { public int Parent; public Vector3 Pivot; public Anim Anim; public float Amp, Phase; /// <summary>What a lid, jaw or wing case turns about. Left at zero it is the line from side to side.</summary>
+    public Vector3 Axis; }
 public struct Vtx { public Vector3 P, N, C; public float Glow, Bias; public int Part; }
 public sealed class KithMesh { public required Vtx[] V; public required ushort[] I; public required Part[] Parts; public float Height; public float Hover; /// <summary>How high the face is, for a portrait of somebody tall. 0 shows all of them.</summary>
     public float Face; /// <summary>A thing that never moves, not even to breathe.</summary>
