@@ -11,7 +11,7 @@ public static class Kilnox
 
         // --- Joints ---
         s.Joint("chest", "root", 0, 14, 6, Anim.Chest).Joint("head", "chest", 0, 13.5f, 13, Anim.Skull).Joint("jawL", "head", 2.6f, 10.6f, 22.4f, Anim.Jaw, .35f, 0, V(0, 1, 0));
-        s.Joint("caseL", "root", .8f, 23.5f, 1, Anim.Case, .5f, 0, V(0, .35f, 1));
+        s.Joint("caseL", "root", .8f, 23.5f, 1, Anim.Case, -.45f, 0, V(0, .35f, 1));
         foreach (var (n, hip, knee, foot) in Legs) s.Joint(n + "1L", n == "a" ? "chest" : "root", hip.X, hip.Y, hip.Z, Anim.Hip).Joint(n + "2L", n + "1L", knee.X, knee.Y, knee.Z, Anim.Knee).Joint(n + "3L", n + "2L", foot.X, foot.Y, foot.Z, Anim.Foot);
 
         // --- The body under the shell: dark, ringed, with fire showing between the rings ---

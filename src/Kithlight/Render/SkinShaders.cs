@@ -70,6 +70,7 @@ static partial class SkinShaders
         {
             // No real surface shines evenly: it is rubbed smooth in places, dusty in others, and full of pores.
             float4 n1 = Noise(x.R, 2.7, x.Foot), n2 = Noise(x.R + x.Tr * .05, 8.5, x.Foot); float dust = saturate(n1.r * 1.7 - .45), pore = saturate((.42 - n2.b) * 3.0) * saturate(1.3 - x.Foot * 260.0); rough = saturate(rough + (dust - .38) * (.40 - .22 * a.w) + (n2.g - .5) * .14 + pore * .22 + saturate(h.y) * .3 + saturate(N.y - .55) * .16); float keep = (1.0 - pore * .55) * (1.0 - .45 * dust * saturate(.3 + N.y)) * (1.0 - .6 * saturate(h.y)); o.Dif *= 1.0 + (dust - .4) * .16 * saturate(b.y * 3.0); shine *= keep;
+            rough = saturate(rough + saturate(x.Foot * 42.0 - .12) * .20); // from afar all the small unevenness adds up to a duller shine
             float r2 = max(rough * rough, .012), n = 2.0 / (r2 * r2) - 2.0, nh = saturate(dot(N, H)); float3 f0 = s == 12u ? C * 1.25 : float3(shine, shine, shine); float3 F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0); o.Spec = sun * F * min((n + 2.0) * .125 * pow(nh, n), 14.0) * (saturate(nl) * cave);
             float3 R = N * (2.0 * dot(N, V)) - V; float smoother = 1.0 - rough; float3 E = f0 + (max(float3(smoother, smoother, smoother) * .75, f0) - f0) * fres; o.Spec += SkyAt(R, rough) * E * (ao * ao * keep * (s == 12u ? 1.5 : 2.1)); if (s == 12u) o.Dif *= .30;
             if (s == 6u) { o.Dif *= 1.0 - .22 * fres; float3 hue = .5 + .5 * cos(float3(0, 2.1, 4.2) + nv * 5.0 + h.z * 2.0); o.Spec += SkyAt(R, .4) * hue * (.030 * (1.0 - nv) * ao); } // the faint bloom on a beetle's back
@@ -97,7 +98,7 @@ static partial class SkinShaders
         Look o; if (x.A == 18u) o = EyeLook(x); else { float m = x.A == x.B ? 0.0 : smoothstep(.30, .70, x.Mix); if (m <= 0.0) o = LitBy(x.A, x); else if (m >= 1.0) o = LitBy(x.B, x); else { Look p = LitBy(x.A, x), q = LitBy(x.B, x); o.Dif = lerp(p.Dif, q.Dif, m); o.Spec = lerp(p.Spec, q.Spec, m); }
             // What glows does so from within: hottest where one looks straight in, dying towards its edges and under its own crust.
             float g = saturate(x.Glow * (1.0 - x.Dim * .62)); FORK if (g > .01) {
-                float3 c = x.C * x.C; bool coal = x.A == 16u && x.B == 16u; float4 n = Noise(x.R, coal ? 4.6 : 3.0, x.Foot), n2 = Noise(x.R, 13.0, x.Foot); float beat = 1.0 + .10 * sin(x.Time * 2.1 + x.R.y * 6.0 + x.R.z * 4.0), nv = saturate(dot(x.N, x.V));
+                float3 c = x.C * x.C; bool coal = x.A == 16u && x.B == 16u; float4 n = Noise(x.R, coal ? 2.1 : 3.0, x.Foot), n2 = Noise(x.R, 13.0, x.Foot); float beat = 1.0 + .10 * sin(x.Time * 2.1 + x.R.y * 6.0 + x.R.z * 4.0), nv = saturate(dot(x.N, x.V));
                 float crust = coal ? smoothstep(.02, .30, n.a + (n2.r - .5) * .22) : .75 + .25 * n.r, heat = saturate(g * (.30 + .85 * n.r + .25 * n2.r) * (.42 + .68 * nv) * lerp(.30, 1.0, crust) * beat * 1.18);
                 float3 deep = c * c * .8 + c * .12, hot = lerp(c, float3(1, .93, .78), .45) * 1.9, burn = lerp(deep, c * 1.25, smoothstep(.12, .58, heat)); burn = lerp(burn, hot, smoothstep(.60, 1.02, heat)); float own = smoothstep(.02, .45, g) * (coal ? lerp(.55, 1.0, smoothstep(.10, .40, heat)) : 1.0); o.Dif = lerp(o.Dif, burn, own); o.Spec *= 1.0 - own * .75; } }
         return o.Dif + o.Spec;
