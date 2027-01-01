@@ -32,12 +32,12 @@ static partial class Program
     {
         var on = new int[3]; var all = new int[3]; for (int i = 0; i < z.Length; i += 7) { if (float.IsInfinity(z[i])) continue; var p = v.Eye + v.Ray((i % w + .5f) / w, (i / w + .5f) / h) * z[i]; if (MathF.Abs(p.Y - Land.Height(p.X, p.Z)) > .05f || land.CoverAt(p.X, p.Z) < .9f) continue; float d = Vector3.Distance(p, v.Eye); int k = d < 15 ? 0 : d < 50 ? 1 : 2; all[k]++; if (o[i] != px[i]) on[k]++; } return "covered " + string.Join("/", on.Select((n, k) => $"{100 * n / Math.Max(1, all[k])}%"));
     }
-    static void Checks() { }
+
     /// <summary>A look at squares from a file: dump file [eye=x,z,height,towards in degrees,fall] [name=] [out=]</summary>
     static void Real(string file, int w, string eye, string name)
     {
         int h = w * 1440 / 3440; var d = new Dump(file); var land = new Land { Exposure = Vector3.One }; float X, Z, up = 3.2f, yaw = 0, fall = .22f; if (eye != "") { var q = eye.Split(',').Select(float.Parse).ToArray(); (X, Z, up, yaw, fall) = (q[0], q[1], q[2], q[3], q[4]); } else { var mid = d.Tiles.Values.OrderByDescending(t => t.Cover.Sum(c => (long)c)).First(); X = mid.X * 32 + 16; Z = mid.Z * 32 + 16; Console.WriteLine($"the greenest square is {mid.X}, {mid.Z}"); }
-        var e = new Vector3(X, d.Height(X, Z) + up, Z); yaw *= MathF.PI / 180; var v = new View(e, e + new Vector3(MathF.Cos(yaw), -fall, MathF.Sin(yaw)), w, h); var (px, z) = d.Trace(land, e, v.Ray, w, h); var s = new Soft(); var o = s.Shoot(land, e, v.VP, w, h, px, z, from: d); Save(name, o, w); Save(name + "-bare", px, w); Console.WriteLine($"{s.Field.Total:N0} plants, {s.Field.Triangles:N0} triangles, ease {s.Field.Ease:F2}");
+        var e = new Vector3(X, d.Height(X, Z) + up, Z); yaw *= MathF.PI / 180; var v = new View(e, e + new Vector3(MathF.Cos(yaw), -fall, MathF.Sin(yaw)), w, h); var (px, z) = d.Trace(land, e, v.Ray, w, h); var s = new Soft(); var o = s.Shoot(land, e, v.VP, w, h, px, z, from: d); Save(name, o, w); Save(name + "-bare", px, w); Console.WriteLine($"{s.Field.Total:N0} plants, {s.Field.Triangles:N0} triangles, ease {s.Field.Ease:F2}, {s.Field.CallCount} calls, {s.Reached:N0} got through");
     }
     static void Looks(string only, int w)
     {
@@ -47,6 +47,12 @@ static partial class Program
             Console.WriteLine($"{name}: scene {t1} ms, all {sw.ElapsedMilliseconds} ms; {s.Field.Shown} squares, {s.Field.Total:N0} plants, {s.Field.Triangles:N0} triangles in {s.Field.CallCount} calls, {s.Reached:N0} got through, ease {s.Field.Ease:F2}, {s.Took:F2} ms to choose, {Covered(land, v, w, h, z, o, px)}, kept {s.Field.Kept}+{s.Field.KeptClose}; by level {string.Join(" ", Enumerable.Range(0, 4).Select(l => { int n = 0; long t = 0; for (int i = 0; i < s.Field.CallCount; i++) { var c = s.Field.Calls[i]; if (c.Piece % 4 == l) { n += c.N; t += (long)c.N * s.Shapes.Pieces[c.Piece].Count / 3; } } return $"{n / 1000}k:{t / 1000}k"; }))}");
         }
         One("walk", new Land(), On(0, 8, 3.1f), On(1.2f, -6, .6f)); One("dusk", new Land(hour: 19), On(0, 8, 3.1f), On(1.2f, -6, .6f)); One("night", new Land(hour: 0), On(0, 8, 3.1f), On(1.2f, -6, .6f));
-        One("vista", new Land(), On(-62, 26, 7f), On(20, -60, 0)); One("close", new Land(), On(0, 5.4f, 1.25f), On(.8f, 1, .5f)); foreach (var k in Enum.GetValues<MeadowKind>()) if (k != MeadowKind.None) One("kind-" + k.ToString().ToLowerInvariant(), new Land(k), On(0, 7, 2.6f), On(1, -4, .5f));
+        One("vista", new Land(), On(-62, 26, 7f), On(20, -60, 0)); One("slope", new Land(), On(38, -62, 2.6f), On(70, -96, -1)); One("road", new Land(), On(-6, -7.5f, 1.9f), On(3, -17, .1f)); One("shade", new Land { Person = new(-7, -25) }, On(-5, -17, 2.7f), On(-10, -31, .6f)); One("pond", new Land(), On(24, -18, 3), On(35, -32, 0)); One("sun", new Land(hour: 19), On(3, 2, 1.7f), On(-14, -6, .9f));
+        {
+            var b = new Land { Person = new(.9f, 1.4f) }; var mid = On(-1.2f, -1, 0); List<Vector4> who = [new(On(.9f, 1.4f, 0), .45f), new(On(-3.4f, .8f, 0), .6f), new(On(-.6f, -4, 0), .6f), new(On(-3.9f, -3, 0), .7f)]; List<MeadowSpot> low = [new() { At = mid, R = 7, Height = .3f, Reach = 12.5f, From = mid }]; One("battle", b, On(1, 9, 4.2f), On(-1, -3, .2f), spots: low, walkers: who);
+            var t = new Thicket("t", 1, -2, -3, 7, ThicketKind.LanternGrass, 7996); One("thicket", new Land(), On(0, 8, 3.1f), On(0, -6, .4f), spots: [new() { At = On(-2, -3, 0), R = 7, EdgeA = 7996 % 628 / 100f, EdgeB = 7996 / 628 % 628 / 100f, Thin = 1, Height = 1, Reach = 9.5f }]);
+            List<Vector4> trail = []; for (int i = 0; i < 9; i++) trail.Add(new(On(.9f + i * .05f, 1.4f - i * .45f, 0), .45f)); One("tread", new Land(), On(0, 5.6f, 2.4f), On(1, -1, .2f), walkers: trail);
+        }
+        One("close", new Land(), On(0, 5.4f, 1.25f), On(.8f, 1, .5f)); foreach (var k in Enum.GetValues<MeadowKind>()) if (k != MeadowKind.None) One("kind-" + k.ToString().ToLowerInvariant(), new Land(k), On(0, 7, 2.6f), On(1, -4, .5f));
     }
 }

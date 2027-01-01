@@ -75,16 +75,16 @@ sealed class MeadowField
     {
         var t = g.Tile; int i = At(t.X, t.Z); var p = grid[i]; if (g.Close)
         {
-            if (p is null || p.X != t.X || p.Z != t.Z || p.Close >= 0) return; if (g.Count == 0) { p.Bare = true; return; } if (!freeFine.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), FirstFine + slot * MeadowGarden.Fine); } catch { freeFine.Push(slot); throw; } p.Close = slot; p.ClosePlaces = Copy(g, BaseSlots + slot, p.Low, p.Span, p.Mid.Y); p.CloseRuns = g.Runs; p.CloseCells = g.Cells; p.Full = 0; KeptClose++; return;
+            if (p is null || p.X != t.X || p.Z != t.Z || p.Close >= 0) return; if (g.Count == 0) { p.Bare = true; return; } if (!freeFine.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), FirstFine + slot * MeadowGarden.Fine); } catch { freeFine.Push(slot); throw; } p.Close = slot; p.ClosePlaces = Swap(g, BaseSlots + slot); p.CloseRuns = g.Runs; p.CloseCells = g.Cells; p.Full = 0; KeptClose++; return;
         }
         if (p != null) { if (p.X == t.X && p.Z == t.Z) return; Drop(i); } p = new Patch { X = t.X, Z = t.Z, Slot = -1, Low = t.Low - .01f, Span = MathF.Max(.01f, t.High - t.Low + .02f), Bare = g.Count == 0 }; if (!p.Bare)
         {
-            if (!freeBase.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), slot * MeadowGarden.Base); } catch { freeBase.Push(slot); throw; } p.Slot = slot; p.Runs = g.Runs; p.Cells = g.Cells; Vector3 lo = new(1e9f), hi = -lo; foreach (ref var c in g.Cells.AsSpan()) { lo = Vector3.Min(lo, c.Mid - new Vector3(c.R)); hi = Vector3.Max(hi, c.Mid + new Vector3(c.R)); } p.Mid = (lo + hi) / 2; p.R = MathF.Min(Vector3.Distance(lo, hi) / 2, 24 + (hi.Y - lo.Y) / 2); p.Places = Copy(g, slot, p.Low, p.Span, p.Mid.Y);
+            if (!freeBase.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), slot * MeadowGarden.Base); } catch { freeBase.Push(slot); throw; } p.Slot = slot; p.Runs = g.Runs; p.Cells = g.Cells; Vector3 lo = new(1e9f), hi = -lo; foreach (ref var c in g.Cells.AsSpan()) { lo = Vector3.Min(lo, c.Mid - new Vector3(c.R)); hi = Vector3.Max(hi, c.Mid + new Vector3(c.R)); } p.Mid = (lo + hi) / 2; p.R = MathF.Min(Vector3.Distance(lo, hi) / 2, 24 + (hi.Y - lo.Y) / 2); p.Places = Swap(g, slot);
         }
         grid[i] = p; Kept++;
     }
-    /// <summary>Y is measured from the middle of the square. The same memory is used again for the next square in this place.</summary>
-    MeadowPlace[] Copy(MeadowGarden g, int slot, float low, float span, float mid) { var o = places[slot] ??= new MeadowPlace[g.Close ? MeadowGarden.Fine : MeadowGarden.Base]; for (int i = 0; i < g.Count; i++) { ref var q = ref g.Stands[i]; o[i] = new() { X = (ushort)q.X, Z = (ushort)(q.X >> 16), Rank = (ushort)(q.W >> 16 & 4095), Y = (Half)(low + (q.Y & 0xFFFF) / 65535f * span - mid) }; } return o; }
+    /// <summary>Takes the places a garden has written, and gives it the array this slot had before, so that nothing is copied or thrown away.</summary>
+    MeadowPlace[] Swap(MeadowGarden g, int slot) { var o = g.Places; g.Places = places[slot] ?? new MeadowPlace[MeadowGarden.Fine]; return places[slot] = o; }
     /// <summary>Plants everything in reach right away, for when there is time to spare.</summary>
     public void Ready(IMeadowSource source, Vector3 eye, float scale, int detail, Put put) { how = Details[Math.Clamp(detail, 0, 2)]; long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 20; while (true) { Tend(source, eye, scale, put, long.MaxValue); if (Waiting == 0 || Stopwatch.GetTimestamp() > end) break; Thread.Sleep(0); } foreach (var p in grid) if (p != null) p.Up = p.Full = 1; }
 
@@ -98,7 +98,7 @@ sealed class MeadowField
         }
         Array.Sort(far, sorted, 0, inSight); for (int turn = 0; ; turn++)
         {
-            long all = Choose(L, eye, scale); if (all <= how.Most || turn == 7) { if (turn == 0 && all < how.Most * .86f) ease = MathF.Min(1, ease + dt * .06f); break; } ease = MathF.Max(.2f, ease * MathF.Min(.96f, MathF.Pow(how.Most / (float)all, .9f)));
+            long all = Choose(L, eye, scale); if (all <= how.Most || turn == 7) { if (turn == 0) ease = all < how.Most * .84f ? MathF.Min(1, ease + dt * .12f) : all > how.Most * .94f ? MathF.Max(.2f, ease - dt * .10f) : ease; break; } ease = MathF.Max(.2f, ease * MathF.Min(.96f, MathF.Pow(how.Most / (float)all, .9f)));
         }
         Lay();
     }
@@ -106,7 +106,7 @@ sealed class MeadowField
     {
         Array.Fill(last, -1); Array.Fill(first, -1); Array.Clear(counts); spanned = 0; Triangles = 0; float s = scale * how.Fine * ease; for (int i = 0; i < inSight; i++)
         {
-            var p = sorted[i]!; var at = new Vector3((float)(p.X * (double)MeadowTile.Size - eye.X), -eye.Y, (float)(p.Z * (double)MeadowTile.Size - eye.Z)); Piece(L, at, s, p.Runs, p.Cells, p.Places, p.Mid.Y, p.Slot * MeadowGarden.Base, false, MeadowGarden.BaseShare + p.Full * 1.2f); if (p.Close >= 0 && p.Full > 0) Piece(L, at, s, p.CloseRuns, p.CloseCells, p.ClosePlaces, p.Mid.Y, FirstFine + p.Close * MeadowGarden.Fine, true, MeadowGarden.BaseShare + p.Full * 1.2f);
+            var p = sorted[i]!; var at = new Vector3((float)(p.X * (double)MeadowTile.Size - eye.X), -eye.Y, (float)(p.Z * (double)MeadowTile.Size - eye.Z)); Piece(L, at, s, p.Runs, p.Cells, p.Places, p.Low, p.Slot * MeadowGarden.Base, false, MeadowGarden.BaseShare + p.Full * 1.2f); if (p.Close >= 0 && p.Full > 0) Piece(L, at, s, p.CloseRuns, p.CloseCells, p.ClosePlaces, p.Low, FirstFine + p.Close * MeadowGarden.Fine, true, MeadowGarden.BaseShare + p.Full * 1.2f);
         }
         return Triangles;
     }

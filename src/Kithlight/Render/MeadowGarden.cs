@@ -20,7 +20,8 @@ sealed class MeadowGarden
     /// <summary>Pieces to a side: 8 yalms wide for the base, 4 for the fine plants.</summary>
     public const int BaseCells = 4, FineCells = 8;
     public enum Is { Idle, Busy, Done } volatile int state; public Is State { get => (Is)state; set => state = (int)value; }
-    public (uint, IMeadowSource?) Land; public string? Fault; public MeadowTile Tile = null!; public bool Close; public int Count; public readonly MeadowStand[] Stands = new MeadowStand[Fine]; public MeadowRun[] Runs = []; public MeadowCell[] Cells = [];
+    public (uint, IMeadowSource?) Land; public string? Fault; public MeadowTile Tile = null!; public bool Close; public int Count; public readonly MeadowStand[] Stands = new MeadowStand[Fine]; public MeadowRun[] Runs = []; public MeadowCell[] Cells = []; /// <summary>The same plants as Stands, as the field needs them. Whoever takes this array gives another back.</summary>
+    public MeadowPlace[] Places = new MeadowPlace[Fine];
     readonly MeadowStand[] raw = new MeadowStand[Fine]; readonly float[] tops = new float[Fine]; readonly uint[] keys = new uint[Fine]; readonly int[] index = new int[Fine];
 
     public void Set(MeadowTile t, bool close) { Tile = t; Close = close; Fault = null; State = Is.Busy; }
@@ -53,14 +54,14 @@ sealed class MeadowGarden
                 // The edge of a meadow is torn, and its last plants are low.
                 float torn = Lump(wx * .9f, wz * .9f, 5), into = c + (torn - .5f) * .34f * (1 - c); if (into < .10f) continue; float room = Smooth(.08f, .85f, into); if (Part(h2, 0) > .30f + .85f * Smooth(.08f, .55f, into)) continue;
                 int at = (Part(h2, 8) + lz > cz + .5f + .5f ? i + S : i) + (Part(h2, 16) + lx > cx + .5f + .5f ? 1 : 0); var kind = t.Kind[at]; if (kind == MeadowKind.None) kind = t.Kind[near]; if (kind == MeadowKind.None || (int)kind > 7) continue; var look = MeadowStyle.Of[(int)kind];
-                float sx = ((g1 - g0) * (1 - fz) + (g3 - g2) * fz), sz = ((g2 - g0) * (1 - fx) + (g3 - g1) * fx), steep = MathF.Sqrt(sx * sx + sz * sz); if (steep > 1.9f) continue;
+                float sx = ((g1 - g0) * (1 - fz) + (g3 - g2) * fz), sz = ((g2 - g0) * (1 - fx) + (g3 - g1) * fx), steep = MathF.Sqrt(sx * sx + sz * sz); if (steep > .95f + .40f * Part(h2, 4)) continue; // nothing on a cliff, and no comb along its rim
                 // Patches over 6 to 14 yalms: thicker and thinner, higher and lower. What is missing in a thin one is missing at every distance alike.
                 float patch = Lump(wx / 11, wz / 11, 6) * .65f + Lump(wx / 5.3f, wz / 5.3f, 7) * .35f, broad = Lump(wx / 37, wz / 37, 8), many = look.Tufts / 16 * float.Lerp(.80f, 1.18f, Smooth(.25f, .6f, patch)); if (Part(h2, 24) > many) continue;
                 // Whose clump it belongs to: the nearest of a few middles strewn about. A clump has a height, a colour and a way to hang of its own.
                 const float Wide = 1.3f; int ix = (int)MathF.Floor(wx / Wide), iz = (int)MathF.Floor(wz / Wide); float by = 99; uint who = 0; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { uint q = Mixed(ix + a, iz + b, 9); float mx = (ix + a + (q & 1023) / 1023f) * Wide - wx, mz = (iz + b + (q >> 10 & 1023) / 1023f) * Wide - wz, d = mx * mx + mz * mz; if (d < by) { by = d; who = q; } }
                 float clump = (who >> 20 & 255) / 255f, turn = (Mixed((int)who, 9, 2) & 1023) / 1023f, size = Part(h, 24), rank = (order + (Order(gx >> 2, gz >> 2, 71) + (Order(gx >> 4, gz >> 4, 72) + Part(Mixed(gx, gz, 73), 0)) / 16) / 16) / 16;
                 // Most stand in the lower half of the kind's range, one in six near the top.
-                float tall = .04f + .22f * size + .30f * clump + .62f * Smooth(.22f, .72f, patch) + (size > .84f ? .20f : 0), high = float.Lerp(look.Low, look.High, Math.Clamp(tall, 0, 1)) * (.40f + .60f * room) * (1 - .55f * Smooth(.8f, 1.9f, steep)) * (1 - .22f * Smooth(.25f, .85f, MathF.Sqrt(by))) / look.High; int shape = (int)kind;
+                float tall = .04f + .22f * size + .30f * clump + .62f * Smooth(.22f, .72f, patch) + (size > .84f ? .20f : 0), high = float.Lerp(look.Low, look.High, Math.Clamp(tall, 0, 1)) * (.40f + .60f * room) * (1 - .65f * Smooth(.45f, 1.1f, steep)) * (1 - .22f * Smooth(.25f, .85f, MathF.Sqrt(by))) / look.High; int shape = (int)kind;
                 // Herbs and flowers in small groups with nothing between them. Few as they are, they stay longer than the grass.
                 if (room > .55f) { float luck = Part(Mixed(gx, gz, 3), 4); if (look.Flower > 0 && In(wx, wz, 8.5f, 1.35f, .74f, 20 + (uint)kind, out float deep) && luck < look.Flower / 16 * deep * 1.9f) { shape += MeadowShapes.Flower; high = Math.Clamp(high * look.High / .36f, .85f, 1.75f) * (.44f + .10f * size); } else if (In(wx, wz, 7.5f, 1.6f, .74f, 40 + (uint)kind, out deep) && luck > 1 - look.Herb / 16 * 5 * deep) { shape += MeadowShapes.Herb; high = Math.Clamp(high * look.High / .34f, .9f, 1.7f) * (.42f + .12f * size); } }
                 float all = 0; Vector3 tint = default; void Add(uint q, float w) { if (q == 0) return; tint += new Vector3(q & 255, q >> 8 & 255, q >> 16 & 255) * w; all += w; } Add(tints[i], (1 - fx) * (1 - fz)); Add(tints[i + 1], fx * (1 - fz)); Add(tints[i + S], (1 - fx) * fz); Add(tints[i + S + 1], fx * fz); tint = all > .01f ? tint / (all * 255) : look.Own;
@@ -75,7 +76,7 @@ sealed class MeadowGarden
             {
                 uint key = keys[i] >> 20; int from = i; var run = new MeadowRun { At = from, Shape = (byte)(key & 63), Cell = (byte)cell }; for (; i < n && keys[i] >> 20 == key; i++)
                 {
-                    ref var q = ref raw[index[i]]; Stands[i] = q; var p = new Vector3((q.X & 0xFFFF) / 2048f, tops[index[i]], (q.X >> 16) / 2048f); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); int e = Eighth((keys[i] & 0xFFF) / 4096f, Close); for (; e < 7; e++) if (e < 4) run.Up0 += 1ul << e * 16; else run.Up1 += 1ul << (e - 4) * 16;
+                    ref var q = ref raw[index[i]]; Stands[i] = q; Places[i] = new() { X = (ushort)q.X, Z = (ushort)(q.X >> 16), Rank = (ushort)(q.W >> 16 & 4095), Y = (Half)(tops[index[i]] - t.Low) }; var p = new Vector3((q.X & 0xFFFF) / 2048f, tops[index[i]], (q.X >> 16) / 2048f); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); int e = Eighth((keys[i] & 0xFFF) / 4096f, Close); for (; e < 7; e++) if (e < 4) run.Up0 += 1ul << e * 16; else run.Up1 += 1ul << (e - 4) * 16;
                 }
                 run.N = (ushort)(i - from); Runs[runs++] = run;
             }

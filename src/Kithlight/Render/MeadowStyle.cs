@@ -16,7 +16,7 @@ static class MeadowStyle
     public static readonly MeadowLook[] Of =
     [
         default, // None: nothing grows
-        new(C(.265f, .290f, .120f), .35f, 1.00f, C(.80f, .82f, .78f), C(1.18f, 1.20f, 1.08f), C(1.62f, 1.62f, 1.35f), .60f, .28f, .62f, .022f, 13, 15, .07f, 1.0f, 1.2f, 5, C(.76f, .72f, .55f), C(.62f, .48f, .20f)), // Lush: palmleaf, creamcup
+        new(C(.292f, .288f, .112f), .50f, .98f, C(.80f, .82f, .78f), C(1.18f, 1.20f, 1.08f), C(1.62f, 1.62f, 1.35f), .60f, .28f, .62f, .022f, 13, 15, .07f, 1.0f, 1.2f, 5, C(.76f, .72f, .55f), C(.62f, .48f, .20f)), // Lush: palmleaf, creamcup
         new(C(.340f, .300f, .165f), .35f, .90f, C(.78f, .76f, .74f), C(1.20f, 1.15f, 1.05f), C(1.68f, 1.58f, 1.35f), .60f, .30f, .72f, .018f, 13, 14, .35f, 1.1f, .5f, 4, C(.62f, .40f, .34f), C(.50f, .34f, .26f)), // Dry: rattlestalk, duskthread
         new(C(.285f, .255f, .155f), .40f, .85f, C(.76f, .76f, .78f), C(1.12f, 1.08f, 1.02f), C(1.52f, 1.42f, 1.28f), .60f, .18f, .45f, .018f, 13, 15, .28f, .7f, 1.5f, 5, C(.52f, .36f, .48f), C(.36f, .26f, .32f)), // Moor: cushionwort, hookbell
         new(C(.205f, .245f, .110f), .40f, .92f, C(.74f, .76f, .74f), C(1.10f, 1.14f, 1.04f), C(1.48f, 1.52f, 1.30f), .60f, .20f, .48f, .023f, 10, 15, .12f, .6f, 1.4f, 3, C(.74f, .74f, .68f), C(.58f, .54f, .30f)), // Forest: ribleaf, palestar
