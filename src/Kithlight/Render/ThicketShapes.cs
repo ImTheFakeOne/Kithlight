@@ -42,7 +42,8 @@ sealed class ThicketShapes
     /// <summary>A line that grows out of the ground and bends over: angles are from upright, `late` puts the bend towards the end.</summary>
     readonly struct Path(Vector3 root, float yaw, float lean, float curve, float len, float late = 1)
     {
-        public float Length => len;
+        public float Length => len; /// <summary>How far the lowest end is pushed into the soil, so that no cut end ever stands on uneven ground. Nothing for what grows from another plant.</summary>
+        public float Sink => root.Y < 0 ? .11f : 0;
         public Vector3 Out => new(MathF.Cos(yaw), 0, MathF.Sin(yaw)); public Vector3 Side => new(-MathF.Sin(yaw), 0, MathF.Cos(yaw));
         public Vector3 Along(float t) { float a = lean + curve * MathF.Pow(t, late); return Vector3.UnitY * MathF.Cos(a) + Out * MathF.Sin(a); }
         public Vector3 Face(float t) { float a = lean + curve * MathF.Pow(t, late); return Vector3.UnitY * MathF.Sin(a) - Out * MathF.Cos(a); }
@@ -50,13 +51,13 @@ sealed class ThicketShapes
         /// <summary>The same place on a line that is broken into n straight pieces.</summary>
         public Vector3 Broken(float t, int n, out int j, out float f) { f = t * n; j = Math.Min((int)f, n - 1); f -= j; return Vector3.Lerp(Place(j / (float)n), Place((j + 1) / (float)n), f); }
     }
-    static float Wide(int shape, float t, int segs) => segs == 1 ? 1 - t : shape switch { 0 => 1 - t * t * .70f - t * .30f, 1 => MathF.Pow(MathF.Max(0, MathF.Sin(MathF.PI * (.12f + .88f * t))), .8f), 2 => MathF.Pow(MathF.Max(0, MathF.Sin(MathF.PI * (.06f + .94f * t))), .62f), 3 => MathF.Pow(MathF.Max(0, MathF.Sin(MathF.PI * MathF.Pow(.05f + .95f * t, 1.6f))), .7f), _ => t >= 1 ? 0 : 1 };
+    static float Wide(int shape, float t, int segs) => segs == 1 ? 1 - t : shape switch { 0 => t <= 0 ? .55f : 1 - t * t * .70f - t * .30f, 1 => MathF.Pow(MathF.Max(0, MathF.Sin(MathF.PI * (.12f + .88f * t))), .8f), 2 => MathF.Pow(MathF.Max(0, MathF.Sin(MathF.PI * (.06f + .94f * t))), .62f), 3 => MathF.Pow(MathF.Max(0, MathF.Sin(MathF.PI * MathF.Pow(.05f + .95f * t, 1.6f))), .7f), _ => t >= 1 ? 0 : 1 };
     /// <summary>A leaf along a path. shape 0: grass, widest at the root. 1: lance. 2: broad. 3: petal, widest past the middle. 4: a stalk. wide: how many times its width it has at each level, 0 where it is left out.</summary>
     void Blade(in Path p, float width, int shape, By segs, By wide, Vector3 a, Vector3 b, Vector3 c, float glow = 0, float glowRoot = 0, int stuff = 0, float up = .6f)
     {
         float now = wide[lod] * width * .5f, then = wide[Then] * width * .5f; if (now <= 0) return; int n = (int)segs[lod], m = then > 0 ? (int)segs[Then] : n, l = -1, r = -1; for (int i = 0; i <= n; i++)
         {
-            float t = i / (float)n, half = now * Wide(shape, t, n); var at = p.Place(t); var move = p.Broken(t, m, out int j, out float f) - at; float half2 = then * float.Lerp(Wide(shape, j / (float)m, m), Wide(shape, (j + 1) / (float)m, m), f); var face = p.Face(t); if (face.Y < 0) face = -face; face = Vector3.Normalize(face + Vector3.UnitY * up); var col = Mix(a, b, c, t); float g = float.Lerp(glowRoot, glow, t * t);
+            float t = i / (float)n, half = now * Wide(shape, t, n); var at = p.Place(t); var next = p.Broken(t, m, out int j, out float f); if (i == 0) at.Y -= p.Sink; if (j == 0) next.Y -= p.Sink * (1 - f); var move = next - at; float half2 = then * float.Lerp(Wide(shape, j / (float)m, m), Wide(shape, (j + 1) / (float)m, m), f); var face = p.Face(t); if (face.Y < 0) face = -face; face = Vector3.Normalize(face + Vector3.UnitY * up); var col = Mix(a, b, c, t); float g = float.Lerp(glowRoot, glow, t * t);
             if (i == n) { int tip = Put(at, default, face, col, g, 0, 1, stuff, move); Tri(l, r, tip); break; } var w = p.Side * half; float grow = half > 1e-5f ? half2 / half : 1; int l2 = Put(at, -w, face - p.Side * .5f, col, g, -1, t, stuff, move, grow), r2 = Put(at, w, face + p.Side * .5f, col, g, 1, t, stuff, move, grow); if (l >= 0) { Tri(l, r, l2); Tri(r, r2, l2); } l = l2; r = r2;
         }
     }
