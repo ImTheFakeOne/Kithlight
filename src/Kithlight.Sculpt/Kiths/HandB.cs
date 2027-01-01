@@ -67,13 +67,13 @@ static class HandB
         foreach (float k in new[] { -1f, 1 }) s.Ball(at + V(k * .5f * r, h * 1.15f, -1.05f * r), V(.25f, .34f, .28f) * r, coat).On(joint).Blend(0).Pair();
     }
     /// <summary>A long body along a path, from the head to the tail, in several skins, so that turns which lie on each other never grow together. at: points evenly spread; joints: each with the place on the path where it begins. Gives back the path, sampled.</summary>
-    public static Vector3[] Tube(Sculpt s, string skin, Vector3[] at, float[] w, float[]? h, int parts, Coat coat, (string Name, float U)[] joints, float fine, Action? after = null, Vector3? up = null, float keep = 1)
+    public static Vector3[] Tube(Sculpt s, string skin, Vector3[] at, float[] w, float[]? h, int parts, Coat coat, (string Name, float U)[] joints, float fine, Action? after = null, Vector3? up = null, float keep = 1, bool one = false)
     {
         int n = parts * 24 + 1; var S = Shape.Spline(at, n); var W = Shape.Spline(w, n); var H = Shape.Spline(h ?? w, n);
         for (int k = 0; k < parts; k++)
         {
-            int a = Math.Max(0, k * 24 - 4), b = Math.Min(n - 1, (k + 1) * 24 + 4); float ua = a / (n - 1f), ub = b / (n - 1f), less = k % 2 == 0 ? 1 : .985f; var on = new List<string>(); string last = joints[0].Name; foreach (var (name, u) in joints) { if (u <= ua + .004f) last = name; else if (u < ub) on.Add(name); } on.Insert(0, last);
-            s.Use(skin + k, melt: .5f, fine: fine, keep: keep); s.Loft(S[a..(b + 1)], W[a..(b + 1)].Select(x => x * less).ToArray(), H[a..(b + 1)].Select(x => x * less).ToArray(), coat, up).On([.. on]).Ends(.9f); after?.Invoke();
+            int a = Math.Max(0, k * 24 - 4), b = Math.Min(n - 1, (k + 1) * 24 + 4); float ua = a / (n - 1f), ub = b / (n - 1f), less = one || k % 2 == 0 ? 1 : .985f; var on = new List<string>(); string last = joints[0].Name; foreach (var (name, u) in joints) { if (u <= ua + .004f) last = name; else if (u < ub) on.Add(name); } on.Insert(0, last);
+            s.Use(one ? skin : skin + k, melt: one ? .2f : .5f, fine: fine, keep: keep); var piece = s.Loft(S[a..(b + 1)], W[a..(b + 1)].Select(x => x * less).ToArray(), H[a..(b + 1)].Select(x => x * less).ToArray(), coat, up).On([.. on]).Ends(.9f); if (one) piece.Blend(.05f).Bend(.2f); if (!one || k == parts - 1) after?.Invoke();
         }
         return S;
     }

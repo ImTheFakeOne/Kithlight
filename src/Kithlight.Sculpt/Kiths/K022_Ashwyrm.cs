@@ -4,14 +4,14 @@ namespace Kithlight.Sculpting;
 /// <summary>A wyrm like a lava flow that has crusted over: ash on top, fire where the crust has split.</summary>
 public static class Ashwyrm
 {
-    static Vector3[] Way() { var l = new List<Vector3> { V(0, 29.8f, 3.4f), V(0, 27.4f, -.6f), V(0, 23.4f, -1.9f), V(.6f, 19.4f, -.2f), V(2.2f, 15.8f, 2.4f), V(4, 13.2f, 2.2f) }; for (int i = 0; i <= 15; i++) { float t = i / 15f * 2.45f, a = MathF.PI / 2 + t * MathF.Tau, r = Thick(t), R = 4.5f + 4.5f * t; l.Add(V(MathF.Sin(a) * R, r + MathF.Max(0, (2 - t) * 4.5f), MathF.Cos(a) * R - .8f)); } return [.. l]; }
-    static float Thick(float t) => t < 1 ? 3.45f : Mix(3.45f, .45f, MathF.Pow((t - 1) / 1.45f, 1.5f));
+    static Vector3[] Way() { var l = new List<Vector3> { V(0, 29.8f, 3.4f), V(0, 27.4f, -.6f), V(0, 23.4f, -1.9f), V(.5f, 19.6f, -.4f), V(2.1f, 16.4f, 1.6f), V(4.5f, 13.9f, 2f) }; for (int i = 0; i <= 17; i++) { float t = i / 17f * 2.4f, a = MathF.PI / 2 + t * MathF.Tau, r = Thick(t), R = 5.1f + 4.8f * t; l.Add(V(MathF.Sin(a) * R, r + MathF.Max(0, (2 - t) * 4.75f), MathF.Cos(a) * R - .8f)); } return [.. l]; }
+    static float Thick(float t) => t < 1 ? 3.15f : Mix(3.15f, .45f, MathF.Pow((t - 1) / 1.4f, 1.6f));
     [Kith(22)] public static void Make(Sculpt s)
     {
         var ash = new Coat(Stuff.Scale, 0x3D3431, 0x2A2322, Gloss: -.25f); var face = new Coat(Stuff.Scale, 0x443A36, 0x54433A, Gloss: -.2f); var pit = new Coat(Stuff.Skin, 0x120C0D); var fire = new Coat(Stuff.Ember, 0xF07A22, Glow: .95f); var horn = new Coat(Stuff.Horn, 0x2A2326, null, Gloss: .1f);
-        s.Face = 30; var way = Way(); float[] w = [2.35f, 2.5f, 2.6f, 2.85f, 3.15f, 3.4f, .. Enumerable.Range(0, 16).Select(i => Thick(i / 15f * 2.45f))]; float U(int i) => i / (way.Length - 1f); Vector3 At(float u) { float k = u * (way.Length - 1); int i = Math.Min((int)k, way.Length - 2); return Vector3.Lerp(way[i], way[i + 1], k - i); }
+        s.Face = 30; var way = Way(); float[] w = [2.35f, 2.45f, 2.5f, 2.7f, 2.9f, 3.1f, .. Enumerable.Range(0, 18).Select(i => Thick(i / 17f * 2.4f))]; float U(int i) => i / (way.Length - 1f); Vector3 At(float u) { float k = u * (way.Length - 1); int i = Math.Min((int)k, way.Length - 2); return Vector3.Lerp(way[i], way[i + 1], k - i); }
         s.Joint("neck2b", "root", At(U(4)).X, At(U(4)).Y, At(U(4)).Z, Anim.Neck).Joint("neck1b", "neck2b", 0, 23.4f, -1.9f, Anim.Neck).Joint("head", "neck1b", 0, 29.4f, 2.8f, Anim.Skull).Joint("jaw", "head", 0, 29, 5.6f, Anim.Jaw, .4f);
-        var js = new List<(string, float)> { ("head", 0), ("neck1b", U(1)), ("neck2b", U(2)), ("mid", U(4)) }; var turns = new List<Vector3>(); for (int i = 7; i < way.Length - 1; i += 2) { turns.Add(way[i]); js.Add(("coil" + turns.Count, U(i))); } s.Chain("coil", "root", Anim.Coil, turns, .3f);
+        var js = new List<(string, float)> { ("head", 0), ("neck1b", U(1)), ("neck2b", U(2)), ("mid", U(4)) }; var turns = new List<Vector3>(); for (int i = 6; i < way.Length - 1; i++) { turns.Add(way[i]); js.Add(("coil" + turns.Count, U(i))); s.Joint("coil" + turns.Count, turns.Count == 1 ? "root" : "coil" + (turns.Count - 1), way[i].X, way[i].Y, way[i].Z, Anim.Coil, 1, turns.Count == 1 ? 1 : 0); }
 
         float Crack(Vector3 p, out float heat) { heat = Smooth(.50f, .68f, Noise(p * .15f + V(3, 7, 1))); var q = p * .30f + V(1, 1, 1) * .45f * Noise(p * .5f); return Cells(q).Edge; }
         void Skin_() => s.Relief(.5f, p => { float e = Crack(p, out float heat); return .46f * heat * (1 - Smooth(.03f, .16f, e)); }).Tint((ref Spot p) =>
@@ -21,8 +21,8 @@ public static class Ashwyrm
             To(ref p, 0x1A1314, heat * .8f * (1 - Smooth(.15f, .42f, e))); float hot = heat * (1 - Smooth(.05f, .17f, e)); if (hot > .02f) { To(ref p, 0xE2581A, hot); To(ref p, 0xFFB648, heat * (1 - Smooth(.01f, .08f, e))); p.Glow = MathF.Max(p.Glow, hot); if (hot > .5f) p.Stuff = Stuff.Ember; }
         });
         int cut = 4; s.Joint("mid", "root", way[cut].X, way[cut].Y, way[cut].Z, Anim.Fin, 0); float V0(float u) => (u - U(cut)) / (1 - U(cut));
-        Tube(s, "body", way[cut..], w[cut..], null, 5, ash, [("mid", 0), .. js.Where(j => j.Item1.StartsWith("coil")).Select(j => (j.Item1, V0(j.Item2)))], .30f, Skin_, V(0, 1, .01f), .8f);
-        s.Use("throat", melt: .5f, fine: .26f); s.Loft(way[..(cut + 2)].Reverse().ToArray(), w[..(cut + 2)].Reverse().Select(x => x * 1.01f).ToArray(), null, ash, V(0, .3f, -1)).On("mid", "neck2b", "neck1b", "head").Ends(.9f); Skin_();
+        Tube(s, "body", way[cut..], w[cut..], null, 5, ash, [("mid", 0), .. js.Where(j => j.Item1.StartsWith("coil")).Select(j => (j.Item1, V0(j.Item2)))], .27f, null, V(0, 1, .01f), .8f, true);
+        s.Loft(way[..(cut + 2)].Reverse().ToArray(), w[..(cut + 2)].Reverse().ToArray(), null, ash, V(0, .3f, -1)).On("mid", "neck2b", "neck1b", "head").Ends(.9f).Blend(.05f).Bend(.2f); Skin_();
 
         // --- Spines: black glass, violet where they thin, hot at the tip ---
         Painter glass = (ref Spot p) => { To(ref p, 0x4B3566, Smooth(.15f, .7f, p.U)); To(ref p, 0xE8702A, Smooth(.86f, .97f, p.U)); p.Glow = MathF.Max(p.Glow, .8f * Smooth(.88f, .98f, p.U)); p.C *= .85f + .3f * MathF.Abs(MathF.Sin(p.U * 14)); };
