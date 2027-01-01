@@ -7,7 +7,7 @@ public static class Skatelet
     [Kith(4)] public static void Make(Sculpt s)
     {
         var back = new Coat(Stuff.WetSkin, 0x35708A, 0x9DB0AE, Gloss: -.25f); var amber = new Coat(Stuff.Petal, 0xB87530, 0x9A5C28); var dark = new Coat(Stuff.WetSkin, 0x141820); var thorn = new Coat(Stuff.Horn, 0xA87038, 0x6E4426);
-        var b = new RayParts(s, .75f, 10.6f) { Lead = [27.5f, 17, 12.6f, 6, -2.4f], Trail = [-10, -11.4f, -12.5f, -11, -6], Lift = [0, .1f, .2f, .5f, 1.4f], Thick = [3.3f, 2.6f, 1.75f, 1.05f, .5f], Span = 34 }; s.Hover = 6; s.Near = 9000;
+        var b = new RayParts(s, .75f, 10.6f) { Lead = [27.5f, 17, 12.6f, 6, -2.4f], Trail = [-10, -11.4f, -12.5f, -11, -6], Lift = [0, .1f, .2f, .5f, 1.4f], Thick = [3.3f, 2.7f, 2.0f, 1.4f, .65f], Span = 34 }; s.Hover = 6; s.Near = 11000;
         Vector3[] tail = [b.P(0, .3f, -9), b.P(0, .2f, -17), b.P(0, .9f, -25), b.P(0, 2.3f, -33), b.P(0, 4.3f, -40)]; b.Joints(tail);
         s.Use("body", melt: 2, fine: .2f); b.Disc(back);
         s.Loft([b.P(0, -.7f, 28.2f), b.P(0, .3f, 23), b.P(0, 2.2f, 14), b.P(0, 2.9f, 6), b.P(0, 1.7f, -3), b.P(0, .3f, -11)], [.5f * .75f, 2.9f * .75f, 5.4f * .75f, 6.2f * .75f, 4.8f * .75f, 1.7f], [.45f * .75f, 1.5f * .75f, 4 * .75f, 5.2f * .75f, 3.9f * .75f, 1.6f], back).On("root", "chest", "head").Blend(3);

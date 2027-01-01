@@ -7,7 +7,7 @@ public static class Thalassar
     [Kith(6)] public static void Make(Sculpt s)
     {
         const float k = 1.5f; var back = new Coat(Stuff.WetSkin, 0x234562, 0x7F929C, Gloss: -.3f); var amber = new Coat(Stuff.Petal, 0xB5722C, 0x8E5424); var horn = new Coat(Stuff.Horn, 0xB0762F, 0x6B4023, Gloss: -.1f); var maw = new Coat(Stuff.WetSkin, 0x24131C); var tooth = new Coat(Stuff.Horn, 0xCFC7B0, 0x8E8068);
-        var b = new RayParts(s, k, 24) { Lead = [23.5f, 16.6f, 11, 1.2f, -10.5f], Trail = [-11, -10.6f, -10.8f, -12.6f, -12], Lift = [0, .1f, .3f, 0, 2], Thick = [4, 3.2f, 2.1f, 1.15f, .45f], Span = 36 }; s.Hover = 13;
+        var b = new RayParts(s, k, 24) { Lead = [23.5f, 16.6f, 11, 1.2f, -10.5f], Trail = [-11, -10.6f, -10.8f, -12.6f, -12], Lift = [0, .1f, .3f, 0, 2], Thick = [4, 3.2f, 2.2f, 1.35f, .55f], Span = 36 }; s.Hover = 13;
         Vector3[] tail = [b.P(0, 1, -9), b.P(0, .4f, -17), b.P(0, .9f, -25), b.P(0, 2.4f, -33), b.P(0, 4.8f, -41)]; b.Joints(tail, .35f); s.Chain("ribbonL", "wingCL", Anim.Hang, [b.P(35.4f, 2, -11.5f), b.P(36.2f, 1.6f, -18), b.P(36.3f, .6f, -24.5f), b.P(36.1f, .2f, -30)], .8f).Joint("jaw", "head", 0, 24 + 1.5f * k, 16 * k, Anim.Jaw, .3f);
 
         s.Use("body", melt: 3.8f, fine: .42f); b.Disc(back);
@@ -36,6 +36,6 @@ public static class Thalassar
         s.Relief(.5f, p => (.30f * Smooth(.45f, .75f, Noise(V(p.X * .9f, p.Y * .13f + p.Z * .1f, p.Z * .5f))) + .12f * (Noise(p * .7f) - .5f)) * Smooth(-1, 6, p.Z)); s.Tint((ref Spot p) => { p.C *= .72f + .5f * Noise(p.P * V(.9f, .25f, .7f)); p.C = Vector3.Lerp(p.C, Rgb(0x4E3224), .7f * (1 - Smooth(.0f, .35f, p.U))); p.C = Vector3.Lerp(p.C, Rgb(0xE0B878), .7f * Smooth(.55f, 1, p.U)); });
         // Fins down the tail, and the ribbons.
         foreach (var (z0, h0, z1, h1, top, j) in new[] { (-19f, 2.4f, -24.4f, 2.4f, 5.4f, "tail2"), (-25, 2.4f, -30.4f, 3.2f, 5.3f, "tail3"), (-31, 3.2f, -36, 4.4f, 4.8f, "tail4"), (-36.6f, 4.5f, -41.4f, 6.1f, 4.3f, "tail5"), (-42, 6.2f, -46, 8, 3.6f, "tail5") }) b.Fin(b.P(0, h0 - .4f, z0), b.P(0, h1 - .4f, z1), b.P(0, h1 + top, z1 - 3.4f), amber, j, .14f); b.Fluke(b.P(0, 7.8f, -47.4f), V(0, .3f, -1), 21, 3.2f, amber, "tail5");
-        s.Sheet((u, v) => { float x = v * 2 - 1, w = (1.5f + 1.7f * MathF.Sin(MathF.PI * MathF.Pow(u, .8f))) * (1 - MathF.Pow(u, 9)) + .05f; var c = b.P(35.3f + 1.2f * MathF.Sin(u * 2.6f), 2.1f - 2.6f * u + .9f * MathF.Sin(u * 7), -11 - 24.5f * u); return c + V(x * w * .9f, x * w * .35f * MathF.Cos(u * 6), 0); }, 14, 3, amber).On("ribbon1L", "ribbon2L", "ribbon3L", "ribbon4L").Pair().Tint((ref Spot p) => { p.C *= .72f + .34f * Smooth(0, .3f, MathF.Abs(p.V - .5f)); p.C = Vector3.Lerp(p.C, Rgb(0xD9A85C), .5f * Smooth(.6f, 1, p.U)); });
+        s.Sheet((u, v) => { float x = v * 2 - 1, w = 2.7f * MathF.Pow(1 - u, .95f) * MathF.Min(1, .4f + 3 * u) + .04f; var c = b.P(35.3f + 1.2f * MathF.Sin(u * 2.6f), 2.1f - 2.6f * u + .9f * MathF.Sin(u * 7), -11 - 30 * u); return c + V(x * w * .9f, x * w * .35f * MathF.Cos(u * 6), 0); }, 14, 3, amber).On("ribbon1L", "ribbon2L", "ribbon3L", "ribbon4L").Pair().Tint((ref Spot p) => { p.C *= .72f + .34f * Smooth(0, .3f, MathF.Abs(p.V - .5f)); p.C = Vector3.Lerp(p.C, Rgb(0xD9A85C), .5f * Smooth(.6f, 1, p.U)); });
     }
 }

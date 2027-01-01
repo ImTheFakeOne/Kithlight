@@ -5,7 +5,7 @@ namespace Kithlight.Sculpting;
 sealed class RayParts(Sculpt s, float k, float y)
 {
     // Front and back edge of the disc, from the middle to the tip, at every quarter of the span.
-    public float[] Lead = [24.6f, 17, 11, 1.5f, -9.4f], Trail = [-10.5f, -9.4f, -9.6f, -11, -10.6f], Lift = [0, .1f, .2f, .9f, 2.9f], Thick = [3.3f, 2.6f, 1.75f, 1.0f, .36f]; public float Span = 36;
+    public float[] Lead = [24.6f, 17, 11, 1.5f, -9.4f], Trail = [-10.5f, -9.4f, -9.6f, -11, -10.6f], Lift = [0, .1f, .2f, .9f, 2.9f], Thick = [3.3f, 2.7f, 1.95f, 1.3f, .5f]; public float Span = 36;
     public Vector3 P(float x, float h, float z) => new(x * k, y + h * k, z * k); public float K => k;
     static float At(float[] f, float u) { u = Math.Clamp(u, 0, 1) * (f.Length - 1); int i = Math.Min((int)u, f.Length - 2); return f[i] + (f[i + 1] - f[i]) * (u - i); }
     /// <summary>How far a place is from the edge of the disc, and how far out along the wing (0 to 1).</summary>
