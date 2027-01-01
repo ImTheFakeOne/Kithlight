@@ -16,11 +16,12 @@ public static class ThicketSketch
         {
             float luck = (i * .7548777f + s.Seed % 997 * .013f) % 1, turn = i < rim ? (i + luck * .6f) * MathF.Tau / rim : i * 2.399963f, far = i < rim ? .95f : .90f * MathF.Sqrt((i - rim + .5f) / (into.Length - rim)), edge = s.Edge(MathF.IEEERemainder(turn, MathF.Tau)) * far, x = MathF.Cos(turn) * edge, z = MathF.Sin(turn) * edge;
             float u = Math.Clamp((x / s.Radius + 1) / 2, 0, 1) * (t.Side - 1), v = Math.Clamp((z / s.Radius + 1) / 2, 0, 1) * (t.Side - 1); int cx = Math.Min((int)u, t.Side - 2), cz = Math.Min((int)v, t.Side - 2), at = cz * t.Side + cx; float y = float.Lerp(float.Lerp(g[at], g[at + 1], u - cx), float.Lerp(g[at + t.Side], g[at + t.Side + 1], u - cx), v - cz); if (!float.IsFinite(y)) continue;
-            var root = new Vector3(s.X + x, y, s.Z + z); float high = k.High * (.75f + .4f * luck) * (i < rim ? .75f : 1), wave = .10f + .07f * MathF.Sin(time * 1.7f + (x + z) * .7f + luck * 3); var lean = new Vector2(.82f, .57f) * wave + new Vector2(MathF.Cos(turn), MathF.Sin(turn)) * (.12f * luck);
-            foreach (ref readonly var w in walkers) { var d = new Vector2(root.X - w.X, root.Z - w.Z); float r = d.Length(), p = 1 - r / (w.W + .6f); if (p > 0) lean += d / MathF.Max(r, .05f) * (p * .7f); } if (t.Stir > 0) { float dx = root.X - t.At.X, dz = root.Z - t.At.Z, near = t.Stir * MathF.Exp(-(dx * dx + dz * dz) / 3.2f); if (near > .01f) lean += new Vector2(MathF.Sin(time * 17 + luck * 6), MathF.Sin(time * 14 + luck * 4)) * (near * .3f); }
+            var root = new Vector3(s.X + x, y, s.Z + z); float high = k.High * (.75f + .4f * luck) * (i < rim ? .75f : 1), wave = .10f + .07f * MathF.Sin(time * sway + (x + z) * .7f + luck * 3); var lean = new Vector2(.82f, .57f) * wave + new Vector2(MathF.Cos(turn), MathF.Sin(turn)) * (.12f * luck);
+            foreach (ref readonly var w in walkers) { var d = new Vector2(root.X - w.X, root.Z - w.Z); float r = d.Length(), p = 1 - r / (w.W + .6f); if (p > 0) lean += d / MathF.Max(r, .05f) * (p * .7f); } if (t.Stir > 0) { float dx = root.X - t.At.X, dz = root.Z - t.At.Z, near = t.Stir * MathF.Exp(-(dx * dx + dz * dz) / 3.2f); if (near > .01f) lean += new Vector2(MathF.Sin(time * shake1 + luck * 6), MathF.Sin(time * shake2 + luck * 4)) * (near * .3f); }
             float l = lean.Length(); if (l > .8f) lean *= .8f / l; l = MathF.Min(l, .8f); into[n++] = new(root, root + new Vector3(lean.X * high, high * MathF.Sqrt(1 - l * l), lean.Y * high), k.Wide, k.Dot * (.8f + .4f * luck), leaf, light);
         }
         return n;
     }
+    static readonly float sway = Kithlight.Core.Models.KithRenderer.Beat(1.7f), shake1 = Kithlight.Core.Models.KithRenderer.Beat(17), shake2 = Kithlight.Core.Models.KithRenderer.Beat(14);
     static uint Turned(uint rgb) => rgb >> 16 & 0xFF | rgb & 0xFF00 | (rgb & 0xFF) << 16;
 }

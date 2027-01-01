@@ -49,6 +49,8 @@ sealed unsafe class ThicketPainter : IDisposable
     public int Shown => shown; public long Triangles { get; private set; } public int Plants { get; private set; }
     /// <summary>How long working it all out took the last time, in milliseconds, and how many calls the plants need.</summary>
     public double Took { get; private set; } public int Calls => drawn;
+    /// <summary>For tests: only the soil, no plants.</summary>
+    public bool Bare;
     /// <summary>Thickets in the frame that are still being planted.</summary>
     public int Waiting { get; private set; }
     /// <summary>Thickets whose plants lie on the card, and how many can.</summary>
@@ -129,7 +131,7 @@ sealed unsafe class ThicketPainter : IDisposable
     /// <summary>Everybody leaves a track that stands up again after a while.</summary>
     void Tread(WorldFrame f)
     {
-        float now = f.Time; if (now < printTime - .5f || now > printTime + 20) printed = 0; printTime = now; for (int i = 0; i < printed;) if (now - prints[i].Last > Spring) prints[i] = prints[--printed]; else i++;
+        float now = f.Time; if (now < printTime - 3590) { /* the clock has started again */ for (int i = 0; i < printed; i++) prints[i].Last -= 3600; printTime -= 3600; } if (now < printTime - .5f || now > printTime + 20) printed = 0; printTime = now; for (int i = 0; i < printed;) if (now - prints[i].Last > Spring) prints[i] = prints[--printed]; else i++;
         foreach (ref var w in CollectionsMarshal.AsSpan(f.Walkers))
         {
             if (!float.IsFinite(w.X + w.Y + w.Z + w.W) || w.W <= 0) continue; var at = new Vector3(w.X, w.Y, w.Z); float r = Math.Min(w.W, 4), apart = MathF.Max(.5f, r * 1.1f); int near = -1, old = 0; for (int i = 0; i < printed; i++) { if (Vector3.DistanceSquared(prints[i].At, at) < apart * apart) { near = i; break; } if (prints[i].Last < prints[old].Last) old = i; }
@@ -183,13 +185,13 @@ sealed unsafe class ThicketPainter : IDisposable
     /// <summary>The plants, into our own picture and its depth, the nearest tiles first.</summary>
     public void PaintPlants(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11RasterizerState* flat, ID3D11DepthStencilState* write, ID3D11BlendState* set)
     {
-        if (drawn == 0) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(plantL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(plantVs, null, 0); c->PSSetShader(plantPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0); c->IASetIndexBuffer(corners, DXGI_FORMAT.DXGI_FORMAT_R16_UINT, 0);
+        if (drawn == 0 || Bare) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(plantL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(plantVs, null, 0); c->PSSetShader(plantPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0); c->IASetIndexBuffer(corners, DXGI_FORMAT.DXGI_FORMAT_R16_UINT, 0);
         int bound = -1; for (int i = 0; i < drawn; i++) { ref var q = ref calls[order[i]]; if (bound != q.Slot) { Bind(c, kept[q.Slot]!); bound = q.Slot; } ref var m = ref pieces[q.Piece]; c->DrawIndexedInstanced((uint)m.Count, (uint)q.N, (uint)m.First, m.Base, (uint)q.At); }
     }
     /// <summary>Light around seed heads and what drifts off them, after everything solid. Every other plant is enough.</summary>
     public void PaintGlow(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11RasterizerState* flat, ID3D11DepthStencilState* test, ID3D11BlendState* over)
     {
-        if (!anyGlow) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(glowL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(glowVs, null, 0); c->PSSetShader(glowPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(over, null, ~0u); c->OMSetDepthStencilState(test, 0);
+        if (!anyGlow || Bare) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(glowL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(glowVs, null, 0); c->PSSetShader(glowPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(over, null, ~0u); c->OMSetDepthStencilState(test, 0);
         int bound = -1; for (int i = drawn - 1; i >= 0; i--) { ref var q = ref calls[order[i]]; if (!q.Glows) continue; if (bound != q.Slot) { Bind(c, kept[q.Slot]!); bound = q.Slot; } c->DrawInstanced(12, (uint)(q.N + 1) / 2, 0, (uint)q.At); }
     }
     void Bind(ID3D11DeviceContext* c, Patch p) { var v = stackalloc ID3D11Buffer*[2]; v[0] = leaves; v[1] = p.Stands; var a = stackalloc uint[4]; a[0] = (uint)sizeof(Leaf); a[1] = (uint)sizeof(ThicketStand); a[2] = a[3] = 0; c->IASetVertexBuffers(0, 2, v, a, a + 2); }

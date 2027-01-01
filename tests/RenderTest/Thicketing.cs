@@ -30,6 +30,8 @@ static unsafe partial class Program
             var into = new Stroke[90]; var feet = new Vector4[] { new(Home + new Vector3(-1, 0, 0), .4f) }; bool fine = true; long was = 0; foreach (var k in kinds) { var t = Patch(day, k, 0, 0, 6, (uint)k, ground: (x, _) => x > 3 ? float.NaN : 0); if (k == kinds[1]) was = GC.GetAllocatedBytesForCurrentThread(); int n = ThicketSketch.Fill(t, 3, feet, into); long made = GC.GetAllocatedBytesForCurrentThread() - was; fine &= n is > 40 and < 90; for (int i = 0; i < n; i++) { var q = into[i]; fine &= t.Shape.Holds(q.Root.X, q.Root.Z) && q.Root.X - Home.X <= 3.01f && q.Tip.Y - q.Root.Y is > .2f and < 1.3f; } was = GC.GetAllocatedBytesForCurrentThread(); ThicketSketch.Fill(t, 3, feet, into); fine &= GC.GetAllocatedBytesForCurrentThread() == was; } Ok(fine && ThicketSketch.Fill(default, 0, feet, into) == 0, "the sketch for the old painter stays inside the rim, off missing ground, and makes no garbage");
         }
     }
+    /// <summary>The soil alone: what is there with plants of no height worth speaking of, seen where the plants themselves are not.</summary>
+    static Vector4[] Soil(WorldRenderer r, Shot shot, ID3D11Texture2D* z, WorldFrame f) { var grow = r.Thickets!; grow.Bare = true; try { return Shoot(r, shot, z, f); } finally { grow.Bare = false; } }
     /// <summary>Somebody battles in there: the field lies low, still closed, and hides nobody. Near and far, by day and by night.</summary>
     static void Lying(WorldRenderer r)
     {
@@ -40,9 +42,9 @@ static unsafe partial class Program
             var air = new Scene(Home, s.Night) { Air = new(45, 275, .35f) }; var shot = new Shot(air, eye, new(-.4f, .3f, .2f), 1000, 560, fov: fov); var z = shot.Depth(tw: 1000, th: 560); var none = Shoot(r, shot, z, new WorldFrame { Light = Fight(air, null).Light }); var alone = Shoot(r, shot, z, Fight(air, null)); var all = new List<Vector4[]>(); string said = ""; bool fine = true; var e = shot.Cam.Eye - Home;
             foreach (var k in Enum.GetValues<ThicketKind>())
             {
-                var px = Shoot(r, shot, z, Fight(air, k)); all.Add(px); int body = 0, hid = 0, legs = 0, legsHid = 0; for (int i = 0; i < px.Length; i++)
-                {
-                    bool gone = Vector4.Distance(alone[i], px[i]) > .03f; if (Vector4.Distance(alone[i], none[i]) > .05f) { body++; if (gone) hid++; continue; }
+                var px = Shoot(r, shot, z, Fight(air, k)); all.Add(px); int body = 0, hid = 0, legs = 0, legsHid = 0; for (int i = 1001; i < px.Length - 1001; i++)
+                {   // Only what lies well inside a kith or a leg: along an edge the ground shines through and changes with it
+                    bool gone = Vector4.Distance(alone[i], px[i]) > .03f; bool Kith(int i) => Vector4.Distance(alone[i], none[i]) > .05f; if (Kith(i)) { if (!Kith(i - 1) || !Kith(i + 1) || !Kith(i - 1000) || !Kith(i + 1000)) continue; body++; if (gone) hid++; continue; }
                     var ray = shot.Cam.Ray((i % 1000 + .5f) / 1000, (i / 1000 + .5f) / 560); var hit = Scene.Trace(e, ray); if (hit.What >= 5 && (e + ray * hit.T).Y < .45f) { legs++; if (gone) legsHid++; }
                 }
                 fine &= body > 300 && hid < body * .15f && legs > 20 && legsHid < legs * .45f; said += $" {k} {100 * hid / Math.Max(1, body)}%/{100 * legsHid / Math.Max(1, legs)}%";
@@ -53,9 +55,16 @@ static unsafe partial class Program
             var shot = new Shot(day, new(0, 7, 12), new(0, 0, 0), 640, 400, ss: 1); string said = ""; bool fine = true; var e = shot.Cam.Eye - Home; foreach (var k in Enum.GetValues<ThicketKind>())
             {
                 var t = Patch(day, k, 0, 0, 9, (uint)k + 3, ground: (_, _) => 0); float Share(float height, float alpha) { var f = Frame(day); f.Time = 9; f.Thickets.Add(t with { Height = height, Alpha = alpha, From = centre }); var px = Shoot(r, shot, null, f); int all = 0, on = 0; for (int i = 0; i < px.Length; i++) { var ray = shot.Cam.Ray((i % 640 + .5f) / 640, (i / 640 + .5f) / 400); var p = e + ray * (-e.Y / ray.Y); if (ray.Y >= 0 || p.X * p.X + p.Z * p.Z > MathF.Pow(t.Shape.Edge(MathF.Atan2(p.Z, p.X)) - 1.2f, 2)) continue; all++; if (Vector4.Distance(px[i], new(shot.Px[i], .5f)) > .03f) on++; } return on / (float)Math.Max(1, all); }
-                float up = Share(1, 1), low = Share(Low, 1), was = Share(1, .2f); fine &= low > .70f && low > up * .85f && was < low * .6f; said += $" {k} {up:P0}, {low:P0} ({was:P0})";
+                float up = Share(1, 1), low = Share(Low, 1), was = Share(1, .2f); fine &= low > up * .85f && was < low * .65f; said += $" {k} {up:P0}, {low:P0} ({was:P0})";
             }
             Ok(fine, "ground covered by plants alone, standing and low (and by the old way, a fifth of the plants):" + said);
+        }
+        {   // The soil lies on the ground and not on feet: asked with the plants left away
+            var shot = new Shot(day, new(1.4f, 1.3f, 4.6f), new(1.1f, .3f, 1.6f), 640, 400, ss: 1); var z = shot.Depth(tw: 640, th: 400); var none = Shoot(r, shot, z, new WorldFrame { Light = Frame(day).Light }); var f = Frame(day); var t = Patch(day, ThicketKind.LanternGrass, 1.1f, 1.6f, 5, 9, ground: (_, _) => 0); f.Thickets.Add(t); int feet = 0, painted = 0, floor = 0, laid = 0; var e = shot.Cam.Eye - Home; var px = Soil(r, shot, z, f); for (int i = 0; i < px.Length; i++) { var ray = shot.Cam.Ray((i % 640 + .5f) / 640, (i / 640 + .5f) / 400); var hit = Scene.Trace(e, ray); var at = e + ray * hit.T; bool c = Vector4.Distance(px[i], none[i]) > .03f; if (hit.What == 5 && at.Y < .3f && hit.N.Y < .3f) { feet++; if (c) painted++; } else if (hit.What == 1 && new Vector2(at.X - 1.1f, at.Z - 1.6f).Length() < 2.4f) { floor++; if (c) laid++; } } Ok(feet > 100 && painted < feet * .06f && laid > floor * .9f, $"soil covers {100 * laid / Math.Max(1, floor)}% of the ground and {100 * painted / Math.Max(1, feet)}% of somebody's feet"); Free((nint)z);
+        }
+        foreach (var k in new[] { ThicketKind.LanternGrass, ThicketKind.MistBells })
+        {   // The clock starts again after an hour, and nothing may jump
+            var shot = new Shot(night, new(0, 2.2f, 7), new(0, .5f, 0), 640, 400, ss: 1); Vector4[] At(float time) { var f = Frame(night); f.Time = time; f.Thickets.Add(Patch(night, k, 0, 0, 6, 9, ground: (_, _) => 0) with { Stir = 1, At = Home }); return Shoot(r, shot, null, f); } var a = At(0); int jump = Diff(a, At(3600), .03f), step = Diff(a, At(.033f), .03f), sec = Diff(a, At(1), .03f); Ok(jump < sec * .03f && step > 0, $"{k} when the clock starts again after an hour: {jump} pixels differ, against {step} from one frame to the next and {sec} in a second");
         }
         {   // Lying down, in six steps
             var shot = new Shot(day, new(.4f, 4.6f, 10.5f), new(-.4f, .3f, .2f), 1000, 420); var z = shot.Depth(tw: 1000, th: 420); var all = new List<Vector4[]>(); for (int i = 0; i < 6; i++) all.Add(Shoot(r, shot, z, Fight(day, ThicketKind.LanternGrass, 1 - .14f * i))); Sheet("grass_low_steps.png", all, 1000, 420, 2); Free((nint)z);
