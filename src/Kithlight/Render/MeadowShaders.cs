@@ -59,7 +59,7 @@ static class MeadowShaders
     // How high a root hangs over the land the scene shows there. 0 where it stands, where something is in front of it, or where nobody can tell. Very high where there is no land behind it at all.
     float Above(float3 root, float slack)
     {
-        float4 r = Screen(root), l = Screen(root - float3(0, slack, 0)); if (Lin.z == 0 || r.w < .2) return 0; float2 s = r.xy / r.w; if (max(abs(s.x), abs(s.y)) >= .995) return 0; float2 t = (s * float2(.5, -.5) + .5) * Scene.xy; float up = -1e6, near = .985 / r.w; bool below = l.w > .2 && Inv(int2(int(t.x), int((.5 - l.y / l.w * .5) * Scene.y))) > near; /* there is land, but lower */
+        float4 r = Screen(root), l = Screen(root - float3(0, slack, 0)); if (Lin.z == 0 || r.w < .2) return 0; float2 s = r.xy / r.w; float2 t = (s * float2(.5, -.5) + .5) * Scene.xy; if (max(abs(s.x), abs(s.y)) >= .995) return s.y >= .995 && abs(s.x) < .995 && Inv(int2(int(t.x), 0)) * (r.w * 1.5 + 30) < 1 ? 1000.0 : 0.0; float up = -1e6, near = .985 / r.w; bool below = l.w > .2 && Inv(int2(int(t.x), int((.5 - l.y / l.w * .5) * Scene.y))) > near; /* there is land, but lower */
         for (int i = 0; i < 2; i++) { int2 q = int2(int(t.x), int(t.y) + i * 2); float at = Inv(q); if (at > near) return 0; if (at * (r.w * 1.5 + 30) < 1) continue; float2 e = (float2(float(q.x), float(q.y)) + .5) / Scene.xy * float2(2, -2) + float2(-1, 1); up = max(up, ((Ray0.xyz + RayX.xyz * e.x + RayY.xyz * e.y) / at + RayO.xyz).y); }
         return below ? min(max(0, root.y - up), slack * .7) : max(0, root.y - up);
     }
