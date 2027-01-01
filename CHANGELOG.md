@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0
+- All 51 kith are new. Each one is sculpted in one piece, with its own fur, feathers, shell, stone, scales or glass, and takes the light and the shade of the place it stands in.
+- Fur is real hair when you stand close. In sunlight kith cast the shadow of their own body.
+- They move with joints now: knees, necks, tails and wings bend, and each kind walks, hops, glides or crawls in its own way.
+- Far kith are simpler, but keep their legs, heads and horns.
+- Thickets are fuller in all eight kinds, and ferns are no longer nearly black. In a battle the plants lie down round the fighters instead of fading away.
+- In battles wide kith get more room, so that nobody hides the one you are fighting.
+- New setting "Detail": low, normal or high. Low draws no fur and is the one to try first if your frame rate drops.
+- Fixed: the wind in the thickets jumped once an hour.
+- Switching the plugin off while it is still loading no longer makes FFXIV wait.
+- People and lanterns still look as before.
+
 ## 0.6.1
 - Kithlight is an FFXIV plugin again, and this is where it goes on.
 - Fixed: kith moved as if at 15 frames a second. Far kith only changed their pose every second or fourth frame. Now everyone in sight moves in every frame, at any frame rate.
