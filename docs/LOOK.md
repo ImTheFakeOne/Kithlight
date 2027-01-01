@@ -67,4 +67,13 @@ How a body with real joints is built, so that it moves by itself. `Anim` and `Ki
 
 **What comes by itself.** Two legs: walk and run, or hop. Four: walk, trot, gallop. Six and eight: every other leg. Feet are planted in the world and do not slide. Breathing, looking round, blinking, flicking an ear, shifting weight and yawning come at odd times of their own. Drawing back, striking and coming home; recoil; knees first and then over; lying down curled; grazing.
 
+**How it lives, by its body.**
+- Sleep: curled (four legs, two or more Spines with the Chest, a tail of three links, a neck, under 1.8 yalms), on its belly (other four-legged ones, insects), hunched (two legs), sitting (two legs and Arms), head drawn in (no legs: snails), in its rings (a snake sculpted that way).
+- Where others graze, those that sleep curled sniff about, stretch or wash. For the rest the rules try out how far neck and body must bow until the mouth is in the grass, so a short neck needs no help.
+- Two legs hop when the foot is as long as .42 of the leg and there are no wings.
+- A snake sculpted in rings keeps them, because rings that touch melt into each other. If its body is one clean tube with a gap between the rings, give its first Coil a Phase of 1: then it unrolls to go somewhere and rolls up again.
+- A blow is there at the moment the battle hands out the harm (`Actor.Strikes`, `Joints.Lands`). What is thrown leaves with it.
+
+**Look at a sculpt moving:** `cd tests/ModelSheet && dotnet run -c Release -- strip 14 out=/tmp/me` draws rows of idle, walk, run, turn, attack, hurt, faint, sleep and graze with the real shader. `view=quarter`, `front`, `back`, `high` or `face`; `rows=walk,sleep`; `level=0` for the finest; `n=` frames, `cell=` pixels, `far=` distance. `ONLY=sculpts` in MotionTest measures every sculpt.
+
 **Try it:** `cd tests/MotionTest && ONLY=strips dotnet run -c Release` draws film strips of wooden puppets to `tests/out/motion_*.png`. Without ONLY it measures that nothing jumps, freezes or slides at 30, 60 and 144 frames a second.

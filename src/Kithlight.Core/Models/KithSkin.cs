@@ -39,7 +39,7 @@ public sealed class KithSkin
 
     // --- The file: one for each kith, baked by tests/Bake from the sculpts in src/Kithlight.Sculpt ---
     /// <summary>Raise it whenever what is written changes: an older file is then refused, and its kith looks as it did before it was sculpted until it is baked again.</summary>
-    public const int Version = 2; const int Magic = 0x4854494B; // "KITH"
+    public const int Version = 3; const int Magic = 0x4854494B; // "KITH"
     public static byte[] Write(KithMesh m)
     {
         var s = m.Skin ?? throw new ArgumentException("Nothing sculpted"); using var ms = new MemoryStream(); using var w = new BinaryWriter(ms, Encoding.UTF8); w.Write(m.Height); w.Write(m.Hover); w.Write(m.Face); w.Write((byte)m.Parts.Length);
@@ -50,10 +50,11 @@ public sealed class KithSkin
         {
             var lo = new Vector3(1e9f); var hi = -lo; foreach (ref var v in l.V.AsSpan()) { lo = Vector3.Min(lo, v.P); hi = Vector3.Max(hi, v.P); } var size = Vector3.Max(hi - lo, new(1e-6f)); w.Write(l.V.Length); w.Write(l.I.Length); foreach (var q in new[] { lo, size }) { w.Write(q.X); w.Write(q.Y); w.Write(q.Z); }
             // Like goes beside like, and only what changes from one corner to the next is written: that is what packs well.
-            int n = l.V.Length; for (int k = 0; k < 3; k++) { var a = new ushort[n]; for (int i = 0; i < n; i++) a[i] = (ushort)MathF.Round((l.V[i].P[k] - lo[k]) / size[k] * 16383); Deltas(w, a); }
-            foreach (var get in new Func<SkinVertex, short>[] { v => v.N.X, v => v.N.Y, v => v.N.Z, v => v.N.W }) { var a = new ushort[n]; for (int i = 0; i < n; i++) a[i] = (ushort)((get(l.V[i]) >> 6) + 512); Deltas(w, a); }
+            int n = l.V.Length; for (int k = 0; k < 3; k++) { var a = new ushort[n]; for (int i = 0; i < n; i++) a[i] = (ushort)MathF.Round((l.V[i].P[k] - lo[k]) / size[k] * 8191); Deltas(w, a); }
+            // Directions are folded flat onto a square, so that two numbers say what three did.
+            { var x = new ushort[n]; var y = new ushort[n]; for (int i = 0; i < n; i++) { var q = Flat(l.V[i].N.V) * 511; x[i] = (ushort)MathF.Round(q.X); y[i] = (ushort)MathF.Round(q.Y); } Deltas(w, x); Deltas(w, y); var e = new byte[3][]; for (int k = 0; k < 3; k++) { e[k] = new byte[n]; for (int i = 0; i < n; i++) { var t = UnpackS(l.V[i].T); var q = Flat(new(t.X, t.Y, t.Z)) * 47; e[k][i] = k == 0 ? (byte)MathF.Round(q.X) : k == 1 ? (byte)MathF.Round(q.Y) : (byte)(l.V[i].N.W >> 8); } Steps(w, e[k]); } }
             // Nobody sees the last bits of these.
-            foreach (var get in new Func<SkinVertex, uint>[] { v => v.T & 0xFFFCFCFC, v => v.C & 0xFEFEFEFE, v => v.M & 0xF8FFFFFF, v => v.J, v => Coarse(v.W) }) for (int b = 0; b < 32; b += 8) { byte was = 0; for (int i = 0; i < n; i++) { byte x = (byte)(get(l.V[i]) >> b); w.Write((byte)(x - was)); was = x; } }
+            foreach (var get in new Func<SkinVertex, uint>[] { v => v.T >> 24, v => v.C & 0xFEFEFEFE, v => v.M & 0xF8FFFFFF, v => v.J, v => Coarse(v.W) }) for (int b = 0; b < 32; b += 8) { var x = new byte[n]; for (int i = 0; i < n; i++) x[i] = (byte)(get(l.V[i]) >> b); Steps(w, x); }
             // Corners are numbered in the order they are first used, so most of these are small.
             var d = new ushort[l.I.Length]; int top = 0; for (int i = 0; i < d.Length; i++) { d[i] = (ushort)(top - l.I[i]); if (l.I[i] == top) top++; } for (int b = 0; b < 16; b += 8) foreach (var x in d) w.Write((byte)(x >> b));
         }
@@ -61,6 +62,9 @@ public sealed class KithSkin
     }
     /// <summary>Weights in steps of an eighth of a hand, still adding up to 255.</summary>
     static uint Coarse(uint w) { uint o = 0, sum = 0; for (int i = 8; i < 32; i += 8) { uint q = ((w >> i & 255) + 4) / 9 * 9; q = Math.Min(q, 255 - sum); o |= q << i; sum += q; } return o | 255 - sum; }
+    static void Steps(BinaryWriter w, byte[] a) { byte was = 0; foreach (var x in a) { w.Write((byte)(x - was)); was = x; } }
+    static Vector2 Flat(Vector3 v) { v /= MathF.Max(MathF.Abs(v.X) + MathF.Abs(v.Y) + MathF.Abs(v.Z), 1e-6f); var q = new Vector2(v.X, v.Z); if (v.Y < 0) q = new((1 - MathF.Abs(v.Z)) * (v.X < 0 ? -1 : 1), (1 - MathF.Abs(v.X)) * (v.Z < 0 ? -1 : 1)); return q * .5f + new Vector2(.5f); }
+    static Vector3 Unfold(float x, float z) { x = x * 2 - 1; z = z * 2 - 1; float y = 1 - MathF.Abs(x) - MathF.Abs(z); if (y < 0) (x, z) = ((1 - MathF.Abs(z)) * (x < 0 ? -1 : 1), (1 - MathF.Abs(x)) * (z < 0 ? -1 : 1)); return Vector3.Normalize(new(x, y, z)); }
     static void Deltas(BinaryWriter w, ushort[] a) { var d = new ushort[a.Length]; ushort was = 0; for (int i = 0; i < a.Length; i++) { short q = (short)(a[i] - was); d[i] = (ushort)(q << 1 ^ q >> 15); was = a[i]; } for (int b = 0; b < 16; b += 8) foreach (var x in d) w.Write((byte)(x >> b)); }
     /// <summary>Reads what Write wrote. A few milliseconds: not for the game's own thread, KithModels sees to that.</summary>
     public static KithMesh Read(byte[] file)
@@ -72,9 +76,9 @@ public sealed class KithSkin
         for (int q = 0; q < levels.Length; q++)
         {
             int n = r.ReadInt32(), ni = r.ReadInt32(); var lo = V3(); var size = V3(); var v = new SkinVertex[n]; int at = (int)ms.Position; ushort[] Und() { var a = new ushort[n]; ushort was = 0; for (int i = 0; i < n; i++) { int x = raw[at + i] | raw[at + n + i] << 8; was = a[i] = (ushort)(was + (short)(x >> 1 ^ -(x & 1))); } at += n * 2; return a; }
-            var px = Und(); var py = Und(); var pz = Und(); var nx = Und(); var ny = Und(); var nz = Und(); var nw = Und(); static short Up(ushort a) => (short)Math.Clamp((a - 512) * 64, -32767, 32767);
-            for (int i = 0; i < n; i++) { v[i].P = lo + new Vector3(px[i], py[i], pz[i]) / 16383f * size; v[i].N.X = Up(nx[i]); v[i].N.Y = Up(ny[i]); v[i].N.Z = Up(nz[i]); v[i].N.W = Up(nw[i]); }
-            uint[] Four() { var a = new uint[n]; for (int b = 0; b < 32; b += 8) { byte was = 0; for (int i = 0; i < n; i++) { was += raw[at + i]; a[i] |= (uint)was << b; } at += n; } return a; } var t = Four(); var c = Four(); var m = Four(); var j = Four(); var w = Four(); for (int i = 0; i < n; i++) { v[i].T = t[i]; v[i].C = c[i]; v[i].M = m[i]; v[i].J = j[i]; v[i].W = w[i]; }
+            byte[] Run() { var a = new byte[n]; byte was = 0; for (int i = 0; i < n; i++) a[i] = was += raw[at + i]; at += n; return a; }
+            var px = Und(); var py = Und(); var pz = Und(); var nx = Und(); var ny = Und(); var tx = Run(); var ty = Run(); var nw = Run(); for (int i = 0; i < n; i++) { v[i].P = lo + new Vector3(px[i], py[i], pz[i]) / 8191f * size; v[i].N = new Short4(Unfold(nx[i] / 511f, ny[i] / 511f), (sbyte)nw[i] / 127f); }
+            uint[] Four() { var a = new uint[n]; for (int b = 0; b < 32; b += 8) { byte was = 0; for (int i = 0; i < n; i++) { was += raw[at + i]; a[i] |= (uint)was << b; } at += n; } return a; } var t = Four(); var c = Four(); var m = Four(); var j = Four(); var w = Four(); for (int i = 0; i < n; i++) { v[i].T = PackS(Unfold(tx[i] / 47f, ty[i] / 47f), (sbyte)t[i] / 127f); v[i].C = c[i]; v[i].M = m[i]; v[i].J = j[i]; v[i].W = w[i]; }
             var ix = new ushort[ni]; int top = 0; for (int i = 0; i < ni; i++) { ushort d = (ushort)(raw[at + i] | raw[at + ni + i] << 8); ix[i] = (ushort)(top - d); if (d == 0) top++; if (ix[i] >= n) throw new InvalidDataException("A kith's file is damaged"); } ms.Position = at + ni * 2; levels[q] = new SkinLevel { V = v, I = ix };
             foreach (ref var x in v.AsSpan()) for (int b = 0; b < 32; b += 8) if ((x.J >> b & 255) >= np) throw new InvalidDataException("A kith's file is damaged");
         }

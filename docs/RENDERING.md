@@ -53,9 +53,26 @@ public sealed unsafe class WorldRenderer : IDisposable
 
 ## Thickets
 - `ThicketPainter` belongs to `WorldRenderer` and draws `WorldFrame.Thickets`: the soil onto the scene before shadows, the plants into our own picture and depth before the kith (so fading kith show plants behind them), the glow after them. If it fails it stays away, says why in `ThicketTrouble`, and kith go on.
-- A thicket is planted once, from its Seed and Ground, into a buffer that never changes. It is known by the Ground array itself: hand over the same array every frame, or it is planted anew each time. At most 32 are kept, and unused ones go after 600 frames.
-- Plants stand in tiles of five yalms. Each tile picks one of three levels of detail and thins out with distance, always leaving out the same plants first. `Keep` stands in the shader and in C#: change both. Alpha makes plants come up out of the ground, not turn see-through.
+- A thicket is planted once, from its Seed and Ground, by `ThicketGarden` on a worker thread, and put on the card a few a frame, the nearest first. It is known by the Ground array itself: hand over the same array every frame, or it is planted anew each time. At most 96 are kept, and unused ones go after 600 frames.
+- Three layers: what covers the ground, the sward, and the plant that names the kind. They stand in tiles of some 3.5 yalms. From afar a thicket is drawn whole, out of a second, shorter list of those plants that stay longest.
+- Nothing may be seen to change with distance. Four levels of detail follow the same lines, and every corner knows where it lies in the next level (`Leaf.D`), so the shader turns one shape into the other before they change over, each plant at its own distance. The fewer plants are left, the wider their leaves, and none gets thinner than a pixel: it gives up contrast instead. RenderTest's `Steady` measures this.
+- `Keep` and `Level` stand in the shader and in C#: change both. The larger the number in `Level`, the sooner it gets coarser.
+- `ThicketPainter.Detail` (0, 1, 2) sets density, fineness and distance, from the next frame on. Nothing is planted anew.
+- Alpha makes plants come up out of the ground, not turn see-through. Over the last quarter of the way to `Seen` (222 yalms) they sink into the haze.
+- Where part of the ground is unknown, beside walls and drops, growth gets low, and the shader leaves out plants with no land below them in the scene's depth.
+- Walkers leave prints that the painter remembers for 4.5 seconds: what was trodden down lies flat for a moment, then stands up again.
+- `Wilds` looks for ground from 254 yalms. What it settled from beyond 112 is shown, and asked again from the same points when you come near, because walls may not have been loaded before.
 - `ThicketShapes` grows the plants, `ThicketShaders` lights them. `ThicketSketch` gives the old painter a few strokes.
+
+## Sculpted kith
+- Made in `src/Kithlight.Sculpt`, baked to `Models/Kith/NNN.kith` (docs/SCULPT.md), read by `KithModels` on a worker thread. A file that is missing, damaged or of another version leaves the kith as it was before it was sculpted, with a line in the log.
+- `SkinPainter` belongs to `WorldRenderer` and draws every `KithDraw` whose mesh has a `Skin`. The matrices are the same as ever, one for each part. If it can't start, these kith are drawn from stiff parts, and `SkinTrouble` says why.
+- Three levels of detail, chosen by height on screen; round a border both are drawn, each in the pixels the other leaves out. Hair is up to fourteen layers of the near level, tips first, so that what they hide costs nothing. It goes to the nearest until the frame's share is used up.
+- The nearest kith are drawn once more as the sun sees them, into a sheet of sixteen squares. Their own shading and their shadow on the ground both come from it. The round patch of `ShadowDraw` stays under them, lighter, as the dark between their feet; a kith without one throws no shadow on the ground.
+- The scene's shade: for the same kith the finished picture is asked how bright the ground round their feet is, only where its depth fits. Much darker than such a sun would make it means shade, and then the sun's part goes, and the shadow with it. It can't tell dark soil from shade, so it is careful. Where there is no picture to ask (drawing on top, simple) nobody is in shade.
+- `SkinPainter.Quality` (0 to 2, the player's "Detail") sets how far fine levels reach, how many throw shadows and how much hair grows.
+- The look itself is `SkinShaders.Surface`. tests/ModelSheet compiles the same text as C++, so keep to what both languages know.
+- Saved puts back pixel shader samplers 12 and 13 as well now.
 
 ## Why kith were invisible in 0.5.0
 - They were drawn at the wrong pass. FFXIV has a second screen-sized depth of its own in the middle of its scene and also sets it alone, which looked just like the depth copy before the interface. We drew on a G-buffer there, and a hundred passes covered it. A recording of the real frame showed it: `tests/FrameTest` and `tests/ShadeTest` play it back.

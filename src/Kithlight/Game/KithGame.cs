@@ -71,7 +71,7 @@ public sealed class KithGame : IDisposable
     // --- Every frame ---
     public void Update(float dt)
     {
-        Render.SkinPainter.Quality = Render.ThicketPainter.Detail = Cfg.Detail; dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; } if (Astray) { Prompt = ""; Tale.Roads(); return; }
+        Render.Lavish.Level = Cfg.Detail; dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; } if (Astray) { Prompt = ""; Tale.Roads(); return; }
         if (Net.State == NetState.Offline && Net.WorthRetrying && Cfg.AutoJoin && Cfg.Host != "" && Hosting is null && clock > nextJoin && Save.Started) { nextJoin = clock + Math.Min(300, 20 * Math.Pow(2, joinTries++)); Join(Cfg.Host, Cfg.Port, Cfg.Password); } if (Net.State == NetState.Online) joinTries = 0;
         Tale.Roads();
         Net.SetPresence(Host.Suspended ? 0 : Host.Territory, Host.CurrentWorld, Host.Instance, Save.Started ? Save.Team.FirstOrDefault() : null, Occupied || !Save.Started); Host.ShowNativeHud(Host.Suspended || !Cfg.HideHud);

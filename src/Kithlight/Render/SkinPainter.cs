@@ -15,7 +15,7 @@ sealed unsafe class SkinPainter : IDisposable
     sealed class Shape { public readonly Level[] L = new Level[3]; public int Levels; public ID3D11Buffer* HairI; public uint HairCount; public float Hair; public int Id; public long Used; public void Free() { for (int i = 0; i < 3; i++) { Gpu.Free(ref L[i].V); Gpu.Free(ref L[i].I); } Gpu.Free(ref HairI); } }
     /// <summary>One call to draw: a level of somebody, or two of them while one gives way to the other.</summary>
     struct Job { public Shape S; public int Level; public Beast B; public float Key; public bool Solid; }
-    const int Tiles = 16, Sheet = 2048, Most = 1024; const float NearSize = 230, FarSize = 68; int[] byAway = new int[128]; float[] away_ = new float[128];
+    const int Tiles = 16, Sheet = 2048, Most = 1024; const float NearSize = 230, FarSize = 54; int[] byAway = new int[128]; float[] away_ = new float[128];
 
     ID3D11Device* dev; ID3D11VertexShader* bodyVs, hairVs, sunVs, groundVs; ID3D11PixelShader* bodyPs, hairPs, groundPs; ID3D11InputLayout* bodyL, hairL, sunL; ID3D11Buffer* numbers; ID3D11Texture3D* grain; ID3D11ShaderResourceView* grainV, castV; ID3D11Texture2D* cast; ID3D11DepthStencilView* castD; ID3D11SamplerState* wrap, compare; ID3D11DepthStencilState* sunZ; ID3D11RasterizerState* sunR;
     ID3D11VertexShader* wholeVs; ID3D11PixelShader* underPs; ID3D11Texture2D* under, ground; ID3D11RenderTargetView* underR; ID3D11ShaderResourceView* underV, groundV; DXGI_FORMAT groundF; bool noShade; readonly Vector4[] feet = new Vector4[Tiles]; Feed footF = new((uint)sizeof(Foot)); const int Patch_ = 64;
@@ -26,7 +26,7 @@ sealed unsafe class SkinPainter : IDisposable
     /// <summary>Kith drawn the last time, how many were left for the next frames because their shapes were not ready, and how many triangles it took.</summary>
     public int Shown { get; private set; } public int Waiting { get; private set; } public long Triangles { get; private set; }
     /// <summary>0 low, 1 normal, 2 high: the player's choice. How far fine levels reach, how many throw shadows of their own, and how much hair is grown.</summary>
-    public static int Quality = 1; readonly record struct Means(float Fine, int Shadows, float Reach, float HairReach, int Hair); static readonly Means[] means = [new(.70f, 4, 22, 9, 120_000), new(1, 10, 36, 15, 420_000), new(1.35f, 16, 46, 20, 900_000)];
+    public static int Quality { get => Lavish.Level; set => Lavish.Level = value; } readonly record struct Means(float Fine, int Shadows, float Reach, float HairReach, int Hair); static readonly Means[] means = [new(.70f, 4, 22, 9, 120_000), new(1, 10, 36, 15, 420_000), new(1.35f, 16, 46, 20, 900_000)];
     /// <summary>For tests: more or less of it.</summary>
     public float Detail = 1; /// <summary>What the last frame took: calls, layers of hair, kith with hair and with shadows, and milliseconds of processor time to work out and to hand over.</summary>
     public int Calls { get; private set; } public int HairLayers { get; private set; } public int Haired { get; private set; } public int Shadowed => squares; public double TookFill { get; private set; } public double TookPaint { get; private set; }

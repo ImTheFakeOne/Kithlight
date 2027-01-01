@@ -10,7 +10,7 @@ public readonly record struct Body(float Side, float Front, float Back, float Lo
     /// <summary>Measured once from the model at rest, and kept.</summary>
     public static Body Of(KithMesh m)
     {
-        if (known.TryGetValue(m, out var b)) return b; KithRenderer.Pose(m, default, Matrix4x4.Identity, rest); Vector3 lo = new(9999), hi = new(-9999); foreach (ref readonly var v in m.V.AsSpan()) { var p = Vector3.Transform(v.P, rest[v.Part]); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); } return known[m] = new(MathF.Max(-lo.X, hi.X), hi.Z, -lo.Z, lo.Y, hi.Y);
+        if (known.TryGetValue(m, out var b)) return b; KithRenderer.Pose(m, default, Matrix4x4.Identity, rest); Vector3 lo = new(9999), hi = new(-9999); var wide = new float[m.V.Length]; int n = 0; foreach (ref readonly var v in m.V.AsSpan()) { var p = Vector3.Transform(v.P, rest[v.Part]); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); wide[n++] = MathF.Abs(p.X); } /* the last tips of antlers and feelers hide nobody */ Array.Sort(wide); return known[m] = new(m.Skin is null ? MathF.Max(-lo.X, hi.X) : wide[(int)(n * .97f)], hi.Z, -lo.Z, lo.Y, hi.Y);
     }
     public static Body Of(int model, float scale = 1) { var b = Of(KithModels.Get(model)); return new(b.Side * scale, b.Front * scale, b.Back * scale, b.Low * scale, b.High * scale); }
 }
