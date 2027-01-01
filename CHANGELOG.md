@@ -7,7 +7,6 @@
 - New screens: warm dark panels in place of blue boxes, FFXIV's own lettering, and names over heads without boxes.
 - The settings page shows how long your graphics card works for Kithlight.
 - Saving and the first appearance of things no longer cost a noticeable moment.
-- Fixed: crystals and stalks in thickets were lit like plain leaves.
 
 ## 0.7.1
 - Switching Kithlight on and walking into a new zone no longer freeze the game for a moment.
