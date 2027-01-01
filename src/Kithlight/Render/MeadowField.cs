@@ -16,7 +16,7 @@ sealed class MeadowField
 {
     public const int BaseSlots = 288, FineSlots = 64, Slots = BaseSlots + FineSlots, FirstFine = BaseSlots * MeadowGarden.Base, Plants = FirstFine + FineSlots * MeadowGarden.Fine; const int Around = 32, Buckets = MeadowShapes.Shapes * MeadowShapes.Levels;
     /// <summary>For each Detail: from how far it is seen, how fine it is, and the most triangles it may ever take.</summary>
-    public static readonly (float Far, float Fine, int Most)[] Details = [(92, .62f, 150_000), (205, 1, 600_000), (240, 1.55f, 1_200_000)];
+    public static readonly (float Far, float Fine, int Most)[] Details = [(92, .62f, 150_000), (240, 1.7f, 2_400_000), (240, 2.5f, 4_500_000)];
     sealed class Patch
     {
         public int X, Z, Slot, Close = -1; public bool Bare; public float Low, Span, Up, Full, Near; public MeadowPlace[] Places = [], ClosePlaces = []; public MeadowRun[] Runs = [], CloseRuns = []; public MeadowCell[] Cells = [], CloseCells = []; public Vector3 Mid; public float R;
