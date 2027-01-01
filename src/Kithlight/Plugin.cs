@@ -23,9 +23,11 @@ public sealed class Plugin : IDalamudPlugin
     void Config() { void Show() { if (game.Active && game.Save.Started) game.Satchel.Show(Page.Settings); } if (game.Active) { Show(); return; } if (game.Waking) return; trouble = 0; if (!Svc.Client.IsLoggedIn) { Toggle(); return; } host.Refresh(true); game.Enter(() => { Explain(); Show(); }); }
     void Tick(IFramework f)
     {
-        float dt = clock.Next(); try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) game.Enter(Explain); } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update(dt); while (Kithlight.Core.Models.KithModels.Troubles.TryDequeue(out var odd)) Svc.Log.Warning(odd); if (game.Active && game.Wilds.News() is { } news) Svc.Log.Information(news); }
+        float dt = clock.Next(); long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) game.Enter(Explain); } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update(dt); while (Kithlight.Core.Models.KithModels.Troubles.TryDequeue(out var odd)) Svc.Log.Warning(odd); if (game.Active && game.Wilds.News() is { } news) Svc.Log.Information(news); if (game.Greens.Soon) _ = host.CardTook; if (game.Greens.News() is { } green) { Svc.Log.Information($"{green} Our tick {tickMean:F2} ms, {tickWorst:F1} at worst."); tickWorst = 0; } if (host.MapTrouble() is { } odd2) Svc.Log.Warning($"The ground of the meadow: {odd2}"); }
         catch (Exception e) { Fault(e); }
+        double took = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; tickMean += (took - tickMean) * .02; tickWorst = Math.Max(tickWorst, took);
     }
+    double tickMean, tickWorst;
     void Draw() { try { game.Draw(); } catch (Exception e) { Fault(e); } }
     /// <summary>If something keeps going wrong, hand FFXIV back rather than get in the way.</summary>
     void Fault(Exception e) { Svc.Log.Error(e, "Kithlight had a problem"); if (++trouble < 5) return; trouble = 0; try { game.Leave(); } catch (Exception x) { Svc.Log.Error(x, "Leaving failed"); } host.ShowNativeHud(true); Svc.Chat.PrintError("Kithlight ran into a problem and switched itself off. Your progress is saved. /xllog has the details."); }

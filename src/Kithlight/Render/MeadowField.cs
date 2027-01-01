@@ -30,6 +30,8 @@ sealed class MeadowField
     public readonly MeadowCall[] Calls = new MeadowCall[Buckets]; public int CallCount { get; private set; } public int Total { get; private set; } public long Triangles { get; private set; }
     public int Kept { get; private set; } public int KeptClose { get; private set; } public int Waiting { get; private set; } public int Shown => inSight; public float Ease => ease; public float Far => how.Far; public float Fine => how.Fine * ease;
     /// <summary>Puts a finished square on the card: its plants, and the first place they take.</summary>
+    /// <summary>What the detail allows, as far as the player wants it, and never further than there is room for squares.</summary>
+    static (float Far, float Fine, int Most) How(int detail) { var h = Details[Math.Clamp(detail, 0, 2)]; return h with { Far = MathF.Min(Details[2].Far, h.Far * Lavish.MeadowReach) }; }
     public delegate void Put(ReadOnlySpan<MeadowStand> plants, int at);
 
     public MeadowField(Piece[] pieces) { this.pieces = pieces; for (int i = BaseSlots; i-- > 0;) freeBase.Push(i); for (int i = FineSlots; i-- > 0;) freeFine.Push(i); how = Details[1]; }
@@ -90,12 +92,12 @@ sealed class MeadowField
     /// <summary>Takes the places a garden has written, and gives it the array this slot had before, so that nothing is copied or thrown away.</summary>
     MeadowPlace[] Swap(MeadowGarden g, int slot) { var o = g.Places; g.Places = places[slot] ?? new MeadowPlace[MeadowGarden.Fine]; return places[slot] = o; }
     /// <summary>Plants everything in reach right away, for when there is time to spare.</summary>
-    public void Ready(IMeadowSource source, Vector3 eye, float scale, int detail, Put put) { how = Details[Math.Clamp(detail, 0, 2)]; how.Fine *= Small(scale); long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 20; while (true) { Tend(source, eye, scale, put, long.MaxValue); if (Waiting == 0 || Stopwatch.GetTimestamp() > end) break; Thread.Sleep(0); } foreach (var p in grid) if (p != null) p.Up = p.Full = 1; }
+    public void Ready(IMeadowSource source, Vector3 eye, float scale, int detail, Put put) { how = How(detail); how.Fine *= Small(scale); long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 20; while (true) { Tend(source, eye, scale, put, long.MaxValue); if (Waiting == 0 || Stopwatch.GetTimestamp() > end) break; Thread.Sleep(0); } foreach (var p in grid) if (p != null) p.Up = p.Full = 1; }
 
     /// <summary>Works out what to draw. Widens lo-hi by where it will show. scale: pixels a yalm covers at a distance of one.</summary>
     public void Fill(IMeadowSource source, in Lens L, Vector3 eye, float scale, float time, int detail, Put put, ref Vector2 lo, ref Vector2 hi)
     {
-        how = Details[Math.Clamp(detail, 0, 2)]; how.Fine *= Small(scale); Tend(source, eye, scale, put, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 3000); float dt = time - clock; if (!(dt is > 0 and < .25f)) dt = dt is < 0 or > .25f ? .05f : dt == 0 ? 0 : 1; clock = time; inSight = 0;
+        how = How(detail); how.Fine *= Small(scale); Tend(source, eye, scale, put, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 3000); float dt = time - clock; if (!(dt is > 0 and < .25f)) dt = dt is < 0 or > .25f ? .05f : dt == 0 ? 0 : 1; clock = time; inSight = 0;
         for (int i = 0; i < grid.Length; i++)
         {
             if (grid[i] is not { Slot: >= 0 } p) continue; p.Up = MathF.Min(1, p.Up + dt * 1.1f); if (p.Close >= 0) p.Full = MathF.Min(1, p.Full + dt * 1.1f); if (p.Near > how.Far) continue; var mid = new Vector3((float)(p.X * (double)MeadowTile.Size - eye.X), -eye.Y, (float)(p.Z * (double)MeadowTile.Size - eye.Z)) + p.Mid; Vector2 a = new(9), b = new(-9); L.Bound(mid, p.R, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue; sorted[inSight] = p; far[inSight++] = mid.Length() - p.R * .7f; lo = Vector2.Min(lo, a); hi = Vector2.Max(hi, b);

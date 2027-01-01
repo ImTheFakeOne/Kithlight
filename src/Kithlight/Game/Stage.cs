@@ -329,6 +329,8 @@ public sealed partial class Stage(IGameHost host)
 
     /// <summary>How many corners the last Draw painted with ImGui. None, while the real renderer works.</summary>
     public int Inked { get; private set; } const int MostPainted = 16;
+    /// <summary>Only the land, without anybody of ours: FFXIV has the player fight, talk or work, and the meadow must not blink out for that.</summary>
+    public void DrawLand(float dt, List<Vector4> walkers) { if (host.World is not { Working: true } layer) return; Time += dt; var v = view = host.View; var f = layer.Begin(); f.ViewProj = v.ViewProj; f.Eye = v.CameraPos; f.Time = (float)(Time % 3600); f.Light = host.Light; f.Walkers.AddRange(walkers); layer.Submit(f); }
     public void Draw(IEnumerable<Actor> everyone)
     {
         var actors = Listed(everyone); var v = view = host.View; order.Clear(); foreach (var a in actors) if (a.Alpha * a.Fade > .02f) { a.Far = Vector3.Distance(a.Pos, v.CameraPos); if (a.Far >= Farthest) continue; a.Shown = a.Alpha * a.Fade * Math.Clamp((Farthest - a.Far) / 20, 0, 1); order.Add(a); }

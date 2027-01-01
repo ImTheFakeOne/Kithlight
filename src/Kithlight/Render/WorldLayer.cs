@@ -50,6 +50,11 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     /// <summary>One line for the settings page.</summary>
     public string Status => wanted() && forced == 0 && steps.Banned > 0 && Now != Step.InFrame ? StepDown.Line(steps.Banned, steps.Why) : Now switch { Step.InFrame => "Drawing inside FFXIV's frame", Step.OnTop => "Drawing with depth, on top", Step.Simple => "Simple drawing", _ => "Getting ready" } + (wanted() && forced > 0 ? ", as set by /kith render" : "");
     public WorldFrame Begin() => swap.Begin();
+    readonly CardClock card = new(); double drawTook;
+    /// <summary>How long the graphics card needs for ours, in milliseconds. Asking is what makes it measure. 0: not known.</summary>
+    public double CardTook => card.Took;
+    /// <summary>How the meadow runs, for the log.</summary>
+    public string MeadowNote { get { double t = card.Took; lock (gate) return renderer is not { } r ? "Nothing is drawn yet." : $"{r.Meadow?.ToString() ?? $"Meadow: none ({r.MeadowTrouble})"}. All our drawing {drawTook:F2} ms a frame, graphics card {(card.Problem is { } p ? $"not measured ({p})" : t > 0 ? $"{t:F2} ms" : "not known")}."; } }
 
     public void Submit(WorldFrame f) { try { Hand(f); } catch (Exception e) { GiveUp("Handing over a frame failed", e); } }
     void Hand(WorldFrame f)
@@ -230,7 +235,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             reboundLast = moved; if (onto == null) problem = "the picture that is really bound isn't one to draw on (" + reallyText + ")";
             else
             {
-                Describe(onto); if (look) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } bool ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null;
+                Describe(onto); if (look) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); bool ok; card.Begin(real); try { ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null; } finally { card.End(real); } drawTook += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - drawTook) * .05;
                 if (look) try { arrival!.After(real, onto); pending = true; } catch (Exception e) { Unmeasured(e); } if (ok) { inFrameFails = 0; Volatile.Write(ref drew, 1); return; } problem = renderer.Problem;
             }
         }
@@ -309,7 +314,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         closing = true; if (showing == this) showing = null; Svc.Pi.UiBuilder.Draw -= OnUiDraw; Svc.Pi.UiBuilder.ResizeBuffers -= OnResize; bool clear = false; try { clear = Unhook(); } catch (Exception e) { Svc.Log.Warning(e, "The hook couldn't be taken off"); }
         if (!clear) Svc.Log.Warning("A drawing call never came back, so the renderer is left in memory.");
         else if (Monitor.TryEnter(gate, 20)) try { LetGo(); } finally { Monitor.Exit(gate); } else Task.Run(() => { try { lock (gate) LetGo(); } catch { } }); steps.Rest();
-        void LetGo() { ready = false; try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); }
+        void LetGo() { ready = false; card.Dispose(); try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); }
     }
 
     // --- For bug reports ---
