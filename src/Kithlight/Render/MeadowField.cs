@@ -26,7 +26,7 @@ sealed class MeadowField
     public static int FirstSlot(int set) { int n = 0; for (int i = 0; i < set; i++) n += SlotsOf(i); return n; } public static int First(int set) { int n = 0; for (int i = 0; i < set; i++) n += SlotsOf(i) * MeadowGarden.Room(i); return n; }
     static readonly int[] firsts = [First(0), First(1), First(2), First(3)], firstSlots = [FirstSlot(0), FirstSlot(1), FirstSlot(2), FirstSlot(3)];
     /// <summary>For each Detail. The horizon is as far as FFXIV itself draws land.</summary>
-    public static readonly MeadowReach[] Details = [new(170, 1500, .62f, 6.5f, 1.22f, 150_000), new(400, 1500, 1, 3, 1.22f, 3_000_000), new(400, 1500, 1.4f, 2.3f, 1.22f, 6_000_000)];
+    public static readonly MeadowReach[] Details = [new(170, 1500, .62f, 6.5f, 1.22f, 250_000), new(400, 1500, 1, 3, 1.22f, 3_000_000), new(400, 1500, 1.4f, 2.3f, 1.22f, 6_000_000)];
     /// <summary>One set of a square's plants.</summary>
     sealed class Part { public int Slot; public bool Done; public float Grown; public MeadowPlace[] Places = []; public MeadowRun[] Runs = []; public MeadowCell[] Cells = []; public void Clear() { Slot = -1; Done = false; Grown = 0; Places = []; Runs = []; Cells = []; } }
     sealed class Patch { public int X, Z; public bool Wide, Bare, Inside; public float Low, Span, Near; public readonly Part[] Of = new Part[Sets]; public Vector3 Mid; public float R; public float Size => Wide ? MeadowBroad.Size : MeadowTile.Size; public Patch() { for (int i = 0; i < Sets; i++) (Of[i] = new()).Clear(); } }
@@ -56,7 +56,7 @@ sealed class MeadowField
     public void Clear() { for (int i = 0; i < grid.Length; i++) Drop(i); inSight = CallCount = Total = 0; Triangles = 0; }
 
     // --- The same numbers stand in MeadowShaders, under the same names: change both ---
-    public const float Dense = 88, Finest = 330;
+    public const float Dense = 88, Finest = 560;
     /// <summary>The share of plants left where a yalm covers this many pixels, 1 for the grid of Base and Fine, up to 2 with the Thick between them.</summary>
     float Keep(float px) => MathF.Min(2.7f, MathF.Pow(px / Dense, how.Thins)); float WideKeep(float px) { px /= how.Spread; return MathF.Min(1.35f, px * px); }
     /// <summary>The level of detail there, and behind the point how far it has turned into the next.</summary>
@@ -93,11 +93,14 @@ sealed class MeadowField
         Look(eye, false, idle, ref wanted); if (how.Horizon > 0) Look(eye, true, idle, ref wanted);
         for (int i = 0; i < wanted; i++)
         {
-            var (x, z, set, wide) = (want[i].X, want[i].Z, want[i].Set, want[i].Set == OfWide); var t = wide ? null : source.Tile(x, z); var b = wide ? source.Broad(x, z) : null; if (t is null && b is null) { if (!(wide ? source.BroadComing(x, z) : source.Coming(x, z))) { Waiting--; int at = At(x, z, wide); if (grid[at] is not { } p) { p = grid[at] = New(x, z, wide); Kept++; p.Bare = true; } p.Of[set].Done = true; } continue; }
+            var (x, z, set, wide) = (want[i].X, want[i].Z, want[i].Set, want[i].Set == OfWide); bool waits = false; var t = wide ? null : Beside(source, x, z, out waits); if (waits) continue; var b = wide ? source.Broad(x, z) : null; if (t is null && b is null) { if (!(wide ? source.BroadComing(x, z) : source.Coming(x, z))) { Waiting--; int at = At(x, z, wide); if (grid[at] is not { } p) { p = grid[at] = New(x, z, wide); Kept++; p.Bare = true; } p.Of[set].Done = true; } continue; }
             if (free[set].Count <= coming[set] && !Spare(set, Gap(eye, x, z, wide ? MeadowBroad.Size : MeadowTile.Size))) continue; coming[set]++;
-            for (int k = 0; k < hands.Length; k++) { var h = hands[k] ??= new(); if (h.State != MeadowGarden.Is.Idle) continue; if (t is null) h.Take(b!); else h.Take(t, set); h.Land = (land, source); ThreadPool.UnsafeQueueUserWorkItem(h, false); break; }
+            for (int k = 0; k < hands.Length; k++) { var h = hands[k] ??= new(); if (h.State != MeadowGarden.Is.Idle) continue; if (t is null) h.Take(b!); else h.Take(t, set, nine); h.Land = (land, source); ThreadPool.UnsafeQueueUserWorkItem(h, false); break; }
         }
     }
+    readonly MeadowTile?[] nine = new MeadowTile?[9];
+    /// <summary>A square and the eight round it, into nine: how high it grows along its rim hangs on what lies behind that. waits: one of the eight is still being made.</summary>
+    MeadowTile? Beside(IMeadowSource source, int x, int z, out bool waits) { waits = false; var t = source.Tile(x, z); if (t is null) return null; for (int i = 0; i < 9; i++) { int a = x + i % 3 - 1, b = z + i / 3 - 1; if ((nine[i] = i == 4 ? t : source.Tile(a, b)) is null && source.Coming(a, b)) waits = true; } return t; }
     /// <summary>Goes over all the places in reach and remembers the nearest that lack something.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void Look(Vector3 eye, bool wide, int idle, ref int wanted)
@@ -124,7 +127,7 @@ sealed class MeadowField
     /// <summary>Takes the places a garden has written, and gives it the array this slot had before, so that nothing is copied or thrown away.</summary>
     MeadowPlace[] Swap(MeadowGarden g, int slot) { var o = g.Places!; g.Places = places[slot]; return places[slot] = o; }
     /// <summary>Plants everything in reach right away, for when there is time to spare.</summary>
-    public void Ready(IMeadowSource source, Vector3 eye, float scale, int detail, Put put) { how = How(detail); how = how with { Fine = how.Fine * Small(scale) }; long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 20; while (true) { Tend(source, eye, scale, put, long.MaxValue); if (Waiting == 0 || Stopwatch.GetTimestamp() > end) break; Thread.Sleep(0); } foreach (var p in grid) if (p != null) foreach (var q in p.Of) q.Grown = 1; }
+    public void Ready(IMeadowSource source, Vector3 eye, float scale, int detail, Put put) { how = How(detail); how = how with { Fine = how.Fine * Small(scale) }; long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 90; while (true) { Tend(source, eye, scale, put, long.MaxValue); if (Waiting == 0 || Stopwatch.GetTimestamp() > end) break; Thread.Sleep(0); } foreach (var p in grid) if (p != null) foreach (var q in p.Of) q.Grown = 1; }
 
     /// <summary>Works out what to draw. Widens lo-hi by where it will show. scale: pixels a yalm covers at a distance of one.</summary>
     public void Fill(IMeadowSource source, in Lens L, Vector3 eye, float scale, float time, int detail, Put put, ref Vector2 lo, ref Vector2 hi)
@@ -132,7 +135,7 @@ sealed class MeadowField
         how = How(detail); how = how with { Fine = how.Fine * Small(scale) }; Tend(source, eye, scale, put, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4000); float dt = time - clock; if (!(dt is > 0 and < .25f)) dt = dt is < 0 or > .25f ? .05f : dt == 0 ? 0 : 1; clock = time; inSight = 0;
         for (int i = 0; i < grid.Length; i++)
         {
-            if (grid[i] is not { Bare: false } p) continue; foreach (var q in p.Of) if (q.Slot >= 0) q.Grown = MathF.Min(1, q.Grown + dt * 1.1f); if (p.Near > (p.Wide ? how.Horizon : how.Far)) continue; var mid = Place(p, eye) + p.Mid; float d = mid.Length(); if (p.Wide && d + p.R < how.Far * .62f) continue; Vector2 a = new(9), b = new(-9); L.Bound(mid, p.R, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue; p.Inside = a.X > -1 && a.Y > -1 && b.X < 1 && b.Y < 1; sorted[inSight] = p; far[inSight++] = d - p.R * .7f; lo = Vector2.Min(lo, a); hi = Vector2.Max(hi, b);
+            if (grid[i] is not { Bare: false } p) continue; foreach (var q in p.Of) if (q.Slot >= 0) q.Grown = MathF.Min(1, q.Grown + dt * 1.1f); if (p.Near > (p.Wide ? how.Horizon : how.Far)) continue; var mid = Place(p, eye) + p.Mid; float d = mid.Length(); if (p.Wide && d + p.R < how.Far * .62f) continue; int sees = L.Sees(mid, p.R); if (sees == 0) continue; Vector2 a = new(9), b = new(-9); L.Bound(mid, p.R, ref a, ref b); p.Inside = sees == 2; sorted[inSight] = p; far[inSight++] = d - p.R * .7f; lo = Vector2.Min(lo, a); hi = Vector2.Max(hi, b);
         }
         Array.Sort(far, sorted, 0, inSight); for (int turn = 0; ; turn++)
         {
@@ -159,7 +162,7 @@ sealed class MeadowField
     {
         int top = (int)MathF.Min(65535, most * Shrink * 4095 + 1), less = set == OfThick ? 4095 : 0; float middleW = .5f * L.Cw.Y, edge = 1.2f * L.Lw, wideX = 1.2f * L.Cx.Length(), wideY = 1.2f * L.Cy.Length(), end = set == OfWide ? how.Horizon : how.Far; var runs = part.Runs; var where = part.Places; foreach (ref var c in part.Cells.AsSpan())
         {
-            var mid = at + c.Mid; float d = mid.Length(), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > end) continue; float keep = (set == OfWide ? WideKeep(px) : MathF.Min(Keep(px), most)) * Shrink; if (set == OfFine && keep <= MeadowGarden.BaseShare || set == OfThick && keep <= 1) continue; if (!inside) { Vector2 a = new(9), b = new(-9); L.Bound(mid, c.R + .2f, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue; }
+            var mid = at + c.Mid; float d = mid.Length(), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > end) continue; float keep = (set == OfWide ? WideKeep(px) : MathF.Min(Keep(px), most)) * Shrink; if (set == OfFine && keep <= MeadowGarden.BaseShare || set == OfThick && keep <= 1) continue; if (!inside && L.Sees(mid, c.R + .2f) == 0) continue;
             int e0 = Step(keep, set); if (set == OfWide) { if (d + c.R < how.Far * .62f) continue; for (int i = c.At; i < c.At + c.N; i++) { ref var r = ref runs[i]; int n = r.Most(e0); if (n > 0) Span(MeadowShapes.At(r.Shape, 0), slot + r.At, n); } continue; }
             float pxFar = scale / (d + c.R), l0 = MathF.Max(0, Level(px) - .10f), l1 = Level(pxFar) + .10f; bool each = d0 < 8 && d + c.R < Steps / PerYalm; for (int i = c.At; i < c.At + c.N; i++)
             {

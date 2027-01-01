@@ -28,7 +28,8 @@ sealed class MeadowGarden : IThreadPoolWorkItem
     public MeadowPlace[]? Places { get => lent[Set]; set => lent[Set] = value; } readonly MeadowPlace[]?[] lent = new MeadowPlace[]?[Sets];
     readonly MeadowStand[] raw = new MeadowStand[Thick]; readonly float[] tops = new float[Thick]; readonly uint[] keys = new uint[Thick]; readonly int[] index = new int[Thick];
 
-    public void Take(MeadowTile t, int set) { Tile = t; Broad = null; X = t.X; Z = t.Z; Set = set; Fault = null; State = Is.Busy; } public void Take(MeadowBroad b) { Broad = b; Tile = null; X = b.X; Z = b.Z; Set = OfWide; Fault = null; State = Is.Busy; }
+    /// <summary>round: the square and its eight neighbours, row by row, null where there is none. Without it the land is taken to go on as it is along the rim.</summary>
+    public void Take(MeadowTile t, int set, ReadOnlySpan<MeadowTile?> round = default) { Array.Clear(beside); round.CopyTo(beside); Tile = t; Broad = null; X = t.X; Z = t.Z; Set = set; Fault = null; State = Is.Busy; } public void Take(MeadowBroad b) { Broad = b; Tile = null; X = b.X; Z = b.Z; Set = OfWide; Fault = null; State = Is.Busy; }
     void IThreadPoolWorkItem.Execute() => Run();
     public void Run() { try { Places ??= new MeadowPlace[Room(Set)]; Count = 0; Runs = []; Cells = []; if (Set == OfWide) PlantWide(); else Plant(); } catch (Exception e) { Fault = e.Message; Count = 0; } State = Is.Done; }
     /// <summary>Whether a square makes sense.</summary>
@@ -52,9 +53,19 @@ sealed class MeadowGarden : IThreadPoolWorkItem
     static void Lie(float wx, float wz, out float patch, out float broad) { float bend = Lump(wx / 23, wz / 23, 11) * 9; broad = Lump((wx + bend) / 47, (wz - bend) / 47, 8) * .7f + Lump(wx / 91, wz / 91, 12) * .3f; patch = Lump((wx + bend) / 13, (wz - bend) / 13, 6) * .55f + Lump(wx / 5.1f, wz / 5.1f, 7) * .25f + broad * .20f; }
     static Vector3 Mixed4(uint a, uint b, uint c, uint d, float fx, float fz, Vector3 none) { float all = 0; Vector3 t = default; void Add(uint q, float w) { if (q == 0) return; t += new Vector3(q & 255, q >> 8 & 255, q >> 16 & 255) * w; all += w; } Add(a, (1 - fx) * (1 - fz)); Add(b, fx * (1 - fz)); Add(c, (1 - fx) * fz); Add(d, fx * fz); return all > .01f ? t / (all * 255) : none; }
 
+    readonly MeadowTile?[] beside = new MeadowTile?[9]; const int Rim = 3, Wider = MeadowTile.Side + Rim * 2; readonly byte[] covers = new byte[Wider * Wider]; readonly float[] deep = new float[MeadowTile.Side * MeadowTile.Side];
+    /// <summary>For each point of the grid how far inside the meadow it lies: 0 on the edge of a road, 1 about three yalms from it. It is the share of ground that carries grass in a ring of three yalms, so a small bare spot hardly counts. Neighbours see each other's ground, and agree.</summary>
+    void Edges(MeadowTile t)
+    {
+        const int S = MeadowTile.Side; for (int z = 0; z < Wider; z++) for (int x = 0; x < Wider; x++)
+            {
+                int a = x - Rim, b = z - Rim, tx = a < 0 ? -1 : a >= S ? 1 : 0, tz = b < 0 ? -1 : b >= S ? 1 : 0; var q = tx == 0 && tz == 0 ? t : beside[(tz + 1) * 3 + tx + 1]; if (q is null || !Sound(q)) { q = t; a = Math.Clamp(a, 0, S - 1); b = Math.Clamp(b, 0, S - 1); } else { a -= tx * (S - 1); b -= tz * (S - 1); } covers[z * Wider + x] = q.Cover[b * S + a];
+            }
+        for (int z = 0; z < S; z++) for (int x = 0; x < S; x++) { int sum = 0, n = 0; for (int j = -Rim; j <= Rim; j++) for (int i = -Rim; i <= Rim; i++) if (i * i + j * j < 11) { sum += Math.Min(200, (int)covers[(z + Rim + j) * Wider + x + Rim + i]); n++; } deep[z * S + x] = Smooth(.52f, .95f, sum / (200f * n)); }
+    }
     void Plant()
     {
-        var t = Tile!; if (!Sound(t)) return; bool any = false; foreach (var c in t.Cover) any |= c > 0; if (!any) return;
+        var t = Tile!; if (!Sound(t)) return; bool any = false; foreach (var c in t.Cover) any |= c > 0; if (!any) return; Edges(t);
         const int S = MeadowTile.Side; int ox = t.X * Across, oz = t.Z * Across, n = 0, cells = Pieces(Set); bool thick = Set == OfThick; uint own = thick ? 100u : 0; float span = MathF.Max(.01f, t.High - t.Low + .02f), low = t.Low - .01f; var ground = t.Ground; var cover = t.Cover; var tints = t.Tint;
         for (int z = 0; z < Across; z++) for (int x = 0; x < Across; x++)
             {
@@ -71,7 +82,7 @@ sealed class MeadowGarden : IThreadPoolWorkItem
                 const float Wide = 1.15f; int ix = (int)MathF.Floor(wx / Wide), iz = (int)MathF.Floor(wz / Wide); float by = 99; uint who = 0; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { uint q = Mixed(ix + a, iz + b, 9); float mx = (ix + a + (q & 1023) / 1023f) * Wide - wx, mz = (iz + b + (q >> 10 & 1023) / 1023f) * Wide - wz, d = mx * mx + mz * mz; if (d < by) { by = d; who = q; } }
                 float clump = (who >> 20 & 255) / 255f, turn = (Mixed((int)who, 9, 2) & 1023) / 1023f, size = Part(h, 24), rank = (order + (Order(gx >> 2, gz >> 2, 71 + own) + (Order(gx >> 4, gz >> 4, 72 + own) + Part(Mixed(gx, gz, 73 + own), 0)) / 16) / 16) / 16;
                 // A clump is highest in its middle and falls off to its rim. Every seventh plant rises above the rest.
-                float tall = .02f + .16f * size + .34f * clump + .62f * Smooth(.24f, .74f, patch) + (size > .86f ? .18f : 0), high = float.Lerp(look.Low, look.High, Math.Clamp(tall, 0, 1)) * (.34f + .66f * room) * (1 - .65f * Smooth(.45f, 1.1f, steep)) * (1.06f - .30f * Smooth(.20f, .80f, MathF.Sqrt(by))) / look.High; int shape = (int)kind; bool longer = false;
+                float tall = .02f + .16f * size + .34f * clump + .62f * Smooth(.24f, .74f, patch) + (size > .86f ? .18f : 0), high = float.Lerp(look.Low, look.High, Math.Clamp(tall, 0, 1)) * (.34f + .66f * room) * (.30f + .70f * ((deep[i] * (1 - fx) + deep[i + 1] * fx) * (1 - fz) + (deep[i + S] * (1 - fx) + deep[i + S + 1] * fx) * fz)) * (1 - .65f * Smooth(.45f, 1.1f, steep)) * (1.06f - .30f * Smooth(.20f, .80f, MathF.Sqrt(by))) / look.High; int shape = (int)kind; bool longer = false;
                 if (!thick && room > .55f)
                 {   // Flowers in drifts, as if the wind had sown them: long patches, thick in the middle. Herbs in small groups, seed heads over whole stretches. Few as they are, they stay longer than the grass.
                     float luck = Part(Mixed(gx, gz, 3), 4), real = high * look.High, u = wx * .78f + wz * .62f, v = wz * .78f - wx * .62f, drift = Lump(u / 9.5f + 3 * Lump(u / 31, v / 31, 61), v / 4.2f, 60 + (uint)kind) * .62f + Lump(u / 2.3f, v / 1.9f, 62) * .16f + Lump(u / 44, v / 44, 63 + (uint)kind) * .34f, deep;

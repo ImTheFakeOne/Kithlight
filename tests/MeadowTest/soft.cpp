@@ -36,12 +36,12 @@ struct MeadowStand { uint X, Y, Z, W; };
 struct Leaf { float P[3]; uint N, C; _Float16 S, T, Mat, Kind, WX, WY, WZ, Level, DX, DY, DZ, DW, RX, RZ, T2, Shape; };
 struct Call { int Base, First, Count, At, N; };
 struct Scene { float vp[16], size[4], scene[4], lin[4], rayX[4], rayY[4], ray0[4], rayO[4], sun[4], sunC[4], amb[4], fogC[4], fogD[4]; };
-static const float* vp; static float4 Size, Scene_, Lin, RayX, RayY, Ray0, RayO, Sun, SunC, Amb, FogC, FogD; static const loose4* notes; static const MeadowStand* stands; static const uint* press; static loose4* light; static float4 mean; static const float* inv; static const float* picture; static int sw, sh;
+static const float* vp; static float4 Size, Scene_, Lin, RayX, RayY, Ray0, RayO, Sun, SunC, Amb, FogC, FogD; static const loose4* notes; static const MeadowStand* stands; static const uint* press; static loose4* light; static float4 mean[MEANS]; static const float* inv; static const float* picture; static int sw, sh;
 #define Scene Scene_
 I float Inv(int2 t) { int x = t.x < 0 ? 0 : t.x >= sw ? sw - 1 : t.x, y = t.y < 0 ? 0 : t.y >= sh ? sh - 1 : t.y; return inv[y * sw + x]; }
 I float4 Around(float2 px, float4& w, float2& f) { float2 t = px - .5f; int x = (int)floorf(t.x), y = (int)floorf(t.y); f = mk2(t.x - x, t.y - y); w = mk4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y); return mk4(Inv(mi2(x, y)), Inv(mi2(x + 1, y)), Inv(mi2(x, y + 1)), Inv(mi2(x + 1, y + 1))); }
 I float3 Fogged(float3 c, float w) { return lerp(c, FogC.xyz, saturate((w - FogD.x) * FogD.y) * FogC.w); }
-I float4 Note(uint i) { return notes[i]; } I MeadowStand Stand(uint i) { return stands[i]; } I uint Press(uint i) { return press[i]; } I float4 Light(uint x, uint y) { return light[y * LIGHTW + x]; } I float4 Mean() { return mean; } I float4 Picture(int2 p) { int x = p.x < 0 ? 0 : p.x >= sw ? sw - 1 : p.x, y = p.y < 0 ? 0 : p.y >= sh ? sh - 1 : p.y; const float* c = picture + (y * sw + x) * 3; return mk4(c[0], c[1], c[2], 1); }
+I float4 Note(uint i) { return notes[i]; } I MeadowStand Stand(uint i) { return stands[i]; } I uint Press(uint i) { return press[i]; } I float4 Light(uint x, uint y) { return light[y * LIGHTW + x]; } I float4 Mean(uint i) { return mean[i]; } I float4 Picture(int2 p) { int x = p.x < 0 ? 0 : p.x >= sw ? sw - 1 : p.x, y = p.y < 0 ? 0 : p.y >= sh ? sh - 1 : p.y; const float* c = picture + (y * sw + x) * 3; return mk4(c[0], c[1], c[2], 1); }
 I float4 Screen(float3 p) { return mk4(p.x * vp[0] + p.y * vp[4] + p.z * vp[8] + vp[12], p.x * vp[1] + p.y * vp[5] + p.z * vp[9] + vp[13], 0, p.x * vp[3] + p.y * vp[7] + p.z * vp[11] + vp[15]); }
 I float3 Plain(float3 c) { return c; }
 struct In { float3 P; float4 N, C, U, W, D, R; uint A; }; struct Mid { float4 Pos, P; float3 N, C; float4 U; float4 R; Mid() {} Mid(int) { memset((void*)this, 0, sizeof *this); } };
@@ -55,7 +55,7 @@ extern "C" void setup(const Scene* s, const loose4* no, const MeadowStand* st, c
 }
 extern "C" void learn(const uint* ids, int n, float rate)
 {
-    float4 sums[2] = {mk4(0, 0, 0, 0), mk4(0, 0, 0, 0)}; std::atomic<int> who{0}; Both(2, [&](int k) { float4 sum = mk4(0, 0, 0, 0); for (int i = (long long)n * k / 2; i < (long long)n * (k + 1) / 2; i++) { uint a = ids[i]; float4 s = Seen_(Read(a)); if (s.w <= 0) continue; sum += mk4(s.xyz * s.w, s.w) * .01f; float q = s.w * rate; loose4& l = light[a]; l = mk4(l.xyz * (1 - q) + s.xyz * q, l.w * (1 - q) + q); } sums[k] = sum; }); mean = sums[0] + sums[1];
+    float4 sums[2][MEANS] = {}; Both(2, [&](int k) { float4* sum = sums[k]; for (int i = (long long)n * k / 2; i < (long long)n * (k + 1) / 2; i++) { uint a = ids[i]; Plant p = Read(a); float4 s = Seen_(p); if (s.w <= 0) continue; sum[(int)floorf(Ring(length(p.At)) + .5f)] += mk4(s.xyz * s.w, s.w) * .01f; float q = s.w * rate; loose4& l = light[a]; l = mk4(l.xyz * (1 - q) + s.xyz * q, l.w * (1 - q) + q); } }); for (int i = 0; i < MEANS; i++) mean[i] = sums[0][i] + sums[1][i];
 }
 // Draws everything and returns how many triangles reached the picture. rgba: premultiplied. zs: 1/distance of the nearest sample of ours, 0 where nothing is.
 extern "C" long long draw(const Leaf* v, const unsigned short* ix, const Call* calls, int nc, const uint* ids, float* rgba, float* zs)

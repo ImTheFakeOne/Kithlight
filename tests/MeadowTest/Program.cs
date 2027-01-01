@@ -11,7 +11,7 @@ static partial class Program
         public Vector3 Ray(float x, float y) => F + R * ((x * 2 - 1) * Tx) + U * ((1 - y * 2) * Ty);
     }
     /// <summary>What the game would have drawn.</summary>
-    public static (Vector3[] Px, float[] Z) Trace(Land land, View v, int w, int h) { var px = new Vector3[w * h]; var z = new float[w * h]; Parallel.For(0, h, y => { for (int x = 0; x < w; x++) { var d = v.Ray((x + .5f) / w, (y + .5f) / h); var t = land.Trace(v.Eye, d); z[y * w + x] = t.T; px[y * w + x] = land.Shade(v.Eye, d, t); } }); return (px, z); }
+    public static (Vector3[] Px, float[] Z) Trace(Land land, View v, int w, int h) { var px = new Vector3[w * h]; var z = new float[w * h]; Parallel.For(0, h, y => { for (int x = 0; x < w; x++) { var d = v.Ray((x + .5f) / w, (y + .5f) / h); var t = land.Trace(v.Eye, d, land.Most); z[y * w + x] = t.T; px[y * w + x] = land.Shade(v.Eye, d, t); } }); return (px, z); }
     /// <summary>The scene takes longer than the meadow, so it is kept from one look to the next. Empty the folder after a change to Land.</summary>
     static (Vector3[], float[]) Old(string name, int w, Land land, View v, int h)
     {
@@ -25,7 +25,7 @@ static partial class Program
     {
         string Of(string k, string d) => a.FirstOrDefault(x => x.StartsWith(k + "="))?[(k.Length + 1)..] ?? d; dir = Of("out", "../out"); Directory.CreateDirectory(dir); if (a.Length > 0 && a[0] == "look") { Looks(a.Length > 1 && !a[1].Contains('=') ? a[1] : "", int.Parse(Of("w", "1720"))); return 0; }
         if (a.Length > 1 && a[0] == "dump") { Real(a[1], int.Parse(Of("w", "1720")), Of("eye", ""), Of("name", "dump")); return 0; }
-        Checks(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
+        Program.only = Of("only", ""); Checks(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
     }
     /// <summary>How much of the ground under full cover can't be seen any more, near, further and far.</summary>
     static string Covered(Land land, View v, int w, int h, float[] z, Vector3[] o, Vector3[] px)
@@ -48,6 +48,8 @@ static partial class Program
         }
         One("walk", new Land(), On(0, 8, 3.1f), On(1.2f, -6, .6f)); One("dusk", new Land(hour: 19), On(0, 8, 3.1f), On(1.2f, -6, .6f)); One("night", new Land(hour: 0), On(0, 8, 3.1f), On(1.2f, -6, .6f));
         One("vista", new Land(), On(-62, 26, 7f), On(20, -60, 0)); One("slope", new Land(), On(38, -62, 2.6f), On(70, -96, -1)); One("road", new Land(), On(-6, -7.5f, 1.9f), On(3, -17, .1f)); One("shade", new Land { Person = new(-7, -25) }, On(-5, -17, 2.7f), On(-10, -31, .6f)); One("pond", new Land(), On(24, -18, 3), On(35, -32, 0)); One("sun", new Land(hour: 19), On(3, 2, 1.7f), On(-14, -6, .9f));
+        One("above", new Land(), On(2, 9, 15), On(2.5f, -3, 0)); One("down", new Land { Person = null }, On(6, 16, 24), On(6.01f, 15, 0)); foreach (var (name, hour) in new[] { ("horizon", 12f), ("horizon-dusk", 19), ("horizon-night", 0) }) One(name, new Land(hour: hour) { Haze = .62f, Most = 2200, Coarse = 16 }, On(-62, 26, 9f), On(120, -60, 2)); One("flight", new Land { Haze = .55f, Most = 2200, Coarse = 16 }, On(0, 30, 70), On(200, -160, 10)); One("faraway", new Land { Haze = .4f, Most = 2200, Coarse = 16 }, On(-62, 26, 9f), On(620, -360, 24), .12f);
+        foreach (var k in new[] { MeadowKind.Lush, MeadowKind.Dry }) { var l = new Land(k, 0) { Person = new(.9f, 1.4f) }; foreach (var (x, z) in new[] { (-3.5f, .5f), (4f, -3f), (-1f, -9f) }) l.Lamps.Add((On(x, z, .8f), new Vector3(1.5f, 1.25f, .95f) * 1.2f)); One("lamp-" + k.ToString().ToLowerInvariant(), l, On(0, 9, 4.6f), On(.4f, -3, .2f)); }
         {
             var b = new Land { Person = new(.9f, 1.4f) }; var mid = On(-1.2f, -1, 0); List<Vector4> who = [new(On(.9f, 1.4f, 0), .45f), new(On(-3.4f, .8f, 0), .6f), new(On(-.6f, -4, 0), .6f), new(On(-3.9f, -3, 0), .7f)]; List<MeadowSpot> low = [new() { At = mid, R = 7, Height = .3f, Reach = 12.5f, From = mid }]; One("battle", b, On(1, 9, 4.2f), On(-1, -3, .2f), spots: low, walkers: who);
             var t = new Thicket("t", 1, -2, -3, 7, ThicketKind.LanternGrass, 7996); One("thicket", new Land(), On(0, 8, 3.1f), On(0, -6, .4f), spots: [new() { At = On(-2, -3, 0), R = 7, EdgeA = 7996 % 628 / 100f, EdgeB = 7996 / 628 % 628 / 100f, Thin = 1, Height = 1, Reach = 9.5f }]);

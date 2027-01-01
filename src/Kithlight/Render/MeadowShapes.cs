@@ -14,7 +14,7 @@ sealed class MeadowShapes
     /// <summary>Shapes 1 to 7 are the grass of each kind, 8 onwards herbs, 16 onwards flowers, 24 onwards grass in seed, 32 onwards the broad clumps far off.</summary>
     public const int Shapes = 40, Levels = 4, Herb = 8, Flower = 16, InSeed = 24, Wide = 32; /// <summary>How high a flower is made, in yalms.</summary>
     public const float FlowerTall = .72f; public readonly List<MeadowLeaf> V = new(); public readonly List<ushort> I = new(); public readonly Piece[] Pieces = new Piece[Shapes * Levels];
-    Random rnd = new(1); int lod, shape, kind, start; float own; static readonly int[] left = [0, 11, 7, 5];
+    Random rnd = new(1); int lod, shape, kind, start; float own; static readonly int[] left = [0, 12, 7, 5];
     public static int At(int shape, int level) => shape * Levels + level;
     /// <summary>How many levels of detail a shape has.</summary>
     public static int Of(int shape) => shape < Herb ? 4 : shape >= Wide ? 1 : 2;
@@ -61,10 +61,10 @@ sealed class MeadowShapes
         var look = MeadowStyle.Of[kind]; int n = look.Blades; float turn = R(0, 6); for (int i = 0; i < n; i++)
         {
             // Three layers: long blades that arch over the neighbours, the body of the tuft, and broad low leaves that close the ground. Each level of detail keeps some of every layer.
-            Next(); int layer = (i % 5) switch { 0 => 2, 3 => 0, _ => 1 }; float yaw = (turn + i * 2.4f + R(-.4f, .4f)) % MathF.Tau, off = MathF.Sqrt((i + .5f) / n) * .185f, luck = R(0, 1), face = (yaw > MathF.PI ? yaw - MathF.Tau : yaw) * (layer == 0 ? .95f : .66f) + R(-.35f, .35f), len, lean, bend, w = R(.80f, 1.20f);
-            (len, lean, bend) = layer switch { 2 => (R(1.14f, 1.44f), R(.04f, .24f), R(.75f, 1.55f)), 0 => (R(.34f, .52f), R(.55f, 1.0f), R(.35f, .75f)), _ => (R(.72f, 1.14f), R(.06f, .42f), R(.45f, 1.20f)) }; if (layer == 0) { w *= 2.1f; off *= .8f; }
+            Next(); int layer = (i % 5) switch { 0 => 2, 1 or 3 => 0, _ => 1 }; float yaw = (turn + i * 2.4f + R(-.4f, .4f)) % MathF.Tau, off = MathF.Sqrt((i + .5f) / n) * .185f, luck = R(0, 1), face = (yaw > MathF.PI ? yaw - MathF.Tau : yaw) * (layer == 0 ? .95f : .66f) + R(-.35f, .35f), len, lean, bend, w = R(.80f, 1.20f);
+            (len, lean, bend) = layer switch { 2 => (R(1.20f, 1.56f), R(.02f, .20f), R(1.05f, 2.05f)), 0 => (R(.36f, .58f), R(.55f, 1.05f), R(.35f, .75f)), _ => (R(.74f, 1.20f), R(.04f, .40f), R(.60f, 1.60f)) }; if (layer == 0) { w *= 3.0f; off *= .8f; }
             bool dead = luck < look.Dead && layer == 1; if (dead) { len = R(.42f, .80f); lean += .25f; }
-            float W(int l) { int m = l == 0 ? n : Math.Min(n, left[l]); return i < m ? w * MathF.Pow(n / (float)m, .80f) : 0; } Blade(new(new(0, 0, 0), face, lean, bend, len), W(lod), lod < 3 ? W(lod + 1) : W(3), dead ? 1 : 0, new(.5f), new(MathF.Cos(yaw) * off, MathF.Sin(yaw) * off));
+            float W(int l) { int m = l == 0 ? n : Math.Min(n, left[l]); return i < m ? w * MathF.Pow(n / (float)m, .92f) : 0; } Blade(new(new(0, 0, 0), face, lean, bend, len), W(lod), lod < 3 ? W(lod + 1) : W(3), dead ? 1 : 0, new(.5f), new(MathF.Cos(yaw) * off, MathF.Sin(yaw) * off));
         }
     }
     /// <summary>Grass that has come into seed: a stalk or two above everything else, each with a head of its kind's own make. As high as the grass it stands in, and .4 over that.</summary>
@@ -77,7 +77,7 @@ sealed class MeadowShapes
             var (from, size, wide, rows) = k switch { MeadowKind.Dry => (.74f, .085f, 1.25f, 7), MeadowKind.Moor => (.80f, .050f, 1.1f, 5), MeadowKind.Forest => (.62f, .060f, .9f, 6), MeadowKind.Shore => (.80f, .075f, 1.9f, 5), MeadowKind.Snow => (.82f, .045f, 1.0f, 4), MeadowKind.Strange => (.78f, .070f, 1.5f, 4), _ => (.72f, .070f, 1.05f, 7) };
             if (lod == 1) { rows = (rows + 1) / 2; size *= 1.5f; wide *= 1.6f; } for (int j = 0; j < rows; j++)
             {
-                float t = from + (1 - from) * (j + .3f) / rows, open = (1 - .65f * j / rows) * (k is MeadowKind.Lush or MeadowKind.Forest ? .75f : .32f); var at = p.Place(t); var along = p.Along(t); var side = Vector3.Normalize(p.Side * MathF.Cos(j * 2.4f) + Vector3.Cross(along, p.Side) * MathF.Sin(j * 2.4f)); var way = Vector3.Normalize(along + side * open); var across = Vector3.Normalize(Vector3.Cross(way, side + new Vector3(.01f, .02f, .03f)) + side * .3f); float l2 = size * (1.15f - .45f * j / rows); float tone = R(.46f, .58f);
+                float t = from + (1 - from) * (j + .3f) / rows, open = (1 - .65f * j / rows) * (k is MeadowKind.Lush or MeadowKind.Forest ? .75f : .32f); var at = p.Place(t); var along = p.Along(t); var side = Vector3.Normalize(p.Side * MathF.Cos(j * 2.4f) + Vector3.Cross(along, p.Side) * MathF.Sin(j * 2.4f)); var way = Vector3.Normalize(along + side * open); var across = Vector3.Normalize(Vector3.Cross(way, side + new Vector3(.01f, .02f, .03f)) + side * .3f); float l2 = size * (1.15f - .45f * j / rows); float tone = R(.40f, .52f);
                 int a0 = Put(at, default, across + Vector3.UnitY, new(tone * .8f), 0, .80f, 5, root, default, 1, .80f), l = Put(at + way * l2 * .45f, -across * wide, -across + Vector3.UnitY, new(tone), -1, .92f, 5, root, default, 1, .92f), r = Put(at + way * l2 * .45f, across * wide, across + Vector3.UnitY, new(tone), 1, .92f, 5, root, default, 1, .92f), top = Put(at + way * l2, default, way + Vector3.UnitY, new(tone * 1.1f), 0, 1, 5, root, default, 1, 1); Tri(a0, l, r); Tri(l, top, r);
             }
         }
