@@ -58,6 +58,9 @@ public sealed unsafe class WorldRenderer : IDisposable
 - Nothing may be seen to change with distance. Four levels of detail follow the same lines, and every corner knows where it lies in the next level (`Leaf.D`), so the shader turns one shape into the other before they change over, each plant at its own distance. The fewer plants are left, the wider their leaves, and none gets thinner than a pixel: it gives up contrast instead. RenderTest's `Steady` measures this.
 - `Keep` and `Level` stand in the shader and in C#: change both. The larger the number in `Level`, the sooner it gets coarser.
 - `ThicketPainter.Detail` (0, 1, 2) sets density, fineness and distance, from the next frame on. Nothing is planted anew.
+- `ThicketDraw.Height` presses a whole field low for a battle in it, leaning away from `From`: every plant, the ground cover and the soil stay. `Wilds.Lie` eases it to .3 and back, a second each way. Never use Alpha for that: it takes plants away.
+- Soil lies only on what faces upwards, so that it never gets onto feet or the sides of steps.
+- The clock starts again every hour. Every speed in the shaders goes through `Beat`, and spores live a whole number of lives in that time.
 - Alpha makes plants come up out of the ground, not turn see-through. Over the last quarter of the way to `Seen` (222 yalms) they sink into the haze.
 - Where part of the ground is unknown, beside walls and drops, growth gets low, and the shader leaves out plants with no land below them in the scene's depth.
 - Walkers leave prints that the painter remembers for 4.5 seconds: what was trodden down lies flat for a moment, then stands up again.
