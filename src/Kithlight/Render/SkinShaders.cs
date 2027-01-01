@@ -8,7 +8,7 @@ static partial class SkinShaders
 {
     public const string Surface = """
     // What a pixel of a body is. Places are in yalms. R, Nr and Tr are as the body was sculpted, the others as it stands now.
-    struct Surf { float3 N, T, V, R, Nr, Tr, C; float Glow, Gloss, Hair, Mix, Open, Lit, Foot, Time, Dim, High, Ex, Ey, Layer; uint A, B; }; // Layer: under 0 on the skin itself, else how far up the hair (0 to 1)
+    struct Surf { float3 N, T, V, R, Nr, Tr, C; float Glow, Gloss, Hair, Mix, Open, Lit, Foot, Time, Dim, High, Small, Ex, Ey, Layer; uint A, B; }; // Small: 1 through the kith's height. Layer: under 0 on the skin itself, else how far up the hair (0 to 1)
     struct Look { float3 Dif, Spec; };
 
     //                                  rough  shine  wrap  through
@@ -25,9 +25,9 @@ static partial class SkinShaders
     float Strands(float3 p, float3 t, float often, float foot, float reach) { float s = 0; for (int i = -2; i <= 2; i++) s += Noise(p + t * ((float)i * reach), often, foot).g; return saturate((s * .2 - .5) * 2.1 + .5); }
 
     // How high the surface stands here, 0 to 1. y: how deep in a crack. z: a slow change of tone.
-    float3 Height(uint s, float3 p, float3 t, float foot, float hair)
+    float3 Height(uint s, float3 p, float3 t, float foot, float o)
     {
-        float o = TabB[s].w; float slow = Noise(p, .9, foot).r;
+        float slow = Noise(p, .9, foot).r;
         if (s == 3u) { float a = Strands(p, t, o, foot, .0045); return float3(a * .75 + Noise(p + t * .01, 2.2, foot).r * .25, 0, slow); }
         if (s == 4u) { float a = Strands(p, t, o, foot, .009), b = Noise(p, 1.9, foot).r * .5 + Noise(p + t * .03, 1.9, foot).r * .5; return float3(a * .5 + b * .5, saturate(.42 - b) * 1.2, slow); }
         if (s == 5u) { float a = Strands(p, t, o * 1.5, foot, .006), b = Noise(p, o * .42, foot).b * .55 + Noise(p + t * .018, o * .42, foot).b * .45; return float3(saturate(1.25 - b * 1.4) * .7 + a * .3, saturate(b * 1.6 - .9), slow); }
@@ -53,8 +53,9 @@ static partial class SkinShaders
     {
         Look o; float4 a = TabA[s], b = TabB[s]; float3 N = x.N, T = x.T, V = x.V, C = x.C * x.C; bool fur = s == 3u || s == 4u; float rough = saturate(a.x - x.Gloss * .45), shine = a.y * (1.0 + saturate(x.Gloss) * .6), low = lerp(.80, 1.0, smoothstep(-.02, .40, x.High));
         // The fine shape of it, which dies away when it is smaller than a pixel.
-        float near = saturate(1.5 - x.Foot * b.w * 22.0); float3 h, B = cross(N, T); FORK if (fur && x.Layer >= 0) { float4 n = Noise(x.R + x.Tr * (x.Layer * .01), 1.9, x.Foot); h = float3(.12 + x.Layer * .55 + n.r * .38, saturate(.45 - n.r) * (1.0 - x.Layer), Noise(x.R, .9, x.Foot).r); near = 0; } else h = Height(s, x.R, x.Tr, x.Foot, x.Hair);
-        FORK if (near > 0 && b.x > 0) { float e = max(x.Foot * .8, .0012 + .004 / b.w); float3 Br = cross(x.Nr, x.Tr); float ht = Height(s, x.R + x.Tr * e, x.Tr, x.Foot, x.Hair).x - h.x, hb = Height(s, x.R + Br * e, x.Tr, x.Foot, x.Hair).x - h.x; float k = b.x * .0105 * near / e / (1.0 + b.w * .12); N = normalize(N - (T * ht * (fur ? .35 : 1.0) + B * hb) * k); }
+        float3 h, B = cross(N, T); float often = b.w; if (s == 5u || s == 7u) often = x.Hair > .002 ? 1.0 / (x.Hair * 2.0) : b.w * clamp(x.Small * 1.25, .7, 2.8); // scales and small feathers: as large as the sculptor says, or else as the kith is
+         float near = saturate(1.5 - x.Foot * often * 22.0); FORK if (fur && x.Layer >= 0) { float4 n = Noise(x.R + x.Tr * (x.Layer * .01), 1.9, x.Foot); h = float3(.12 + x.Layer * .55 + n.r * .38, saturate(.45 - n.r) * (1.0 - x.Layer), Noise(x.R, .9, x.Foot).r); near = 0; } else h = Height(s, x.R, x.Tr, x.Foot, often);
+        FORK if (near > 0 && b.x > 0) { float e = max(x.Foot * .8, .0012 + .004 / often); float3 Br = cross(x.Nr, x.Tr); float ht = Height(s, x.R + x.Tr * e, x.Tr, x.Foot, often).x - h.x, hb = Height(s, x.R + Br * e, x.Tr, x.Foot, often).x - h.x; float k = b.x * .0105 * near / e / (1.0 + often * .12); N = normalize(N - (T * ht * (fur ? .35 : 1.0) + B * hb) * k); }
         float tone = (h.x - .5) * b.y * (x.Layer >= 0 ? 1.0 : lerp(.45, 1.0, near)), drift = (h.z - .5) * .9; C *= max(.15, 1.0 + tone * 1.5 + drift * .55 * saturate(b.y * 3.0)); C = lerp(C, C * float3(1.10, .99, .86), saturate(drift) * .7); C = lerp(C, C * float3(.88, .98, 1.10), saturate(-drift) * .7); C *= 1.0 - saturate(h.y) * .62;
         float ao = saturate(x.Open * 1.04), nv = saturate(dot(N, V)), nl = dot(N, Sun.xyz); float3 ao3 = lerp(float3(ao, ao, ao), float3(1, 1, 1), C * ao * .55) * low; float cave = saturate(ao * 1.5 - .05) * x.Lit;
         float3 sun = SunC.rgb * SunC.rgb * 1.08; float wrap = a.z, dif = saturate((nl + wrap) / (1.0 + wrap)); dif *= lerp(1.0, dif, wrap); float3 edge = lerp(float3(1, 1, 1), float3(1.25, .92, .78), saturate(wrap * 1.6) * (1.0 - dif)); // light that has gone a little way through is warmer
@@ -70,6 +71,7 @@ static partial class SkinShaders
         {
             // No real surface shines evenly: it is rubbed smooth in places, dusty in others, and full of pores.
             float4 n1 = Noise(x.R, 2.7, x.Foot), n2 = Noise(x.R + x.Tr * .05, 8.5, x.Foot); float dust = saturate(n1.r * 1.7 - .45), pore = saturate((.42 - n2.b) * 3.0) * saturate(1.3 - x.Foot * 260.0); rough = saturate(rough + (dust - .38) * (.40 - .22 * a.w) + (n2.g - .5) * .14 + pore * .22 + saturate(h.y) * .3 + saturate(N.y - .55) * .16); float keep = (1.0 - pore * .55) * (1.0 - .45 * dust * saturate(.3 + N.y)) * (1.0 - .6 * saturate(h.y)); o.Dif *= 1.0 + (dust - .4) * .16 * saturate(b.y * 3.0); shine *= keep;
+            rough = saturate(rough + saturate(x.Foot * 42.0 - .12) * .20); // from afar all the small unevenness adds up to a duller shine
             float r2 = max(rough * rough, .012), n = 2.0 / (r2 * r2) - 2.0, nh = saturate(dot(N, H)); float3 f0 = s == 12u ? C * 1.25 : float3(shine, shine, shine); float3 F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0); o.Spec = sun * F * min((n + 2.0) * .125 * pow(nh, n), 14.0) * (saturate(nl) * cave);
             float3 R = N * (2.0 * dot(N, V)) - V; float smoother = 1.0 - rough; float3 E = f0 + (max(float3(smoother, smoother, smoother) * .75, f0) - f0) * fres; o.Spec += SkyAt(R, rough) * E * (ao * ao * keep * (s == 12u ? 1.5 : 2.1)); if (s == 12u) o.Dif *= .30;
             if (s == 6u) { o.Dif *= 1.0 - .22 * fres; float3 hue = .5 + .5 * cos(float3(0, 2.1, 4.2) + nv * 5.0 + h.z * 2.0); o.Spec += SkyAt(R, .4) * hue * (.030 * (1.0 - nv) * ao); } // the faint bloom on a beetle's back
@@ -97,7 +99,7 @@ static partial class SkinShaders
         Look o; if (x.A == 18u) o = EyeLook(x); else { float m = x.A == x.B ? 0.0 : smoothstep(.30, .70, x.Mix); if (m <= 0.0) o = LitBy(x.A, x); else if (m >= 1.0) o = LitBy(x.B, x); else { Look p = LitBy(x.A, x), q = LitBy(x.B, x); o.Dif = lerp(p.Dif, q.Dif, m); o.Spec = lerp(p.Spec, q.Spec, m); }
             // What glows does so from within: hottest where one looks straight in, dying towards its edges and under its own crust.
             float g = saturate(x.Glow * (1.0 - x.Dim * .62)); FORK if (g > .01) {
-                float3 c = x.C * x.C; bool coal = x.A == 16u && x.B == 16u; float4 n = Noise(x.R, coal ? 4.6 : 3.0, x.Foot), n2 = Noise(x.R, 13.0, x.Foot); float beat = 1.0 + .10 * sin(x.Time * 2.1 + x.R.y * 6.0 + x.R.z * 4.0), nv = saturate(dot(x.N, x.V));
+                float3 c = x.C * x.C; bool coal = x.A == 16u && x.B == 16u; float4 n = Noise(x.R, coal ? 2.1 : 3.0, x.Foot), n2 = Noise(x.R, 13.0, x.Foot); float beat = 1.0 + .10 * sin(x.Time * 2.1 + x.R.y * 6.0 + x.R.z * 4.0), nv = saturate(dot(x.N, x.V));
                 float crust = coal ? smoothstep(.02, .30, n.a + (n2.r - .5) * .22) : .75 + .25 * n.r, heat = saturate(g * (.30 + .85 * n.r + .25 * n2.r) * (.42 + .68 * nv) * lerp(.30, 1.0, crust) * beat * 1.18);
                 float3 deep = c * c * .8 + c * .12, hot = lerp(c, float3(1, .93, .78), .45) * 1.9, burn = lerp(deep, c * 1.25, smoothstep(.12, .58, heat)); burn = lerp(burn, hot, smoothstep(.60, 1.02, heat)); float own = smoothstep(.02, .45, g) * (coal ? lerp(.55, 1.0, smoothstep(.10, .40, heat)) : 1.0); o.Dif = lerp(o.Dif, burn, own); o.Spec *= 1.0 - own * .75; } }
         return o.Dif + o.Spec;

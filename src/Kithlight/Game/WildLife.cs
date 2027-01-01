@@ -29,7 +29,7 @@ public sealed class WildLife(KithGame g)
     /// <summary>For tests: as many as the setting says, even with the old painter.</summary>
     public bool Unlimited; bool Real => Unlimited || Host.World is { Working: true };
     /// <summary>How many may be shown. This never changes who is out there, only how many of them you see: the rare ones close by, then the nearest.</summary>
-    public int Most => Math.Min(g.Cfg.WildKith switch { 0 => 28, 2 => 144, _ => 80 }, Real ? 144 : 14 /* the old painter draws 16 at most, yours among them */); float Reach => Real ? Far : 60; /// <summary>The old painter is at work, and shows fewer than the setting asks for.</summary>
+    public int Most => Math.Min(Math.Min(g.Cfg.WildKith switch { 0 => 28, 2 => 144, _ => 80 }, g.Cfg.Detail == 0 ? 48 : 144), Real ? 144 : 14 /* the old painter draws 16 at most, yours among them */); float Reach => Real ? Far : 60; /// <summary>The old painter is at work, and shows fewer than the setting asks for.</summary>
     public bool Held => !Real && g.Cfg.WildKith > 0;
     /// <summary>Rays used in the last frame, and the most in any.</summary>
     public int Rays { get; private set; } public int WorstRays { get; private set; }

@@ -70,7 +70,7 @@ public static class KithRenderer
     public static bool Build(KithMesh m, in KithPose p, in Matrix4x4 world, in RenderView v, in RenderStyle s, MeshFrame o)
     {
         // A sculpted body bends here as it does on the graphics card: with its middle level when it is large, as in a portrait, and its last one otherwise.
-        SkinVertex[]? skin = null; var I = m.I; if (m.Skin is { Levels: { Length: > 1 } lv }) { float cot = new Vector3(v.ViewProj.M12, v.ViewProj.M22, v.ViewProj.M32).Length(), tall = m.Height * world.M22 * cot * v.Size.Y * .5f / MathF.Max(.1f, Vector3.Distance(v.CameraPos, world.Translation)); var l = lv[tall > 110 ? Math.Min(1, lv.Length - 1) : lv.Length - 1]; skin = l.V; I = l.I; }
+        SkinVertex[]? skin = null; var I = m.I; if (m.Skin is { Levels: { Length: > 1 } lv }) { float cot = new Vector3(v.ViewProj.M12, v.ViewProj.M22, v.ViewProj.M32).Length(), tall = m.Height * world.M22 * cot * v.Size.Y * .5f / MathF.Max(.1f, Vector3.Distance(v.CameraPos, world.Translation)); var l = lv[tall > 170 ? Math.Min(1, lv.Length - 1) : lv.Length - 1]; skin = l.V; I = l.I; }
         int n = skin?.Length ?? m.V.Length; o.Visible = false; o.VertexCount = o.IndexCount = 0;
         if (o.W.Length < n) { o.W = new Vector3[n]; o.N = new Vector3[n]; o.Depth = new float[n * 2 + Extra]; o.Pos = new Vector2[n * 2 + Extra]; o.Color = new uint[n * 2 + Extra]; o.Vis = new float[n * 2 + Extra]; }
         int tris = I.Length / 3; if (o.Key.Length < tris) { o.Key = new float[tris]; o.Order = new int[tris]; o.Indices = new ushort[I.Length * 2 + Extra * 6]; }
@@ -85,8 +85,8 @@ public static class KithRenderer
             else { ref var q = ref skin[i]; KithSkin.Bend(q, o.M, out W, out N); var k4 = KithSkin.Unpack(q.C); float open = (q.M >> 24) / 255f; paint = new Vector3(k4.X, k4.Y, k4.Z) * (.45f + .55f * open); shine = k4.W; high = q.P.Y; if ((q.M & 128) != 0 && Vector3.Dot(N, v.CameraPos - W) < 0) N = -N; if ((q.M & 127) == (uint)Stuff.Eye) Eyeball(q, ref paint, ref shine); }
             o.W[i] = W; o.N[i] = N;
             var c = Vector4.Transform(new Vector4(W, 1), v.ViewProj); o.Depth[i] = c.W; if (c.W > .05f) { inFront++; var q = Screen(c, v); o.Pos[i + n] = q; mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
-            var c2 = Vector4.Transform(new Vector4(W + N * outline, 1), v.ViewProj); if (c2.W > .05f) o.Pos[i] = Screen(c2, v);
-            var toCam = Vector3.Normalize(v.CameraPos - W); float d = Vector3.Dot(N, L), lit = Smooth(-.12f, .30f, d), rim = MathF.Pow(1 - MathF.Max(0, Vector3.Dot(N, toCam)), 3) * .30f * (0.4f + .6f * lit); var b = paint;
+            if (skin is null) { var c2 = Vector4.Transform(new Vector4(W + N * outline, 1), v.ViewProj); if (c2.W > .05f) o.Pos[i] = Screen(c2, v); } else o.Pos[i] = o.Pos[i + n];
+            var toCam = Vector3.Normalize(v.CameraPos - W); float d = Vector3.Dot(N, L), lit = Smooth(-.12f, .30f, d), edge = 1 - MathF.Max(0, Vector3.Dot(N, toCam)), rim = edge * edge * edge * .30f * (0.4f + .6f * lit); var b = paint;
             if (s.Prismatic) b = Shift(b); if (s.Elder) { float g = Vector3.Dot(b, new(.3f, .59f, .11f)); b = Vector3.Lerp(b, new Vector3(1.05f, .86f, .48f) * (g * .8f + .22f), .38f); }
             float sky = .82f + .18f * N.Y; var col = b * (s.Ambient * sky + s.LightColor * lit * .62f) + s.LightColor * rim * .55f; float glow = shine; if (s.Dim != 0) b *= 1 - s.Dim * .62f * glow; col = Vector3.Lerp(col, b * 1.12f, glow); if (glow > 0) col += b * glow * .08f * S(t * 3 + high * 5);
             if (s.Elder) col += new Vector3(1, .8f, .4f) * rim * .6f; col = Vector3.Lerp(col, s.FlashColor == default ? Vector3.One : s.FlashColor, s.Flash); o.Color[i + n] = Pack(col, alpha); var e = b * .20f * (s.Ambient + s.LightColor * .4f); o.Color[i] = Pack(Vector3.Lerp(e, s.FlashColor == default ? Vector3.One : s.FlashColor, s.Flash), alpha);
