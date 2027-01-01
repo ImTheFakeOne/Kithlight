@@ -9,24 +9,29 @@ static partial class Program
     {
         args = a; var sw = Stopwatch.StartNew(); string what = a.Length > 0 && !a[0].Contains('=') ? a[0] : "all"; if (what is "all" or "census") CensusAll(); if (what is "all" or "ease") Eases(); if (what == "why") Why(); if (what == "film") Pictures(Of("out", "/tmp/mo")); if (what is "all" or "moment") Moments(); if (what is "all" or "proof") Proofs(); if (what is "all" or "swim") Swim(); if (what is "all" or "shimmer") Shimmers(); if (what is "all" or "between") Betweens(); Console.WriteLine($"{sw.Elapsed.TotalSeconds:F0} s"); return bad > 0 ? 1 : 0;
     }
-    static void CensusAll() { foreach (int fps in Of("fps", "60").Split(',').Select(int.Parse)) foreach (var f in Films) Census.Table([Census.Run(f, fps, detail: int.Parse(Of("detail", "1")))]); }
+    static void CensusAll() { foreach (int fps in Of("fps", "60").Split(',').Select(int.Parse)) foreach (var f in Films)
+        {
+            var r = Census.Run(f, fps, r => { r.Lanes = Of("lanes", "1") == "1"; }, feet: Of("feet", "0") == "1", detail: int.Parse(Of("detail", "1"))); Census.Table([r]); // A twentieth of a patch's grass within a quarter of a second is what wind does anyway; brightness may move by a 255th, which is the smallest step a screen can show.
+            Ok(r.Worst[1] < .05 && r.Worst[2] < .05 && r.Worst[6] < .05, $"{f.Name}, {fps} fps: nothing comes or goes because of the budget, of squares that arrive, or by being left out ({r.Worst[1]:P0}, {r.Worst[2]:P0}, {r.Worst[6]:P0}; {r.Jumps[6]} plants missing that were in sight)"); Ok(r.Worst[4] < .10, $"{f.Name}: grass lifted or laid by the lanes round kith: {r.Worst[4]:P0} of the worst patch in a quarter of a second, limit 10%"); Ok(r.LightWorst < 1, $"{f.Name}: brightness drifts by {r.LightWorst:F1}/255 in the worst patch, limit 1");
+        } }
 
     /// <summary>One cause after another switched off, in the film that shows it best.</summary>
     static void Why() { foreach (var f in Films) foreach (var (name, how) in new (string, Action<Rig>)[] { ("as it is", r => { }), ("all squares there at once", r => r.AtOnce = true), ("no lanes round kith", r => r.Lanes = false), ("light known at once", r => r.Learns = 9) }) { Console.WriteLine("-- " + name); Census.Table([Census.Run(f, 60, how)]); } }
     /// <summary>Turning once round in two seconds at forty places, choosing only: how often the whole meadow is made coarser because of where somebody looks, and by how much from one frame to the next. Also what the choosing costs.</summary>
     static void Eases()
     {
-        const int w = 3440, h = 1440; var land = new Land { Person = null }; foreach (int detail in new[] { 1, 2 })
+        const int w = 3440, h = 1440; foreach (var (detail, full) in new[] { (1, false), (1, true), (2, false), (2, true) })
         {
-            var rig = new Rig(); int n = 0, low = 0, hard = 0; double step = 0, least = 1, took = 0; var times = new List<(double Ms, int Puts, int KB, int Plants)>(); var px = new Vector3[16]; var z = new float[16]; for (int place = 0; place < 24; place++)
+            var land = new Land(full ? MeadowKind.Lush : null) { Person = null }; if (full) land.Change = t => Array.Fill(t.Cover, (byte)255);
+            var rig = new Rig(); int n = 0, low = 0, hard = 0; double step = 0, least = 1, took = 0; var times = new List<(double Ms, int Puts, int KB, int Plants)>(); var px = new Vector3[16]; var z = new float[16]; for (int place = 0; place < 8; place++)
             {
-                float a = place * 2.39996f, r = 9 * MathF.Sqrt(place * 7); Vector2 at = new(MathF.Cos(a) * r, MathF.Sin(a) * r); float ease = 1, high = Land.Height(at.X, at.Y); for (int i = -1; i < 120; i++)
+                float a = place * 2.39996f, r = 9 * MathF.Sqrt(place * 20); Vector2 at = new(MathF.Cos(a) * r, MathF.Sin(a) * r); float ease = 1, high = Land.Height(at.X, at.Y); for (int i = -1; i < 120; i++)
                 {
                     float yaw = MathF.Max(i, 0) / 120f * MathF.Tau; var to = new Vector3(at.X, high + 1.4f, at.Y); var eye = to + new Vector3(MathF.Sin(yaw), .32f, MathF.Cos(yaw)) * 8; eye.Y = MathF.Max(eye.Y, Land.Height(eye.X, eye.Z) + .8f); var v = new View(eye, to, 4, 4, .78f); var wide = new View(eye, to, w, h); rig.AtOnce = i < 0; if (i < 0) rig.Ease = 1; else rig.Ease = null; Array.Fill(z, 1e9f);
                     rig.Step(land, v, px, z, h * .5f / MathF.Tan(.39f), 9 + place * 10 + i / 60f, 1 / 60f, null, null, wide, detail); if (i < 1) { ease = rig.Field.Ease; continue; } float e = rig.Field.Ease; n++; if (e < .999f) low++; if (MathF.Abs(e - ease) > .004f) hard++; step = Math.Max(step, Math.Abs(e - ease)); least = Math.Min(least, e); ease = e; times.Add((rig.Took, rig.Puts, rig.Bytes / 1024, rig.Field.Total));
                 }
             }
-            times.Sort((a, b) => b.Ms.CompareTo(a.Ms)); Console.WriteLine($"detail {detail}: turning round at 24 places, coarser than it should be in {100 * low / n}% of frames, down to {least:F2}; in {hard} of {n} frames by a jump, at most {step:F3}. Choosing takes {times[times.Count / 2].Ms:F2} ms, {times[times.Count / 100].Ms:F2} in the worst hundredth, worst: {string.Join("; ", times.Take(6).Select(t => $"{t.Ms:F1} ms with {t.Puts} squares, {t.KB} KB, {t.Plants / 1000}k plants"))}");
+            times.Sort((a, b) => b.Ms.CompareTo(a.Ms)); Ok(step < .002, $"detail {detail}{(full ? ", grass everywhere" : "")}: turning round at 8 places, coarser than it should be in {100 * low / n}% of frames, down to {least:F2}; in {hard} of {n} frames by a jump, at most {step:F3}. Choosing takes {times[times.Count / 2].Ms:F2} ms, {times[times.Count / 100].Ms:F2} in the worst hundredth, worst: {string.Join("; ", times.Take(6).Select(t => $"{t.Ms:F1} ms with {t.Puts} squares, {t.KB} KB, {t.Plants / 1000}k plants"))}");
         }
     }
 
@@ -75,8 +80,21 @@ static partial class Program
         }
         static List<Tape.Pass> Put(List<Tape.Pass> f, int at, params Tape.Pass[] more) { var g = f.ToList(); g.InsertRange(at, more); return g; }
     }
-    /// <summary>Which of the last three cameras the picture is of is asked at most 400 times. What if somebody stands still all that time?</summary>
-    static void Proofs() { }
+    /// <summary>Which of the last three cameras the picture is of: somebody stands still for a while at first, then turns. And how exact a camera far from the middle of a zone is.</summary>
+    static void Proofs()
+    {
+        var r = new Random(5); double worst = 0, worstNear = 0; for (int i = 0; i < 400; i++)
+        {
+            var eye = new Vector3(r.Next(-1000, 1000) + r.NextSingle(), r.Next(-20, 200) + r.NextSingle(), r.Next(-1000, 1000) + r.NextSingle()); float yaw = r.NextSingle() * 6.28f; var v = new View(eye, eye + new Vector3(MathF.Sin(yaw), -.3f, MathF.Cos(yaw)), 3440, 1440, nudge: new(.4f, -.3f)); var even = new View(eye, eye + new Vector3(MathF.Sin(yaw), -.3f, MathF.Cos(yaw)), 3440, 1440); if (!SceneCamera.From(v.VP, out var cam)) { worst = 99; continue; } var L = Lens.Of(cam.ViewProj, cam.Eye, true);
+            for (int k = 0; k < 20; k++) { float d = MathF.Pow(2, 1 + k * .4f); var at = eye + even.Ray(r.NextSingle(), r.NextSingle()) * d; double T(int c) { float[] q = c == 0 ? [v.VP.M11, v.VP.M21, v.VP.M31, v.VP.M41] : c == 1 ? [v.VP.M12, v.VP.M22, v.VP.M32, v.VP.M42] : [v.VP.M14, v.VP.M24, v.VP.M34, v.VP.M44]; return (double)q[0] * at.X + (double)q[1] * at.Y + (double)q[2] * at.Z + q[3]; } double w = T(2), x = T(0) / w - cam.Jitter.X, y = T(1) / w - cam.Jitter.Y; var rel = new Vector3((float)((double)at.X - cam.Eye.X), (float)((double)at.Y - cam.Eye.Y), (float)((double)at.Z - cam.Eye.Z)); var s = Vector4.Transform(new Vector4(rel, 1), L.VP); double off = Math.Sqrt(Math.Pow((s.X / s.W - x) * 1720, 2) + Math.Pow((s.Y / s.W - y) * 720, 2)); worst = Math.Max(worst, off); if (d < 10) worstNear = Math.Max(worstNear, off); }
+        }
+        Ok(worst < .5, $"the camera taken out of FFXIV's matrix, up to 1000 yalms from the middle of a zone: what we draw is at most {worst:F2} pixels beside its place ({worstNear:F2} within ten yalms), limit .5");
+        foreach (float still in new[] { 0f, 10, 20, 30, 60 }) foreach (int fps in new[] { 60, 120 })
+        {
+            var c = new CameraChoice(); int taken = 0; SceneCamera Cam(int i) { float t = MathF.Max(0, i / (float)fps - still), yaw = t * 1.2f; var to = new Vector3(400, 21.4f, -300); var v = new View(to + new Vector3(MathF.Sin(yaw), .4f, MathF.Cos(yaw)) * 8, to, 3440, 1440); SceneCamera.From(v.VP, out var q); return q; }
+            for (int i = 2; i < fps * 90 && taken < 400 && !c.Settled; i += 4) { taken++; c.Judge(Cam(i - 1), [Cam(i), Cam(i - 1), Cam(i - 2)]); } Ok(c.Best == 1, $"the picture is of the last camera, and somebody stands still for {still:F0} s first ({fps} fps): we take {CameraChoice.Names[c.Best]} after {taken} looks");
+        }
+    }
 
     /// <summary>Pictures for looking at: a turn with the grass a frame late, and frames a generator made up between ours.</summary>
     static void Pictures(string dir)
