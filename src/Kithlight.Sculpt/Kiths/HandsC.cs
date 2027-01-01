@@ -57,4 +57,10 @@ static class HandsC
         static float H(int x, int y, int z, int s) { uint h = (uint)x * 374761393u + (uint)y * 668265263u + (uint)z * 2246822519u + (uint)s * 3266489917u; h = (h ^ h >> 13) * 1274126177u; h = (h ^ h >> 15) * 2246822519u; return ((h ^ h >> 16) & 0xFFFF) / 65535f; }
         int x = (int)MathF.Floor(p.X), y = (int)MathF.Floor(p.Y), z = (int)MathF.Floor(p.Z); float best = 9, who = 0; for (int i = x - 1; i <= x + 1; i++) for (int j = y - 1; j <= y + 1; j++) for (int k = z - 1; k <= z + 1; k++) { float h = H(i, j, k, 1); if (h > many) continue; var at = new Vector3(i + H(i, j, k, 2), j + H(i, j, k, 3), k + H(i, j, k, 4)); float d = Vector3.Distance(p, at) / (.16f + .30f * H(i, j, k, 5)); if (d < best) { best = d; who = h; } } return (best, who);
     }
+    /// <summary>Heaped cloud: round heads pushed together, 0 in the creases between them to about 1 on top of one. One head to a unit.</summary>
+    public static float Puffs(Vector3 p, float soft = .16f)
+    {
+        static float H(int x, int y, int z, int s) { uint h = (uint)x * 374761393u + (uint)y * 668265263u + (uint)z * 2246822519u + (uint)s * 3266489917u; h = (h ^ h >> 13) * 1274126177u; h = (h ^ h >> 15) * 2246822519u; return ((h ^ h >> 16) & 0xFFFF) / 65535f; }
+        int x = (int)MathF.Floor(p.X), y = (int)MathF.Floor(p.Y), z = (int)MathF.Floor(p.Z); float top = 0; for (int i = x - 1; i <= x + 1; i++) for (int j = y - 1; j <= y + 1; j++) for (int k = z - 1; k <= z + 1; k++) { var d = p - new Vector3(i + .15f + .7f * H(i, j, k, 2), j + .15f + .7f * H(i, j, k, 3), k + .15f + .7f * H(i, j, k, 4)); float r = .78f + .25f * H(i, j, k, 5), q = r * r - d.LengthSquared(); if (q <= 0) continue; top = Shape.Smax(top, MathF.Sqrt(q), soft); } return top;
+    }
 }
