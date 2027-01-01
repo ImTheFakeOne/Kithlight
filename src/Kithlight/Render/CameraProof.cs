@@ -11,7 +11,7 @@ public readonly record struct CameraPlace(int Stage, int Slot, int Offset, bool 
 /// </summary>
 sealed unsafe class CameraProof : IDisposable
 {
-    const int Slots = 14, Piece = 1024, Passes = 12; ID3D11Buffer* copy; readonly int[] lengths = new int[Slots * 2]; readonly SceneCamera[] then = new SceneCamera[CameraChoice.Choices]; bool waiting; int age, turn, thenPass, rest, alike;
+    const int Slots = 14, Piece = 1024, Passes = 12; ID3D11Buffer* copy; readonly int[] lengths = new int[Slots * 2]; readonly SceneCamera[] then = new SceneCamera[CameraChoice.Choices]; bool waiting; int age, turn, thenPass, rest, alike, idle;
     public readonly CameraChoice Choice = new(); public int Taken { get; private set; } public int Found { get; private set; } /// <summary>Looks that found only last picture's camera, beside signs of a newer one. They count for nothing.</summary>
     public int Older { get; private set; } public DepthLaw? Law { get; private set; } public Vector2 RealJitter { get; private set; }
     /// <summary>Where the camera stands. Only believed when two looks taken while it turned agree: at rest last frame's camera looks the same.</summary>
@@ -34,7 +34,7 @@ sealed unsafe class CameraProof : IDisposable
     /// <summary>Call once a frame, then again each time the scene changes targets, until it says it took one. Different frames look at different passes.</summary>
     public bool Sample(ID3D11DeviceContext* c, int pass, ReadOnlySpan<SceneCamera> choices)
     {
-        if (Done || waiting || pass != turn % Passes) return false; if (rest > 0) { rest--; return true; } if (Found > 0 && choices.Length > 1 && SceneCamera.Apart(choices[0], choices[1]) < CameraChoice.Turning) return true; /* at rest there is nothing more to learn */
+        if (Done || waiting || pass != turn % Passes) return false; idle = 0; if (rest > 0) { rest--; return true; } if (Found > 0 && choices.Length > 1 && SceneCamera.Apart(choices[0], choices[1]) < CameraChoice.Turning) return true; /* at rest there is nothing more to learn */
         ID3D11Buffer** held = stackalloc ID3D11Buffer*[Slots]; uint* first = stackalloc uint[Slots], num = stackalloc uint[Slots]; ID3D11DeviceContext1* c1 = null; if (c->QueryInterface(TerraFX.Interop.Windows.Windows.__uuidof<ID3D11DeviceContext1>(), (void**)&c1).FAILED) c1 = null;
         for (int stage = 0; stage < 2; stage++)
         {
@@ -53,7 +53,7 @@ sealed unsafe class CameraProof : IDisposable
     /// <summary>Call once a frame. Reads the copy when the graphics card is done with it.</summary>
     public void Read(ID3D11DeviceContext* c)
     {
-        if (copy == null || !waiting || ++age < 4) return; D3D11_MAPPED_SUBRESOURCE map; var hr = c->Map((ID3D11Resource*)copy, 0, D3D11_MAP.D3D11_MAP_READ, (uint)D3D11_MAP_FLAG.D3D11_MAP_FLAG_DO_NOT_WAIT, &map);
+        if (copy != null && !waiting && ++idle > 30) { idle = 0; turn++; } /* this scene hasn't so many passes */ if (copy == null || !waiting || ++age < 4) return; D3D11_MAPPED_SUBRESOURCE map; var hr = c->Map((ID3D11Resource*)copy, 0, D3D11_MAP.D3D11_MAP_READ, (uint)D3D11_MAP_FLAG.D3D11_MAP_FLAG_DO_NOT_WAIT, &map);
         if (hr.FAILED) { if (hr != DXGI.DXGI_ERROR_WAS_STILL_DRAWING || age > 600) Dispose(); return; }
         CameraHit best = default; int where = -1; float newest = 9; try
         {
