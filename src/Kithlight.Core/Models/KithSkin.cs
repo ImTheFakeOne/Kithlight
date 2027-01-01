@@ -38,7 +38,8 @@ public sealed class KithSkin
     }
 
     // --- The file: one for each kith, baked by tests/Bake from the sculpts in src/Kithlight.Sculpt ---
-    const int Magic = 0x3153544B;
+    /// <summary>Raise it whenever what is written changes: an older file is then refused, and its kith looks as it did before it was sculpted until it is baked again.</summary>
+    public const int Version = 2; const int Magic = 0x4854494B; // "KITH"
     public static byte[] Write(KithMesh m)
     {
         var s = m.Skin ?? throw new ArgumentException("Nothing sculpted"); using var ms = new MemoryStream(); using var w = new BinaryWriter(ms, Encoding.UTF8); w.Write(m.Height); w.Write(m.Hover); w.Write(m.Face); w.Write((byte)m.Parts.Length);
@@ -56,7 +57,7 @@ public sealed class KithSkin
             // Corners are numbered in the order they are first used, so most of these are small.
             var d = new ushort[l.I.Length]; int top = 0; for (int i = 0; i < d.Length; i++) { d[i] = (ushort)(top - l.I[i]); if (l.I[i] == top) top++; } for (int b = 0; b < 16; b += 8) foreach (var x in d) w.Write((byte)(x >> b));
         }
-        w.Flush(); using var o = new MemoryStream(); o.Write(BitConverter.GetBytes(Magic)); o.Write(BitConverter.GetBytes((int)ms.Length)); using (var z = new BrotliStream(o, CompressionLevel.SmallestSize, true)) { ms.Position = 0; ms.CopyTo(z); } return o.ToArray();
+        w.Flush(); using var o = new MemoryStream(); o.Write(BitConverter.GetBytes(Magic)); o.Write(BitConverter.GetBytes(Version)); o.Write(BitConverter.GetBytes((int)ms.Length)); using (var z = new BrotliStream(o, CompressionLevel.SmallestSize, true)) { ms.Position = 0; ms.CopyTo(z); } return o.ToArray();
     }
     /// <summary>Weights in steps of an eighth of a hand, still adding up to 255.</summary>
     static uint Coarse(uint w) { uint o = 0, sum = 0; for (int i = 8; i < 32; i += 8) { uint q = ((w >> i & 255) + 4) / 9 * 9; q = Math.Min(q, 255 - sum); o |= q << i; sum += q; } return o | 255 - sum; }
@@ -64,7 +65,7 @@ public sealed class KithSkin
     /// <summary>Reads what Write wrote. A few milliseconds: not for the game's own thread, KithModels sees to that.</summary>
     public static KithMesh Read(byte[] file)
     {
-        if (file.Length < 8 || BitConverter.ToInt32(file) != Magic) throw new InvalidDataException("Not a kith"); var raw = new byte[BitConverter.ToInt32(file, 4)]; using (var z = new BrotliStream(new MemoryStream(file, 8, file.Length - 8), CompressionMode.Decompress)) z.ReadExactly(raw);
+        if (file.Length < 12 || BitConverter.ToInt32(file) != Magic) throw new InvalidDataException("not a kith, or baked before files had a version"); if (BitConverter.ToInt32(file, 4) is var v0 && v0 != Version) throw new InvalidDataException($"baked as version {v0}, this is version {Version}"); int big = BitConverter.ToInt32(file, 8); if (big is < 16 or > 64 << 20) throw new InvalidDataException("its file is damaged"); var raw = new byte[big]; using (var z = new BrotliStream(new MemoryStream(file, 12, file.Length - 12), CompressionMode.Decompress)) z.ReadExactly(raw);
         using var ms = new MemoryStream(raw); using var r = new BinaryReader(ms, Encoding.UTF8); Vector3 V3() => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float height = r.ReadSingle(), hover = r.ReadSingle(), face = r.ReadSingle(); int np = r.ReadByte(); var parts = new Part[np]; var names = new string[np];
         for (int i = 0; i < np; i++) { names[i] = r.ReadString(); parts[i].Parent = r.ReadSByte(); parts[i].Pivot = V3(); parts[i].Anim = Enum.TryParse<Anim>(r.ReadString(), out var a) ? a : Anim.None; parts[i].Amp = r.ReadSingle(); parts[i].Phase = r.ReadSingle(); parts[i].Axis = V3(); }
         var balls = new Vector4[np]; for (int i = 0; i < np; i++) balls[i] = new(V3(), r.ReadSingle()); var levels = new SkinLevel[r.ReadByte()];

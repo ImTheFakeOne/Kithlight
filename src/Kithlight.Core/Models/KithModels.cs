@@ -14,10 +14,12 @@ public static partial class KithModels
     {
         if (Interlocked.Exchange(ref warm, 1) != 0) return; new Thread(() => { foreach (var s in GameData.AllSpecies) { try { lock (cache) if (cache.ContainsKey(s.No)) continue; var m = Sculpted(s.No); if (m is null) continue; lock (cache) cache.TryAdd(s.No, m); } catch { } } }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Kith from their files" }.Start();
     }
+    /// <summary>What went wrong with the files, for the log.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Troubles = new();
     /// <summary>The body baked from src/Kithlight.Sculpt, or null while nobody has sculpted this one, or its file can't be read.</summary>
     static KithMesh? Sculpted(int id)
     {
-        try { using var f = typeof(KithModels).Assembly.GetManifestResourceStream($"kith.{id:000}"); if (f is null) return null; var b = new byte[f.Length]; f.ReadExactly(b); return KithSkin.Read(b); } catch { return null; }
+        try { using var f = typeof(KithModels).Assembly.GetManifestResourceStream($"kith.{id:000}"); if (f is null) return null; var b = new byte[f.Length]; f.ReadExactly(b); return KithSkin.Read(b); } catch (Exception e) { Troubles.Enqueue($"Kith {id} is drawn the old way: {e.Message}"); return null; }
     }
     static KithMesh Make(int id)
     {
