@@ -29,6 +29,6 @@ unsafe
     Console.WriteLine($"rehearsed {Kithlight.Rehearsal.Methods} methods in {Kithlight.Rehearsal.Seconds:0.0} s"); Check("the rehearsal was played to its end", Kithlight.Rehearsal.Done && Kithlight.Rehearsal.Trouble == "", Kithlight.Rehearsal.Trouble); g.Dispose();
     var worst = all.OrderByDescending(x => x.Tick).Take(12).ToList(); Console.WriteLine($"the plugin loads: {load:0.0} ms, {wait:0.0} s before switching on"); foreach (var x in worst) Console.WriteLine($"  tick {x.Tick,7:0.00} ms  {x.When}"); foreach (var x in all.OrderByDescending(x => x.Draw).Take(6)) Console.WriteLine($"  draw {x.Draw,7:0.00} ms  {x.When}");
     var s = all.Select(x => x.Tick).Order().ToArray(); Console.WriteLine($"{s.Length} ticks: half under {s[s.Length / 2]:0.00} ms, 99 of 100 under {s[s.Length * 99 / 100]:0.00} ms, worst {s[^1]:0.0} ms (on the clock {longest:0.0})");
-    Check($"no tick over {budget} ms", s[^1] <= budget, $"{s.Count(x => x > budget)} are"); Check($"99 of 100 under {usual} ms", s[s.Length * 99 / 100] <= usual);
+    Check($"no tick over {budget} ms", s[^1] <= budget, $"{s.Count(x => x > budget)} are"); Check($"no drawing over {budget} ms", all.Max(x => x.Draw) <= budget, $"{all.Count(x => x.Draw > budget)} are"); Check($"99 of 100 under {usual} ms", s[s.Length * 99 / 100] <= usual);
     Console.WriteLine(fail == 0 ? "ALL PASS" : $"{fail} FAILED"); return fail;
 }

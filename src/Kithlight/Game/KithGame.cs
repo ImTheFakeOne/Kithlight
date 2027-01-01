@@ -111,6 +111,8 @@ public sealed class KithGame : IDisposable
     public void AnswerInvite(bool yes) { if (Invitation is not { } i) return; Net.Answer(i.Id, yes); Invitation = null; }
     /// <summary>FFXIV gave a place or a camera that is no number at all. One frame of that would stay in everybody's steps for good, so it is sat out.</summary>
     bool Astray { get { var p = Host.PlayerPos; var v = Host.View; var c = v.CameraPos; var m = v.ViewProj; return !float.IsFinite(p.X + p.Y + p.Z + Host.PlayerRot + c.X + c.Y + c.Z + m.M11 + m.M12 + m.M14 + m.M21 + m.M22 + m.M24 + m.M31 + m.M32 + m.M34 + m.M41 + m.M42 + m.M44); } }
+    /// <summary>The world without the interface, which needs no ImGui: for the rehearsal.</summary>
+    internal void DrawWorld() => Stage.Draw(all);
     public void Draw() { if (!Active || Host.Live && Host.Territory != zone || !Host.Ready || Host.Suspended || Astray) return; Stage.Draw(all); Hud.Draw(); }
 
     bool Near(Actor a, float r) { var d = a.Pos - Host.PlayerPos; return d.X * d.X + d.Z * d.Z < r * r && MathF.Abs(d.Y) < 6; }

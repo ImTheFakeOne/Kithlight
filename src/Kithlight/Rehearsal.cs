@@ -26,7 +26,7 @@ public static class Rehearsal
         {
             // What a player meets first comes first
             Type[] first = [typeof(KithGame), typeof(Stage), typeof(WildLife), typeof(Wilds), typeof(Tale), typeof(Satchel), typeof(Hud)]; var all = new List<Type>(first); foreach (var a in new[] { typeof(GameData).Assembly, typeof(KithGame).Assembly }) foreach (var t in Types(a)) if (!first.Contains(t)) all.Add(t);
-            Tables(all); foreach (var t in all) { if (stop) return; Compile(t); } KithModels.Warm(); Play(); Kith(); Done = !stop;
+            Tables(all); foreach (var t in all) { if (stop) return; Compile(t); } KithModels.Warm(); Compile(typeof(Dalamud.Bindings.ImGui.ImDrawListPtr)); Lists(); Play(); Kith(); Done = !stop;
         }
         catch (Exception e) { Trouble = e.ToString(); } finally { Seconds = clock.Elapsed.TotalSeconds; thread = null; }
     }
@@ -40,6 +40,13 @@ public static class Rehearsal
     static void Tables(List<Type> all)
     {
         foreach (var t in all) { if (stop) return; try { if (t.Namespace is { } n && (n.StartsWith("Kithlight.Core") || n == "Kithlight.Game") && !t.ContainsGenericParameters && t.TypeInitializer is not null) RuntimeHelpers.RunClassConstructor(t.TypeHandle); } catch { } }
+    }
+    /// <summary>What only the interface uses, and ImGui lives on one thread: its tables of measured text, and a portrait.</summary>
+    static void Lists()
+    {
+        var a = new Dictionary<(string, float), Vector2>(); var b = new Dictionary<(string, float, float), string>(); for (int i = 0; i < 40; i++) { a[("a", i)] = default; b[("a", i, 1)] = ""; } a.TryGetValue(("a", 2), out _); b.TryGetValue(("a", 2, 1), out _); a.Clear(); b.Clear();
+        var box = new List<Box> { new(0, 0, 1, 1) }; box.AddRange(box.ToArray()); var boxes = new List<(Box, int)> { (box[0], 1) }; boxes.AddRange(boxes.ToArray()); foreach (var q in boxes) _ = q.Item2; var (cam, aim) = KithModels.Sitting(KithModels.Get(10)); var v = new RenderView { CameraPos = cam, Size = new(100, 100), ViewProj = Matrix4x4.CreateLookAt(cam, aim, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(.6f, 1, .05f, 100) };
+        foreach (int no in new[] { 10, 1 }) KithRenderer.Build(KithModels.Get(no), new KithPose { Time = 1 }, Matrix4x4.Identity, v, new RenderStyle { LightDir = Vector3.UnitY, LightColor = Vector3.One, Ambient = new(.5f), Alpha = 1 }, new MeshFrame());
     }
     static void Kith() { foreach (var s in GameData.AllSpecies) { if (stop) return; try { Body.Of(s.No); } catch { } } foreach (int id in new[] { KithModels.Guide, KithModels.Rival + 1, KithModels.Pickup, KithModels.Lantern }) try { Body.Of(id); } catch { } }
 
@@ -57,7 +64,7 @@ public static class Rehearsal
     {
         string dir = Path.Combine(Path.GetTempPath(), "kithlight-rehearsal-" + Guid.NewGuid().ToString("N")); var h = new Nowhere(); var g = new KithGame(h, new Settings { AutoJoin = false, OnFoot = false }, dir, 5) { TimeSource = () => 1790000000 }; try
         {
-            void Run(int frames, float walk) { for (int i = 0; i < frames && !stop; i++) { h.PlayerPos += new Vector3(walk / 15, 0, 0); h.PlayerPos = h.PlayerPos with { Y = Nowhere.High(h.PlayerPos.X, h.PlayerPos.Z) }; if (g.Battle is not null && i % 3 == 0) h.Press = GameKey.D1; g.Update(1 / 15f); _ = g.Wilds.News(); for (int w = 0; w < 1000 && !stop && !g.Settled; w++) { Thread.Sleep(2); g.Update(0); } /* the land is laid out beside us, and without it nothing is rehearsed */ } }
+            void Run(int frames, float walk) { for (int i = 0; i < frames && !stop; i++) { h.PlayerPos += new Vector3(walk / 15, 0, 0); h.PlayerPos = h.PlayerPos with { Y = Nowhere.High(h.PlayerPos.X, h.PlayerPos.Z) }; if (g.Battle is not null && i % 3 == 0) h.Press = GameKey.D1; g.Update(1 / 15f); g.DrawWorld(); _ = g.Wilds.News(); for (int w = 0; w < 1000 && !stop && !g.Settled; w++) { Thread.Sleep(2); g.Update(0); } /* the land is laid out beside us, and without it nothing is rehearsed */ } }
             g.Enter(); for (int w = 0; w < 1000 && !stop && !g.Active; w++) { Thread.Sleep(2); g.Update(0); } if (!g.Active) return; Run(20, 0); g.Save.Started = true; g.Save.Journey.Chapters.UnionWith([0, 1, 2, 3]); g.Save.Add(KithFactory.Create(1, 12, 3)); g.Save.Add(KithFactory.Create(4, 12, 4)); g.RefreshCompanion(); g.Talk = null; Run(60, 0); Run(150, 6);
             foreach (uint z in new uint[] { 148, 397 }) { h.Territory = z; h.PlayerPos = new(100, 0, 100); Run(75, 6); } if (g.Battle is null && g.Wild.Count > 0) g.StartWild(g.Wild[0]); Run(150, 0);
         }
