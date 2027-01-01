@@ -83,6 +83,19 @@ public sealed class CameraChoice
         }
         return any;
     }
+    /// <summary>
+    /// The nearest that any plain turn (world to eye or eye to world, three rows) in these constants looks to where we look now, in radians. Some shaders hold last picture's camera whole and their own only in parts:
+    /// then what Find has found is a picture old, although it is the only one there, and this tells.
+    /// </summary>
+    public static float Turn(ReadOnlySpan<float> data, Vector3 ahead)
+    {
+        float best = 9; for (int at = 0; at + 12 <= data.Length; at += 4)
+        {
+            var d = data.Slice(at, 12); Vector3 a = new(d[0], d[1], d[2]), b = new(d[4], d[5], d[6]), c = new(d[8], d[9], d[10]); if (!(MathF.Abs(a.LengthSquared() - 1) < .002f && MathF.Abs(b.LengthSquared() - 1) < .002f && MathF.Abs(c.LengthSquared() - 1) < .002f && MathF.Abs(Vector3.Dot(a, b)) < .002f && MathF.Abs(Vector3.Dot(b, c)) < .002f && MathF.Abs(Vector3.Dot(a, c)) < .002f)) continue;
+            foreach (var look in new[] { c, new Vector3(a.Z, b.Z, c.Z) }) best = MathF.Min(best, MathF.Min(Vector3.Distance(look, ahead), Vector3.Distance(-look, ahead)));
+        }
+        return best;
+    }
     /// <summary>Whether a find is rather the picture's camera than the one we have.</summary>
     public static bool Better(float apart, in SceneCamera cam, in CameraHit than) => apart < than.Apart - 1e-4f || apart < than.Apart + 1e-4f && cam.Jitter.Length() > than.Real.Jitter.Length() + 1e-5f;
     public bool Search(ReadOnlySpan<float> data, ReadOnlySpan<SceneCamera> choices, out SceneCamera real, out DepthLaw law) { bool ok = Find(data, choices, out var h); real = h.Real; law = h.Law; return ok && Judge(h, choices); }

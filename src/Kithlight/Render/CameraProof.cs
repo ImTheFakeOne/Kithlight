@@ -12,7 +12,8 @@ public readonly record struct CameraPlace(int Stage, int Slot, int Offset, bool 
 sealed unsafe class CameraProof : IDisposable
 {
     const int Slots = 14, Piece = 1024, Passes = 12; ID3D11Buffer* copy; readonly int[] lengths = new int[Slots * 2]; readonly SceneCamera[] then = new SceneCamera[CameraChoice.Choices]; bool waiting; int age, turn, thenPass, rest, alike;
-    public readonly CameraChoice Choice = new(); public int Taken { get; private set; } public int Found { get; private set; } public DepthLaw? Law { get; private set; } public Vector2 RealJitter { get; private set; }
+    public readonly CameraChoice Choice = new(); public int Taken { get; private set; } public int Found { get; private set; } /// <summary>Looks that found only last picture's camera, beside signs of a newer one. They count for nothing.</summary>
+    public int Older { get; private set; } public DepthLaw? Law { get; private set; } public Vector2 RealJitter { get; private set; }
     /// <summary>Where the camera stands. Only believed when two looks taken while it turned agree: at rest last frame's camera looks the same.</summary>
     public CameraPlace? Place => alike >= 2 ? place : null; CameraPlace place;
     /// <summary>Nobody else watches, so go on looking now and then when all is known.</summary>
@@ -54,11 +55,13 @@ sealed unsafe class CameraProof : IDisposable
     {
         if (copy == null || !waiting || ++age < 4) return; D3D11_MAPPED_SUBRESOURCE map; var hr = c->Map((ID3D11Resource*)copy, 0, D3D11_MAP.D3D11_MAP_READ, (uint)D3D11_MAP_FLAG.D3D11_MAP_FLAG_DO_NOT_WAIT, &map);
         if (hr.FAILED) { if (hr != DXGI.DXGI_ERROR_WAS_STILL_DRAWING || age > 600) Dispose(); return; }
-        CameraHit best = default; int where = -1; try
+        CameraHit best = default; int where = -1; float newest = 9; try
         {
             if (map.pData != null) for (int i = 0; i < lengths.Length; i++) if (lengths[i] >= 16 && CameraChoice.Find(new ReadOnlySpan<float>((byte*)map.pData + i * Piece, lengths[i]), then, out var h) && (where < 0 || CameraChoice.Better(h.Apart, h.Real, best))) { best = h; where = i; }
+            if (where >= 0 && best.Apart > CameraChoice.Turning) for (int i = 0; i < lengths.Length; i++) newest = MathF.Min(newest, CameraChoice.Turn(new ReadOnlySpan<float>((byte*)map.pData + i * Piece, lengths[i]), then[0].Ahead));
         }
         finally { c->Unmap((ID3D11Resource*)copy, 0); waiting = false; }
+        if (where >= 0 && best.Apart > CameraChoice.Turning && newest < .25f * Vector3.Distance(best.Real.Ahead, then[0].Ahead)) { Older++; alike = 0; turn++; return; }
         if (where < 0) { turn++; return; } // This pass had no camera in it. Look at another one next time.
         int votes = Choice.Votes; Choice.Judge(best, then); Found++; RealJitter = best.Real.Jitter; if (best.Law.Sane) Law = best.Law; if (Choice.Votes == votes) return;
         var here = new CameraPlace(where / Slots, where % Slots, best.At * 4, best.Turned, best.AtZero, thenPass); alike = alike > 0 && place.Alike(here) ? alike + 1 : 1; place = here;
