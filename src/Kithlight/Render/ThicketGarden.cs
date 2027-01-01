@@ -15,9 +15,9 @@ sealed class ThicketGarden
     public enum Is { Idle, Busy, Done } volatile int state; public Is State { get => (Is)state; set => state = (int)value; }
     public string? Fault; public Thicket Shape = null!; public float[] Ground = []; public int Side; public Vector3 Mid; public float Low, High; public ThicketStand[] Stands = new ThicketStand[4096]; public int Count; public ThicketTile[] Tiles = [], Wide = [];
     /// <summary>From afar only this share of the plants is drawn, out of a list for the whole thicket at once.</summary>
-    public const float WideShare = .36f; const float TileSize = 4.4f, Strays = .5f;
+    public const float WideShare = .40f; const float TileSize = 4.4f, Strays = .5f;
     /// <summary>Plants to a square yalm in each layer, by kind, at the highest detail.</summary>
-    static readonly (float Cover, float Sward, float Own)[] fill = [(12, 30, 2.4f), (11, 25, 5.0f), (12, 11, 4.2f), (12, 26, 4.2f), (13, 30, 5.0f), (12, 30, 2.8f), (12, 20, 5.2f), (12, 27, 4.4f)];
+    static readonly (float Cover, float Sward, float Own)[] fill = [(12, 30, 2.4f), (11, 25, 5.0f), (12, 11, 4.2f), (12, 26, 4.2f), (13, 30, 3.8f), (12, 30, 2.8f), (12, 20, 5.2f), (12, 27, 4.4f)];
     ThicketStand[] raw = new ThicketStand[4096]; ulong[] place = new ulong[4096]; int[] index = new int[4096]; int[] head = [], next = new int[1024]; Vector2[] lamps = new Vector2[1024];
 
     public void Set(in ThicketDraw t) { Shape = t.Shape; Ground = t.Ground; Side = t.Side; Fault = null; State = Is.Busy; }

@@ -31,7 +31,7 @@ sealed unsafe class ThicketPainter : IDisposable
         new(.62f, 1.00f, new(.115f, .125f, .060f), new(.52f, .44f, .24f), 0, new(1, .60f, .22f, .30f), .84f, .17f, new(1, .80f, .44f, .016f), .8f, .14f, true, .9f, .30f), // lantern grass: seeds that drift up like sparks
         new(.78f, .70f, new(.110f, .120f, .085f), new(.56f, .50f, .34f), 0, new(.46f, .86f, .78f, .20f), .50f, .09f, new(.94f, .90f, .82f, .018f), .6f, .10f, false, .7f, .60f), // reeds: silk off the plumes
         new(.56f, .60f, new(.060f, .085f, .060f), new(.36f, .31f, .17f), 0, new(.38f, .88f, .70f, .34f), .50f, .12f, new(.56f, 1, .80f, .014f), .8f, .20f, true, .55f, .35f), // glowing fern: spores
-        new(.56f, .45f, new(.115f, .080f, .060f), new(.46f, .33f, .20f), .25f, new(1, .42f, .14f, .30f), .62f, .15f, new(1, .56f, .20f, .013f), .9f, .24f, true, 1.1f, .25f), // ember brush: sparks
+        new(.56f, .45f, new(.115f, .080f, .060f), new(.46f, .33f, .20f), .25f, new(1, .42f, .14f, .26f), .62f, .10f, new(1, .56f, .20f, .013f), .9f, .24f, true, 1.1f, .25f), // ember brush: sparks
         new(.44f, .60f, new(.310f, .350f, .350f), new(.58f, .57f, .50f), 1, new(.62f, .82f, 1, .28f), .50f, .10f, new(.90f, .95f, 1, .014f), .8f, .20f, false, .5f, .45f), // frost bloom: rime
         new(.50f, .40f, new(.130f, .110f, .125f), new(.48f, .42f, .36f), .2f, new(.66f, .50f, .94f, .32f), .36f, .13f, new(.84f, .76f, 1, .013f), .8f, .14f, true, .4f, .20f), // crystal scrub: glints
         new(.50f, .75f, new(.070f, .095f, .060f), new(.42f, .39f, .24f), 0, new(.66f, .66f, 1, .30f), .66f, .10f, new(.86f, .90f, 1, .70f), .10f, .36f, false, .35f, .50f), // mist bells: mist
@@ -121,9 +121,11 @@ sealed unsafe class ThicketPainter : IDisposable
     // --- Every frame ---
     // These two stand in the shader as well, under the same names: change both.
     /// <summary>How many of the plants are left where a yalm covers this many pixels.</summary>
-    static float Keep(float px) => Math.Clamp(MathF.Pow(MathF.Min(1, px / 300), .75f), .08f, 1);
+    static float Keep(float px) => Math.Clamp(MathF.Sqrt(MathF.Min(1, px / 230)), .16f, 1);
     /// <summary>Which level of detail a plant has where a yalm covers this many pixels, and behind the point how far it has turned into the next.</summary>
-    static float Level(float px) => Math.Clamp(MathF.Log2(270 / px) * .85f, 0, 3.99f);
+    static float Level(float px) => Math.Clamp(MathF.Log2(400 / px) * .85f, 0, 3.99f);
+    /// <summary>The size at which the first plants come to this level.</summary>
+    static float Start(int level) => 400 * MathF.Exp2(-(level - .13f) / .85f);
     /// <summary>Everybody leaves a track that stands up again after a while.</summary>
     void Tread(WorldFrame f)
     {
@@ -156,9 +158,10 @@ sealed unsafe class ThicketPainter : IDisposable
                 bool wide = Keep(scale / near) * how.Dense * 1.16f < ThicketGarden.WideShare; float share = wide ? 1 / ThicketGarden.WideShare : 1; var tiles = wide ? p.Wide : p.Tiles; for (int i = 0; i < tiles.Length; i++)
                 {
                     ref var q = ref tiles[i]; var mid = at + q.Mid; Vector2 ta = new(9), tb = new(-9); L.Bound(mid, q.R, ref ta, ref tb); if (!(tb.X > -1 && tb.Y > -1 && ta.X < 1 && ta.Y < 1)) continue; float d = mid.Length(), d0 = MathF.Max(.1f, d - q.R), px = scale / d0; if (d0 > how.Far || q.Layer == 0 && px < 34) continue;
-                    int n = Math.Min(q.N, (int)(q.N * MathF.Min(1, MathF.Min(Keep(px) * how.Dense * 1.16f, t.Alpha * 1.3f) * share)) + 1 + (wide ? q.N / 24 : 0)); lo = Vector2.Min(lo, ta); hi = Vector2.Max(hi, tb); int l0 = (int)MathF.Max(0, Level(px) - .13f), l1 = (int)MathF.Min(3, Level(scale / (d + q.R)) + .13f); Plants += n;
+                    int Many(float px, in ThicketTile q, float alpha) => Math.Min(q.N, (int)(q.N * MathF.Min(1, MathF.Min(Keep(px) * how.Dense * 1.16f, alpha * 1.3f) * share)) + 1 + (wide ? q.N / 24 : 0)); int n = Many(px, q, t.Alpha); lo = Vector2.Min(lo, ta); hi = Vector2.Max(hi, tb); int l0 = (int)MathF.Max(0, Level(px) - .13f), l1 = (int)MathF.Min(3, Level(scale / (d + q.R)) + .13f); Plants += n;
                     for (int l = l0; l <= l1; l++)
                     {
+                        if (l > l0) n = Math.Min(n, Many(Start(l), q, t.Alpha)); // who is drawn this coarsely is at least so far away
                         if (drawn == order.Length) { int more = drawn * 2; Array.Resize(ref order, more); Array.Resize(ref calls, more); Array.Resize(ref keys, more); }
                         int piece = ThicketShapes.At((int)shape.Kind, q.Layer, l); if (pieces[piece].Count == 0) continue; keys[drawn] = d0 + l * .01f; calls[drawn] = new() { Slot = slot, At = q.At, N = n, Piece = piece, Glows = l == l0 && q.Layer == 2 }; order[drawn] = drawn; drawn++; Triangles += pieces[piece].Count / 3 * (long)n;
                     }
