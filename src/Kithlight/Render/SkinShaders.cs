@@ -12,9 +12,9 @@ static partial class SkinShaders
     struct Look { float3 Dif, Spec; };
 
     //                                  rough  shine  wrap  through
-    static const float4 TabA[21] = { float4(.70, .030, .25, .05), float4(.55, .035, .35, .25), float4(.22, .050, .30, .25), float4(.72, .030, .40, .10), float4(.78, .030, .50, .15), float4(.60, .035, .40, .12), float4(.43, .045, .12, .00),
-        float4(.36, .050, .15, .00), float4(.88, .028, .10, .00), float4(.90, .025, .12, .00), float4(.95, .020, .45, .15), float4(.38, .045, .25, .12), float4(.30, .550, .05, .00), float4(.10, .070, .55, .55),
-        float4(.85, .030, .30, .12), float4(.42, .040, .45, .45), float4(.80, .030, .20, .00), float4(.50, .040, .30, .60), float4(.06, .040, .20, .00), float4(.60, .030, .45, .70), float4(.74, .030, .12, .00) };
+    static const float4 TabA[21] = { float4(.70, .030, .25, .05), float4(.60, .028, .35, .25), float4(.33, .038, .30, .25), float4(.76, .024, .40, .10), float4(.80, .024, .50, .15), float4(.66, .026, .40, .12), float4(.52, .034, .12, .00),
+        float4(.47, .036, .15, .00), float4(.90, .020, .10, .00), float4(.92, .018, .12, .00), float4(.95, .016, .45, .15), float4(.47, .034, .25, .12), float4(.38, .550, .05, .00), float4(.10, .070, .55, .55),
+        float4(.88, .022, .30, .12), float4(.52, .030, .45, .45), float4(.84, .024, .20, .00), float4(.60, .026, .30, .60), float4(.06, .040, .20, .00), float4(.66, .024, .45, .70), float4(.80, .022, .12, .00) };
     //                                  bump   tone   sheen  grain: how many tiles of noise to a yalm
     static const float4 TabB[21] = { float4(.0, .10, .00, 4.), float4(.35, .18, .05, 6.), float4(.30, .20, .05, 5.), float4(.62, .50, .30, 9.), float4(.95, .60, .45, 6.), float4(.80, .42, .22, 5.), float4(.13, .34, .05, 3.4),
         float4(.95, .40, .05, 3.2), float4(1.1, .60, .00, 2.4), float4(1.5, .70, .00, 2.6), float4(1.2, .70, .50, 4.5), float4(.60, .42, .02, 3.5), float4(.22, .22, .00, 5.), float4(.35, .30, .10, 1.6),
@@ -53,9 +53,12 @@ static partial class SkinShaders
     float3 Sky() { float3 a = Amb.rgb * Amb.rgb; float g = dot(a, float3(.3, .55, .15)); return lerp(a, float3(g, g, g), .42); }
     float3 SkyAt(float3 d, float rough) { float3 a = Sky(); float3 sun = SunC.rgb * SunC.rgb; float up = smoothstep(-.10 - rough * .7, .12 + rough * .8, d.y), brim = saturate(1.0 - abs(d.y - .08) / (.22 + rough * .5)); float3 land = a * float3(.34, .34, .20) + sun * float3(.055, .055, .025), sky = a * float3(.92, 1.06, 1.30) + sun * .07; return lerp(land, sky, up) + (a * .30 + sun * .09) * (brim * (1.0 - rough * .6)); }
 
+    // FFXIV's own stuffs seldom pass a saturation of .6. Ours keep their hue and brightness, and only what goes beyond gives way a little. C is linear.
+    float3 Worldly(float3 c) { float top = max(c.x, max(c.y, c.z)), least = min(c.x, min(c.y, c.z)), sat = 1.0 - sqrt(saturate(least / max(top, .0001))); float over = saturate((sat - .45) / .55), g = dot(c, float3(.30, .59, .11)); return lerp(c, float3(g, g, g), over * .24); }
+
     Look LitBy(uint s, Surf x)
     {
-        Look o; float4 a = TabA[s], b = TabB[s]; float3 N = x.N, T = x.T, V = x.V, C = x.C * x.C; bool fur = s == 3u || s == 4u; float rough = saturate(a.x - x.Gloss * .45), shine = a.y * (1.0 + saturate(x.Gloss) * .6), low = lerp(.80, 1.0, smoothstep(-.02, .40, x.High));
+        Look o; float4 a = TabA[s], b = TabB[s]; float3 N = x.N, T = x.T, V = x.V, C = Worldly(x.C * x.C); bool fur = s == 3u || s == 4u; float rough = saturate(a.x - x.Gloss * .45), shine = a.y * (1.0 + saturate(x.Gloss) * .6), low = lerp(.80, 1.0, smoothstep(-.02, .40, x.High));
         // The fine shape of it, which dies away when it is smaller than a pixel.
         float3 h, B = cross(N, T); float often = b.w; if (s == 5u || s == 7u) often = x.Hair > .002 ? 1.0 / (x.Hair * 2.0) : b.w * clamp(x.Small * 1.25, .7, 2.8); // scales and small feathers: as large as the sculptor says, or else as the kith is
         float near = saturate(1.5 - x.Foot * often * 22.0), e = max(x.Foot * .8, .0012 + .004 / often); h = float3(.5, 0, .5);
@@ -82,13 +85,13 @@ static partial class SkinShaders
             float4 n1 = Noise(x.R, 2.7, x.Foot), n2 = Noise(x.R + x.Tr * .05, 8.5, x.Foot); float dust = saturate(n1.r * 1.7 - .45), pore = saturate((.42 - n2.b) * 3.0) * saturate(1.3 - x.Foot * 260.0); rough = saturate(rough + (dust - .38) * (.40 - .22 * a.w) + (n2.g - .5) * .14 + pore * .22 + saturate(h.y) * .3 + saturate(N.y - .55) * .16); float keep = (1.0 - pore * .55) * (1.0 - .45 * dust * saturate(.3 + N.y)) * (1.0 - .6 * saturate(h.y)); o.Dif *= 1.0 + (dust - .4) * .16 * saturate(b.y * 3.0); shine *= keep;
             rough = saturate(rough + saturate(x.Foot * 42.0 - .12) * .20); // from afar all the small unevenness adds up to a duller shine
             float r2 = max(rough * rough, .012), n = 2.0 / (r2 * r2) - 2.0, nh = saturate(dot(N, H)); float3 f0 = s == 12u ? C * 1.25 : float3(shine, shine, shine); float3 F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0); o.Spec = sun * F * min((n + 2.0) * .125 * pow(nh, n), 14.0) * (saturate(nl) * cave);
-            float3 R = N * (2.0 * dot(N, V)) - V; float smoother = 1.0 - rough; float3 E = f0 + (max(float3(smoother, smoother, smoother) * .75, f0) - f0) * fres; o.Spec += SkyAt(R, rough) * E * (ao * ao * keep * (s == 12u ? 1.5 : 2.1)); if (s == 12u) o.Dif *= .30;
+            float3 R = N * (2.0 * dot(N, V)) - V; float smoother = 1.0 - rough; float3 E = f0 + (max(float3(smoother, smoother, smoother) * .75, f0) - f0) * fres; o.Spec += SkyAt(R, rough) * E * (ao * ao * keep * (s == 12u ? 1.4 : 1.8)); if (s == 12u) o.Dif *= .30;
             if (s == 6u) { o.Dif *= 1.0 - .22 * fres; float3 hue = .5 + .5 * cos(float3(0, 2.1, 4.2) + nv * 5.0 + h.z * 2.0); o.Spec += SkyAt(R, .4) * hue * (.030 * (1.0 - nv) * ao); } // the faint bloom on a beetle's back
             if (s == 13u) { // ice: bright where it is thin, deep where it is thick, and something glints inside
                 float3 in_ = normalize(V * -.7 - N * .5); float g = Noise(x.R + x.Nr * -.03 + x.Tr * (dot(in_, T) * .05), 3.0, x.Foot).a; float thin = pow(1.0 - nv, 2.0); o.Dif = C * light * (.45 + .55 * thin) + C * (sky + sun * .35 * x.Lit) * (.35 * thin + .30 * smoothstep(.35, .0, g) * ao); }
         }
         // Down, cloth and moss catch light on all the ends that stand up along the edge.
-        float fuzz = b.z * pow(1.0 - nv, 2.6); o.Spec += lerp(C, float3(1, 1, 1), .10) * (sky * (.5 + .5 * N.y) * ao + sun * (saturate(nl * .7 + .45) * cave * .55)) * (fuzz * 1.5);
+        float fuzz = b.z * pow(1.0 - nv, 2.6); o.Spec += lerp(C, float3(1, 1, 1), .10) * (sky * (.5 + .5 * N.y) * ao + sun * (saturate(nl * .7 + .45) * cave * .55)) * (fuzz * 1.25);
         return o;
     }
     Look EyeLook(Surf x)
