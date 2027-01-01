@@ -5,13 +5,20 @@ using Spot = Kithlight.Game.Spot;
 //   SHOT='battle.*3440.*1.0' dotnet run ...    saves the matching pictures to tests/out/ui_*.png  (names look like battle_3440x1440_1.0)
 //   ONLY=press, ONLY=cost or ONLY='battle|duel' runs just that part
 //   FONT=/path/to.ttf                          tries another typeface (the default is a wide one, so it is the hard case)
+// Every screen is checked in two kinds of lettering: the plain one, and stand-ins with the build of FFXIV's own (see Made). FACE=plain or FACE=made runs just one.
 unsafe
 {
     string outDir = Path.GetFullPath("../out"); Directory.CreateDirectory(outDir); int fail = 0, checks = 0; string shotEnv = Environment.GetEnvironmentVariable("SHOT") ?? "^$", only = Environment.GetEnvironmentVariable("ONLY") ?? ""; var shot = new Regex(shotEnv); var seen = new HashSet<string>();
     void Fail(string where, string what) { fail++; if (seen.Add(where.Split('_')[0] + what) && seen.Count < 90) Console.WriteLine($"FAIL {where}: {what}"); }
     void Check(string where, bool ok, string what) { checks++; if (!ok) Fail(where, what); }
     ImGui.CreateContext(); var io = ImGui.GetIO(); io.IniFilename = null; io.DisplaySize = new(1920, 1080); io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset; string ttf = Environment.GetEnvironmentVariable("FONT") ?? "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-    var fonts = new[] { io.Fonts.AddFontFromFileTTF(ttf, 20), io.Fonts.AddFontFromFileTTF(ttf, 32), io.Fonts.AddFontFromFileTTF(ttf, 54) }; io.Fonts.Build(); byte* p0 = null; int tw0 = 0, th0 = 0; io.Fonts.GetTexDataAsRGBA32(0, &p0, &tw0, &th0); int tw = tw0, th = th0; var px = new Span<byte>(p0, tw * th * 4).ToArray();
+    var fonts = new[] { io.Fonts.AddFontFromFileTTF(ttf, 20), io.Fonts.AddFontFromFileTTF(ttf, 32), io.Fonts.AddFontFromFileTTF(ttf, 54) };
+    // FFXIV's own fonts can't be here. These free ones are as large for their size, as narrow or as wide as such fonts are, and know only plain letters where those do.
+    // The widths are our guess: text a little narrower than the plain one, figures very wide, titles narrow, grand names with serifs.
+    string[] standIns = ["truetype/fira/FiraSans-Regular.ttf", "truetype/dejavu/DejaVuSans.ttf", "opentype/liberation/LiberationSansNarrow-Bold.ttf", "truetype/cardo/Cardo-Regular.ttf"]; var ascii = new ushort[] { 32, 126, 0 }; var made = new List<ImFontPtr[]>(); var held = System.Runtime.InteropServices.GCHandle.Alloc(ascii, System.Runtime.InteropServices.GCHandleType.Pinned);
+    for (int l = 0; l < 4; l++) { string file = Found(standIns[l]) ?? ttf; float line = l switch { 0 => 1.2f, 1 => 1.164f, 2 => 1.15f, _ => 1.35f }; made.Add([.. Theme.Cuts[l].Select(px => l == 0 ? io.Fonts.AddFontFromFileTTF(file, px * line) : io.Fonts.AddFontFromFileTTF(file, px * line, null, (ushort*)held.AddrOfPinnedObject()))]); }
+    static string? Found(string tail) { string name = Path.GetFileName(tail); return Directory.Exists("/usr/share/fonts") ? Directory.EnumerateFiles("/usr/share/fonts", name, SearchOption.AllDirectories).FirstOrDefault() : null; }
+    io.Fonts.Build(); for (int l = 0; l < 4; l++) for (int i = 0; i < made[l].Length; i++) { made[l][i].Handle->FontSize = Theme.Cuts[l][i]; /* their size is that of the letters, not of the line */ if (l == 1) { var f = made[l][i].Handle; for (int k = 0; k < f->Glyphs.Size; k++) { f->Glyphs.Data[k].AdvanceX *= 1.12f; f->Glyphs.Data[k].X1 *= 1.12f; f->Glyphs.Data[k].X0 *= 1.12f; } made[l][i].BuildLookupTable(); } } bool madeUp = false; byte* p0 = null; int tw0 = 0, th0 = 0; io.Fonts.GetTexDataAsRGBA32(0, &p0, &tw0, &th0); int tw = tw0, th = th0; var px = new Span<byte>(p0, tw * th * 4).ToArray();
     Vector4 Tex(Vector2 u) { float x = Math.Clamp(u.X * tw - .5f, 0, tw - 1.01f), y = Math.Clamp(u.Y * th - .5f, 0, th - 1.01f); int x0 = (int)x, y0 = (int)y; float fx = x - x0, fy = y - y0; float A(int i, int j) => px[((y0 + j) * tw + x0 + i) * 4 + 3] / 255f; return new(1, 1, 1, (A(0, 0) * (1 - fx) + A(1, 0) * fx) * (1 - fy) + (A(0, 1) * (1 - fx) + A(1, 1) * fx) * fy); }
 
     FakeHost h = null!; KithGame g = null!; long now = 1790000000; string name = ""; UiTrace trace = null!;
@@ -23,7 +30,7 @@ unsafe
 
     void Fresh(Vector2 size, float scale)
     {
-        g?.Dispose(); io.DisplaySize = size; Point(new(-9, -9)); h = new FakeHost { Size = size, Fonts = fonts, Territory = 148, PlayerPos = new(10, FakeHost.H(10, 10), 10) }; g = new KithGame(h, new Settings { AutoJoin = false, UiScale = scale, BoldKith = false }, Directory.CreateTempSubdirectory().FullName, 1) { TimeSource = () => now }; g.Hud.Ui.Trace = trace = new UiTrace(); g.Enter();
+        g?.Dispose(); io.DisplaySize = size; Point(new(-9, -9)); h = new FakeHost { Size = size, Fonts = fonts, Cut = madeUp ? (l, px) => { var c = Theme.Cuts[(int)l]; int i = Array.IndexOf(c, px); return made[(int)l][i < 0 ? Theme.Cut(l, px) : i]; } : null, Territory = 148, PlayerPos = new(10, FakeHost.H(10, 10), 10) }; g = new KithGame(h, new Settings { AutoJoin = false, UiScale = scale, BoldKith = false }, Directory.CreateTempSubdirectory().FullName, 1) { TimeSource = () => now }; g.Hud.Ui.Trace = trace = new UiTrace(); g.Enter();
     }
     string[] longNames = ["Wigglesworth III", "Mmmmmmmmwmwmwmwm", "Grand Old Thimble", "Snowdrop of Dawn", "Bartholomew Jnr.", "Quartermaster Po"];
     void Travel(int team = 6, bool longName = false, int level = 12)
@@ -171,6 +178,7 @@ unsafe
         ("bagshop", () => { Travel(); h.City = true; h.Aetheryte = h.PlayerPos + new Vector3(3, 0, 3); Run(1); Bag(Page.Shop); }),
         ("bagitems", () => { Travel(); Bag(Page.Shop); LotsOfToasts(); Run(.3f); }),
         ("bagsettings", () => { Travel(); Bag(Page.Settings); if (Hot("Interface size") is { } m) { Point(m.Mid); Frame(); Frame(); io.AddMouseButtonEvent(0, true); Frame(); for (int i = 0; i < 12; i++) { Point(m.Mid + new Vector2(i * 9, 0)); Frame(); } } }),
+        ("bagmeadow", () => { Travel(); h.Drawing = "Drawing inside FFXIV's frame"; h.Card = 12.6; g.Cfg.InWorld = false; Bag(Page.Settings); Check(name, trace.Items.Any(i => i.Kind == "text" && i.Name.EndsWith("Graphics card: 12.6 ms")), "the card's time is shown"); }),
         ("trade", () => { Travel(6, true); Den(40); g.Trade = new TradeState { With = other, Mine = g.Save.Team[2], Theirs = KithFactory.Create(23, 100, 3, true), TheyReady = true }; g.Trade.Theirs.Nickname = "Mmmmmmmmwmwmwmwm"; Bag(Page.Trade); }),
         ("tradeempty", () => { Travel(); g.Trade = new TradeState { With = other }; Bag(Page.Trade); }),
     ];
@@ -197,15 +205,18 @@ unsafe
     void Picture()
     {
         var dd = ImGui.GetDrawData(); var r = new Raster((int)h.Size.X, (int)h.Size.Y); int hz = r.H * 45 / 100; r.Fill((x, y) => y < hz ? Vector3.Lerp(new(.55f, .76f, .96f), new(.93f, .96f, 1), y / (float)hz) : Vector3.Lerp(new(.97f, .98f, 1), new(.80f, .86f, .93f), (y - hz) / (float)(r.H - hz)) - new Vector3((x / 60 + y / 60) % 2 * .02f)); // glaring sky over snow: the hardest place to read words
+        // You. Kith are cut away where a character stands in front of them, so without somebody in the gap it looks as if a white ball hid them.
+        foreach (var b in h.Bodies) if (g.Stage.Project(b.A, out var p0a) && g.Stage.Project(b.B, out var p1a) && g.Stage.Project(b.A + new Vector3(0, 1, 0), out var upA)) { float unit = Vector2.Distance(p0a, upA); for (int k = 0; k <= 10; k++) { var at = Vector2.Lerp(p0a, p1a, k / 10f); float rad = unit * (b.Ra + (b.Rb - b.Ra) * k / 10f); for (int q = 0; q < 20; q++) { float t0 = q * MathF.Tau / 20, t1 = t0 + MathF.Tau / 20; uint grey = 0xFF6E6660; r.Tri(at, at + new Vector2(MathF.Cos(t0), MathF.Sin(t0)) * rad, at + new Vector2(MathF.Cos(t1), MathF.Sin(t1)) * rad, grey, grey, grey); } } }
         for (int n = 0; n < dd.CmdListsCount; n++) { var l = new ImDrawListPtr(dd.CmdLists[n]); for (int c = 0; c < l.CmdBuffer.Size; c++) { var cmd = l.CmdBuffer[c]; for (uint i = 0; i < cmd.ElemCount; i += 3) { var p = l.VtxBuffer[(int)(cmd.VtxOffset + l.IdxBuffer[(int)(cmd.IdxOffset + i)])]; var q = l.VtxBuffer[(int)(cmd.VtxOffset + l.IdxBuffer[(int)(cmd.IdxOffset + i + 1)])]; var s = l.VtxBuffer[(int)(cmd.VtxOffset + l.IdxBuffer[(int)(cmd.IdxOffset + i + 2)])]; bool flat = p.Uv == q.Uv && q.Uv == s.Uv; r.Tri(p.Pos, q.Pos, s.Pos, p.Col, q.Col, s.Col, p.Uv, q.Uv, s.Uv, flat ? null : Tex, cmd.ClipRect); } } }
         r.Save(Path.Combine(outDir, $"ui_{name}.png"));
     }
 
-    foreach (var size in new Vector2[] { new(3440, 1440), new(1920, 1080), new(2560, 1440), new(1280, 800) }) foreach (float scale in new[] { 1f, .8f, 1.3f }) foreach (var (n, set) in states)
+    foreach (var size in new Vector2[] { new(3440, 1440), new(1920, 1080), new(2560, 1440), new(1280, 800) }) foreach (float scale in new[] { 1f, .8f, 1.3f }) foreach (bool second in new[] { false, true }) foreach (var (n, set) in states)
     {
-        if (only != "" && !Regex.IsMatch(n, only)) continue; name = $"{n}_{size.X:0}x{size.Y:0}_{scale:0.0}"; try { Fresh(size, scale); set(); Inspect(); if (Regex.IsMatch(n, "^(battle|battlehover|battlesecond|battleaim|battleteam|battleteamup|duel)$")) Owned(); if (shot.IsMatch(name)) Picture(); } catch (Exception e) { Fail(name, e.GetType().Name + " " + e.Message + e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("Kithlight") || l.Contains("Program"))); } io.AddMouseButtonEvent(0, false); if (ImGui.GetCurrentContext().IsNull) return 1;
+        if (only != "" && !Regex.IsMatch(n, only) || Environment.GetEnvironmentVariable("FACE") is { Length: > 0 } face && face != (second ? "made" : "plain")) continue; madeUp = second; name = $"{n}_{size.X:0}x{size.Y:0}_{scale:0.0}{(second ? "_made" : "")}"; try { Fresh(size, scale); set(); Inspect(); if (Regex.IsMatch(n, "^(battle|battlehover|battlesecond|battleaim|battleteam|battleteamup|duel)$")) Owned(); if (shot.IsMatch(name)) Picture(); } catch (Exception e) { Fail(name, e.GetType().Name + " " + e.Message + e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("Kithlight") || l.Contains("Program"))); } io.AddMouseButtonEvent(0, false); if (ImGui.GetCurrentContext().IsNull) return 1;
     }
 
+    madeUp = false;
     // --- What happens when you press things ---
     bool Whole(Box b, string what, Action reset, Func<bool> did)
     {
@@ -225,6 +236,8 @@ unsafe
 
         ClickAt(Hot("Satchel")!.Value.Mid); Run(.5f); Check(name, g.Satchel.Open, "the satchel key opens it"); ClickAt(Hot("Rename")!.Value.Mid); Run(.2f); foreach (var c in "Pip") io.AddInputCharacter(c); Frame(); io.AddKeyEvent(ImGuiKey.Enter, true); Frame(); io.AddKeyEvent(ImGuiKey.Enter, false); Frame(); Check(name, g.Save.Team[0].Nickname == "Pip", $"Enter saves a new name, got [{g.Save.Team[0].Nickname}]"); ClickAt(Hot("Rename")!.Value.Mid); g.Satchel.Back(); Frame(); Check(name, g.Satchel.Open && !trace.Items.Any(i => i.Name == "Save"), "back leaves naming first"); g.Satchel.Back(); Check(name, !g.Satchel.Open, "and then closes the satchel"); Run(.6f);
         Bag(Page.Settings); ClickAt(Hot("Leave Kithlight")!.Value.Mid); Check(name, g.Active, "one press doesn't leave the game"); var sl = Hot("Interface size")!.Value; float before = g.Cfg.UiScale; Point(sl.Mid); Frame(); Frame(); io.AddMouseButtonEvent(0, true); Frame(); Point(new(sl.Max.X + 400, sl.Mid.Y)); Frame(); Frame(); Check(name, g.Cfg.UiScale == before && Hot("Interface size") == sl, "the size slider holds still under the hand"); io.AddMouseButtonEvent(0, false); Frame(); Frame(); Check(name, g.Cfg.UiScale == 1.3f, "and applies when let go"); g.Cfg.UiScale = scale; Frame(); Frame();
+        Bag(Page.Settings); foreach (var (t, on, far) in new[] { ("Off", false, 1), ("Far", true, 2), ("Short", true, 0) }) { ClickAt(Hot(t)!.Value.Mid); Check(name, g.Cfg.Meadow == on && g.Cfg.MeadowFar == far, $"the meadow's setting: {t}"); }
+        int asked = h.CardAsked; Run(.2f); Check(name, h.CardAsked > asked, "the card is asked while the page is open"); Bag(Page.Team); asked = h.CardAsked; Run(.2f); Check(name, h.CardAsked == asked, "and not on any other page");
         Bag(Page.Settings); g.Invitation = (1, other, InviteKind.Duel); Run(.3f); bool mute = g.Cfg.MuteGameMusic; var ask = Hot("invitation")!.Value; foreach (var t in new[] { new Vector2(.03f, .1f), new(.97f, .1f), new(.5f, .1f) }) ClickAt(ask.Min + (ask.Max - ask.Min) * t); Check(name, g.Satchel.Open && g.Invitation is not null && g.Cfg.MuteGameMusic == mute && g.Satchel.Page == Page.Settings, "a press on an invitation doesn't reach the page beneath"); ClickAt(Hot("Not now")!.Value.Mid); Check(name, g.Invitation is null, "an invitation can be answered over the satchel"); g.Satchel.Close(); Run(.6f);
         g.Trade = new TradeState { With = other }; Bag(Page.Trade); g.Satchel.Close(); g.Trade = null; Run(.6f); Check(name, !g.Satchel.Open && g.Satchel.Page != Page.Trade, "closing a trade closes the satchel for good");
         Told(); Learning("x19"); var keep = Hot("forget 1")!.Value; Bag(Page.Team); ClickAt(keep.Mid); Check(name, g.Learning.Count == 1, "an open satchel shields what lies beneath it"); g.Satchel.Open = true; g.Satchel.Close(); Run(.6f); ClickAt(Hot("forget 1")!.Value.Mid); Check(name, g.Learning.Count == 0 && g.Save.Team[0].Moves[0] == "x19", "a press swaps the move");

@@ -20,11 +20,11 @@
     "Changelog": "- Switching Kithlight on and walking into a new zone no longer freeze the game for a moment.\n- Where kith stand close together, the ground under them no longer goes nearly black, and their shadows no longer darken the shade of trees and walls.\n- Kith and thickets took a step towards FFXIV's own look: greens are olive instead of lime, and shells, scales and leaves shine less.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot1.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot2.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot3.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot4.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot5.png"
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot1.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot2.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot3.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot4.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot5.png"
     ],
     "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.7.1/Kithlight.zip",
     "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.7.1/Kithlight.zip",

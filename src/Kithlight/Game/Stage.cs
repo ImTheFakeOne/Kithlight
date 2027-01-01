@@ -252,11 +252,13 @@ public sealed partial class Stage(IGameHost host)
     public readonly List<(Actor A, uint Col, float Alpha)> Rings = new();
     void Ring(ImDrawListPtr dl, Actor a, uint col, float alpha)
     {
-        const int N = 40; var c = a.Pos + a.Lean; c.Y = a.GroundY + .04f; float r = a.Radius * 1.05f + .22f; if (!Project(c, out var m)) return; Span<Vector2> p = stackalloc Vector2[N], q = stackalloc Vector2[N]; Span<bool> cut = stackalloc bool[N]; float px = Vector2.Distance(m, Project(c + new Vector3(0, 1, 0), out var top) ? top : m), far = Vector3.DistanceSquared(c, view.CameraPos);
-        for (int i = 0; i < N; i++) { float t = i * MathF.Tau / N; var d = new Vector3(MathF.Sin(t), 0, MathF.Cos(t)); if (!Project(c + d * r, out p[i]) || !Project(c + d * (r + .09f), out q[i])) return; }
+        const int N = 40; var c = a.Pos + a.Lean; c.Y = a.GroundY + .04f; float r = a.Radius * 1.05f + .22f; if (!Project(c, out var m)) return; Span<Vector2> p = stackalloc Vector2[N], q = stackalloc Vector2[N], inner = stackalloc Vector2[N], outer = stackalloc Vector2[N]; Span<bool> cut = stackalloc bool[N]; float px = Vector2.Distance(m, Project(c + new Vector3(0, 1, 0), out var top) ? top : m), far = Vector3.DistanceSquared(c, view.CameraPos);
+        for (int i = 0; i < N; i++) { float t = i * MathF.Tau / N; var d = new Vector3(MathF.Sin(t), 0, MathF.Cos(t)); if (!Project(c + d * r, out p[i]) || !Project(c + d * (r + .025f), out q[i]) || !Project(c + d * (r - .09f), out inner[i]) || !Project(c + d * (r + .115f), out outer[i])) return; }
         // People stand in front of the light on the ground, not under it
         foreach (var l in host.Bodies) { if (Vector3.DistanceSquared(l.A, c) > 36 || Vector3.DistanceSquared(l.A with { Y = c.Y }, view.CameraPos) > far + r * r * 4 || !Project(l.A, out var u) || !Project(l.B, out var w)) continue; var e = w - u; float w2 = MathF.Max(1, e.LengthSquared()), thick = px * MathF.Max(l.Ra, l.Rb) * 1.15f; for (int i = 0; i < N; i++) { float t = Math.Clamp(Vector2.Dot(q[i] - u, e) / w2, 0, 1); if (Vector2.DistanceSquared(q[i], u + e * t) < thick * thick && Vector3.DistanceSquared(l.A with { Y = c.Y }, view.CameraPos) < Vector3.DistanceSquared(c + new Vector3(MathF.Sin(i * MathF.Tau / N), 0, MathF.Cos(i * MathF.Tau / N)) * r, view.CameraPos) + .1f) cut[i] = true; } }
-        uint line = Ui.C(col, alpha * a.Fade); for (int i = 0; i < N; i++) { int j = (i + 1) % N; if (cut[i] || cut[j]) continue; dl.AddTriangleFilled(p[i], q[i], q[j], line); dl.AddTriangleFilled(p[i], q[j], p[j], line); }
+        // A thin line in the middle that melts away to both sides.
+        uint line = Ui.C(col, alpha * a.Fade * .7f), none = Ui.C(col, 0); var uv = ImGui.GetFontTexUvWhitePixel(); void Band(Vector2 a0, Vector2 a1, Vector2 b0, Vector2 b1, uint ca, uint cb) { dl.PrimReserve(6, 4); uint at = dl.VtxCurrentIdx; dl.PrimWriteVtx(a0, uv, ca); dl.PrimWriteVtx(a1, uv, ca); dl.PrimWriteVtx(b0, uv, cb); dl.PrimWriteVtx(b1, uv, cb); dl.PrimWriteIdx((ushort)at); dl.PrimWriteIdx((ushort)(at + 1)); dl.PrimWriteIdx((ushort)(at + 3)); dl.PrimWriteIdx((ushort)at); dl.PrimWriteIdx((ushort)(at + 3)); dl.PrimWriteIdx((ushort)(at + 2)); }
+        for (int i = 0; i < N; i++) { int j = (i + 1) % N; if (cut[i] || cut[j]) continue; Band(inner[i], inner[j], p[i], p[j], none, line); Band(p[i], p[j], q[i], q[j], line, line); Band(q[i], q[j], outer[i], outer[j], line, none); }
     }
 
     public void Burst(Vector3 p, uint col, int n, float speed, float size = .06f, float life = .7f, int kind = 0, float gravity = 3)
@@ -329,6 +331,8 @@ public sealed partial class Stage(IGameHost host)
 
     /// <summary>How many corners the last Draw painted with ImGui. None, while the real renderer works.</summary>
     public int Inked { get; private set; } const int MostPainted = 16;
+    /// <summary>Only the land, without anybody of ours: FFXIV has the player fight, talk or work, and the meadow must not blink out for that.</summary>
+    public void DrawLand(float dt, List<Vector4> walkers) { if (host.World is not { Working: true } layer) return; Time += dt; var v = view = host.View; var f = layer.Begin(); f.ViewProj = v.ViewProj; f.Eye = v.CameraPos; f.Time = (float)(Time % 3600); f.Light = host.Light; f.Walkers.AddRange(walkers); layer.Submit(f); }
     public void Draw(IEnumerable<Actor> everyone)
     {
         var actors = Listed(everyone); var v = view = host.View; order.Clear(); foreach (var a in actors) if (a.Alpha * a.Fade > .02f) { a.Far = Vector3.Distance(a.Pos, v.CameraPos); if (a.Far >= Farthest) continue; a.Shown = a.Alpha * a.Fade * Math.Clamp((Farthest - a.Far) / 20, 0, 1); order.Add(a); }

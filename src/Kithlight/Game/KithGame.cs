@@ -16,7 +16,8 @@ public sealed class KithGame : IDisposable
     /// <summary>The story: its people, its quests and what it opens.</summary>
     public readonly Tale Tale;
     /// <summary>Thickets, areas, hubs and checkpoints.</summary>
-    public readonly Wilds Wilds;
+    public readonly Wilds Wilds; /// <summary>The meadow over FFXIV's own land.</summary>
+    public readonly Greens Greens;
     /// <summary>The rehearsal's own game, which nobody sees.</summary>
     internal bool Pretended { get; }
     readonly string dir; SaveWriter? writer; /* Why the save could not be opened, for the plugin to tell the player */ public string Trouble { get; private set; } = ""; readonly Random rng, whim = new(11); /* whim: who looks where and wanders when; kept apart so movement never touches battle luck */ double clock, nextScan, nextSave, nextJoin, idleUntil; bool dirty; uint zone; int joinTries;
@@ -32,7 +33,7 @@ public sealed class KithGame : IDisposable
     public KithGame(IGameHost host, Settings cfg, string dataDir, int? seed = null)
     {
         rng = seed is { } sd ? new Random(sd) : new Random(); Host = host; Cfg = cfg; dir = dataDir; Stage = new Stage(host); Fx = new BattleFx(Stage, host); Lamp = new LanternShow(Stage, host); Fx.PartnerOf = a => Battle?.Spots.FirstOrDefault(s => s.Any(x => x.A == a))?.FirstOrDefault(x => x.A != a && x.On)?.A; Life = new WildLife(this); Tale = new Tale(this); Hud = new Hud(this); Satchel = new Satchel(this);
-        Wilds = new Wilds(this, seed); Wilds.SteppedIn += Tale.Walked; if (!(Pretended = host is Rehearsal.Nowhere)) Rehearsal.Begin();
+        Greens = new Greens(this); Wilds = new Wilds(this, seed); Wilds.SteppedIn += Tale.Walked; if (!(Pretended = host is Rehearsal.Nowhere)) Rehearsal.Begin();
         Net.AutoReconnect = true; Net.CanSettle = () => Battle is null && Learning.Count == 0; Net.TradeSaved += TradeDone; Net.Notice += s => Toast(s); Net.Disconnected += () => { Toast("The shared world went quiet. " + Net.LastError, Ui.Red); Trade = null; Invitation = null; nextJoin = clock + 20; };
         Net.InviteReceived += (id, p, k) => { if (!Active || Occupied || Invitation is not null || !Save.Started || Host.Suspended) { Net.Answer(id, false); return; } Invitation = (id, p, k); Host.Play(Sfx.Alert); }; Net.InviteClosed += (id, why) => { if (Invitation?.Id == id) Invitation = null; if (why != "") Toast(why); };
         Net.DuelTeamRequested += () => { Satchel.Open = false; duelTeam = Save.Team.Take(BattleRules.MaxTeam).Select(KithFactory.Fair).ToList(); Net.SendDuelTeam(duelTeam); }; Net.DuelStarted += StartDuel; Net.DuelTurn += e => Battle?.Push(e); Net.DuelAwaitingAction += swap => { if (Battle is { Kind: BattleKind.Duel }) pendingTurn = swap ? 2 : 1; };
@@ -67,7 +68,7 @@ public sealed class KithGame : IDisposable
         Active = true; Save.Keeper = Host.Name; var w = writer = new SaveWriter(path); var mine = Save; Net.UseSave(mine, () => w.Now(mine)); if (Save.Note != "") Toast(Save.Note, Ui.Red);
         Intro = 0; Host.Play(Sfx.Kindle); zone = 0; nextScan = 0; nextJoin = clock + 2; joinTries = 0; Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Cfg.MuteGameMusic); Host.Music(Track.Road); if (Save.Team.Count > 0) { Companion = NewActor(Lead()!); heel.Reset(); }
     }
-    public void Leave() { waking = null; if (!Active) return; Abandon(2); Tale.Reset(); Learning.Clear(); Flush(true); writer?.Dispose(); writer = null; Active = false; Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; ClearWorld(); Companion = null; Net.Disconnect(); StopHosting(); Host.Music(Track.None); Host.ShowNativeHud(true); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false); Cfg.Save(Path.Combine(dir, "settings.json")); }
+    public void Leave() { waking = null; if (!Active) return; Abandon(2); Tale.Reset(); Learning.Clear(); Flush(true); writer?.Dispose(); writer = null; Active = false; Greens.Stop(); Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; ClearWorld(); Companion = null; Net.Disconnect(); StopHosting(); Host.Music(Track.None); Host.ShowNativeHud(true); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false); Cfg.Save(Path.Combine(dir, "settings.json")); }
     public void Dispose() { if (!Pretended) Rehearsal.End(); Leave(); Net.Dispose(); }
     public void SaveSettings() { Cfg.Save(Path.Combine(dir, "settings.json")); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Active && Cfg.MuteGameMusic); }
     /// <summary>Writes the save if anything changed: in the background while playing, and at once when it matters.</summary>
@@ -90,7 +91,7 @@ public sealed class KithGame : IDisposable
     public void Update(float dt) { if (waking is not null) Wake(); if (!Active && !woken) { clock += Math.Clamp(dt, 0, .1f); return; } woken = true; Run(dt); }
     void Run(float dt)
     {
-        if (!Pretended) Render.Lavish.Level = Cfg.Detail; dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; } if (Astray) { Prompt = ""; Tale.Roads(); return; }
+        if (!Pretended) { Render.Lavish.Level = Cfg.Detail; Render.Lavish.MeadowFar = Cfg.MeadowFar; } dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; } if (Astray) { Prompt = ""; Tale.Roads(); return; } Greens.Tick(dt);
         if (Net.State == NetState.Offline && Net.WorthRetrying && Cfg.AutoJoin && Cfg.Host != "" && Hosting is null && clock > nextJoin && Save.Started) { nextJoin = clock + Math.Min(300, 20 * Math.Pow(2, joinTries++)); Join(Cfg.Host, Cfg.Port, Cfg.Password); } if (Net.State == NetState.Online) joinTries = 0;
         Tale.Roads();
         bool laidOut = LaidOut(); Net.SetPresence(Host.Suspended ? 0 : Host.Territory, Host.CurrentWorld, Host.Instance, Save.Started ? Save.Team.FirstOrDefault() : null, Occupied || !Save.Started); Host.ShowNativeHud(Host.Suspended || !Cfg.HideHud);
@@ -111,7 +112,9 @@ public sealed class KithGame : IDisposable
     public void AnswerInvite(bool yes) { if (Invitation is not { } i) return; Net.Answer(i.Id, yes); Invitation = null; }
     /// <summary>FFXIV gave a place or a camera that is no number at all. One frame of that would stay in everybody's steps for good, so it is sat out.</summary>
     bool Astray { get { var p = Host.PlayerPos; var v = Host.View; var c = v.CameraPos; var m = v.ViewProj; return !float.IsFinite(p.X + p.Y + p.Z + Host.PlayerRot + c.X + c.Y + c.Z + m.M11 + m.M12 + m.M14 + m.M21 + m.M22 + m.M24 + m.M31 + m.M32 + m.M34 + m.M41 + m.M42 + m.M44); } }
-    public void Draw() { if (!Active || Host.Live && Host.Territory != zone || !Host.Ready || Host.Suspended || Astray) return; Stage.Draw(all); Hud.Draw(); }
+    /// <summary>The world without the interface, which needs no ImGui: for the rehearsal.</summary>
+    internal void DrawWorld() => Stage.Draw(all);
+    public void Draw() { if (!Active || Host.Live && Host.Territory != zone || !Host.Ready || Astray) return; if (Host.Suspended) { if (Greens.Standing) Stage.DrawLand(Dt, Wilds.Everybody()); return; } Stage.Draw(all); Hud.Draw(); }
 
     bool Near(Actor a, float r) { var d = a.Pos - Host.PlayerPos; return d.X * d.X + d.Z * d.Z < r * r && MathF.Abs(d.Y) < 6; }
     static float Flat(Vector3 a, Vector3 b) { a -= b; return MathF.Sqrt(a.X * a.X + a.Z * a.Z); }

@@ -50,6 +50,11 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     /// <summary>One line for the settings page.</summary>
     public string Status => wanted() && forced == 0 && steps.Banned > 0 && Now != Step.InFrame ? StepDown.Line(steps.Banned, steps.Why) : Now switch { Step.InFrame => "Drawing inside FFXIV's frame", Step.OnTop => "Drawing with depth, on top", Step.Simple => "Simple drawing", _ => "Getting ready" } + (wanted() && forced > 0 ? ", as set by /kith render" : "");
     public WorldFrame Begin() => swap.Begin();
+    readonly CardClock card = new(); double drawTook;
+    /// <summary>How long the graphics card needs for ours, in milliseconds. Asking is what makes it measure. 0: not known.</summary>
+    public double CardTook => card.Took;
+    /// <summary>How the meadow runs, for the log.</summary>
+    public string MeadowNote { get { double t = card.Took; lock (gate) return renderer is not { } r ? "Nothing is drawn yet." : $"{r.Meadow?.ToString() ?? $"Meadow: none ({r.MeadowTrouble})"}. All our drawing {drawTook:F2} ms a frame, graphics card {(card.Problem is { } p ? $"not measured ({p})" : t > 0 ? $"{t:F2} ms" : "not known")}."; } }
 
     public void Submit(WorldFrame f) { try { Hand(f); } catch (Exception e) { GiveUp("Handing over a frame failed", e); } }
     void Hand(WorldFrame f)
@@ -220,7 +225,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     /// <summary>c is the game's own context, and serves only to bind the game's picture again, so that whoever swaps it does so. All else goes through the real one.</summary>
     void DrawInFrame(ID3D11DeviceContext* c, long now)
     {
-        if (watch.Picture == 0 || !haveCamera || drawnDepth != watch.SceneDepth /* made anew since the scene was drawn */ || swap.Take(now) is not { } f) return; if (f.Empty) { Volatile.Write(ref drew, 1); return; } if (!Prepare(out var depth, out var cam)) return;
+        if (watch.Picture == 0 || !haveCamera || drawnDepth != watch.SceneDepth /* made anew since the scene was drawn */ || swap.Take(now) is not { } f) return; if (f.Empty && !MeadowPainter.Wanted) { Volatile.Write(ref drew, 1); return; } if (!Prepare(out var depth, out var cam)) return;
         ID3D11RenderTargetView* onto = null; bool moved = false, look = judged == 1 && arrival is not null && arrivalTrouble == ""; string? problem = null; drawingThread = Environment.CurrentManagedThreadId; if (judged == 1 && !look) measured = true; // Still counted, as a frame nobody can vouch for.
         try
         {
@@ -230,7 +235,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             reboundLast = moved; if (onto == null) problem = "the picture that is really bound isn't one to draw on (" + reallyText + ")";
             else
             {
-                Describe(onto); if (look) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } bool ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null;
+                Describe(onto); if (look) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); bool ok; card.Begin(real); try { ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null; } finally { card.End(real); } drawTook += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - drawTook) * .05;
                 if (look) try { arrival!.After(real, onto); pending = true; } catch (Exception e) { Unmeasured(e); } if (ok) { inFrameFails = 0; Volatile.Write(ref drew, 1); return; } problem = renderer.Problem;
             }
         }
@@ -252,7 +257,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     {
         lock (gate)
         {
-            if (renderer is null || real == null || closing) return; var dev = Device.Instance(); if (dev == null || dev->D3D11DeviceContext == null || dev->Width == 0 || dev->Height == 0 || dev->RequestResolutionChange != 0 || swap.Take(now) is not { } f || f.Empty) return;
+            if (renderer is null || real == null || closing) return; var dev = Device.Instance(); if (dev == null || dev->D3D11DeviceContext == null || dev->Width == 0 || dev->Height == 0 || dev->RequestResolutionChange != 0 || swap.Take(now) is not { } f || f.Empty && !MeadowPainter.Wanted) return;
             if (hook is null || momentOff || !haveCamera || now - lastSeen > Patience) { if (!ReadCamera(out var m) || !SceneCamera.From(m, out camera)) return; haveCamera = true; } if (!Prepare(out var depth, out var cam)) { if (++noDepth > 300) GiveUp("FFXIV's depth can't be found", null); return; } noDepth = 0;
             ID3D11ShaderResourceView* view = null; Exception? error = null; drawingThread = Environment.CurrentManagedThreadId; try { view = renderer.DrawApart(real, dev->Width, dev->Height, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f); } catch (Exception e) { error = e; } finally { drawingThread = 0; }
             if (view == null || renderer.Problem is not null) { if (++onTopFails >= Tries) GiveUp("Drawing on top kept failing: " + renderer.Problem, error); return; } onTopFails = 0; steps.Drew(2, now); var vp = ImGui.GetMainViewport(); var list = ImGui.GetBackgroundDrawList(); bool look = judged == 2 && arrival is not null && arrivalTrouble == ""; if (judged == 2 && !look) measured = true; topFrame = look ? f : null; topCamera = cam; topBegun = false;
@@ -309,7 +314,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         closing = true; if (showing == this) showing = null; Svc.Pi.UiBuilder.Draw -= OnUiDraw; Svc.Pi.UiBuilder.ResizeBuffers -= OnResize; bool clear = false; try { clear = Unhook(); } catch (Exception e) { Svc.Log.Warning(e, "The hook couldn't be taken off"); }
         if (!clear) Svc.Log.Warning("A drawing call never came back, so the renderer is left in memory.");
         else if (Monitor.TryEnter(gate, 20)) try { LetGo(); } finally { Monitor.Exit(gate); } else Task.Run(() => { try { lock (gate) LetGo(); } catch { } }); steps.Rest();
-        void LetGo() { ready = false; try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); }
+        void LetGo() { ready = false; card.Dispose(); try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); }
     }
 
     // --- For bug reports ---

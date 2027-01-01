@@ -57,6 +57,8 @@ public sealed class Kith
     public string BondedBy { get; set; } = "";
     /// <summary>The key of the lantern it stepped into.</summary>
     public string Lantern { get; set; } = "";
+    /// <summary>One that shares nothing that can change. See SaveData.Copy.</summary>
+    public Kith Copy() { var c = (Kith)MemberwiseClone(); c.Talents = [.. Talents]; c.Training = [.. Training]; c.Moves = new(Moves); c.Spent = new(Spent); return c; }
 }
 
 public enum ActionType { Move, Rest, Swap, Lantern, Item, Flee }

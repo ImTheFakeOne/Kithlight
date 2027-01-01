@@ -81,7 +81,7 @@ public sealed class Battle
     /// <summary>Light on the ground: under whoever is acting and whoever it reaches, and while you choose, under the kith you are choosing for and those you could aim at.</summary>
     void Mark()
     {
-        var r = g.Stage.Rings; r.Clear(); if (Choosing) { if (MustSwap) return; var me = Spots[0][Slot]; if (me.On) r.Add((me.A, 0xFFD36A, .85f)); if (Menu == BattleMenu.Aim) foreach (int t in g.AimSpots(this)) if (Target(t).A != me.A) r.Add((Target(t).A, t < 2 ? 0x8CE08Au : 0xFF7A5Cu, .8f)); return; }
+        var r = g.Stage.Rings; r.Clear(); if (Choosing) { if (MustSwap) return; var me = Spots[0][Slot]; if (me.On) r.Add((me.A, Theme.MarkTurn, .8f)); if (Menu == BattleMenu.Aim) foreach (int t in g.AimSpots(this)) if (Target(t).A != me.A) r.Add((Target(t).A, t < 2 ? Theme.MarkFriend : Theme.MarkFoe, .75f)); return; }
         foreach (var s in All) if (s.V.Species > 0 && !s.A.Hidden) { if (s.ActAge < 1.1f) r.Add((s.A, 0xFFD36A, .85f * MathF.Min(1, (1.1f - s.ActAge) * 4))); else if (s.HitAge < .8f) r.Add((s.A, 0xFF7A5C, .7f * MathF.Min(1, (.8f - s.HitAge) * 4))); }
     }
     /// <summary>A rush at somebody: there by the time the blow lands, then back to its place.</summary>

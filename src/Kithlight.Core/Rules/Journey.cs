@@ -18,6 +18,8 @@ public sealed class JourneyState
     /// <summary>How much of the current step's count is done, by quest id.</summary>
     public Dictionary<string, int> Counts { get; set; } = new();
     public HashSet<string> Finished { get; set; } = new();
+    /// <summary>See SaveData.Copy.</summary>
+    public JourneyState Copy() { var c = (JourneyState)MemberwiseClone(); c.Under = new(Under); c.Counts = new(Counts); c.Finished = new(Finished); c.Chapters = new(Chapters); c.Waited = new(Waited); c.Met = new(Met); c.Told = new(Told); c.Checkpoints = new(Checkpoints); c.Areas = new(Areas); c.Extra = Extra is null ? null : new(Extra); return c; }
     /// <summary>Chapters finished. Kept by themselves, so that quests added to one later never take it away again.</summary>
     public HashSet<int> Chapters { get; set; } = new();
     /// <summary>Seconds played at the current step without getting any further, by quest id. -1: it can be done, and needs no other way.</summary>

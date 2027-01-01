@@ -184,14 +184,16 @@ public sealed class Wilds
     }
     void Fill(WorldFrame f)
     {
-        var eye = Host.View.CameraPos; int from = f.Thickets.Count; foreach (var p in near) { if (p.Show <= 0 || p.Ground.Length == 0) continue; var t = p.Site.Thicket; /* how they sink into the distance is for ThicketPainter to say */ float alpha = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)) > ThicketPainter.SeenMost + t.Radius ? 0 : p.Show; var (down, from0) = Lie(p, true); if (alpha > .01f) f.Thickets.Add(new ThicketDraw { Height = 1 - (1 - Lowest) * down, From = from0, Shape = t, Ground = p.Ground, Side = p.Side, Alpha = alpha, Stir = p.Stir, At = p.At }); } if (f.Thickets.Count == from) return;
-        foreach (var w in Walkers()) f.Walkers.Add(w);
+        var eye = Host.View.CameraPos; int from = f.Thickets.Count; foreach (var p in near) { if (p.Show <= 0 || p.Ground.Length == 0) continue; var t = p.Site.Thicket; /* how they sink into the distance is for ThicketPainter to say */ float alpha = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)) > ThicketPainter.SeenMost + t.Radius ? 0 : p.Show; var (down, from0) = Lie(p, true); if (alpha > .01f) f.Thickets.Add(new ThicketDraw { Height = 1 - (1 - Lowest) * down, From = from0, Shape = t, Ground = p.Ground, Side = p.Side, Alpha = alpha, Stir = p.Stir, At = p.At }); } if (f.Thickets.Count == from && !g.Greens.Standing) return;
+        foreach (var w in Walkers(g.Greens.Standing)) f.Walkers.Add(w);
     }
     readonly List<Vector4> walkers = new();
     /// <summary>Everybody whose legs push the growth aside: you, whoever walks with you, other people and their kith, wild kith. Only those near a thicket.</summary>
-    List<Vector4> Walkers()
+    internal List<Vector4> Everybody() => Walkers(true);
+    /// <param name="open">In the meadow too, which is everywhere: then all who are near you count.</param>
+    List<Vector4> Walkers(bool open = false)
     {
-        walkers.Clear(); void Add(Vector3 p, float wide) { if (walkers.Count >= 48) return; foreach (var q in near) if (q.State == Is.Standing && Flat(p, q.Site.Thicket.X, q.Site.Thicket.Z) < q.Site.Thicket.Radius + wide + .5f && MathF.Abs(p.Y - q.Floor) < 8) { walkers.Add(new(p, wide)); return; } } void One(Actor? a) { /* growth closes slowly over whoever fades or takes off, and never snaps back */ if (a is { Fade: > .05f } && a.Lean.Y < .5f) Add(a.Pos, (a.Radius + .15f) * MathF.Min(1, a.Fade * 1.2f) * (1 - 2 * MathF.Max(0, a.Lean.Y))); }
+        walkers.Clear(); void Add(Vector3 p, float wide) { if (walkers.Count >= 48) return; if (open && Vector3.DistanceSquared(p, Host.PlayerPos) < 30 * 30) { walkers.Add(new(p, wide)); return; } foreach (var q in near) if (q.State == Is.Standing && Flat(p, q.Site.Thicket.X, q.Site.Thicket.Z) < q.Site.Thicket.Radius + wide + .5f && MathF.Abs(p.Y - q.Floor) < 8) { walkers.Add(new(p, wide)); return; } } void One(Actor? a) { /* growth closes slowly over whoever fades or takes off, and never snaps back */ if (a is { Fade: > .05f } && a.Lean.Y < .5f) Add(a.Pos, (a.Radius + .15f) * MathF.Min(1, a.Fade * 1.2f) * (1 - 2 * MathF.Max(0, a.Lean.Y))); }
         Add(Host.PlayerPos, .45f); One(g.Companion); if (g.Battle is { } b) foreach (var s in b.All) if (s.On) One(s.A); foreach (var o in Host.Others) Add(o.Pos, .45f); foreach (var o in g.Fellows.Values) One(o.A); foreach (var w in g.Wild) { One(w.A); One(w.Pal); } return walkers;
     }
 

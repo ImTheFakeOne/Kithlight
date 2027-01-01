@@ -18,6 +18,16 @@ public interface IGameHost
     Kithlight.Render.SceneLight Light => Kithlight.Render.Daylight.At(EorzeaHour);
     /// <summary>Real time passes between frames, so long work is put on workers and waited for. Tests that play faster than that have it done at once.</summary>
     bool Live => false;
+    /// <summary>The ground a meadow can grow on, from the player's own game files. Null where there is none.</summary>
+    Kithlight.Core.IMeadowSource? Meadow => null;
+    /// <summary>A meadow may stand here now: an open field or a town, drawn inside FFXIV's frame, and not a duty, PvP, a cutscene, a loading screen or group pose. Fighting and talking don't matter.</summary>
+    bool MeadowLand => false;
+    /// <summary>Hands the meadow to whoever draws, or takes it away with null. `battle`: where it lies low, how far round, how high it still stands, and what it leans away from.</summary>
+    void Grow(Kithlight.Core.IMeadowSource? from, (Vector3 At, float Radius, float Height, Vector3 From)? battle) { }
+    /// <summary>How the meadow runs, for the log.</summary>
+    string MeadowNote => "";
+    /// <summary>Milliseconds the graphics card needs for all of ours, or 0 while that isn't known. It is only measured while somebody asks.</summary>
+    double CardTook => 0;
     /// <summary>In a few words, how kith are being drawn. Empty where there is only one way.</summary>
     string Drawing => "";
     /// <summary>Ways of travelling FFXIV may use right now. Anything missing is refused on this PC, at the button.</summary>
@@ -43,5 +53,7 @@ public interface IGameHost
     IReadOnlyList<Passerby> Others { get; }
     bool Pressed(GameKey k); /// <summary>Which extra keys Kithlight wants right now; the rest stay with FFXIV.</summary>
     void WantKeys(bool numbers, bool back); IDisposable Font(int size); void ShowNativeHud(bool show);
+    /// <summary>FFXIV's own lettering at one of Theme's cuts, for as long as the answer is kept. The plain font stands in wherever there is none.</summary>
+    IDisposable Font(Letter l, float px) => Font(px > 36 ? 54 : px > 22 ? 32 : 20);
     void Play(Sfx s); void Music(Track t); void Volume(float sfx, float music, bool muteGameMusic);
 }
