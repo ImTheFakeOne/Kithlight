@@ -10,7 +10,7 @@ static class ThicketShaders
         float4 Halo; float HaloY, HaloK, Rise, Drift; float4 Spore; float SporeA, SporeChance, SporeAdds, Phase;
         float4 Rect; float3 Soil; float SoilA; float3 Mean; float Dense; float2 World; float Far, Tall; float R, EdgeA, EdgeB, Side; float3 Dry; float Rime; float3 From; float Height; float Instead, Grow, Stretch, Body;
     };
-    struct Foot { float3 At; float R, Push, Dark, Press, Pad; };
+    struct Foot { float3 At; float R, Push, Dark, Press, Small; };
     StructuredBuffer<Clump> Clumps : register(t1);
     float Rnd(float n) { return frac(sin(n * 91.345 + 12.7) * 4758.5453); }
     // The clock starts again after an hour: every speed has to fit into that a whole number of times. KithRenderer.Beat does the same.
@@ -39,12 +39,12 @@ static class ThicketShaders
         float far = length(root); px = FogD.w * k.Fine / max(far, .1); keep = Keep(px); float here = keep * k.Dense, up = saturate((k.Alpha * 1.3 - rank) / .3), g = saturate((here * 1.16 - rank) / (here * .32)) * up * up * (3 - 2 * up);
         return g * smoothstep(.7, 1.9, far) * (1 - smoothstep(k.Far * .74, k.Far, far));
     }
-    float2 Lean(Clump k, float3 at, float seed, float var, float2 tilt, out float gust, out float trodden, out float press)
+    float2 Lean(Clump k, float3 at, float seed, float var, float2 tilt, out float gust, out float trodden, out float press, out float small)
     {
         float t = FogD.z; float2 xz = (k.At + at).xz; gust = Gust(k.World + at.xz); float stiff = .8 + .4 * Rnd(seed * 5.1 + 2), a = .04 + .60 * gust, side = sin(t * Beat(2.3) + seed * 6.3 + var * 4) * (.03 + .07 * gust);
-        float2 l = (Wind * a + Wind.yx * float2(-1, 1) * side) * (k.Sway * stiff), push = 0; float most = 0; trodden = press = 0;
+        float2 l = (Wind * a + Wind.yx * float2(-1, 1) * side) * (k.Sway * stiff), push = 0; float most = 0; trodden = press = small = 0;
         float lie = 1 - k.Height; if (lie > .001) { float2 o = xz - k.From.xz; l = l * (1 - .5 * lie) + o / max(length(o), .8) * (lie * 1.2 * lerp(.25, 1, smoothstep(.35, .60, k.Sway)) * (1 - smoothstep(.45, .95, length(tilt)))); } // the whole field lies down, away from those who battle in it. What is stiff rather shrinks, and nothing hangs over an edge
-        [loop] for (uint i = 0; i < k.WalkN; i++) { Foot w = Feet[k.WalkAt + i]; float2 d = xz - w.At.xz; float r = length(d), level = saturate(1.5 - abs(k.At.y + at.y - w.At.y)), p = saturate(1 - r / (w.R + .15)) * level; p *= 2 - p; push += d / max(r, .02) * (p * w.Push); most = max(most, p * w.Push); press = max(press, saturate(1.5 - r / (w.R + .10)) * level * w.Press); trodden = max(trodden, saturate(1.25 - r / (w.R + .30)) * level * w.Dark); }
+        [loop] for (uint i = 0; i < k.WalkN; i++) { Foot w = Feet[k.WalkAt + i]; float2 d = xz - w.At.xz; float r = length(d), level = saturate(1.5 - abs(k.At.y + at.y - w.At.y)), p = saturate(1 - r / (w.R + .15)) * level; p *= 2 - p; push += d / max(r, .02) * (p * w.Push); most = max(most, p * w.Push); press = max(press, saturate(1.5 - r / (w.R + .10)) * level * w.Press); small = max(small, saturate(1.5 - r / (w.R + .10)) * level * w.Small); trodden = max(trodden, saturate(1.25 - r / (w.R + .30)) * level * w.Dark); }
         if (most > .001) l = l * (1 - .7 * most) + push / max(length(push), .001) * most * .36;
         float2 q = xz - k.StirAt.xz; float near = k.Stir * exp(-dot(q, q) / 3.2); if (near > .004) l += near * (.42 * float2(sin(t * Beat(17) + seed * 6), sin(t * Beat(14.3) + seed * 4 + 1)) + .22 * q / max(length(q), .1));
         return l;
@@ -80,9 +80,9 @@ static class ThicketShaders
         float3 p = float3(q.x * c - q.z * s, q.y, q.x * s + q.z * c), n = float3(i.N.x * c - i.N.z * s, i.N.y, i.N.x * s + i.N.z * c); w = float3(w.x * c - w.z * s, w.y, w.x * s + w.z * c);
         // A leaf seen edge on turns a little towards the eye, or it would come and go.
         if (half0 > 1e-6 && (mat == 0 || mat == 3 || mat == 4)) { float2 v = normalize((k.At + i.At).xz + .0001), across = float2(-v.y, v.x); float on = dot(w.xz, across), l0 = length(w); w.xz += across * ((on < 0 ? -1 : 1) * l0 * .75 * saturate(1 - abs(on) / max(l0, 1e-6))); }
-        float gust, trodden, press; float2 l = Lean(k, i.At, seed, var, i.Y.yz, gust, trodden, press) + i.Z.zw * (layer == 0 ? .2 : 1) + (float2(Rnd(seed * 7 + var * 13), Rnd(seed * 5 + var * 23 + 3)) - .5) * .42 * min(1, k.Sway * 1.5); if (layer == 0) l *= .35;
+        float gust, trodden, press, small; float2 l = Lean(k, i.At, seed, var, i.Y.yz, gust, trodden, press, small) + i.Z.zw * (layer == 0 ? .2 : 1) + (float2(Rnd(seed * 7 + var * 13), Rnd(seed * 5 + var * 23 + 3)) - .5) * .42 * min(1, k.Sway * 1.5); if (layer == 0) l *= .35;
         float along = i.U.y, high = q.y; if (mat != 2) { float flit = sin(FogD.z * Beat(7 + 5 * own) + seed * 50 + var * 30) * along * along * (.006 + .016 * gust) * min(1, k.Sway); p.xz += float2(-Wind.y, Wind.x) * flit; }
-        if (mat == 1 || mat == 2) w *= .45 + .55 * k.Height; p += w; float lift = dot(p.xz, i.Y.yz); p = Bent(p, l); if (p.y > 0) p.y *= (1 - .74 * press) * lerp(1, Flat(k), layer == 0 ? .4 : 1); p.y += lift; p += i.At + k.At; o.Pos = mul(float4(p, 1), VP); o.P = float4(p, o.Pos.w); o.Pos.z = .05; // our own depth, as kith have it
+        if (mat == 1 || mat == 2) w *= .45 + .55 * k.Height; p += w; if (layer == 2) p *= 1 - .8 * small; /* before a small kith the kind's own plants stay small, heads and all */ float lift = dot(p.xz, i.Y.yz); p = Bent(p, l); if (p.y > 0) p.y *= (1 - .74 * press) * lerp(1, Flat(k), layer == 0 ? .4 : 1); p.y += lift; p += i.At + k.At; o.Pos = mul(float4(p, 1), VP); o.P = float4(p, o.Pos.w); o.Pos.z = .05; // our own depth, as kith have it
         // Light belongs to the field, not to the single blade: most of the direction is the ground's and the bow of the wind.
         float3 field = normalize(float3(-i.Y.y, 1, -i.Y.z) + float3(l.x, 0, l.y) * .45); float single = mat == 2 ? 1 : mat == 1 ? .80 : mat == 5 ? .80 : .34; single *= saturate(px / 90 + .25) * (layer == 2 ? 1 : thin); if (mat == 2) single = 1; o.N = lerp(field, n, single);
         // Fine differences of colour over metres and from leaf to leaf. What is thinner than a pixel gives up its contrast instead of glittering.
@@ -130,8 +130,8 @@ static class ThicketShaders
     Mid VS(In i, uint v : SV_VertexID)
     {
         static const float2 corner[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(-1, 1), float2(1, -1), float2(1, 1) };
-        Clump k = Clumps[(uint)i.Y.w]; Mid o = (Mid)0; float seed = i.X.w, keep, px, gust, trodden, press, g = Grown(k, k.At + i.At, i.X.z, keep, px); if (g <= 0) return o; float2 q = corner[v % 6]; float3 p; float r, a, adds = 1; float3 c; float dark = Dark();
-        if (v < 6) { if (k.HaloK * dark < .004) return o; r = k.Halo.w * (.7 + .6 * Rnd(seed * 4)) * min(2.2, rsqrt(keep)); a = k.HaloK * dark * g * (.8 + .2 * sin(FogD.z * Beat(1.3) + seed * 40)); c = k.Halo.rgb; p = Bent(float3(0, k.HaloY * i.X.y * g, 0), Lean(k, i.At, seed, .5, i.Y.yz, gust, trodden, press) + i.Z.zw); p.y *= Flat(k); p += i.At + k.At; }
+        Clump k = Clumps[(uint)i.Y.w]; Mid o = (Mid)0; float seed = i.X.w, keep, px, gust, trodden, press, small, g = Grown(k, k.At + i.At, i.X.z, keep, px); if (g <= 0) return o; float2 q = corner[v % 6]; float3 p; float r, a, adds = 1; float3 c; float dark = Dark();
+        if (v < 6) { if (k.HaloK * dark < .004) return o; r = k.Halo.w * (.7 + .6 * Rnd(seed * 4)) * min(2.2, rsqrt(keep)); a = k.HaloK * dark * g * (.8 + .2 * sin(FogD.z * Beat(1.3) + seed * 40)); c = k.Halo.rgb; p = Bent(float3(0, k.HaloY * i.X.y * g, 0), Lean(k, i.At, seed, .5, i.Y.yz, gust, trodden, press, small) + i.Z.zw); p *= 1 - .8 * small; p.y *= Flat(k); p += i.At + k.At; }
         else
         {
             if (Rnd(seed * 23 + 5) >= k.SporeChance) return o; float lives = round(3600 / (5 + 4 * Rnd(seed * 2 + 1))), t = FogD.z * lives / 3600 + Rnd(seed * 11), n = floor(t), u = t - n; n = fmod(n, lives); float h = Rnd(seed * 3 + n * .37), w = Rnd(seed * 8 + n * .61) * 6.28;
