@@ -26,6 +26,14 @@ static class LiveTest
             int then = p.G.Wilds.Decided; long r0 = p.H.Rays; p.Wait(10); Check("and none once the ground is known", p.G.Wilds.Decided == then && p.G.Wilds.Rays <= (p.H.World is null ? 1 : 0));
             if (p.H.World is SoftLayer l) { using var _ = Fonts.Begin(); p.G.Stage.Draw([]); var f = l.Last!; Check("handed to the renderer with the ground they grow on", f.Thickets.Count >= 2 && f.Thickets.All(t => t.Ground.Length == t.Side * t.Side && t.Alpha is > 0 and <= 1 && Math.Abs(t.Ground[t.Side * t.Side / 2] - FakeHost.H(t.Shape.X, t.Shape.Z)) < .05f && t.Ground.Count(float.IsFinite) > t.Side * t.Side * .55), $"{f.Thickets.Count} of them"); }
         }
+        // Cities and housing are hubs: laid out on a worker as in the real game, walked about in, and nobody there
+        {
+            bool Settle(Walker w) { for (int i = 0; i < 3000 && !(bool)typeof(KithGame).GetProperty("Settled", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w.G)!; i++) { w.Frame(); Thread.Sleep(1); } return w.G.Zone is not null; } string bad = ""; var w = new Walker(148, a.X, a.Z); w.H.Live = true; foreach (var (zone, town) in new[] { (129u, true), (340u, false), (132u, true), (177u, false), (2u, false) })
+            {
+                w.H.Territory = zone; w.H.City = town; w.H.FieldZone = false; w.H.Suspended = false; w.Jump(0, 0); bool land = Settle(w); w.Wait(3); for (int k = 0; k < 8; k++) { w.Go(MathF.Sin(k) * 40, MathF.Cos(k) * 40); w.Wait(1); } if (land || w.G.Wilds.Decided > 0 || w.G.Wilds.Standing.Any() || w.G.Wild.Count > 0 || w.G.Battle is not null || w.G.Wilds.Inside is not null) bad += $" {zone}"; if (w.H.World is SoftLayer l) { using var _ = Fonts.Begin(); w.G.Stage.Draw([]); if (l.Last is { Thickets.Count: > 0 }) bad += $" {zone} drawn"; }
+            }
+            Check("none in a city, a ward, an inn or a duty, nor wild kith", bad == "", bad); w.H.Territory = 148; w.H.City = false; w.H.FieldZone = true; w.Jump(a.X, a.Z); bool back = Settle(w); w.Wait(8); Check("and there they are again in the fields", back && w.G.Wilds.Standing.Count() > 2 && w.G.Wild.Count > 0, $"{w.G.Wilds.Standing.Count()} thickets, {w.G.Wild.Count} wild kith"); w.H.Live = false;
+        }
         // Ground that won't do: walls and rocks, water, a town
         {
             var sites = Thickets.In(148).Where(s => s.Rank == 0).Take(40).ToList(); FakeHost.Course = true; int own = FakeHost.Solids.Count; var r = new Random(3); var walled = new HashSet<string>(); FakeHost.Bumps = true;

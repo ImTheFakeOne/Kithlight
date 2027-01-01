@@ -66,6 +66,8 @@ unsafe
 
     // --- Places. The numbers are rows of FFXIV's Map and MapMarker tables. ---
     void At(string what, int x, int y, int size, int ox, int oz, float wx, float wz) => Check(what, MathF.Abs(MapRules.World(x, size, ox) - wx) <= .5f && MathF.Abs(MapRules.World(y, size, oz) - wz) <= .5f); At("the middle", 1024, 1024, 100, 0, 0, 0, 0); At("twice as large", 1124, 924, 200, 0, 0, 50, -50); At("moved", 1024, 1024, 95, 100, -448, -100, 448);
+    Check("only an open field is a field", Enumerable.Range(0, 60).All(u => MapRules.Field((uint)u, false) == (u == 1)) && !MapRules.Field(1, true) && !MapRules.Field(uint.MaxValue, false));
+    Check("the meadow's lawns stay in towns all the same", Kithlight.Game.MeadowRules.Land(0, false) && Kithlight.Game.MeadowRules.Land(1, false) && !MapRules.Field(0, false));
     Check("which name", MapRules.Standing(1, 2, _ => true) == 2 && MapRules.Standing(1, 2, i => i == 1) == 1 && MapRules.Standing(1, 2, _ => false) == 2 && MapRules.Standing(1, 0, _ => false) == 1 && MapRules.Standing(0, 0, _ => true) == 0);
     string dir = Environment.GetEnvironmentVariable("KITH_TABLES") ?? "/home/claude/data"; if (File.Exists(Path.Combine(dir, "places.csv"))) Tables.Run(dir, Check); else Console.WriteLine("FFXIV's tables aren't here, so the check against them is left out.");
     Console.WriteLine(fail == 0 ? $"All {checks} travel checks passed." : $"{fail} of {checks} travel checks FAILED."); return fail == 0 ? 0 : 1;
