@@ -17,7 +17,8 @@ static class HandB
     public static void Paw(Sculpt s, Vector3 at, float r, Coat fur, Coat claw, string joint, int toes = 4, float length = .6f, float thick = .15f, float yaw = 0, uint? toe = null)
     {
         float cy = MathF.Cos(yaw), sy = MathF.Sin(yaw); Vector3 P(float x, float y, float z) => at + V(x * cy + z * sy, y, z * cy - x * sy) * r;
-        s.Loft([P(0, .85f, -.75f), P(0, .74f, 0), P(0, .5f, .75f)], [.62f * r, .86f * r, .8f * r], [.66f * r, .68f * r, .44f * r], fur).On(joint).Pair();
+        s.Loft([P(0, .78f, -.62f), P(0, .72f, 0), P(0, .5f, .75f)], [.50f * r, .82f * r, .8f * r], [.56f * r, .66f * r, .44f * r], fur).On(joint).Pair();
+        s.Ball(P(0, .24f, -.72f), V(.42f, .24f, .34f) * r, fur).On(joint).Blend(.12f * r).Pair(); s.Loft([P(-.66f, .30f, -.30f), P(0, .22f, -.42f), P(.66f, .30f, -.30f)], [.05f * r, .07f * r, .05f * r], null, fur).Carve(.1f * r).Pair();   // the heel pad, parted from the rest
         for (int i = 0; i < toes; i++)
         {
             float k = toes == 1 ? 0 : i * 2f / (toes - 1) - 1, x = k * .74f, end = 1.34f - .26f * k * k; var t = s.Loft([P(x * .8f, .62f, .35f), P(x, .56f, .35f + (end - .35f) * .55f), P(x * 1.06f, .29f, end)], [.23f * r, .27f * r, .21f * r], [.28f * r, .34f * r, .25f * r], fur).Blend(.16f * r).On(joint).Pair(); if (toe is { } c) t.Colour(c);
