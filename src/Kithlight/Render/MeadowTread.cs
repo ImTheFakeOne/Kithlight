@@ -36,7 +36,7 @@ sealed class MeadowTread
         }
         foreach (var s in steps)
         {
-            float px = s.X / Cell - ox, pz = s.Z / Cell - oz, r = s.W + .28f, n = r / Cell; int x0 = Math.Max(0, (int)(px - n)), x1 = Math.Min(Side - 1, (int)(px + n) + 1), z0 = Math.Max(0, (int)(pz - n)), z1 = Math.Min(Side - 1, (int)(pz + n) + 1); for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { float dx = (x - px) * Cell, dz = (z - pz) * Cell, d = MathF.Sqrt(dx * dx + dz * dz), p = 1 - d / r; if (p <= 0) continue; p = MathF.Min(1, p * 2); p = p * p * (3 - 2 * p); int i = z * Side + x; if (p < flat[i]) continue; float k = MathF.Min(1, d / .2f) * p / MathF.Max(d, .02f); push[i] += (dx * k - push[i]) * .75f; side[i] += (dz * k - side[i]) * .75f; flat[i] += (p - flat[i]) * .75f; any = true; }
+            float px = s.X / Cell - ox, pz = s.Z / Cell - oz, r = s.W + .42f, n = r / Cell; int x0 = Math.Max(0, (int)(px - n)), x1 = Math.Min(Side - 1, (int)(px + n) + 1), z0 = Math.Max(0, (int)(pz - n)), z1 = Math.Min(Side - 1, (int)(pz + n) + 1); for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { float dx = (x - px) * Cell, dz = (z - pz) * Cell, d = MathF.Sqrt(dx * dx + dz * dz), p = 1 - d / r; if (p <= 0) continue; p = MathF.Min(1, p * 2); p = p * p * (3 - 2 * p); int i = z * Side + x; if (p < flat[i]) continue; float k = MathF.Min(1, d / .2f) * p / MathF.Max(d, .02f); push[i] += (dx * k - push[i]) * .75f; side[i] += (dz * k - side[i]) * .75f; flat[i] += (p - flat[i]) * .75f; any = true; }
         }
         steps.Clear(); small.Clear();
         {
