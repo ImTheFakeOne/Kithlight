@@ -24,7 +24,7 @@ static partial class Program
     static int Main(string[] a)
     {
         string Of(string k, string d) => a.FirstOrDefault(x => x.StartsWith(k + "="))?[(k.Length + 1)..] ?? d; dir = Of("out", "../out"); Directory.CreateDirectory(dir); if (a.Length > 0 && a[0] == "look") { how = int.Parse(Of("detail", "1")); Lavish.MeadowFar = int.Parse(Of("far", "1")); Looks(a.Length > 1 && !a[1].Contains('=') ? a[1] : "", int.Parse(Of("w", "1720"))); return 0; }
-        if (a.Length > 1 && a[0] == "dump") { Real(a[1], int.Parse(Of("w", "1720")), Of("eye", ""), Of("name", "dump")); return 0; }
+        if (a.Length > 1 && a[0] == "dump") { Real(a[1], int.Parse(Of("w", "1720")), Of("eye", ""), Of("name", "dump"), Of("wide", "") is { Length: > 0 } f ? f : null); return 0; }
         Program.only = Of("only", ""); Checks(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
     }
     /// <summary>How much of the ground under full cover can't be seen any more, near, further and far.</summary>
@@ -33,10 +33,10 @@ static partial class Program
         var on = new int[3]; var all = new int[3]; for (int i = 0; i < z.Length; i += 7) { if (float.IsInfinity(z[i])) continue; var p = v.Eye + v.Ray((i % w + .5f) / w, (i / w + .5f) / h) * z[i]; if (MathF.Abs(p.Y - Land.Height(p.X, p.Z)) > .05f || land.CoverAt(p.X, p.Z) < .9f) continue; float d = Vector3.Distance(p, v.Eye); int k = d < 15 ? 0 : d < 50 ? 1 : 2; all[k]++; if (o[i] != px[i]) on[k]++; } return "covered " + string.Join("/", on.Select((n, k) => $"{100 * n / Math.Max(1, all[k])}%"));
     }
 
-    /// <summary>A look at squares from a file: dump file [eye=x,z,height,towards in degrees,fall] [name=] [out=]</summary>
-    static void Real(string file, int w, string eye, string name)
+    /// <summary>A look at squares from a file: dump file [wide=file] [eye=x,z,height,towards in degrees,fall] [name=] [out=]</summary>
+    static void Real(string file, int w, string eye, string name, string? wide)
     {
-        int h = w * 1440 / 3440; var d = new Dump(file); var land = new Land { Exposure = Vector3.One }; float X, Z, up = 3.2f, yaw = 0, fall = .22f; if (eye != "") { var q = eye.Split(',').Select(float.Parse).ToArray(); (X, Z, up, yaw, fall) = (q[0], q[1], q[2], q[3], q[4]); } else { var mid = d.Tiles.Values.OrderByDescending(t => t.Cover.Sum(c => (long)c)).First(); X = mid.X * 32 + 16; Z = mid.Z * 32 + 16; Console.WriteLine($"the greenest square is {mid.X}, {mid.Z}"); }
+        int h = w * 1440 / 3440; var d = new Dump(file, wide); var land = new Land { Exposure = Vector3.One }; float X, Z, up = 3.2f, yaw = 0, fall = .22f; if (eye != "") { var q = eye.Split(',').Select(float.Parse).ToArray(); (X, Z, up, yaw, fall) = (q[0], q[1], q[2], q[3], q[4]); } else { var mid = d.Tiles.Values.OrderByDescending(t => t.Cover.Sum(c => (long)c)).First(); X = mid.X * 32 + 16; Z = mid.Z * 32 + 16; Console.WriteLine($"the greenest square is {mid.X}, {mid.Z}"); }
         var e = new Vector3(X, d.Height(X, Z) + up, Z); yaw *= MathF.PI / 180; var v = new View(e, e + new Vector3(MathF.Cos(yaw), -fall, MathF.Sin(yaw)), w, h); var (px, z) = d.Trace(land, e, v.Ray, w, h); var s = new Soft(); var o = s.Shoot(land, e, v.VP, w, h, px, z, from: d); Save(name, o, w); Save(name + "-bare", px, w); Console.WriteLine($"{s.Field.Total:N0} plants, {s.Field.Triangles:N0} triangles, ease {s.Field.Ease:F2}, {s.Field.CallCount} calls, {s.Reached:N0} got through");
     }
     static void Looks(string only, int w)

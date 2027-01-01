@@ -83,7 +83,7 @@ static class MeadowShaders
         {
             uint k = uint(SPOTS) + uint(Note(p.SpotAt + i).x) * 3u; float4 a = Note(k), b = Note(k + 1u), c = Note(k + 2u); float2 d = p.At.xz - a.xy; float r = length(d), level = saturate(2.5 - abs(p.At.y - c.w) * .4);
             if (b.z > 0) { float edge = a.z + .7; if (c.z < .5) { float turn = atan2(d.y, d.x); edge = a.z * (.85 + .09 * sin(turn * 3 + b.x) + .06 * sin(turn * 5 + b.y)); } thin = min(thin, 1 - b.z * level * (1 - smoothstep(-.45, a.w * .7, r - edge + (Rnd(p.Seed * 3.3) - .5) * .5))); }
-            if (b.w < 1) { float k2 = (1 - smoothstep(a.z + (c.z < .5 ? .5 : 0.0), a.z + (c.z < .5 ? 5.0 : 2.8), r)) * level, h = lerp(1, b.w, k2); if (h < low) { low = h; float2 o = p.At.xz - c.xy; away = o / max(length(o), .8) * (1 - h); } }
+            if (b.w < 1) { float k2 = (1 - smoothstep(a.z + (c.z < .5 ? .5 : 0.0), a.z + (c.z < .5 ? 5.0 : 4.0), r)) * level, h = lerp(1, b.w, k2); if (h < low) { low = h; float2 o = p.At.xz - c.xy; away = o / max(length(o), .8) * (1 - h); } }
         }
     }
     float4 Pressed(uint v) { return float4(Sbyte(v, 0u), Sbyte(v, 8u), Byte(v, 16u), Byte(v, 24u)); }
@@ -165,8 +165,8 @@ static class MeadowShaders
         // Against the sun light comes through the leaves, most of all towards their tips. A gust bows the grass and shows the sky in it.
         float against = pow(saturate(dot(d, Sun.xyz) * .5 + .5), 2.5) * (.1 + .9 * along); float3 c = b * Lit(N) * i.U.y; c = c * (1 + light.y * Note(7u).rgb * against) * (1 + Note(15u).x * i.U.z * (.3 + .7 * along));
         float most = max(c.r, max(c.g, c.b)), least = Note(15u).y * Amb.w * Amb.w; c = c * max(1, least / max(most, .004)); c = Fogged(c, i.P.w) * i.R.rgb;
-        // In the dark the foot of the grass is not black but as dark as its ground, and the tips are always brighter than that. By day the depths may be deep.
-        float floor1 = max(i.R.a, .022) * lerp(lerp(.90, .56, smoothstep(.05, .24, i.R.a)), 1.30, along), grey = dot(c, float3(.30, .59, .11)); c = saturate(c * max(1, floor1 / max(grey, .002))); return float4(c * seen, seen);
+        // In the dark a meadow is as dark as its ground: its foot is not black, and its tips only a little brighter than that. By day the depths may be deep.
+        float floor1 = max(i.R.a, .022) * lerp(lerp(.90, .56, smoothstep(.05, .24, i.R.a)), lerp(1.12, 1.30, smoothstep(.05, .24, i.R.a)), along); c = c * lerp(.84, 1, smoothstep(.06, .22, i.R.a)); float grey = dot(c, float3(.30, .59, .11)); c = saturate(c * max(1, floor1 / max(grey, .002))); return float4(c * seen, seen);
     }
     """;
 
