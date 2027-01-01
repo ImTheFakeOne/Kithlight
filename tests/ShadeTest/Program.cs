@@ -87,7 +87,7 @@ static unsafe partial class Program
     static int Main(string[] args)
     {
         if (args.Length > 0) dir = args[0]; if (args.Length > 1) kind = args[1]; Directory.CreateDirectory(dir); if (!OperatingSystem.IsWindows()) { Console.WriteLine("Only on Windows"); return 0; }
-        try { Start(); Try(); Taped(); } catch (Exception e) { Ok(false, e.ToString()); }
+        SkinPainter.Quality = 0; /* all of it is drawn by the processor here */ try { Start(); Try(); Taped(); } catch (Exception e) { Ok(false, e.ToString()); }
         Console.WriteLine($"{kind}: {frames} frames, {bad} failed"); Console.Out.Flush(); Environment.Exit(bad > 0 ? 1 : 0); return 0; // straight out: nobody has to be taken down in order
     }
     static void Try()

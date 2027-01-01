@@ -137,10 +137,12 @@ public sealed class BattleFx
     static float Weight(Move m) => Math.Clamp((m.Power - 40) / 100f + m.Hold * .15f, 0, 1);
     static Vector3 Feet(Actor a) => new(a.Pos.X, a.GroundY + .06f, a.Pos.Z);
 
+    /// <summary>How long after the last Cast what was thrown leaves its caster.</summary>
+    public float Leaves { get; private set; }
     /// <summary>Starts a move. Returns how many seconds until it lands.</summary>
     public float Cast(Move m, Actor from, IReadOnlyList<Actor> to, bool teamedUp)
     {
-        float w = weight = Weight(m), wait = 0; striker = from; var (c, d) = Tint(m.Element); uint? two = null; host.Play(m.Kind == MoveKind.Physical ? Sfx.Step : Sfx.Cast);
+        Leaves = (teamedUp ? .1f : 0) + (m.Kind == MoveKind.Support ? .2f : .06f + .12f * Weight(m));         float w = weight = Weight(m), wait = 0; striker = from; var (c, d) = Tint(m.Element); uint? two = null; host.Play(m.Kind == MoveKind.Physical ? Sfx.Step : Sfx.Cast);
         if (teamedUp)
         {
             wait = .1f; var (c2, d2) = Tint(m.TeamUp?.With ?? m.Element); two = c2; var pal = PartnerOf?.Invoke(from); if (pal is { Hidden: false } p) { p.Flash = .55f; p.FlashColor = MeshBuilder.Rgb(d2); fx.Add(Shape.Ground, Feet(p), default, p.Radius * 2 + .4f, .5f, c2, d2); for (int i = 0; i < 9; i++) fx.Send(i % 3 == 0 ? Shape.Star : Shape.Glow, p.Mid, from.Mid, .55f * (i % 2 * 2 - 1), .06f + .02f * w, .30f, c2, d2, i * .018f, .8f); }

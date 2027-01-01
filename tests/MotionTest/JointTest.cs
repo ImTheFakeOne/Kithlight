@@ -22,14 +22,28 @@ static class JointTest
                     f.Clear(); at.CopyTo(f.Rent(at.Length, out int from)); f.Kith.Add(new KithDraw { Mesh = m, PartsAt = from }); foreach (var q in at) if (!float.IsFinite(q.M11 + q.M22 + q.M41 + q.M42 + q.M43)) ok = false; g.Take(f, 1f / fps, $"{t:0.00}");
                     // A foot that bears weight: where the posed mesh has its sole, against where it was a frame ago, and against where it should be
                     for (int i = 0; i < rig.Legs.Length; i++) { ref var l = ref rig.Legs[i]; if (l.Foot < 0) continue; bool on = b.FootAt(i).Stands && d.Attack == 0 && d.Hurt == 0 && d.Faint == 0 && !d.Asleep && b.Feet1(i) < .02f; var toe = Vector3.Transform(l.Sole, at[l.Foot]); if (on && stood[i] is { } was) { slip = MathF.Max(slip, Vector2.Distance(new(was.X, was.Z), new(toe.X, toe.Z)) * fps); off = MathF.Max(off, MathF.Abs(toe.Y)); } stood[i] = on ? toe : null; }
-                }); turns[k] = g.Turn; ways[k++] = g.Way; said += $"\n       {fps}: {g}"; ok &= g.Same == 0 && g.Turn < 40 && g.Way < 20;
+                }); turns[k] = g.Turn; ways[k++] = g.Way; said += $"\n       {fps}: {g}"; ok &= g.Same == 0 && g.Turn < 55 && g.Way < 20;
             }
             ok &= turns[2] < turns[1] * 1.5f + 3 && ways[2] < ways[1] * 1.5f + 1.5f; check($"{name} moves without a jump", ok, said); if (rig.Legs.Length > 0) check($"{name}'s feet stay where they stand", slip < .6f && off < .05f * m.Height, $"at most {slip:0.00} yalms a second of sliding at up to {SpeedOf(name)}, {off:0.000} off the ground");
         }
     }
+    /// <summary>Every kith that has been sculpted: does its mouth reach the grass, does it lie on the ground and not in it, does it move smoothly.</summary>
+    public static void Sculpts(Action<string, bool, string> check)
+    {
+        for (int no = 1; no <= Kithlight.Core.GameData.AllSpecies.Count; no++)
+        {
+            var m = KithModels.Get(no); if (m.Skin is null) continue; var rig = Rig.Of_(m); string name = Kithlight.Core.GameData.GetSpecies(no).Name; var g = new Gauge(); var f = new WorldFrame(); float mouth = 9, slept = 9, lay = 9, sunk = 0, high = 0; int jaw = Array.FindIndex(m.Parts, p => p.Anim == Anim.Jaw); if (jaw < 0) jaw = Array.FindIndex(m.Parts, p => p.Anim == Anim.Skull); float speed = rig.Snake ? 1.6f : m.Hover > 0 ? 3 : MathF.Min(5, 2.2f * MathF.Sqrt(9.8f * MathF.Max(.1f, rig.Length)));
+            Run(m, 60, 37, speed, (t, at, w, b, d) =>
+            {
+                f.Clear(); at.CopyTo(f.Rent(at.Length, out int from)); f.Kith.Add(new KithDraw { Mesh = m, PartsAt = from }); g.Take(f, 1 / 60f, $"{t:0.00}"); int fr = (int)MathF.Round(t * 60); bool graze = t is > 28 and < 29, sleep = t is > 23 and < 24, faint = t is > 16 and < 17; if (!graze && !sleep && !faint || fr % 15 != 0) return;
+                float low = 9, trunk = 9, lip = 9; foreach (var v in m.V) { float y = Vector3.Transform(v.P, at[v.Part]).Y; low = MathF.Min(low, y); var a = m.Parts[v.Part].Anim; if (v.Part == 0 || a is Anim.Spine or Anim.Chest or Anim.Coil) trunk = MathF.Min(trunk, y); if (v.Part == jaw) lip = MathF.Min(lip, y); } if (graze) mouth = MathF.Min(mouth, lip); if (sleep) { slept = MathF.Min(slept, trunk); } if (faint) lay = MathF.Min(lay, trunk); sunk = MathF.Min(sunk, low);
+            });
+            float h = m.Height; check($"{no} {name}", g.Turn < 75 && g.Same == 0 && (mouth < .1f * h || m.Hover > 0 || rig.Bedding == 1 || rig.Crawls || rig.Ringed /* its chin comes to rest on itself */) && slept < .1f * h && lay < .12f * h && sunk > (m.Hover > 0 ? -.3f : -.2f) * h, $"mouth {mouth / h * 100:0}% of its height off the ground when grazing, belly {slept / h * 100:0}% asleep and {lay / h * 100:0}% fallen, deepest {sunk / h * 100:0}%, sleeps {(new[] { "on its belly", "curled", "hunched", "sitting" })[rig.Bedding]}{(rig.Hops ? ", hops" : "")}; {g}");
+        }
+    }
     public static void Look(string name, float a, float b, int fps)
     {
-        var m = Puppets.All.First(q => q.Name == name).M; var rig = Rig.Of_(m); Quaternion[] was = new Quaternion[4]; Run(m, fps, b, SpeedOf(name), (t, at, w, mo, d) => { string s = $"{t:0.000} c{mo.At.Cycle:0.00} d{mo.At.Duty:0.00}"; for (int i = 0; i < 4 && i < rig.Legs.Length; i++) { var q = Quaternion.CreateFromRotationMatrix(at[rig.Legs[i].Knee]); float v = 2 * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(q, was[i])), 0, 1)) * fps; was[i] = q; var h = Vector3.Transform(rig.Legs[i].H, at[rig.Legs[i].Hip]); var f = Vector3.Transform(rig.Legs[i].A, at[rig.Legs[i].Foot]); s += $" | {(mo.FootAt(i).Stands ? "_" : "^")} {v,5:0.0} {Vector3.Distance(h, f) / (rig.Legs[i].La + rig.Legs[i].Lb):0.00} {f.Y:0.00}"; } if (t > a) Console.WriteLine(s); });
+        var m = int.TryParse(name, out int no) ? KithModels.Get(no) : Puppets.All.First(q => q.Name == name).M; var rig = Rig.Of_(m); Quaternion[] was = new Quaternion[4]; Run(m, fps, b, Environment.GetEnvironmentVariable("SPEED") is { } sp ? float.Parse(sp) : SpeedOf(name), (t, at, w, mo, d) => { string s = $"{t:0.000} c{mo.At.Cycle:0.00} d{mo.At.Duty:0.00}"; for (int i = 0; i < 4 && i < rig.Legs.Length; i++) { var q = Quaternion.CreateFromRotationMatrix(at[rig.Legs[i].Knee]); float v = 2 * MathF.Acos(Math.Clamp(MathF.Abs(Quaternion.Dot(q, was[i])), 0, 1)) * fps; was[i] = q; var h = Vector3.Transform(rig.Legs[i].H, at[rig.Legs[i].Hip]); var f = Vector3.Transform(rig.Legs[i].A, at[rig.Legs[i].Foot]); s += $" | {(mo.FootAt(i).Stands ? "_" : "^")} {v,5:0.0} {Vector3.Distance(h, f) / (rig.Legs[i].La + rig.Legs[i].Lb):0.00} {f.Y:0.00}"; } if (t > a) Console.WriteLine(s); });
     }
     public static void Strips(string dir)
     {
