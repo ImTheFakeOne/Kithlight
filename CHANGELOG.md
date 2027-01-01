@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.1
+- Kithlight is an FFXIV plugin again, and this is where it goes on.
+- Fixed: kith moved as if at 15 frames a second. Far kith only changed their pose every second or fourth frame. Now everyone in sight moves in every frame, at any frame rate.
+- Fixed: tails and wings jumped whenever a kith changed speed or attacked, and walkers stopped for a moment in mid-step.
+- Other Keepers' kith glide instead of hopping from place to place.
+- Kith can be seen from 150 yalms away instead of 90, and far more of them at once: up to 28 with "few", 80 with "normal" and 144 with "many".
+- Thickets can be seen from about 220 yalms, as far as FFXIV has loaded the land. They no longer thin out or change in steps as you come closer.
+- All eight kinds of thicket have been drawn anew: finer, denser and more natural, in deeper colours.
+- Kith themselves still look as before. New ones are being sculpted.
+
 ## 0.6.0
 - The world is Kithlight's own now. Thickets grow in every zone: eight kinds of strange plants that only Keepers can see, always in the same places for everybody. Walk through one and somebody may jump out. There is always a way round.
 - Wild kith you can see live mostly in and around the thickets. The zone's rare finds like it there best.

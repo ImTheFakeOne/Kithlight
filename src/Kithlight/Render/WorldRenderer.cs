@@ -21,7 +21,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     ID3D11Texture2D* ours, oursZ, apart, plain; ID3D11RenderTargetView* oursR, apartR, plainR; ID3D11ShaderResourceView* oursV, apartV, plainV; ID3D11DepthStencilView* oursD; uint ow, oh, aw, ah; readonly Held[] depths = new Held[4];
     readonly Dictionary<KithMesh, Shape> shapes = new(ReferenceEqualityComparer.Instance); long ticks; int nextId; Shape?[] pick = new Shape?[128]; int[] order = new int[128]; float[] keys = new float[128]; int solid, count, dotCount, patchCount;
 
-    SkinPainter? skin; string? skinTrouble;
+    Lens lens; SkinPainter? skin; string? skinTrouble;
     /// <summary>Who draws sculpted kith. Null when that can't be done here; SkinTrouble says why, and they are drawn from stiff parts instead.</summary>
     internal SkinPainter? Skins => skin; public string? SkinTrouble => skinTrouble;
     ThicketPainter? grow; string? growTrouble;
@@ -102,7 +102,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     // --- Working out what to draw. Nothing on the context changes here except our own buffers ---
     void Fill(ID3D11DeviceContext* c, uint w, uint h, bool hides, bool linear, Vector2 scene, bool reversed, in Matrix4x4 vp, Vector3 eye, WorldFrame f, out RECT rect)
     {
-        var L = Lens.Of(vp, eye, reversed); if (!L.Fine) throw new InvalidOperationException("The camera makes no sense"); ref var s = ref f.Light; float dusk = Dusk(s); var fd = new FrameData
+        var L = Lens.Of(vp, eye, reversed); if (!L.Fine) throw new InvalidOperationException("The camera makes no sense"); lens = L; ref var s = ref f.Light; float dusk = Dusk(s); var fd = new FrameData
         {
             VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene, 0, 0), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour * dusk, 0), Amb = new(s.Ambient * dusk, dusk),
             FogC = new(s.FogColour, s.FogEnd > s.FogStart ? Math.Clamp(s.FogMost, 0, 1) : 0), FogD = new(s.FogStart, s.FogEnd > s.FogStart ? 1 / (s.FogEnd - s.FogStart) : 0, f.Time, L.Cy.Length() * h * .5f),
@@ -170,7 +170,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     }
     void Paint(ID3D11DeviceContext* c, ID3D11RenderTargetView* onto, ID3D11BlendState* mix, ID3D11ShaderResourceView* depth, uint w, uint h, RECT rect)
     {
-        var vp = new D3D11_VIEWPORT { Width = w, Height = h, MaxDepth = 1 }; c->RSSetViewports(1, &vp); var cb = frame.B; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb); bool any = rect.right > rect.left && rect.bottom > rect.top; if (skin != null) { skin.PaintSun(c, set); c->RSSetViewports(1, &vp); }
+        var vp = new D3D11_VIEWPORT { Width = w, Height = h, MaxDepth = 1 }; c->RSSetViewports(1, &vp); var cb = frame.B; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb); bool any = rect.right > rect.left && rect.bottom > rect.top; if (skin != null) { skin.PaintSun(c, set); skin.PaintUnder(c, mix == overColour ? onto : null, depth, lens, lens.Cy.Length() * h * .5f, w, h); c->RSSetViewports(1, &vp); }
         if (any)
         {
             var r = oursR; c->OMSetRenderTargets(1, &r, oursD); var clear = stackalloc float[4]; c->ClearRenderTargetView(oursR, clear); c->ClearDepthStencilView(oursD, 1, 0, 0); Scissor(c, rect); grow?.PaintPlants(c, depth, flat, write, set); if (count > 0) PaintKith(c, depth); skin?.Paint(c, depth, flat, write, same, set, over, none); grow?.PaintGlow(c, depth, flat, test, over);

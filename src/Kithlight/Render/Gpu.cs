@@ -108,7 +108,7 @@ sealed unsafe class Saved : IDisposable
     public void Restore(ID3D11DeviceContext* c)
     {
         // Our own views go first, or the game's targets could not be bound again.
-        ID3D11ShaderResourceView* none = null; for (uint i = 0; i < 5; i++) { c->VSSetShaderResources(i, 1, &none); c->PSSetShaderResources(i, 1, &none); }
+        ID3D11ShaderResourceView* none = null; for (uint i = 0; i < 6; i++) { c->VSSetShaderResources(i, 1, &none); c->PSSetShaderResources(i, 1, &none); }
         uint n = 0, w = 0; for (uint i = 0; i < 8; i++) if (rtv[i] != null) n = i + 1; for (uint i = n; i < uavs; i++) if (uav[i] != null) w = i + 1; if (w > n) c->OMSetRenderTargetsAndUnorderedAccessViews(n, rtv, dsv, n, w - n, uav + n, keep); else c->OMSetRenderTargets(n, rtv, dsv);
         // Direct3D quietly drops views of a texture that becomes a target, in every stage. Compare, and mend only what changed.
         for (int s = 0; s < Stages; s++)

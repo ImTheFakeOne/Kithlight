@@ -3,6 +3,8 @@ using System.Numerics;
 sealed class Scene(Vector3 home, bool night = false)
 {
     public readonly Vector3 Home = home, Sun = Vector3.Normalize(night ? new Vector3(-.3f, .9f, .2f) : new Vector3(-.55f, .9f, .45f)); public readonly bool Night = night;
+    /// <summary>The haze: where it starts, how long it takes, how much there is at the most.</summary>
+    public Vector3 Air = new(18, 70, .8f);
     public record struct Hit(float T, Vector3 N, int What);
     // Ground, a slope to the right, steps to the left, a wall with an end to it, a pillar, somebody.
     static readonly (Vector3 A, Vector3 B, int What)[] boxes = [(new(-9, 0, -4), new(-3.2f, .22f, 3), 2), (new(-9, 0, -4), new(-3.8f, .44f, 3), 2), (new(-9, 0, -4), new(-4.4f, .66f, 3), 2), (new(-9, 0, -4), new(-5, .88f, 3), 2), (new(-1.2f, 0, -4.4f), new(3.2f, 2.6f, -4), 3), (new(4.6f, 0, -1.3f), new(5.1f, 3.2f, -.8f), 4)];
@@ -23,7 +25,7 @@ sealed class Scene(Vector3 home, bool night = false)
     {
         float up = Vector3.Normalize(d).Y; var sky = Night ? Vector3.Lerp(new(.12f, .15f, .27f), new(.03f, .04f, .10f), MathF.Max(0, up) * 1.5f) : Vector3.Lerp(new(.70f, .78f, .83f), new(.36f, .55f, .76f), MathF.Max(0, up) * 1.8f); if (h.What == 0) return sky;
         var p = o + d * h.T; float n1 = Noise(new(p.X * 3, p.Z * 3)), n2 = Noise(new(p.X * 11 + 3, p.Z * 11)), n3 = Noise(new((p.X + p.Z) * 9, p.Y * 9)); Vector3 b = h.What switch { 1 => Vector3.Lerp(new(.30f, .38f, .20f), new(.46f, .44f, .28f), n1 * .7f + n2 * .3f), 2 or 4 => new Vector3(.52f, .49f, .44f) * (.85f + .2f * n3 + .1f * n2), 3 => new Vector3(.50f, .43f, .37f) * (((int)MathF.Floor(p.Y / .3f) % 2 * .25f + p.X / .6f) % 1 is > .95f or < 0 || p.Y / .3f % 1 > .9f ? .62f : .85f + .25f * n3), 5 => new(.30f, .22f, .38f), _ => new(.72f, .54f, .44f) };
-        float lit = MathF.Max(0, Vector3.Dot(h.N, Sun)); if (lit > 0 && Trace(p + h.N * .004f, Sun).What != 0) lit = 0; var c = Night ? b * (new Vector3(.24f, .28f, .44f) * (.75f + .25f * h.N.Y) + new Vector3(.30f, .34f, .50f) * lit) : b * (new Vector3(.46f, .50f, .60f) * (.75f + .25f * h.N.Y) + new Vector3(.98f, .90f, .74f) * lit * .85f); float dist = h.T * d.Length(); return Vector3.Lerp(c, FogC, Math.Clamp((dist - 18) / 70, 0, 1) * .8f);
+        float lit = MathF.Max(0, Vector3.Dot(h.N, Sun)); if (lit > 0 && Trace(p + h.N * .004f, Sun).What != 0) lit = 0; var c = Night ? b * (new Vector3(.24f, .28f, .44f) * (.75f + .25f * h.N.Y) + new Vector3(.30f, .34f, .50f) * lit) : b * (new Vector3(.46f, .50f, .60f) * (.75f + .25f * h.N.Y) + new Vector3(.98f, .90f, .74f) * lit * .85f); float dist = h.T * d.Length(); return Vector3.Lerp(c, FogC, Math.Clamp((dist - Air.X) / Air.Y, 0, 1) * Air.Z);
     }
 }
 /// <summary>A camera like the game's: far away is 0, near is 1.</summary>
