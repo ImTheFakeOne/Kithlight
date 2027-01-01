@@ -26,6 +26,15 @@ public sealed class MeadowTile
     public MeadowPlant[] Plants { get; init; } = [];
 }
 
+/// <summary>A wide square for what lies far off, 128 yalms across with a point every 4: the same as a MeadowTile, only coarser, so that a whole zone fits into memory. Cover there is the share of the ground round the point that carries meadow.</summary>
+public sealed class MeadowBroad
+{
+    public const float Size = 128, Gap = 4; public const int Side = 33;
+    public required int X { get; init; } public required int Z { get; init; }
+    public float Low { get; init; } public float High { get; init; }
+    public required float[] Ground { get; init; } public required byte[] Cover { get; init; } public required uint[] Tint { get; init; } public required MeadowKind[] Kind { get; init; }
+}
+
 /// <summary>Where the meadow comes from: in FFXIV the player's own game files, in tests something made up.</summary>
 public interface IMeadowSource
 {
@@ -35,4 +44,7 @@ public interface IMeadowSource
     MeadowTile? Tile(int x, int z);
     /// <summary>False once it is certain that nothing will come for this square.</summary>
     bool Coming(int x, int z);
+    /// <summary>A wide square, or null while it is being made or where there is none. Like Tile: asking starts the work, nobody waits.</summary>
+    MeadowBroad? Broad(int x, int z) => null;
+    bool BroadComing(int x, int z) => false;
 }
