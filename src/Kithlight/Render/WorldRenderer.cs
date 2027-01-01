@@ -21,6 +21,9 @@ public sealed unsafe class WorldRenderer : IDisposable
     ID3D11Texture2D* ours, oursZ, apart, plain; ID3D11RenderTargetView* oursR, apartR, plainR; ID3D11ShaderResourceView* oursV, apartV, plainV; ID3D11DepthStencilView* oursD; uint ow, oh, aw, ah; readonly Held[] depths = new Held[4];
     readonly Dictionary<KithMesh, Shape> shapes = new(ReferenceEqualityComparer.Instance); long ticks; int nextId; Shape?[] pick = new Shape?[128]; int[] order = new int[128]; float[] keys = new float[128]; int solid, count, dotCount, patchCount;
 
+    SkinPainter? skin; string? skinTrouble;
+    /// <summary>Who draws sculpted kith. Null when that can't be done here; SkinTrouble says why, and they are drawn from stiff parts instead.</summary>
+    internal SkinPainter? Skins => skin; public string? SkinTrouble => skinTrouble;
     ThicketPainter? grow; string? growTrouble;
     /// <summary>Who draws thickets. Null when that can't be done here, and then ThicketTrouble says why. Everything else is drawn all the same.</summary>
     internal ThicketPainter? Thickets => grow;
@@ -32,7 +35,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     /// <summary>Who wants to know, now and then, what the scene's depth says where near kith stand. May be null.</summary>
     public Arrival? Watch;
     /// <summary>How many kith were on screen the last time.</summary>
-    public int Shown => count;
+    public int Shown => count + (skin?.Shown ?? 0);
     /// <summary>How many kith were left for the next frames, because making too many shapes at once would be felt.</summary>
     public int Waiting { get; private set; }
 
@@ -51,7 +54,7 @@ public sealed unsafe class WorldRenderer : IDisposable
         // `over` lays premultiplied colour on top. Colour with no alpha adds light, so glows and solid things mix freely. The game's own alpha is left alone by `overColour`.
         // Have our own code compiled here, on the worker, and not in the middle of the first frame.
         foreach (var t in new[] { typeof(WorldRenderer), typeof(Saved), typeof(Lens), typeof(Gpu), typeof(Feed) }) foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)) if (!m.ContainsGenericParameters && !m.IsAbstract) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle);
-        set = Blend(false, 15); over = Blend(true, 15); overColour = Blend(true, 7); none = Blend(false, 0); try { grow = new ThicketPainter(dev); } catch (Exception e) { growTrouble = e.Message; }
+        set = Blend(false, 15); over = Blend(true, 15); overColour = Blend(true, 7); none = Blend(false, 0); try { grow = new ThicketPainter(dev); } catch (Exception e) { growTrouble = e.Message; } try { skin = new SkinPainter(dev); } catch (Exception e) { skinTrouble = e.Message; }
     }
     ID3D11VertexShader* Vs(ID3DBlob* b) { ID3D11VertexShader* s = null; Gpu.Check(dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreateVertexShader"); return s; }
     ID3D11VertexShader* Vs(string code, string? def = null) { var b = Gpu.Compile(code, "VS", "vs_5_0", def); try { return Vs(b); } finally { Gpu.Free(ref b); } }
@@ -75,7 +78,7 @@ public sealed unsafe class WorldRenderer : IDisposable
         Problem = null; if (dev == null || c == null || onto == null) { Problem = "Nothing to draw on"; return false; } if (f.Empty) { grow?.Idle(); return depth != null; } ticks++; bool taken = false;
         try
         {
-            Look(onto, out uint w, out uint h, out bool linear); var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, w, h, z != null, linear, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + f.Shadows.Count + f.Rings.Count + f.Motes.Count + (grow?.Shown ?? 0) == 0) return z != null;
+            Look(onto, out uint w, out uint h, out bool linear); var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, w, h, z != null, linear, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + (skin?.Shown ?? 0) + f.Shadows.Count + f.Rings.Count + f.Motes.Count + (grow?.Shown ?? 0) == 0) return z != null;
             if (rect.right > rect.left) Room(w, h); saved!.Take(c); taken = true; CopyDepth(c, depth); Sound(c, z, f, viewProj, eye); Paint(c, onto, overColour, z, w, h, rect); return z != null;
         }
         catch (Exception e) { Problem = e.Message; return false; } finally { if (taken) saved!.Restore(c); }
@@ -104,7 +107,7 @@ public sealed unsafe class WorldRenderer : IDisposable
             VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene, 0, 0), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour * dusk, 0), Amb = new(s.Ambient * dusk, dusk),
             FogC = new(s.FogColour, s.FogEnd > s.FogStart ? Math.Clamp(s.FogMost, 0, 1) : 0), FogD = new(s.FogStart, s.FogEnd > s.FogStart ? 1 / (s.FogEnd - s.FogStart) : 0, f.Time, L.Cy.Length() * h * .5f),
         };
-        *(FrameData*)frame.Open(dev, c, 1) = fd; frame.Close(c); Vector2 lo = new(9), hi = new(-9); FillKith(c, L, eye, f, ref lo, ref hi); FillPatches(c, L, eye, f); grow?.Fill(c, L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi);
+        *(FrameData*)frame.Open(dev, c, 1) = fd; frame.Close(c); Vector2 lo = new(9), hi = new(-9); FillKith(c, L, eye, f, ref lo, ref hi); var sun = new Vector3(fd.Sun.X, fd.Sun.Y, fd.Sun.Z); try { skin?.Fill(c, L, eye, f, sun, dusk, fd.FogD.W, ref lo, ref hi); } catch (Exception e) { skinTrouble = e.Message; skin?.Dispose(); skin = null; } FillPatches(c, L, eye, f); grow?.Fill(c, L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi);
         int n = dotCount = f.Motes.Count; patchCount = f.Shadows.Count + f.Rings.Count; if (n > 0)
         {
             var to = (Dot*)dotF.Open(dev, c, n); float least = .8f / (L.Cy.Length() * h * .5f); foreach (ref var m in CollectionsMarshal.AsSpan(f.Motes)) { var at = m.Pos - eye; if (!float.IsFinite(at.LengthSquared() + m.Size + m.Turn + m.Alpha)) { *to++ = default; continue; } *to++ = new Dot { At = at, R = m.Size, C = new(m.Colour, Math.Clamp(m.Alpha, 0, 1)), Turn = m.Turn, Shape = m.Shape, Glows = m.Additive ? 1 : 0 }; L.Bound(at, MathF.Max(m.Size, least * MathF.Max(.1f, L.W(at))) * 1.6f, ref lo, ref hi); } dotF.Close(c);
@@ -118,7 +121,7 @@ public sealed unsafe class WorldRenderer : IDisposable
         var all = CollectionsMarshal.AsSpan(f.Kith); count = solid = 0; if (pick.Length < all.Length) { int n = Math.Max(all.Length, pick.Length * 2); pick = new Shape?[n]; order = new int[n]; keys = new float[n]; } int parts = 0; Waiting = 0; long late = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 3 / 1000;
         for (int i = 0; i < all.Length; i++)
         {
-            ref var k = ref all[i]; if (k.Mesh is null || k.Mesh.Parts.Length == 0 || k.Mesh.I.Length == 0 || !float.IsFinite(k.Centre.LengthSquared() + k.Radius) || !(k.Alpha > .004f) || k.PartsAt < 0 || k.PartsAt + k.Mesh.Parts.Length > f.PartCount) continue; var s = Find(k.Mesh, ref late); if (s is null) { Waiting++; continue; } Vector2 a = new(9), b = new(-9);
+            ref var k = ref all[i]; if (k.Mesh is null || skin != null && k.Mesh.Skin is not null || k.Mesh.Parts.Length == 0 || k.Mesh.I.Length == 0 || !float.IsFinite(k.Centre.LengthSquared() + k.Radius) || !(k.Alpha > .004f) || k.PartsAt < 0 || k.PartsAt + k.Mesh.Parts.Length > f.PartCount) continue; var s = Find(k.Mesh, ref late); if (s is null) { Waiting++; continue; } Vector2 a = new(9), b = new(-9);
             for (int p = 0; p < s.Balls.Length; p++) { var v = s.Balls[p]; if (v.W <= 0) continue; ref var m = ref f.Parts[k.PartsAt + p]; float big = MathF.Sqrt(MathF.Max(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13, MathF.Max(m.M21 * m.M21 + m.M22 * m.M22 + m.M23 * m.M23, m.M31 * m.M31 + m.M32 * m.M32 + m.M33 * m.M33))); L.Bound(Vector3.Transform(new Vector3(v.X, v.Y, v.Z), m) - eye, v.W * big + .03f, ref a, ref b); }
             if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue; lo = Vector2.Min(lo, a); hi = Vector2.Max(hi, b); pick[i] = s; bool whole = k.Alpha > .996f;
             // Solid ones by shape, so that many are drawn at once. Fading ones after them, the furthest first.
@@ -135,13 +138,13 @@ public sealed unsafe class WorldRenderer : IDisposable
     void FillPatches(ID3D11DeviceContext* c, in Lens L, Vector3 eye, WorldFrame f)
     {
         int n = f.Shadows.Count + f.Rings.Count; if (n == 0) return; var to = (Patch*)patchF.Open(dev, c, n);
-        foreach (ref var s in CollectionsMarshal.AsSpan(f.Shadows)) { float h = MathF.Max(.05f, s.Height); *to++ = new Patch { Rect = L.Box(s.Centre - eye, s.Radius, h), At = s.Centre - eye, R = s.Radius, C = new(0, 0, 0, Math.Clamp(s.Alpha, 0, 1)), Height = h }; }
+        int sn = 0; foreach (ref var s in CollectionsMarshal.AsSpan(f.Shadows)) { float h = MathF.Max(.05f, s.Height); *to++ = new Patch { Rect = L.Box(s.Centre - eye, s.Radius, h), At = s.Centre - eye, R = s.Radius, C = new(0, 0, 0, Math.Clamp(s.Alpha, 0, 1) * (skin?.Patch(sn) ?? 1)), Height = h }; sn++; }
         foreach (ref var r in CollectionsMarshal.AsSpan(f.Rings)) *to++ = new Patch { Rect = L.Box(r.Centre - eye, r.Outer, 1.2f), At = r.Centre - eye, R = r.Outer, C = new(r.Colour, Math.Clamp(r.Alpha, 0, 1)), Inner = r.Inner, Height = 1.2f, Ring = 1 }; patchF.Close(c);
     }
     /// <summary>The numbers 0, 1, 2... one for each kith drawn, because a shader is not told where a batch starts.</summary>
     void Number(int n) { if (n <= numberRoom) return; Gpu.Free(ref numbers); numberRoom = 0; int room = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(256, n)); var a = new uint[room]; for (int i = 0; i < room; i++) a[i] = (uint)i; fixed (uint* p = a) numbers = Gpu.Buffer(dev, (uint)room * 4, Gpu.Vertex, p); numberRoom = room; }
     /// <summary>Makes every shape a frame needs right away, for when there is time to spare. Draw makes only a few a frame.</summary>
-    public void Ready(WorldFrame f) { long late = long.MaxValue; foreach (var k in f.Kith) if (k.Mesh is not null) Find(k.Mesh, ref late); grow?.Ready(f); }
+    public void Ready(WorldFrame f) { long late = long.MaxValue; foreach (var k in f.Kith) if (k.Mesh is not null && (skin is null || k.Mesh.Skin is null)) Find(k.Mesh, ref late); skin?.Ready(f); grow?.Ready(f); }
     Shape? Find(KithMesh m, ref long late)
     {
         if (shapes.TryGetValue(m, out var s)) { s.Used = ticks; return s; } if (late == 0) return null; if (shapes.Count >= 160) foreach (var (k, old) in shapes) if (ticks - old.Used > 1800) { old.Free(); shapes.Remove(k); }
@@ -167,13 +170,13 @@ public sealed unsafe class WorldRenderer : IDisposable
     }
     void Paint(ID3D11DeviceContext* c, ID3D11RenderTargetView* onto, ID3D11BlendState* mix, ID3D11ShaderResourceView* depth, uint w, uint h, RECT rect)
     {
-        var vp = new D3D11_VIEWPORT { Width = w, Height = h, MaxDepth = 1 }; c->RSSetViewports(1, &vp); var cb = frame.B; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb); bool any = rect.right > rect.left && rect.bottom > rect.top;
+        var vp = new D3D11_VIEWPORT { Width = w, Height = h, MaxDepth = 1 }; c->RSSetViewports(1, &vp); var cb = frame.B; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb); bool any = rect.right > rect.left && rect.bottom > rect.top; if (skin != null) { skin.PaintSun(c, set); c->RSSetViewports(1, &vp); }
         if (any)
         {
-            var r = oursR; c->OMSetRenderTargets(1, &r, oursD); var clear = stackalloc float[4]; c->ClearRenderTargetView(oursR, clear); c->ClearDepthStencilView(oursD, 1, 0, 0); Scissor(c, rect); grow?.PaintPlants(c, depth, flat, write, set); if (count > 0) PaintKith(c, depth); grow?.PaintGlow(c, depth, flat, test, over);
+            var r = oursR; c->OMSetRenderTargets(1, &r, oursD); var clear = stackalloc float[4]; c->ClearRenderTargetView(oursR, clear); c->ClearDepthStencilView(oursD, 1, 0, 0); Scissor(c, rect); grow?.PaintPlants(c, depth, flat, write, set); if (count > 0) PaintKith(c, depth); skin?.Paint(c, depth, flat, write, same, set, over, none); grow?.PaintGlow(c, depth, flat, test, over);
             if (dotCount > 0) { Views(c, depth, dotF.V, null); Quads(c, dotVs, dotPs, over, test, dotCount); }
         }
-        c->OMSetRenderTargets(1, &onto, null); if (grow is { Shown: > 0 }) { Scissor(c, rect); grow.PaintSoil(c, depth, flat, off, mix); } if (patchCount > 0) { Views(c, depth, patchF.V, null); Scissor(c, new RECT { right = (int)w, bottom = (int)h }); Quads(c, patchVs, patchPs, mix, off, patchCount); }
+        c->OMSetRenderTargets(1, &onto, null); if (grow is { Shown: > 0 }) { Scissor(c, rect); grow.PaintSoil(c, depth, flat, off, mix); } if (skin is { Falls: true }) { Scissor(c, new RECT { right = (int)w, bottom = (int)h }); skin.PaintGround(c, depth, flat, off, mix); } if (patchCount > 0) { Views(c, depth, patchF.V, null); Scissor(c, new RECT { right = (int)w, bottom = (int)h }); Quads(c, patchVs, patchPs, mix, off, patchCount); }
         if (any) { Views(c, null, oursV, null); Scissor(c, rect); Whole(c, joinPs, mix); }
     }
     void PaintKith(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth)
@@ -222,7 +225,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     public void ReleaseTargets() { foreach (ref var h in depths.AsSpan()) h.Free(); FreeOurs(); FreeApart(); }
     public void Dispose()
     {
-        if (dev == null) return; ReleaseTargets(); grow?.Dispose(); grow = null; foreach (var s in shapes.Values) s.Free(); shapes.Clear(); frame.Free(); kithF.Free(); partF.Free(); patchF.Free(); dotF.Free(); spotF.Free(); Gpu.Free(ref spotsR); Gpu.Free(ref spots); Gpu.Free(ref spotPs); Gpu.Free(ref numbers); Gpu.Free(ref bodyVs); Gpu.Free(ref hullVs); Gpu.Free(ref patchVs); Gpu.Free(ref dotVs); Gpu.Free(ref wholeVs); Gpu.Free(ref bodyPs); Gpu.Free(ref hullPs); Gpu.Free(ref patchPs); Gpu.Free(ref dotPs); Gpu.Free(ref joinPs); Gpu.Free(ref straightPs);
+        if (dev == null) return; ReleaseTargets(); grow?.Dispose(); skin?.Dispose(); skin = null; grow = null; foreach (var s in shapes.Values) s.Free(); shapes.Clear(); frame.Free(); kithF.Free(); partF.Free(); patchF.Free(); dotF.Free(); spotF.Free(); Gpu.Free(ref spotsR); Gpu.Free(ref spots); Gpu.Free(ref spotPs); Gpu.Free(ref numbers); Gpu.Free(ref bodyVs); Gpu.Free(ref hullVs); Gpu.Free(ref patchVs); Gpu.Free(ref dotVs); Gpu.Free(ref wholeVs); Gpu.Free(ref bodyPs); Gpu.Free(ref hullPs); Gpu.Free(ref patchPs); Gpu.Free(ref dotPs); Gpu.Free(ref joinPs); Gpu.Free(ref straightPs);
         Gpu.Free(ref layout); Gpu.Free(ref front); Gpu.Free(ref back); Gpu.Free(ref flat); Gpu.Free(ref write); Gpu.Free(ref same); Gpu.Free(ref test); Gpu.Free(ref off); Gpu.Free(ref set); Gpu.Free(ref over); Gpu.Free(ref overColour); Gpu.Free(ref none); saved?.Dispose(); saved = null; Gpu.Free(ref dev);
     }
 }

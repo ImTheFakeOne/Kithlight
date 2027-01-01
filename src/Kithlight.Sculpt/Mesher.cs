@@ -184,8 +184,8 @@ public sealed partial class Sculpt
             {
                 int i = I[t + q]; var key = (i, flat ? 1_000_000 + t : (int)a << 8 | (int)b); if (!made.TryGetValue(key, out int at))
                 {
-                    ref var s = ref spots[i]; var n = flat ? Vector3.Dot(fn, s.N) < 0 ? -fn : fn : s.N; at = made[key] = o.Count; uint mix = eye >= 0 ? (uint)(Pieces[-1 - tag[i]].Iris * 255) : s.Stuff == b && a != b ? 255u : 0; float Y(float v) => v;
-                    o.Add(new SkinVertex { P = (P[i] + new Vector3(0, dy, 0)) * scale, N = new Short4(n, eye >= 0 ? s.Gloss : Math.Clamp(s.Gloss, -1, 1)), T = KithSkin.PackS(s.Flow, eye >= 0 ? s.Hair : Y(s.Hair * scale * 4)), C = KithSkin.Pack(new(s.C, s.Glow)), M = (uint)a | (tag[i] < 0 && eye < 0 ? 128u : 0) /*thin: seen from behind too*/ | (uint)(eye >= 0 ? eye : (int)b) << 8 | mix << 16 | (uint)(open[i] * 255) << 24, J = (uint)s.J0 | (uint)s.J1 << 8 | (uint)s.J2 << 16 | (uint)s.J3 << 24, W = Weights(s.W) });
+                    ref var s = ref spots[i]; var n = flat ? Vector3.Dot(fn, s.N) < 0 ? -fn : fn : s.N; at = made[key] = o.Count; uint mix = eye >= 0 ? (uint)(Pieces[-1 - tag[i]].Iris * 255) : s.Stuff == b && a != b ? 255u : 0;
+                    o.Add(new SkinVertex { P = (P[i] + new Vector3(0, dy, 0)) * scale, N = new Short4(n, eye >= 0 ? s.Gloss : Math.Clamp(s.Gloss, -1, 1)), T = KithSkin.PackS(s.Flow, eye >= 0 ? s.Hair : MathF.Sqrt(MathF.Max(0, s.Hair * scale * 4))), C = KithSkin.Pack(new(s.C, s.Glow)), M = (uint)a | (tag[i] < 0 && eye < 0 ? 128u : 0) /*thin: seen from behind too*/ | (uint)(eye >= 0 ? eye : (int)b) << 8 | mix << 16 | (uint)(open[i] * 255) << 24, J = (uint)s.J0 | (uint)s.J1 << 8 | (uint)s.J2 << 16 | (uint)s.J3 << 24, W = Weights(s.W) });
                 }
                 tri[q] = at;
             }
