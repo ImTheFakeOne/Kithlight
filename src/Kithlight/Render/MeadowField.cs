@@ -81,7 +81,7 @@ sealed unsafe class MeadowField : IDisposable
     void Stand(Vector3 eye, float dt)
     {
         if (Hub is not { } h || !float.IsFinite(h.X + h.Y + h.Z) || Vector3.DistanceSquared(h, eye) > 30 * 30) { hub = eye; seen = default; closer = 0; flat = 1; held = false; return; }
-        float up = MathF.Max(.5f, eye.Y - h.Y), near = Vector3.Distance(eye, h) * -.6f, go = held ? 1 - MathF.Exp(-dt * 1.6f) : 1; rise += (up - rise) * go; closer += (near - closer) * go; zooming = MathF.Abs(near - closer) > .1f; held = true; flat = .6f; hub = h + new Vector3(0, rise, 0); seen = hub - eye;
+        float up = MathF.Max(.5f, eye.Y - h.Y), near = Vector3.Distance(eye, h) * -.35f, go = held ? 1 - MathF.Exp(-dt * 1.6f) : 1; rise += (up - rise) * go; closer += (near - closer) * go; zooming = MathF.Abs(near - closer) > .1f; held = true; flat = .6f; hub = h + new Vector3(0, rise, 0); seen = hub - eye;
     }
     /// <summary>How far off something counts that is seen there from the eye. The shader has the same.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] float Away(Vector3 at) => MathF.Max(.1f, MathF.Min(at.Length(), Round(at)));
