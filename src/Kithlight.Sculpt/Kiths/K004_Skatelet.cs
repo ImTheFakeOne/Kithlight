@@ -10,7 +10,7 @@ public static class Skatelet
         var b = new RayParts(s, .75f, 10.6f) { Lead = [27.5f, 17, 12.6f, 6, -2.4f], Trail = [-10, -11.4f, -12.5f, -11, -6], Lift = [0, .1f, .2f, .5f, 1.4f], Thick = [3.3f, 2.7f, 2.0f, 1.4f, .65f], Span = 34 }; s.Hover = 6; s.Near = 11000;
         Vector3[] tail = [b.P(0, .3f, -9), b.P(0, .2f, -17), b.P(0, .9f, -25), b.P(0, 2.3f, -33), b.P(0, 4.3f, -40)]; b.Joints(tail);
         s.Use("body", melt: 2, fine: .2f); b.Disc(back);
-        s.Loft([b.P(0, -.7f, 28.2f), b.P(0, .3f, 23), b.P(0, 2.2f, 14), b.P(0, 2.9f, 6), b.P(0, 1.7f, -3), b.P(0, .3f, -11)], [.5f * .75f, 2.9f * .75f, 5.4f * .75f, 6.2f * .75f, 4.8f * .75f, 1.7f], [.45f * .75f, 1.5f * .75f, 4 * .75f, 5.2f * .75f, 3.9f * .75f, 1.6f], back).On("root", "chest", "head").Blend(3);
+        s.Loft([b.P(0, -.7f, 28.2f), b.P(0, .3f, 23), b.P(0, 2.2f, 14), b.P(0, 2.9f, 6), b.P(0, 1.7f, -3), b.P(0, .3f, -11)], [.5f * .75f, 4.6f * .75f, 8.2f * .75f, 7 * .75f, 4.8f * .75f, 1.7f], [.45f * .75f, 1.4f * .75f, 3.6f * .75f, 5.2f * .75f, 3.9f * .75f, 1.6f], back).On("root", "chest", "head").Blend(3);
         s.Loft([b.P(0, .4f, -7), b.P(0, .2f, -17), b.P(0, .9f, -25), b.P(0, 2.3f, -33), b.P(0, 4.3f, -40), b.P(0, 6.9f, -46)], [2, 1.35f, 1.05f, .9f, .75f, .55f], null, back).On("tail1", "tail2", "tail3", "tail4", "tail5").Blend(1.5f);
         s.Loft([b.P(2.6f, -.2f, -8), b.P(6, -.5f, -15), b.P(7.6f, -.3f, -21)], [1.5f, 2.3f, .7f], [.9f, .6f, .32f], back).On("root").Blend(1.2f).Pair();
         s.Loft([b.P(4, 3.1f, 4.4f), b.P(5.4f, 4.9f, 9), b.P(4.6f, 3, 13.4f)], [1.05f, 1.5f, .8f], [.9f, 1.35f, .7f], back).On("head").Blend(1.2f).Pair(); s.Loft([b.P(5, 6.9f, 7), b.P(6.5f, 6.8f, 9.6f), b.P(6.3f, 5.6f, 12)], [.4f, .45f, .25f], [.3f, .34f, .2f], back).On("head").Blend(.5f).Pair();

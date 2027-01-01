@@ -15,7 +15,7 @@ public static class Skerray
         // Sail, horns beside the mouth, and the ridges that carry the eyes.
         s.Loft([b.P(0, 5.4f, 1), b.P(0, 9.6f, -3.4f), b.P(0, 13, -9.6f)], [.95f, .62f, .36f], [5.2f, 3.4f, .42f], back, V(0, .25f, 1)).On("chest").Blend(1.7f); s.Loft([b.P(3.9f, -.1f, 17.5f), b.P(6, -.1f, 22.6f), b.P(5.9f, -.5f, 27), b.P(4, -1.5f, 30.3f)], [1.5f, 1.4f, 1.1f, .42f], [2, 1.9f, 1.4f, .42f], back).On("head").Blend(1.3f).Pair();
         s.Loft([b.P(5.2f, 3.3f, 4), b.P(7, 3.9f, 8.8f), b.P(5.8f, 2.5f, 13.6f)], [1.5f, 1.9f, 1], [1.2f, 1.7f, .8f], back).On("head").Blend(1.6f).Pair(); s.Loft([b.P(6.4f, 5.5f, 6.4f), b.P(8.2f, 5.35f, 9.4f), b.P(7.5f, 4, 12.4f)], [.5f, .6f, .35f], [.4f, .45f, .3f], back).On("head").Blend(.6f).Pair();
-        s.Ball(b.P(6.5f, 2.9f, 3), V(.9f, .5f, 1.1f), dark, V(0, 20, 0)).Carve(.3f).Pair(); s.Loft([b.P(3.1f, -.75f, 23.4f), b.P(0, -.55f, 24.6f), b.P(-3.1f, -.75f, 23.4f)], [.9f, 1.2f, .9f], [.42f, .6f, .42f], dark, V(0, 1, 0)).Carve(.35f);
+        s.Ball(b.P(6.5f, 2.9f, 3), V(.9f, .5f, 1.1f), dark, V(0, 20, 0)).Carve(.3f).Pair(); s.Loft([b.P(3.1f, -.5f, 22.2f), b.P(0, -.3f, 23.4f), b.P(-3.1f, -.5f, 22.2f)], [.9f, 1.2f, .9f], [.42f, .6f, .42f], dark, V(0, 1, 0)).Carve(.35f);
         s.Relief(.35f, p => { var q = p with { X = MathF.Abs(p.X) }; return .22f * (Noise(p * .5f) - .5f); });
         s.Tint((ref Spot p) =>
         {
