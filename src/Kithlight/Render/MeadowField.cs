@@ -19,7 +19,7 @@ sealed unsafe class MeadowField : IDisposable
 {
     const int Around = 32, Grid = Around * Around, Buckets = MeadowShapes.Shapes * MeadowShapes.Levels, Sets = MeadowGarden.Sets, OfBase = MeadowGarden.OfBase, OfFine = MeadowGarden.OfFine, OfThick = MeadowGarden.OfThick, OfWide = MeadowGarden.OfWide;
     /// <summary>How many squares have room on the card, for each set.</summary>
-    public const int BaseSlots = 656, FineSlots = 120, ThickSlots = 18, WideSlots = 560, Slots = BaseSlots + FineSlots + ThickSlots + WideSlots;
+    public const int BaseSlots = 656, FineSlots = 144, ThickSlots = 18, WideSlots = 560, Slots = BaseSlots + FineSlots + ThickSlots + WideSlots;
     public const int Plants = BaseSlots * MeadowGarden.Base + FineSlots * MeadowGarden.Fine + ThickSlots * MeadowGarden.Thick + WideSlots * MeadowGarden.Wide;
     static int SlotsOf(int set) => set switch { OfBase => BaseSlots, OfFine => FineSlots, OfThick => ThickSlots, _ => WideSlots };
     /// <summary>The number of the first slot of a set, and of its first plant.</summary>
