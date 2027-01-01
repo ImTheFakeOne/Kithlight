@@ -12,7 +12,8 @@ public sealed class Actor
     public float Radius => KithModels.Get(Model).Height * Scale * .45f; /// <summary>How quickly it fades in and out.</summary>
     public float FadeRate = 6; /// <summary>Distance-true walk cycle, in radians. The renderer's own clock-based cycle jumps whenever the speed changes.</summary>
     public float Stride; /// <summary>Where tail and wings are in their own cycles, and the part of a hit that shows: it takes a moment to arrive.</summary>
-    internal float Swish, Flap, Reel, Want; internal bool Begun; /// <summary>Its joints, if its model has any, and what they should show besides walking.</summary>
+    internal float Swish, Flap, Reel, Want; internal bool Begun; /// <summary>How long after it began an attack has to land, in seconds. 0 leaves it to itself.</summary>
+    public float Strikes; /// <summary>Its joints, if its model has any, and what they should show besides walking.</summary>
     public Motion? Body; public bool Asleep, Grazing, Flying; public bool InAir => Air; public bool Turning => MathF.Abs(Spin) > .3f;
     // Movement: speed over the ground, turning speed, rising or falling speed
     internal Vector2 Vel; internal float Spin, VY; internal bool Air, Grounded, Turned, Moved; internal int Gait; public float Pace;
@@ -275,7 +276,7 @@ public sealed partial class Stage(IGameHost host)
         Time += dt; step = dt; view = host.View; var actors = Listed(everyone); bool now = host.World is { Working: true }; if (now != layered) { layered = now; foreach (var a in actors) a.LookedAt = -99; }
         foreach (var a in actors)
         {
-            if (a.Attack >= 0) { a.Attack += dt * (a.Body is null ? 2.6f : 2); if (a.Attack >= 1) a.Attack = -1; } a.Hurt = MathF.Max(0, a.Hurt - dt * 3.2f); a.Flash = MathF.Max(0, a.Flash - dt * 4); a.Faint = Math.Clamp(a.Faint + (a.Fainting ? dt * 1.8f : -dt * 3), 0, 1);
+            if (a.Attack >= 0) { /* up to the blow in just the time it has, and home again at its own pace */ a.Attack += a.Attack < Joints.Lands ? MathF.Min(dt * (a.Strikes > 0 ? Joints.Lands / a.Strikes : 2.2f), MathF.Max(1e-3f, Joints.Lands - a.Attack)) : dt * 1.9f; if (a.Attack >= 1) a.Attack = -1; } a.Hurt = MathF.Max(0, a.Hurt - dt * 3.2f); a.Flash = MathF.Max(0, a.Flash - dt * 4); a.Faint = Math.Clamp(a.Faint + (a.Fainting ? dt * 1.8f : -dt * 3), 0, 1);
             if (!a.Moved && (a.Vel != default || a.Air)) Settle(a, dt); a.Moved = false; // changed its mind this frame: still finish the step
             // Turning on the spot takes little steps too. Three gaits, with some slack between them, keep the legs from flickering.
             if (!a.Turned) a.Spin = a.Want = 0; a.Turned = false; float pace = a.Air ? 0 : MathF.Max(a.Speed, MathF.Min(1.2f, MathF.Abs(a.Spin) * .35f)); a.Gait = pace > 2.7f || a.Gait == 2 && pace > 2.1f ? 2 : pace > .4f || a.Gait > 0 && pace > .2f ? 1 : 0; a.Pace += (pace - a.Pace) * MathF.Min(1, dt * 12); a.Stride = (a.Stride + pace * dt * 2.6f / MathF.Sqrt(MathF.Max(.35f, a.Radius * 2.2f))) % (MathF.Tau * 100);
