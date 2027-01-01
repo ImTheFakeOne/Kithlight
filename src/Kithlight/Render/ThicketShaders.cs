@@ -30,7 +30,7 @@ static class ThicketShaders
     StructuredBuffer<Foot> Feet : register(t2);
     // ThicketPainter.Keep and ThicketPainter.Level say the same.
     float Keep(float px) { return clamp(sqrt(saturate(px / 230)), .16, 1); }
-    float Level(float px) { return clamp(log2(400 / px) * .85, 0, 3.99); }
+    float Level(float px) { return clamp(log2(340 / px) * .85, 0, 3.99); }
     // 0 is not there, 1 fully grown. Whoever is next to be thinned out is already smaller than the rest, so nobody vanishes. Nothing grows into the camera, and the last stretch before Far sinks away.
     float Grown(Clump k, float3 root, float rank, out float keep, out float px)
     {
@@ -41,8 +41,8 @@ static class ThicketShaders
     {
         float t = FogD.z; float2 xz = (k.At + at).xz; gust = Gust(k.World + at.xz); float stiff = .8 + .4 * Rnd(seed * 5.1 + 2), a = .04 + .60 * gust, side = sin(t * 2.3 + seed * 6.3 + var * 4) * (.03 + .07 * gust);
         float2 l = (Wind * a + Wind.yx * float2(-1, 1) * side) * (k.Sway * stiff), push = 0; float most = 0; trodden = 0;
-        [loop] for (uint i = 0; i < k.WalkN; i++) { Foot w = Feet[k.WalkAt + i]; float2 d = xz - w.At.xz; float r = length(d), level = saturate(1.5 - abs(k.At.y + at.y - w.At.y)), p = saturate(1 - r / (w.R + .42)) * level; p *= 2 - p; push += d / max(r, .02) * (p * w.Push); most = max(most, p * w.Push); trodden = max(trodden, saturate(1.25 - r / (w.R + .30)) * level * w.Dark); }
-        if (most > .001) l = l * (1 - .7 * most) + push / max(length(push), .001) * most * .85;
+        [loop] for (uint i = 0; i < k.WalkN; i++) { Foot w = Feet[k.WalkAt + i]; float2 d = xz - w.At.xz; float r = length(d), level = saturate(1.5 - abs(k.At.y + at.y - w.At.y)), p = saturate(1 - r / (w.R + .36)) * level; p *= 2 - p; push += d / max(r, .02) * (p * w.Push); most = max(most, p * w.Push); trodden = max(trodden, saturate(1.25 - r / (w.R + .30)) * level * w.Dark); }
+        if (most > .001) l = l * (1 - .7 * most) + push / max(length(push), .001) * most * .72;
         float2 q = xz - k.StirAt.xz; float near = k.Stir * exp(-dot(q, q) / 3.2); if (near > .004) l += near * (.42 * float2(sin(t * 17 + seed * 6), sin(t * 14.3 + seed * 4 + 1)) + .22 * q / max(length(q), .1));
         return l;
     }
@@ -148,7 +148,7 @@ static class ThicketShaders
         float3 p = ray / at + RayO.xyz, d = p - k.At; float r = length(d.xz); if (r > k.R) discard; float turn = atan2(d.z, d.x), edge = k.R * (.85 + .09 * sin(turn * 3 + k.EdgeA) + .06 * sin(turn * 5 + k.EdgeB)), in_ = edge - r; if (in_ < -.9) discard;
         float2 g = clamp((d.xz / k.R * .5 + .5) * (k.Side - 1), 0, k.Side - 1.001), e = floor(g); g -= e; uint n = 1 + (uint)e.y * (uint)k.Side + (uint)e.x, w = (uint)k.Side; float h = lerp(lerp(Ground[n], Ground[n + 1], g.x), lerp(Ground[n + w], Ground[n + w + 1], g.x), g.y), off = abs(d.y - h), far = 1 / at, slack = .3 + far * .002; if (off > slack) discard;
         float2 q = d.xz + k.EdgeA * 7; float texel = far * far / (FogD.w * max(.3, -p.y)), close = saturate(1.3 - texel * 9), lump = Lump(q * 1.3) * .5 + Lump(q * 3.7) * .32 + Lump(q * 9.1) * .18; // how much ground a pixel covers: fine things go before they can crawl
-        float a = smoothstep(-.55, 1.15, in_ + (lump - .5) * 2.4) * (1 - smoothstep(slack * .5, slack, off)) * k.SoilA * smoothstep(.5, 1, k.Alpha * 1.5) * (1 - smoothstep(k.Far * .74, k.Far * .96, far)); if (a < .004) discard;
+        float a = smoothstep(-.1, 1.9, in_ + (lump - .5) * 1.7) * (1 - smoothstep(slack * .5, slack, off)) * k.SoilA * smoothstep(.5, 1, k.Alpha * 1.5) * (1 - smoothstep(k.Far * .74, k.Far * .96, far)); if (a < .004) discard;
         float straw = lerp(.28, Thatch(q), close), moss = smoothstep(.35, .65, Lump(q * 1.9 + 11)); float3 c = lerp(k.Soil * 1.45, k.Dry * .70, straw * .55) * lerp(1, float3(.80, 1.06, .72), moss * .7); c = lerp(c, k.Mean * lerp(.85, 1.05, Gust(k.World + d.xz)), lerp(.55, .88, saturate(far / 50))) * lerp(1, .72 + .56 * lump, .4 + .6 * close);
         // Shade: deep under the middle, lighter where the growth opens, and darkest round whoever stands in it.
         float shade = lerp(1, lerp(.66, .90, saturate(far / 60)), smoothstep(-.1, 1.5, in_)); [loop] for (uint j = 0; j < k.WalkN; j++) { Foot o = Feet[k.WalkAt + j]; if (o.Dark > 0) shade *= 1 - .45 * saturate(1.35 - length(p.xz - o.At.xz) / (o.R + .25)); }
