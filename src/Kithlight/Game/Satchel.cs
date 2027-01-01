@@ -28,7 +28,7 @@ public sealed class Satchel(KithGame g)
         if (Page == Page.Trade && g.Trade is not null) { Trading(); return; } if (Page == Page.Trade) Page = Page.Team;
         for (int i = 0; i < Nav.Length; i++) if (ui.Button(R(0, 104 + i * 56, 216, 48), Nav[i].T, true, Ui.Gold, 19, Page == Nav[i].P, "", Where(Nav[i].P), A)) { Show(Nav[i].P); return; }
         if (ui.Button(R(0, 746, 216, 48), "Close", true, Ui.Green, 19, false, "Tab", "", A)) { Close(); return; } bool sure = g.Clock - leaving < 4; if (ui.Button(R(0, 808, 216, 48), sure ? "Press again to leave" : "Leave Kithlight", true, Ui.Red, 17, sure, "", "", A)) { if (sure) { leaving = -9; g.Leave(); return; } leaving = g.Clock; }
-        ui.Panel(R(240, 0, 1260, 856), A, Ui.Gold, 14, "page"); switch (Page) { case Page.Team: Team(); break; case Page.Journal: g.Hud.Log.Draw(ui, A, ox, oy); break; case Page.Den: Den(); break; case Page.Book: Book(); break; case Page.Roads: Map(); break; case Page.Keepers: Keepers(); break; case Page.Shop: Store(); break; case Page.Help: Battles(); break; case Page.Settings: Options(); HowMany(); break; }
+        ui.Panel(R(240, 0, 1260, 856), A, Ui.Gold, 14, "page"); switch (Page) { case Page.Team: Team(); break; case Page.Journal: g.Hud.Log.Draw(ui, A, ox, oy); break; case Page.Den: Den(); break; case Page.Book: Book(); break; case Page.Roads: Map(); break; case Page.Keepers: Keepers(); break; case Page.Shop: Store(); break; case Page.Help: Battles(); break; case Page.Settings: Options(); HowMany(); HowFine(); break; }
     }
     /// <summary>For pages that do more in a city: whether that is so right here.</summary>
     string Where(Page p) => p is not (Page.Den or Page.Shop) ? "" : g.Wilds.Hub ? "Open here" : "Open in cities";
@@ -260,6 +260,9 @@ public sealed class Satchel(KithGame g)
         ui.Text("Keys", P(264, 464), 22, Ui.Gold, A); for (int i = 0; i < Keys.Length; i++) { var p = P(264 + i / 3 * 404, 502 + i % 3 * 38); ui.Key(Keys[i].K, p, A); ui.TextFit(Keys[i].T, p + new Vector2(74 * ui.S, 3 * ui.S), 17, 320, Ui.Cream, A); } ui.Para("Walk and jump exactly as you do in FFXIV. If real combat, a duty or a cutscene begins, Kithlight steps aside and FFXIV's interface comes back.", P(264, 622), 17, 1200 * ui.S, Ui.Cream, A); ui.Text("Your travels so far", P(264, 700), 22, Ui.Gold, A); ui.TextFit($"{g.Save.BattlesWon:N0} battles won, {g.Save.RivalsBeaten:N0} rivals beaten, {g.Save.DuelsWon:N0} duels won", P(264, 736), 17, 1200, Ui.Cream, A);
     }
 
+    static readonly string[] fine = ["Low", "Normal", "High"];
+    /// <summary>How finely kith and the growth of thickets are drawn. Low also shows fewer kith at once.</summary>
+    void HowFine() { ui.Text("Detail", P(1090, 458), 18, Ui.Cream, A); for (int i = 0; i < 3; i++) if (ui.Button(R(1180 + i * 98, 450, 92, 38), fine[i], true, Ui.Gold, 17, g.Cfg.Detail == i, "", "", A) && g.Cfg.Detail != i) { g.Cfg.Detail = i; g.SaveSettings(); g.Host.Play(Sfx.Click); } }
     static readonly string[] many = ["Few", "Normal", "Many"];
     /// <summary>How many wild kith are shown at once. Who is out there stays the same for everybody.</summary>
     void HowMany()

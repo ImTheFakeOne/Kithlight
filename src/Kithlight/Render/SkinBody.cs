@@ -28,7 +28,7 @@ static partial class SkinShaders
         Beast k = Beasts[i.K]; float4 a = 0, b = 0, c = 0; [unroll] for (int j = 0; j < 4; j++) { Part m = Parts[k.Parts + i.J[j]]; a += m.X * i.W[j]; b += m.Y * i.W[j]; c += m.Z * i.W[j]; }
         float4 q = float4(i.P, 1); float3 p = float3(dot(a, q), dot(b, q), dot(c, q)); Mid o; o.N = normalize(float3(dot(a.xyz, i.N.xyz), dot(b.xyz, i.N.xyz), dot(c.xyz, i.N.xyz))); o.T = float3(dot(a.xyz, i.T.xyz), dot(b.xyz, i.T.xyz), dot(c.xyz, i.T.xyz)); float layer = -1;
     #ifdef HAIR
-        layer = (i.Shell + 1) / k.Layers; float len = i.T.w * i.T.w * .25 * k.Fur * length(a.xyz); p += normalize(o.N * (1 - .55 * layer) + normalize(o.T + 1e-5) * (.35 + .75 * layer)) * (len * layer);
+        layer = 1 - i.Shell / k.Layers; // from the tips down float len = i.T.w * i.T.w * .25 * k.Fur * length(a.xyz); p += normalize(o.N * (1 - .55 * layer) + normalize(o.T + 1e-5) * (.35 + .75 * layer)) * (len * layer);
     #endif
         o.Pos = mul(float4(p, 1), VP); o.P = float4(p, o.Pos.w); o.R = float4(i.P, layer); o.Nr = i.N.xyz; o.Tr = i.T.xyz; o.C = i.C; o.X = float4(i.M.z / 255.0, i.M.w / 255.0, i.N.w, i.T.w); o.K = uint4(i.K, i.M.x & 127, i.M.y, i.M.x >> 7);
         o.Pos.z = .05; return o; // our own depth: 1 near, 0 far away
