@@ -153,7 +153,7 @@ static class Shaders
         {   // A little way around, so that a dark pebble is no shade.
             float w = 1 / Inv(int2(p.xy * Size.zw * Scene.xy)), r = clamp(FogD.w / w * .09, 1.5, 20), sum = Look(Ground.Load(int3(p.xy, 0)).rgb), n = 1;
             [loop] for (int i = 0; i < 12; i++) { float2 px = clamp(p.xy + Near[i] * r, .5, Size.xy - .5); if (abs(1 / Inv(int2(px * Size.zw * Scene.xy)) - w) > .15 + .04 * w) continue; sum += Look(Ground.Load(int3(px, 0)).rgb); n++; }
-            k = 1 - min(1, (1 - k) / max(saturate(sum / n / open), .01));
+            float lit = saturate(sum / n / open); lit = lerp(lit, 1, smoothstep(.68, .88, lit)); k = 1 - min(1, (1 - k) / max(lit, .01)); // a little darker than its surroundings is only the colour of the soil, and that stays to be seen in a shadow
         }
         float a = 1 - (1 - k) * (1 - m.y); if (a < .002) discard; if (Lin.w != 0) a = 1 - pow(1 - a, 2.2); return Out(0, a); // a picture blended as light needs a stronger shadow to look the same
     }

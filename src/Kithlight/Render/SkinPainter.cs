@@ -34,7 +34,8 @@ sealed unsafe class SkinPainter : IDisposable
     public int Calls { get; private set; } public int HairLayers { get; private set; } public int Haired { get; private set; } public int Shadowed => squares; public double TookFill { get; private set; } public double TookPaint { get; private set; }
     /// <summary>Shadows they throw can be left out.</summary>
     public bool Shadows = true; /// <summary>And so can hair, to see what it adds.</summary>
-    public bool Fur = true;
+    public bool Fur = true; /// <summary>Whether the scene's own picture is asked where there is shade already. Drawing apart never can.</summary>
+    public bool AsksScene = true;
 
     /// <summary>Slow, safe on a worker thread, throws on failure.</summary>
     public SkinPainter(ID3D11Device* device)
@@ -144,7 +145,7 @@ sealed unsafe class SkinPainter : IDisposable
     /// <summary>Asks the finished picture which of the near ones stand in shade. `onto` may be null, when there is no picture to ask: then nobody does. Whatever goes wrong here, only the asking stops.</summary>
     public void PaintUnder(ID3D11DeviceContext* c, ID3D11RenderTargetView* onto, ID3D11ShaderResourceView* depth, in Lens L, float pixels, uint w, uint h)
     {
-        var all = stackalloc float[4]; all[0] = all[1] = all[2] = all[3] = 1; ID3D11ShaderResourceView* none = null; c->VSSetShaderResources(5, 1, &none); c->PSSetShaderResources(5, 1, &none); c->ClearRenderTargetView(underR, all); if (squares == 0 || onto == null || depth == null || noShade) return; ID3D11Resource* r = null; try
+        var all = stackalloc float[4]; all[0] = all[1] = all[2] = all[3] = 1; ID3D11ShaderResourceView* none = null; c->VSSetShaderResources(5, 1, &none); c->PSSetShaderResources(5, 1, &none); c->ClearRenderTargetView(underR, all); if (squares == 0 || onto == null || depth == null || noShade || !AsksScene) return; ID3D11Resource* r = null; try
         {
             var p = Gpu.PictureOf(onto); if (p.Samples != 1 || p.W != w || p.H != h) return; onto->GetResource(&r); D3D11_RENDER_TARGET_VIEW_DESC vd; onto->GetDesc(&vd); D3D11_TEXTURE2D_DESC d; ((ID3D11Texture2D*)r)->GetDesc(&d); if (vd.ViewDimension != D3D11_RTV_DIMENSION.D3D11_RTV_DIMENSION_TEXTURE2D || vd.Anonymous.Texture2D.MipSlice != 0 || d.ArraySize != 1) return;
             if (ground == null || groundF != d.Format) { Gpu.Free(ref groundV); Gpu.Free(ref ground); groundF = d.Format; ground = Gpu.Texture(dev, Patch_ * 4, Patch_ * 4, d.Format, Gpu.Shader); groundV = Gpu.View(dev, ground, Gpu.Srgb(p.Format) ? p.Format : Gpu.Picture(d.Format)); }
@@ -158,7 +159,7 @@ sealed unsafe class SkinPainter : IDisposable
     public (Vector2 Lo, Vector2 Hi) Reach => (lowest, highest);
     public void PaintOpen(ID3D11DeviceContext* c, ID3D11RenderTargetView* onto, ID3D11ShaderResourceView* depth, uint w, uint h)
     {
-        Before = null; var zero = stackalloc float[4]; ID3D11ShaderResourceView* none = null; c->VSSetShaderResources(6, 1, &none); c->ClearRenderTargetView(openR, zero); if (falls == 0 || onto == null || depth == null || noShade) return; ID3D11Resource* r = null; try
+        Before = null; var zero = stackalloc float[4]; ID3D11ShaderResourceView* none = null; c->VSSetShaderResources(6, 1, &none); c->ClearRenderTargetView(openR, zero); if (falls == 0 || onto == null || depth == null || noShade || !AsksScene) return; ID3D11Resource* r = null; try
         {
             var p = Gpu.PictureOf(onto); if (p.Samples != 1 || p.W != w || p.H != h) return; onto->GetResource(&r); D3D11_RENDER_TARGET_VIEW_DESC vd; onto->GetDesc(&vd); D3D11_TEXTURE2D_DESC d; ((ID3D11Texture2D*)r)->GetDesc(&d); if (vd.ViewDimension != D3D11_RTV_DIMENSION.D3D11_RTV_DIMENSION_TEXTURE2D || vd.Anonymous.Texture2D.MipSlice != 0 || d.ArraySize != 1) return;
             if (picture == null || pictureF != d.Format || pictureW != w || pictureH != h) { ReleaseTargets(); picture = Gpu.Texture(dev, w, h, d.Format, Gpu.Shader); pictureF = d.Format; pictureW = w; pictureH = h; pictureV = Gpu.View(dev, picture, Gpu.Srgb(p.Format) ? p.Format : Gpu.Picture(d.Format)); }
