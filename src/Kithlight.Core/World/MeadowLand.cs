@@ -90,10 +90,12 @@ public sealed class MeadowLand
         if (plates.Count >= MostPlates) { var oldest = plates.MinBy(p => p.Value?.Used ?? 0).Key; plates.Remove(oldest); }
         var made = Flatten(GroundModel.Read(files.File(TerrainPlates.Path(Zone, number)))); if (made is not null) made.Used = ++clock; return plates[(px, pz)] = made;
     }
+    // Kept from one tile to the next, so that making one leaves little rubbish behind: collecting it would hold up the game.
+    readonly List<Spot> spotsNow = new(24000); readonly List<GrassPoint> plantsNow = new(), squareNow = new();
     /// <summary>Looks straight down on a plate at every whole yalm, and notes each piece of ground that faces up there.</summary>
     Plate? Flatten(List<GroundMesh>? meshes)
     {
-        if (meshes is null) return null; int side = size + 1; var first = new int[side * side]; Array.Fill(first, -1); var spots = new List<Spot>(side * side + 4096); float half = size / 2f; long work = 0;
+        if (meshes is null) return null; int side = size + 1; var first = new int[side * side]; Array.Fill(first, -1); var spots = spotsNow; spots.Clear(); float half = size / 2f; long work = 0;
         foreach (var m in meshes)
         {
             int coat = CoatOf(m.Material);
@@ -119,7 +121,7 @@ public sealed class MeadowLand
     GrassPoint[] PlantsOf(int cell)
     {
         if (squares.TryGetValue(cell, out var s)) { s.Used = ++clock; return s.Plants; } if (squares.Count >= MostSquares) squares.Remove(squares.MinBy(q => q.Value.Used).Key);
-        var l = new List<GrassPoint>(); foreach (char part in GrassCell.Parts) GrassSquare.Read(files.File(grass!.Cells[cell].Path(Zone, part)), l); squares[cell] = s = new() { Plants = [.. l], Used = ++clock }; return s.Plants;
+        var l = squareNow; l.Clear(); foreach (char part in GrassCell.Parts) GrassSquare.Read(files.File(grass!.Cells[cell].Path(Zone, part)), l); squares[cell] = s = new() { Plants = [.. l], Used = ++clock }; return s.Plants;
     }
 
     /// <summary>Looks at some plates, always the same ones, spread over those with plants on them. In every eighth of a plate it compares how many plants each texture carries with how many would be due to it.</summary>
@@ -159,7 +161,7 @@ public sealed class MeadowLand
     /// <summary>Makes a tile. Null if there is no ground there, or if it was told to stop.</summary>
     public MeadowTile? Make(int tx, int tz)
     {
-        if (!Has(tx, tz)) return null; int ox = tx * 32 - Margin, oz = tz * 32 - Margin; var plants = new List<GrassPoint>(); var seen = new SortedSet<int>(); float mid = (Wide - 1) / 2f, far = mid + Grown + GrassCell.Reach;
+        if (!Has(tx, tz)) return null; int ox = tx * 32 - Margin, oz = tz * 32 - Margin; var plants = plantsNow; plants.Clear(); var seen = new SortedSet<int>(); float mid = (Wide - 1) / 2f, far = mid + Grown + GrassCell.Reach;
         for (int x = tx - 3; x <= tx + 3; x++) for (int z = tz - 3; z <= tz + 3; z++) if (byTile.TryGetValue((x, z), out var l)) foreach (int c in l) { var m = grass!.Cells[c].Centre; if (MathF.Abs(m.X - ox - mid) < far + 16 && MathF.Abs(m.Z - oz - mid) < far + 16) seen.Add(c); }
         // Inside FFXIV's own squares of grass its artists decided about every spot; some yalms outside them nobody did.
         Array.Clear(tended); foreach (int c in seen) { var m = grass!.Cells[c].Centre; for (int z = 0; z < Wide; z++) for (int x = 0; x < Wide; x++) tended[z * Wide + x] = MathF.Max(tended[z * Wide + x], Math.Clamp(2.2f - MathF.Max(MathF.Abs(ox + x - m.X), MathF.Abs(oz + z - m.Z)) / 16, 0, 1)); }
