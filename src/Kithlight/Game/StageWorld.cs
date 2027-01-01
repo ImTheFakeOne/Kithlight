@@ -18,7 +18,7 @@ public readonly record struct Body(float Side, float Front, float Back, float Lo
 public sealed partial class Stage
 {
     /// <summary>Nothing of ours is drawn further from the camera than this. It fades out over the last stretch.</summary>
-    public const float Farthest = 90;
+    public const float Farthest = 150;
     /// <summary>The frame being filled, while the real renderer works. Null means paint with ImGui instead.</summary>
     public WorldFrame? Filling { get; private set; }
     static readonly Comparison<Actor> byKey = (a, b) => a.Key.CompareTo(b.Key); readonly List<Actor> solid = new(); int drawn;
@@ -73,7 +73,7 @@ public sealed partial class Stage
     /// <summary>Puts everything that stands in the world into the layer's next frame. Nothing is guessed about what hides what: the renderer tests every pixel.</summary>
     void Fill(IWorldLayer layer, in RenderView v)
     {
-        var f = layer.Begin(); f.ViewProj = v.ViewProj; f.Eye = Eye = v.CameraPos; f.Time = (float)(Time % 3600); f.Light = host.Light; var m = v.ViewProj; AcrossScreen = Vector3.Normalize(new(m.M11, m.M21, m.M31)); UpScreen = Vector3.Normalize(new(m.M12, m.M22, m.M32)); drawn++;
+        var f = layer.Begin(); f.ViewProj = v.ViewProj; f.Eye = Eye = v.CameraPos; f.Time = (float)(Time % 3600); f.Light = host.Light; var m = v.ViewProj; AcrossScreen = Vector3.Normalize(new(m.M11, m.M21, m.M31)); UpScreen = Vector3.Normalize(new(m.M12, m.M22, m.M32)); drawn++; Edges(m);
         // Whole ones nearest first, which spares the renderer work; then fading ones furthest first, so that they blend rightly.
         solid.Clear(); foreach (var a in order) { a.Shown *= Math.Clamp((a.Far - a.Radius * .8f) / .5f, 0, 1); a.Key = a.Shown > .995f ? a.Far : 1000 - a.Far; if (a.Far < 26 && !KithModels.IsThing(a.Model) || a.Model >= KithModels.Lantern) solid.Add(a); } order.Sort(byKey);
         foreach (var (who, col, al) in Rings) { float r = who.Radius * 1.05f + .22f; f.Rings.Add(new RingDraw { Centre = new(who.Pos.X + who.Lean.X, who.GroundY, who.Pos.Z + who.Lean.Z), Inner = r, Outer = r + .11f, Alpha = al * who.Fade, Colour = MeshBuilder.Rgb(col) }); }
@@ -90,16 +90,18 @@ public sealed partial class Stage
         }
     }
     internal static void Mote(WorldFrame f, Vector3 p, float size, float turn, float alpha, Vector3 colour, int shape, bool glows) { if (alpha > .008f && size > .002f && f.Motes.Count < 4000) f.Motes.Add(new MoteDraw { Pos = p, Size = size, Turn = turn, Alpha = MathF.Min(1, alpha), Colour = colour, Shape = shape, Additive = glows }); }
+    // The sides of the picture, as planes facing in, and whether a ball lies wholly outside one of them
+    readonly Vector4[] edges = new Vector4[5];
+    void Edges(in Matrix4x4 m) { var w = new Vector4(m.M14, m.M24, m.M34, m.M44); var x = new Vector4(m.M11, m.M21, m.M31, m.M41); var y = new Vector4(m.M12, m.M22, m.M32, m.M42); edges[0] = w; edges[1] = w + x; edges[2] = w - x; edges[3] = w + y; edges[4] = w - y; for (int i = 0; i < 5; i++) edges[i] /= MathF.Max(1e-6f, new Vector3(edges[i].X, edges[i].Y, edges[i].Z).Length()); }
+    bool Outside(Vector3 p, float r) { var q = new Vector4(p, 1); foreach (var e in edges) if (Vector4.Dot(e, q) < -r) return true; return false; }
     void Put(WorldFrame f, Actor a)
     {
         var m = KithModels.Get(a.Model); int n = m.Parts.Length;
-        // Far off, a pose lasts a few frames: only where it stands is kept fresh. Everybody takes turns.
-        int every = a.Far > 55 ? 4 : a.Far > 32 ? 2 : 1; var at = a.Pos + a.Lean; if (a.PosedMesh != m || a.Posed.Length < n) { a.Posed = new Matrix4x4[n]; a.PosedMesh = m; a.PosedOn = -9; }
-        if (drawn - a.PosedOn >= every) { KithRenderer.Pose(m, Pose(a), Standing(a, m), a.Posed); a.PosedAt = at; a.PosedOn = every > 1 && a.PosedOn < 0 ? drawn - (int)(a.Seed * 7) % every : drawn; }
-        else if (at != a.PosedAt) { var by = at - a.PosedAt; a.PosedAt = at; for (int i = 0; i < n; i++) a.Posed[i].Translation += by; }
-        a.Posed.AsSpan(0, n).CopyTo(f.Rent(n, out int first)); float tall = m.Height * a.Scale;
+        // Everybody is posed in every frame, near or far. Only those nowhere near the picture are left out, and they cost nothing.
+        var at = a.Pos + a.Lean; float tall = m.Height * a.Scale; if (a.Far > 12 && Outside(at + new Vector3(0, tall * .5f, 0), tall * 1.6f + 2)) return; if (a.Posed.Length < n) a.Posed = new Matrix4x4[n]; a.PosedMesh = m; a.PosedOn = drawn; KithRenderer.Pose(m, Pose(a), Standing(a, m), a.Posed);
+        a.Posed.AsSpan(0, n).CopyTo(f.Rent(n, out int first));
         f.Kith.Add(new KithDraw { Mesh = m, PartsAt = first, Centre = Vector3.Transform(new Vector3(0, m.Height * .5f + m.Hover, 0), a.Posed[0]), Radius = tall * 1.1f, Alpha = a.Shown, Flash = a.Flash, FlashColor = a.FlashColor, Dim = a.Dim, Time = (float)(Time % 3600), Seed = a.Seed, Prismatic = a.Prismatic, Elder = a.Elder });
-        float high = MathF.Max(0, at.Y - a.GroundY), dark = a.Shown * .46f * Math.Clamp(1 - high / 9, 0, 1) * Math.Clamp((62 - a.Far) / 12, 0, 1), wide = tall * .5f * (1 - a.Faint * .25f) * Grown(a) * (1 + high * .08f); if (dark > .01f) f.Shadows.Add(new ShadowDraw { Centre = new(at.X, a.GroundY, at.Z), Radius = wide, Height = wide * .9f + .25f, Alpha = dark });
+        float high = MathF.Max(0, at.Y - a.GroundY), dark = a.Shown * .46f * Math.Clamp(1 - high / 9, 0, 1) * Math.Clamp((125 - a.Far) / 30, 0, 1), wide = tall * .5f * (1 - a.Faint * .25f) * Grown(a) * (1 + high * .08f); if (dark > .01f) f.Shadows.Add(new ShadowDraw { Centre = new(at.X, a.GroundY, at.Z), Radius = wide, Height = wide * .9f + .25f, Alpha = dark });
     }
     /// <summary>Light that belongs on somebody's near side is moved out of their body, straight towards the camera and shrunk to match, so it looks the same size and is not swallowed.</summary>
     internal void InFront(ref Vector3 p, ref float size)
@@ -122,6 +124,6 @@ public sealed partial class Stage
     public bool Extent(Actor a, out Vector2 min, out Vector2 max)
     {
         if (host.World is not { Working: true }) { min = a.Frame.Min; max = a.Frame.Max; return a.Frame.IndexCount > 0; }
-        min = new(float.MaxValue); max = new(float.MinValue); if (a.PosedMesh is not { } m || drawn - a.PosedOn > 4) return false; var b = Bounds(m); for (int i = 0; i < b.Length; i++) { var (lo, hi) = b[i]; if (lo.X > hi.X) continue; for (int k = 0; k < 8; k++) if (Project(view, Vector3.Transform(new Vector3((k & 1) == 0 ? lo.X : hi.X, (k & 2) == 0 ? lo.Y : hi.Y, (k & 4) == 0 ? lo.Z : hi.Z), a.Posed[i]), out var s)) { min = Vector2.Min(min, s); max = Vector2.Max(max, s); } } return max.X > min.X;
+        min = new(float.MaxValue); max = new(float.MinValue); if (a.PosedMesh is not { } m || drawn - a.PosedOn > 1) return false; var b = Bounds(m); for (int i = 0; i < b.Length; i++) { var (lo, hi) = b[i]; if (lo.X > hi.X) continue; for (int k = 0; k < 8; k++) if (Project(view, Vector3.Transform(new Vector3((k & 1) == 0 ? lo.X : hi.X, (k & 2) == 0 ? lo.Y : hi.Y, (k & 4) == 0 ? lo.Z : hi.Z), a.Posed[i]), out var s)) { min = Vector2.Min(min, s); max = Vector2.Max(max, s); } } return max.X > min.X;
     }
 }

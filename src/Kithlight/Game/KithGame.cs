@@ -2,7 +2,8 @@ using System.Numerics; using Kithlight.Core; using Kithlight.Core.Models; using 
 namespace Kithlight.Game;
 
 public sealed class SightActor { public required Sight S; public required Actor A; public bool Hailed; public float Look, Yaw; }
-public sealed class FellowKeeper { public required Actor A; public readonly Follower F = new(); public Passerby Body; public NetPlayer? P; public bool Seen; }
+public sealed class FellowKeeper { public required Actor A; public readonly Follower F = new(); public Passerby Body; public NetPlayer? P; public bool Seen; /// <summary>Where its Keeper is, smoothed: other people's places may come in steps.</summary>
+    public Vector3 At; }
 public sealed class Dialogue { public string Speaker = ""; public List<string> Pages = new(); public int Page; public float Age; public Action? Done; public Actor? Who; /* Ends by itself if you walk or ride off */ public bool Leash; }
 public sealed class TradeState { public required NetPlayer With; public Kith? Mine, Theirs; public bool IReady, TheyReady; }
 
@@ -164,7 +165,7 @@ public sealed class KithGame : IDisposable
     void TickCompanion(float dt) { if (Companion is null) return; if (Battle is not null) { heel.Trail.Lay(Host.PlayerPos); heel.Last = Host.PlayerPos; heel.Going = heel.Stepping = false; if (Battle.Spots[0].Any(x => x.A == Companion)) return; } Follow(Companion, heel, Host.PlayerPos, Host.PlayerRot, Host.Mounted || Battle is not null || Save.Team.All(k => k.Hp <= 0), true, dt); }
     void TickFellows(float dt)
     {
-        foreach (var f in Fellows.Values) f.Seen = false; if (Net.State == NetState.Online && Net.Nearby.Count > 0) foreach (var o in Host.Others) foreach (var p in Net.Nearby.Values) if (p.Name == o.Name && p.HomeWorld == o.World) { string k = p.Name + "@" + p.HomeWorld; if (!Fellows.TryGetValue(k, out var f)) Fellows[k] = f = new FellowKeeper { A = new Actor { Pos = o.Pos, Fade = 0, Seed = p.Id % 9 } }; f.Body = o; f.P = p; f.Seen = true; f.A.Model = Math.Max(1, p.CompanionSpecies); f.A.Prismatic = p.CompanionPrismatic; Follow(f.A, f.F, o.Pos, o.Rot, p.CompanionSpecies == 0 || Battle is { Kind: BattleKind.Duel } && (p.Busy || p.Id == duelFoe?.Id), false, dt); }
+        foreach (var f in Fellows.Values) f.Seen = false; if (Net.State == NetState.Online && Net.Nearby.Count > 0) foreach (var o in Host.Others) foreach (var p in Net.Nearby.Values) if (p.Name == o.Name && p.HomeWorld == o.World) { string k = p.Name + "@" + p.HomeWorld; if (!Fellows.TryGetValue(k, out var f)) Fellows[k] = f = new FellowKeeper { At = o.Pos, A = new Actor { Pos = o.Pos, Fade = 0, Seed = p.Id % 9 } }; f.Body = o; f.P = p; f.Seen = true; var left = o.Pos - f.At; f.At = left.LengthSquared() > 36 ? o.Pos : f.At + left * (1 - MathF.Exp(-dt * 9)); f.A.Model = Math.Max(1, p.CompanionSpecies); f.A.Prismatic = p.CompanionPrismatic; Follow(f.A, f.F, f.At, o.Rot, p.CompanionSpecies == 0 || Battle is { Kind: BattleKind.Duel } && (p.Busy || p.Id == duelFoe?.Id), false, dt); }
         foreach (var k in Fellows.Where(f => !f.Value.Seen).Select(f => f.Key).ToList()) { Retire(Fellows[k].A); Fellows.Remove(k); }
     }
 
