@@ -3,7 +3,7 @@ name: Draw kith
 # Real Direct3D on Windows without a graphics card. The pictures are kept with the run.
 on:
   push:
-    branches: [r-gfx, inworld, j-thicket, journey]
+    branches: [look, 'p-**']
   pull_request:
 
 permissions:
