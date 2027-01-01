@@ -41,7 +41,7 @@ public static class Puddlop
     }
     static void Snail(Sculpt s, Vector3 Root, Vector3 Top, float R, bool old)
     {
-        var flesh = new Coat(Stuff.WetSkin, 0x667F78, 0x8D988A); var sole = new Coat(Stuff.WetSkin, 0xB0A58C, 0x8E8570); var shell = new Coat(Stuff.Horn, 0x2F4A6C, 0x233653, Gloss: .15f); var water = new Coat(Stuff.WetSkin, 0x2A4F57, null, Gloss: .6f); var pit = new Coat(Stuff.WetSkin, 0x2B2C2E); s.Near = old ? 12000 : 9000; if (old) { flesh = new Coat(Stuff.WetSkin, 0x45605D, 0x73807A); sole = new Coat(Stuff.WetSkin, 0x8F8A78, 0x77705F); }
+        var flesh = new Coat(Stuff.Moss, 0x667F78, 0x8D988A, Gloss: 1); var sole = new Coat(Stuff.WetSkin, 0xB0A58C, 0x8E8570); var shell = new Coat(Stuff.Horn, 0x2F4A6C, 0x233653, Gloss: .15f); var water = new Coat(Stuff.WetSkin, 0x2A4F57, null, Gloss: .6f); var pit = new Coat(Stuff.WetSkin, 0x2B2C2E); s.Near = old ? 12000 : 9000; if (old) { flesh = new Coat(Stuff.Moss, 0x45605D, 0x73807A, Gloss: 1); sole = new Coat(Stuff.WetSkin, 0x8F8A78, 0x77705F); }
         s.Joint("chest", "root", 0, 4, 5, Anim.Chest).Joint("neck", "chest", 0, 5.5f, 9, Anim.Neck).Joint("head", "neck", 0, 8, 12.2f, Anim.Skull).Joint("shellJ", "root", 0, 5, -3, Anim.Spine, .5f); s.Chain("stalkL", "head", Anim.Feeler, [V(1.5f, 10.2f, 13), V(2.4f, 13.6f, 13.5f)], .7f); s.Joint("lipL", "head", 1.3f, 8.2f, 15, Anim.Feeler, 1).Chain("tail", "root", Anim.Link, [V(0, 2, -6), V(0, 1.6f, -10.5f)], .4f);
 
         // --- The soft body: a broad foot with a loose hem, a back that rises into the neck ---
@@ -53,14 +53,14 @@ public static class Puddlop
         s.Loft([V(1, 8, 14.4f), V(1.8f, 7.8f, 16.3f), V(2.3f, 6.6f, 17.3f)], [.72f, .55f, .5f], null, flesh).On("lipL").Blend(.6f).Pair();
         s.Relief(.3f, p =>
         {
-            float up = Smooth(1.6f, 3, p.Y); var c = Cells(V(p.X * 1.55f, p.Y * 1.55f, p.Z * .95f)); float back = Smooth(13.5f, 9, p.Z) * Smooth(10, 7, p.Y), warts = (.055f + .085f * back) * (1 - Smooth(0, .30f, c.Edge)) * up * Smooth(15, 9.5f, p.Y);
+            float up = Smooth(1.6f, 3, p.Y); var c = Cells(V(p.X * 1.55f, p.Y * 1.55f, p.Z * .95f)); float back = Smooth(13.5f, 9, p.Z) * Smooth(10, 7, p.Y), warts = (.03f + .11f * back) * (1 - Smooth(0, .30f, c.Edge)) * up * Smooth(15, 9.5f, p.Y);
             float hem = (1 - up) * .10f * (1 + MathF.Sin(MathF.Atan2(p.X, p.Z * .6f + 1) * 21 + MathF.Sin(p.Z * .9f) * 1.4f + 2 * Noise(p * .4f))) * Smooth(1, 3, MathF.Abs(p.X) + MathF.Abs(p.Z + 2) * .3f); float ring = p.Y > 10 && p.Z > 11 ? .03f * (1 + MathF.Sin(p.Y * 4)) : 0; return warts + hem + ring;
         });
         s.Tint((ref Spot p) =>
         {
-            var q = p.P; var c = Cells(V(q.X * 1.55f, q.Y * 1.55f, q.Z * .95f)); float up = Smooth(1.5f, 2.6f, q.Y), crack = (1 - Smooth(.02f, .25f, c.Edge)) * up; Life(ref p, .35f, old ? 0x2E4340u : 0x4B5F55u, .6f, .2f); p.C *= 1 + (c.Piece - .5f) * .16f * up; To(ref p, 0x34443F, crack * .6f); p.Gloss += .30f;
+            var q = p.P; var c = Cells(V(q.X * 1.55f, q.Y * 1.55f, q.Z * .95f)); float up = Smooth(1.5f, 2.6f, q.Y), crack = (1 - Smooth(.02f, .25f, c.Edge)) * up; Life(ref p, .35f, old ? 0x2E4340u : 0x4B5F55u, .3f, .1f); p.C *= 1 + (c.Piece - .5f) * .16f * up; To(ref p, 0x34443F, crack * .25f); 
             float top = Smooth(.2f, .95f, p.N.Y) * up; To(ref p, 0x3E534F, .5f * top); To(ref p, old ? 0x6F7F70u : 0x93A08Cu, .55f * (1 - Smooth(1.8f, 4.2f, q.Y)) * up); To(ref p, 0x2F403F, .8f * Smooth(.55f, .15f, MathF.Abs(MathF.Abs(q.X) - 1.2f)) * Smooth(4, 7, q.Z) * Smooth(13, 11, q.Z) * top);  // two dark lines down the neck
-            To(ref p, 0x566F6B, .5f * Smooth(12, 16, q.Y)); To(ref p, 0x2F403F, .55f * Smooth(.60f, .78f, Noise(q * 2.2f)) * Smooth(8, 12, q.Z)); if (q.Y < 1.9f) { To(ref p, 0x7D7462, .6f * Smooth(.5f, .75f, Noise(q * .7f))); To(ref p, 0xC8BEA2, .5f * Smooth(1, 1.6f, q.Y)); }
+            To(ref p, 0x566F6B, .5f * Smooth(12, 16, q.Y));  if (q.Y < 1.9f) { To(ref p, 0x7D7462, .6f * Smooth(.5f, .75f, Noise(q * .7f))); To(ref p, 0xC8BEA2, .5f * Smooth(1, 1.6f, q.Y)); }
         });
         s.Eye(V(3.28f, 17.5f, 14.95f), .74f, V(.55f, .05f, .84f), 0xC98A2C, Pupil.Round, .92f, old ? 24 : 36, old ? 28 : 34, 0, "stalk2L", .2f, 0x1E2223);
 
