@@ -19,7 +19,7 @@ public sealed class Rig
     /// <summary>Whether it is made of the new joints. Older models have parts that swing, and keep their own way of moving.</summary>
     public readonly bool Jointed, Hops, Snake; public readonly Leg[] Legs; /* for each part: its place in its chain, how long that chain is, which side, which leg */ public readonly int[] Link, Of, Side, LegOf; public readonly int Ranks;
     /// <summary>How far the trunk reaches behind its middle: how high somebody lies who falls on his back. Nought for those who fall on their side.</summary>
-    public readonly float Back;
+    public readonly float Back, Slope, Rest;
     /// <summary>Length of the longest leg, the trunk's underside, its half width and middle, and how far feet stand from the middle.</summary>
     public readonly float Length, /* between two of a snake's joints */ Joint, /* the longest way a foot can stay behind while its body goes on */ Stride = 1e6f, Belly, Wide, Middle, Spread, NeckLong, /* found by trying (Settle): how far neck and body bow for the mouth to be in the grass, and how far the neck does for the chin to lie on the ground */ Nod, Bow, Chin; public readonly int Necks, Spines, Arms, /* how it sleeps: 0 on its belly, 1 curled up, 2 hunched like a bird, 3 sitting */ Bedding; /* for each link of a tail, how far it has to bend for the tail to lie along the ground */ public readonly float[] Flat; /// <summary>How fast each ring turns, if there are any.</summary>
     public readonly float[]? Spins; /// <summary>For each arm and each link of a tail, the outermost points of it.</summary>
@@ -51,10 +51,8 @@ public sealed class Rig
         for (int i = 1; i < n; i++) if (p[i].Anim == Anim.Link) { tail = Math.Max(tail, Link[i] + 1); Flat[i] = (Link[i] > 0 ? Lift(p[i].Parent) : -.25f) - Lift(i); }
         // Two links that stand straight up are no tail but something carried on the back, a page or a web: that stays up when its owner lies down
         for (int i = 1; i < n; i++) if (p[i].Anim == Anim.Link && Link[i] == 1 && Lift(p[i].Parent) > .75f && !Array.Exists(p, q => q.Anim == Anim.Link && q.Parent == i)) { Flat[i] = Flat[p[i].Parent] = 0; Laden = true; }
-        // Broad shoulders and no tail: it falls on its back, for on its side an arm would be under it
-        if (Arms > 0 && Ranks == 1 && tail == 0) for (int i = 0; i < n; i++) if ((i == 0 || p[i].Anim is Anim.Spine or Anim.Chest) && lo[i].X < 1e5f) Back = MathF.Max(Back, -lo[i].Z);
         // The outermost points of arms and tails with all that hangs on them, to keep them out of the ground when their owner lies on it
-        Ends = new Vector3[]?[n]; for (int i = 1; i < n; i++) if (p[i].Anim is Anim.Arm or Anim.Link) { var on = new bool[n]; on[i] = true; for (int k = i + 1; k < n; k++) on[k] = p[k].Parent >= 0 && on[p[k].Parent]; var e = new Vector3[6]; Array.Fill(e, p[i].Pivot); foreach (ref readonly var v in m.V.AsSpan()) if (on[v.Part]) { var q = v.P; if (q.X > e[0].X) e[0] = q; if (q.X < e[1].X) e[1] = q; if (q.Y > e[2].Y) e[2] = q; if (q.Y < e[3].Y) e[3] = q; if (q.Z > e[4].Z) e[4] = q; if (q.Z < e[5].Z) e[5] = q; } Ends[i] = e; }
+        Ends = new Vector3[]?[n]; for (int i = 1; i < n; i++) if (p[i].Anim is Anim.Arm or Anim.Link) { var on = new bool[n]; on[i] = true; for (int k = i + 1; k < n; k++) on[k] = p[k].Parent >= 0 && on[p[k].Parent] && (p[i].Anim == Anim.Arm || p[k].Anim != Anim.Link); var e = new Vector3[6]; Array.Fill(e, p[i].Pivot); foreach (ref readonly var v in m.V.AsSpan()) if (on[v.Part]) { var q = v.P; if (q.X > e[0].X) e[0] = q; if (q.X < e[1].X) e[1] = q; if (q.Y > e[2].Y) e[2] = q; if (q.Y < e[3].Y) e[3] = q; if (q.Z > e[4].Z) e[4] = q; if (q.Z < e[5].Z) e[5] = q; } /* a link may be thick, and lie close to the ground: there it is its end that counts */ if (p[i].Anim == Anim.Link) { int next = Array.FindIndex(p, q => q.Anim == Anim.Link && q.Parent == i); var far = e[0]; foreach (var q in e) if (Vector3.DistanceSquared(q, p[i].Pivot) > Vector3.DistanceSquared(far, p[i].Pivot)) far = q; e = [next > 0 ? p[next].Pivot : far]; } Ends[i] = e; }
         // A snake that was sculpted lying in rings: how far each piece is turned against straight back, and how steep it lies, so that it can unroll to go somewhere
         if (Snake) { Way = new float[n]; Steep = new float[n]; float was = 0, all = 0; for (int i = 1; i < n; i++) if (p[i].Anim == Anim.Coil) { int next = -1; for (int k = i + 1; k < n; k++) if (p[k].Parent == i && p[k].Anim == Anim.Coil) { next = k; break; } float a = was, e = 0; if (next > 0) { var d = p[next].Pivot - p[i].Pivot; a = MathF.Atan2(-d.X, -d.Z); a = was + (a - was) - MathF.Tau * MathF.Round((a - was) / MathF.Tau); e = MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()); } all += MathF.Abs(a - was); Way[i] = was = a; Steep[i] = e; if (Link[i] == 0) Perch = p[i].Pivot.Y; } Ringed = all > 2.5f; int first = Array.FindIndex(p, q => q.Anim == Anim.Coil); Unrolls = Ringed && first > 0 && p[first].Phase > 0; }
         Crawls = Legs.Length == 0 && legs.Count == 0 && !Snake && m.Hover <= 0;
@@ -64,6 +62,8 @@ public sealed class Rig
         foreach (int s in new[] { 1, -1 }) { int r = 0; foreach (int i in Enumerable.Range(0, legs.Count).Where(i => legs[i].Side == s).OrderByDescending(i => legs[i].Sole.Z).ToArray()) { var l = legs[i]; l.Rank = r++; legs[i] = l; Ranks = Math.Max(Ranks, r); } }
         Legs = legs.ToArray(); for (int i = 0; i < Legs.Length; i++) { ref var l = ref Legs[i]; LegOf[l.Hip] = i; if (l.Knee > 0) LegOf[l.Knee] = i; if (l.Foot > 0) LegOf[l.Foot] = i; Length = MathF.Max(Length, MathF.Min(l.La + l.Lb, MathF.Max(.02f, l.H.Y - l.Sole.Y) * 1.6f)); Spread = MathF.Max(Spread, new Vector2(l.Sole.X, l.Sole.Z).Length()); float all = (l.La + l.Lb) * .985f, tall = (l.H.Y - l.A.Y) * .95f, wide = l.A.X - l.H.X; Stride = MathF.Min(Stride, 2 * MathF.Sqrt(MathF.Max(.06f * all * all, all * all - tall * tall - wide * wide))); }
         for (int i = 1; i < n; i++) if (p[i].Anim == Anim.Toe && p[i].Parent > 0) LegOf[i] = LegOf[p[i].Parent]; bool wings = Array.Exists(p, q => q.Anim == Anim.WingA); Bedding = Ranks == 2 && Spines >= 2 && tail >= 3 && Necks > 0 && m.Height < 1.8f ? 1 : Ranks == 1 && Arms > 0 ? 3 : Ranks == 1 ? 2 : 0;
+        // Broad shoulders and no tail: it falls on its back, for on its side an arm would be under it
+        if (Arms > 0 && Ranks == 1 && tail == 0) for (int i = 0; i < n; i++) if ((i == 0 || p[i].Anim is Anim.Spine or Anim.Chest) && lo[i].X < 1e5f) Back = MathF.Max(Back, -lo[i].Z); /* and it lies along its back, which leans */ if (Back > 0) { var high = p[0].Pivot; var seat = high; foreach (ref readonly var v in m.V.AsSpan()) if (v.Part == 0 || p[v.Part].Anim is Anim.Spine or Anim.Chest) { if (v.P.Y > Middle) { if (v.P.Z < high.Z || high.Y <= Middle) high = v.P; } else if (v.P.Z < seat.Z || seat.Y > Middle) seat = v.P; } Slope = Math.Clamp(MathF.Atan2(seat.Z - high.Z, MathF.Max(.1f * m.Height, high.Y - seat.Y)), -.3f, .4f); }
         for (int i = 0; i < Legs.Length; i++)
         {
             // Lying down, forearms point ahead and hind feet lie along under the body. A long shank in front, as a deer has, is folded back under it instead. Insects draw their feet in.
@@ -73,12 +73,18 @@ public sealed class Rig
         }
         // Two legs hop when their Phase says so, or when they are a hare's: feet half as long as the whole leg
         Hops = Legs.Length == 2 && (MathF.Abs(MathF.Abs(Legs[0].Phase - Legs[1].Phase) - .5f) < .1f || !wings && Arms == 0 && Legs[0].Long > .42f * (Legs[0].La + Legs[0].Lb)); if (Hops) Legs[1].Phase = Legs[0].Phase + .5f;
-        if (skull > 0) Settle(m, skull, out Nod, out Bow, out Chin);
+        if (skull > 0) Settle(m, skull, out Nod, out Bow, out Chin); if (!Snake) Rest = Fallen(m);
     }
     /// <summary>The part its mouth is on: the jaw under its skull, if anything was sculpted on it, or else the skull. Other things may open like a jaw too, a gate in a wall for one.</summary>
     public int Jaw(KithMesh m)
     {
         int skull = Array.FindIndex(m.Parts, q => q.Anim == Anim.Skull), jaw = Array.FindIndex(m.Parts, q => q.Anim == Anim.Jaw && q.Parent == skull); int on = 0; if (jaw > 0) foreach (ref readonly var v in m.V.AsSpan()) if (v.Part == jaw) on++; return on > 2 ? jaw : skull;
+    }
+    /// <summary>How much higher or lower its trunk has to lie to touch the ground when it has fallen.</summary>
+    float Fallen(KithMesh m)
+    {
+        var at = new Matrix4x4[m.Parts.Length]; var b = new Motion { Trial = true }; b.Wear(m); b.Try(this, 0, 0, 0, false); b.Graze = 0; b.Faint = 1; Joints.Pose(this, m, new KithPose { Body = b }, Matrix4x4.Identity, at);
+        float low = 1e6f; foreach (ref readonly var v in m.V.AsSpan()) if (v.Part == 0 || m.Parts[v.Part].Anim is Anim.Spine or Anim.Chest) low = MathF.Min(low, Vector3.Transform(v.P, at[v.Part]).Y); return low > 1e5f ? 0 : Math.Clamp(-.015f * m.Height - low, -.2f * m.Height, .2f * m.Height);
     }
     /// <summary>Tries out how far it has to bend to graze and to lie, with the very rules that will pose it. Nobody can tell from the joints alone where a mouth ends up.</summary>
     void Settle(KithMesh m, int skull, out float nod, out float bow, out float chin)
@@ -233,7 +239,7 @@ public static class Joints
         if (r.Hops) y += legs * .55f * walk * MathF.Max(0, S(tau * (c - o.Duty) / (1 - o.Duty) * .5f)) * (c >= o.Duty ? 1 : 0) - legs * .14f * walk * (c < o.Duty ? S(MathF.PI * c / o.Duty) : 0);
         // Crouching for the blow, down on its belly to sleep, and the fall: the knees go first, then it tips over
         bool flat = r.Ranks >= 3 || r.Snake || r.Legs.Length == 0; float low = MathF.Max(0, r.Belly - .01f * h); y -= back * .10f * (legs > 0 ? legs : h * .5f) + hurt * .06f * legs + low * .97f * bed + (r.Bedding == 3 ? .22f * legs * Ease(o.Graze) * (1 - bed) : 0); if (air > 0) y += air * (S(t * bob) * .035f * h - .02f * h); float z = -.10f * back * size + Reaches(h) * forth - hurt * .15f * h;
-        if (fall > 0) { float over = flat ? r.Ranks < 3 || r.Laden ? .15f : 1.18f : 1.42f, half = r.Middle - r.Belly, side1 = MathF.Min(r.Wide, r.Middle * 1.6f), lie = flat ? float.Lerp(r.Middle - low, MathF.Sqrt(half * half * MathF.Cos(over) * MathF.Cos(over) + side1 * side1 * MathF.Sin(over) * MathF.Sin(over)) * .94f, tip) : float.Lerp(r.Middle - low * .8f * buckle, MathF.Min(r.Middle, r.Wide * .92f), tip); roll = roll * (1 - fall) + over * tip * (p.Seed % .2f < .1f ? 1 : -1); pitch *= 1 - fall * .8f; if (r.Back > 0) { lie = float.Lerp(r.Middle - low * .6f * buckle, r.Back * .92f, tip); roll *= 1 - tip; pitch -= 1.46f * tip; } y = float.Lerp(y, lie - r.Middle, buckle); side *= 1 - fall; }
+        if (fall > 0) { float over = flat ? r.Ranks < 3 || r.Laden ? .15f : 1.18f : 1.42f, half = r.Middle - r.Belly, side1 = MathF.Min(r.Wide, r.Middle * 1.6f), lie = flat ? float.Lerp(r.Middle - low, MathF.Sqrt(half * half * MathF.Cos(over) * MathF.Cos(over) + side1 * side1 * MathF.Sin(over) * MathF.Sin(over)) * .94f, tip) : float.Lerp(r.Middle - low * .8f * buckle, MathF.Min(r.Middle, r.Wide * .92f), tip); roll = roll * (1 - fall) + over * tip * (p.Seed % .2f < .1f ? 1 : -1); pitch *= 1 - fall * .8f; if (r.Back > 0) { lie = float.Lerp(r.Middle - low * .6f * buckle, r.Back * .92f, tip); roll *= 1 - tip; pitch -= (1.5f - r.Slope) * tip; } y = float.Lerp(y, lie - r.Middle, buckle) + r.Rest * tip; side *= 1 - fall; }
         /* a snake is its own ground: only its neck rears and strikes */ float rear = 0; if (r.Snake || r.Crawls) { rear = pitch; pitch = 0; }
         // It leans and rolls about its own middle
         var q = Y(yaw) * Z(roll) * X(pitch); var mid = new Vector3(0, r.Middle, 0); var root = new Bone { Q = q, T = mid + new Vector3(side, y, z) - Vector3.Transform(mid, q) };
@@ -271,7 +277,7 @@ public static class Joints
                 case Anim.Feeler: l = Y(s.X * w) * X(-s.Y * w - (k == 0 ? hurt * .5f + back * .4f : 0) + (k == 0 ? o.Sleep * .5f : 0)); break;
                 case Anim.Hip or Anim.Knee or Anim.Foot when r.LegOf[i] >= 0: { int g = r.LegOf[i]; ref readonly var leg = ref r.Legs[g]; if (a.Anim == Anim.Hip) Reach(leg, o.Feet[g], stand, inv, one * young, young, bed, limp, air, root, up, bones, flat); continue; }
                 case Anim.Toe: { float f = r.LegOf[i] >= 0 ? o.Feet[r.LegOf[i]].Roll : 0; l = X(-f * (w == 0 ? .5f : w) * (1 - limp) * (1 - air)); break; }
-                case Anim.Arm: { float mine = S(tau * (c + a.Phase / tau + (sd > 0 ? .5f : 0) + .12f)); l = X((-mine * (.35f * slow + .6f * trot) * w + (back * .7f - forth * 1.5f) * (sd > 0 ? 1 : .45f) - hurt * .4f) * (1 - limp) + .05f * S(o.Breath) * (1 - walk)) * Z(sd * (.05f + .25f * hurt + .2f * limp)); break; }
+                case Anim.Arm: { float mine = S(tau * (c + a.Phase / tau + (sd > 0 ? .5f : 0) + .12f)); l = X((-mine * (.35f * slow + .6f * trot) * w + (back * .7f - forth * 1.5f) * (sd > 0 ? 1 : .45f) - hurt * .4f) * (1 - limp) + .05f * S(o.Breath) * (1 - walk)) * Z(sd * (.05f + .25f * hurt + .2f * limp)); /* on a body that bows or sits down, arms hang as they did */ float hang = MathF.Max(Ease(o.Graze), bed) * .9f; if (hang > 0) { var level = Level(up.Q); var own = up.Q; if (Quaternion.Dot(own, level) < 0) level = -level; l = Quaternion.Conjugate(up.Q) * Quaternion.Normalize(Quaternion.Lerp(own, level, hang)) * l; } break; }
                 case Anim.Elbow: { float mine = S(tau * (c + a.Phase / tau + (sd > 0 ? .5f : 0) + .02f)); l = X(-(.10f + trot * .9f + slow * .15f + .15f * mine * walk + back * .9f + hurt * .5f) * w * (1 - limp)); break; }
                 case Anim.Hand: l = X((.15f * S(tau * (c + a.Phase / tau + (sd > 0 ? .5f : 0) - .1f)) * walk + forth * .4f) * w); break;
                 case Anim.WingA or Anim.WingB or Anim.WingC: l = Wing(a, o, sd, air, back, forth, hurt, limp, m.Hover > 0 ? r.Dip * (1 - .85f * down) : 1); break;
@@ -288,7 +294,7 @@ public static class Joints
                 case Anim.Fin: l = Y((.20f * S(o.Wave * 2 - a.Phase) + .08f * S(o.Breath - a.Phase) - o.Bend.X * .5f) * w) * X(.10f * S(o.Wave - a.Phase) * w); break;
                 default: { var was = KithRenderer.Old(a, p, t, walk, h, forth, out var shift); l = was; var b = Child(up, a.Pivot, l); b.T += Vector3.Transform(shift, up.Q); bones[i] = b; continue; }
             }
-            if (down > 0 && a.Anim is (Anim.Arm or Anim.Link) && r.Ends[i] is { } ends) l = Above(up, a.Pivot, l, ends, .01f * h, down);
+            if (down > 0 && a.Anim is (Anim.Arm or Anim.Link) && r.Ends[i] is { } ends) l = Above(up, a.Pivot, l, ends, (a.Anim == Anim.Link ? .03f : .01f) * h, down, a.Anim == Anim.Link ? new(0, -.3f) : new(.5f * sd * limp, .3f * bed));
             bones[i] = Child(up, a.Pivot, l); if (shy > 0 && a.Anim == Anim.Neck && k == 0) bones[i].T += Vector3.Transform(new Vector3(0, -.15f, -.95f) * (r.NeckLong * shy), up.Q); // a snail draws in its head
         }
         for (int i = 0; i < n; i++)
@@ -298,12 +304,12 @@ public static class Joints
     }
     static readonly float bob = KithRenderer.Beat(1.7f);
     /// <summary>Lifts an arm or a tail that would lie in the ground until its lowest point is on it.</summary>
-    static Quaternion Above(in Bone up, Vector3 pivot, Quaternion l, Vector3[] ends, float floor, float how)
+    static Quaternion Above(in Bone up, Vector3 pivot, Quaternion l, Vector3[] ends, float floor, float how, Vector2 aside)
     {
         for (int pass = 0; pass < 2; pass++)
         {
             var b = Child(up, pivot, l); var from = b.At(pivot); var low = from; foreach (var e in ends) { var at = b.At(e); if (at.Y < low.Y) low = at; } var d = low - from; float long1 = d.Length(), want = MathF.Min(floor - from.Y, .9f * long1); if (long1 < 1e-4f || d.Y >= want) return l;
-            /* what hangs straight down goes out behind */ var side = new Vector2(d.X, d.Z - .3f * long1); if (side.Length() < .01f * long1) side = new(0, -1); side = Vector2.Normalize(side) * MathF.Sqrt(MathF.Max(0, long1 * long1 - want * want));
+            /* and where to, if it hangs straight down */ var side = new Vector2(d.X, d.Z) + aside * long1; if (side.Length() < .01f * long1) side = new(0, -1); side = Vector2.Normalize(side) * MathF.Sqrt(MathF.Max(0, long1 * long1 - want * want));
             var turn = Quaternion.Slerp(Quaternion.Identity, Onto(d, new Vector3(side.X, want, side.Y)), how); l = Quaternion.Normalize(Quaternion.Conjugate(up.Q) * turn * up.Q * l);
         }
         return l;
