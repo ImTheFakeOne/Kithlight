@@ -8,10 +8,18 @@ namespace Kithlight.Core;
 public sealed class MeadowLand
 {
     /// <summary>A texture of the ground: how it looks, and what its name says. Plants: how many of FFXIV's stand on it where we looked. Due: how many would, if they made no difference between it and the ground beside it.</summary>
-    public sealed class Paint { public required string Path { get; init; } public required GroundWord Word { get; init; } public Vector3 Colour; public bool Seen; public float Plants, Due; }
+    public sealed class Paint { public required string Path { get; init; } public required GroundWord Word { get; init; } public Vector3 Colour; public bool Seen; public float Plants, Due, Trod, Green, Firm; }
     /// <summary>A texture as one material uses it. The same earth can be a meadow in one and a path in the next, so this is what is learnt about. Grass: how far grass belongs on it, 0 to 1.</summary>
-    public sealed class Use { public required int Paint { get; init; } public required string Material { get; init; } public float Grass, Plants, Due; /// <summary>The same for the texture in all its materials, which counts where nobody planted.</summary>
-        public float Elsewhere; public bool Known; }
+    public sealed class Use
+    {
+        public required int Paint { get; init; } public required string Material { get; init; } public float Grass, Plants, Due; public bool Known;
+        /// <summary>No plants told anything about it, and its name neither: the sound underfoot decides, point by point.</summary>
+        public bool Weak;
+        /// <summary>The same as Grass for the texture in all its materials, which counts where nobody planted.</summary>
+        public float Elsewhere;
+        /// <summary>How much of it has a sound underfoot where we looked, and how much of that is grass, or hard.</summary>
+        public float Trod, Green, Firm;
+    }
     readonly record struct Coat(int First, int Second, int FirstUse, int SecondUse, Vector3 Shade, Vector3 SecondShade, bool Water);
     /// <summary>The ground at one point of a plate. Up: how much it faces upwards. Mix: how much of the second texture shows. Next: another layer at the same point, or -1.</summary>
     struct Spot { public float Y, Up, Mix; public Vector3 Shade; public int Coat, Next; }
@@ -23,15 +31,15 @@ public sealed class MeadowLand
     // Yalms. What one point of ground can depend on reaches Margin far; a tile looks that far over its own edge.
     const int Margin = 24, Wide = MeadowTile.Side + 2 * Margin, All = Wide * Wide, Nearby = 14; const float Grown = 4.5f, Layer = 2, Enough = 40; public const int MostPlates = 12, MostSquares = 140, Samples = 24;
     readonly IGameFiles files; readonly Func<bool> stop; readonly GrassZone? grass; readonly Dictionary<(int, int), List<int>> byTile = new(); readonly Dictionary<(int X, int Z), int> plateAt = new(); readonly int size; readonly Dictionary<(int, int), Plate?> plates = new(); readonly Dictionary<int, Square> squares = new(); long clock;
-    readonly Dictionary<string, int> coats = new(StringComparer.Ordinal); readonly List<Coat> coatList = new(); readonly Dictionary<string, int> paints = new(StringComparer.Ordinal); readonly List<Paint> paintList = new(); readonly Dictionary<(string, int), int> uses = new(); readonly List<Use> useList = new(); readonly bool forest; readonly List<Water> water = new();
-    public string Zone { get; } public IReadOnlyList<Paint> Paints => paintList; public IReadOnlyList<Use> Uses => useList; public GrassZone? Grass => grass; public int Plates => plateAt.Count;
+    readonly Dictionary<string, int> coats = new(StringComparer.Ordinal); readonly List<Coat> coatList = new(); readonly Dictionary<string, int> paints = new(StringComparer.Ordinal); readonly List<Paint> paintList = new(); readonly Dictionary<(string, int), int> uses = new(); readonly List<Use> useList = new(); readonly bool forest; readonly List<Water> water = new(); readonly MeadowThings? things;
+    public string Zone { get; } public IReadOnlyList<Paint> Paints => paintList; public IReadOnlyList<Use> Uses => useList; public GrassZone? Grass => grass; public int Plates => plateAt.Count; public int Things => things?.Count ?? 0;
 
     /// <summary>Reads the zone's lists, and looks at some of its plates to learn which earth carries grass here. Null if the zone has no ground of its own. Stop: asked between files, true to give up.</summary>
     public static MeadowLand? Open(IGameFiles files, string zone, Func<bool> stop) { var l = new MeadowLand(files, zone, stop); if (l.plateAt.Count == 0) return null; l.Learn(); return l; }
     MeadowLand(IGameFiles files, string zone, Func<bool> stop)
     {
         this.files = files; this.stop = stop; Zone = zone; forest = zone.Contains("/fst_", StringComparison.OrdinalIgnoreCase); if (TerrainPlates.Read(files.File(zone + "/bgplate/terrain.tera")) is not { } t || t.Size is < 32 or > 512 || t.Size % 32 != 0) return; size = (int)t.Size; foreach (var (k, v) in t.Plates) plateAt[k] = v;
-        water = Waters(); grass = GrassZone.Read(files.File(zone + "/grass/grass_zone_data.gzd")); if (grass is null) return;
+        things = new(files, zone, stop); water = Waters(); grass = GrassZone.Read(files.File(zone + "/grass/grass_zone_data.gzd")); if (grass is null) return;
         for (int i = 0; i < grass.Cells.Length; i++) { var c = grass.Cells[i].Centre; for (int x = Tile(c.X - GrassCell.Reach); x <= Tile(c.X + GrassCell.Reach); x++) for (int z = Tile(c.Z - GrassCell.Reach); z <= Tile(c.Z + GrassCell.Reach); z++) { if (!byTile.TryGetValue((x, z), out var l)) byTile[(x, z)] = l = new(); l.Add(i); } }
     }
     static int Tile(float v) => (int)MathF.Floor(v / MeadowTile.Size);
@@ -55,6 +63,9 @@ public sealed class MeadowLand
         var u = useList[i]; if (u.Known) return u; u.Known = true; var p = paintList[u.Paint]; float most = Most(p.Word); if (most == 0) return u;
         float name = p.Word switch { GroundWord.Grass => 1, GroundWord.Moss or GroundWord.Leaves => .35f, GroundWord.Ground or GroundWord.Unknown or GroundWord.Soil => .12f, _ => 0 };
         if (p.Word is GroundWord.Ground or GroundWord.Unknown or GroundWord.Moss or GroundWord.Soil && p.Due < Enough && Seen(u.Paint).Colour is var c && c.Y > c.X * .97f && c.Y > c.Z * 1.25f) name = .85f;
+        // FFXIV's own footsteps know better than a name that says little, as in the first zones, where nearly all ground is just "grnd".
+        bool dumb = p.Word is GroundWord.Ground or GroundWord.Unknown or GroundWord.Moss or GroundWord.Leaves; var (trod, green, firm) = u.Trod > 60 ? (u.Trod, u.Green, u.Firm) : (p.Trod, p.Green, p.Firm);
+        if (trod > 60) { if (firm > .6f * trod) name = 0; else if (dumb && green > .6f * trod) name = .85f; } u.Weak = dumb && p.Due < Enough;
         u.Elsewhere = Told(p.Plants, p.Due, name); u.Grass = Told(u.Plants, u.Due, u.Elsewhere); return u;
         float Told(float plants, float due, float otherwise) => due < Enough ? otherwise : otherwise + (Share(plants / due) * most - otherwise) * Math.Clamp(due / 200, .5f, 1);
     }
@@ -73,11 +84,10 @@ public sealed class MeadowLand
     List<Water> Waters()
     {
         var all = new List<Water>(); var shapes = new Dictionary<string, List<GroundMesh>?>(); long corners = 0;
-        foreach (var p in PlacedModels.Read(files.File(Zone + "/level/bg.lgb"), n => MeadowWords.Of(n) == GroundWord.Water).Take(600))
+        foreach (var p in things!.Water.Take(600))
         {
             if (stop()) break; if (!shapes.TryGetValue(p.Model, out var shape)) { if (shapes.Count >= 60) continue; shapes[p.Model] = shape = GroundModel.Read(files.File(p.Model)); } if (shape is null) continue;
-            var turn = Matrix4x4.CreateScale(p.Scale) * Matrix4x4.CreateRotationX(p.Turn.X) * Matrix4x4.CreateRotationY(p.Turn.Y) * Matrix4x4.CreateRotationZ(p.Turn.Z) * Matrix4x4.CreateTranslation(p.At);
-            foreach (var m in shape) { if ((corners += m.Index.Length) > 600_000) return all; var at = m.At.Select(v => Vector3.Transform(v, turn)).ToArray(); if (at.Any(Far)) continue; all.Add(new() { Corners = [.. m.Index.Select(i => at[i])], Low = at.Aggregate(Vector3.Min), High = at.Aggregate(Vector3.Max) }); }
+            foreach (var m in shape) { if ((corners += m.Index.Length) > 600_000) return all; var at = m.At.Select(v => Vector3.Transform(v, p.Place)).ToArray(); if (at.Any(Far)) continue; all.Add(new() { Corners = [.. m.Index.Select(i => at[i])], Low = at.Aggregate(Vector3.Min), High = at.Aggregate(Vector3.Max) }); }
         }
         return all;
     }
@@ -128,7 +138,7 @@ public sealed class MeadowLand
     void Learn()
     {
         if (grass is null) return; var by = new SortedDictionary<(int, int), List<int>>(); for (int i = 0; i < grass.Cells.Length; i++) { var c = grass.Cells[i].Centre; var k = (Down((int)MathF.Floor(c.X), size), Down((int)MathF.Floor(c.Z), size)); if (!plateAt.ContainsKey(k)) continue; if (!by.TryGetValue(k, out var l)) by[k] = l = new(); l.Add(i); }
-        var order = by.ToArray(); int take = Math.Min(Samples, order.Length), side = size + 1; var height = new float[side * side]; var count = new int[side * side]; const int block = 16; int blocks = size / block; var here = new Dictionary<int, (float Area, float Plants)>();
+        var order = by.ToArray(); int take = Math.Min(Samples, order.Length), side = size + 1; var height = new float[side * side]; var count = new int[side * side]; var level = new float[side * side]; var chosen = new int[side * side]; var steps = new byte[side * side]; const int block = 16; int blocks = size / block; var here = new Dictionary<int, (float Area, float Plants)>();
         for (int t = 0; t < take; t++)
         {
             if (stop()) return; var ((px, pz), cells) = order[t * order.Length / take]; if (PlateAt(px, pz) is not { } plate) continue; Array.Fill(height, float.NaN); Array.Clear(count);
@@ -136,18 +146,23 @@ public sealed class MeadowLand
             {
                 if (stop()) return; foreach (var g in PlantsOf(c)) { int x = (int)MathF.Round(g.Root.X) - px * size, z = (int)MathF.Round(g.Root.Z) - pz * size; if (x < 0 || z < 0 || x > size || z > size) continue; height[z * side + x] = g.Root.Y; count[z * side + x]++; }
             }
+            for (int i = 0; i < chosen.Length; i++)
+            {
+                int s = plate.First[i], n = count[i]; if (s >= 0) for (int o = plate.Spots[s].Next; o >= 0; o = plate.Spots[o].Next) if (n > 0 ? MathF.Abs(plate.Spots[o].Y - height[i]) < MathF.Abs(plate.Spots[s].Y - height[i]) : plate.Spots[o].Y > plate.Spots[s].Y) s = o; chosen[i] = s; level[i] = s < 0 ? float.NaN : plate.Spots[s].Y;
+            }
+            things!.Steps(px * size, pz * size, side, level, steps);
             for (int bz = 0; bz < blocks; bz++) for (int bx = 0; bx < blocks; bx++)
                 {
                     // Ground with plants in sight only; where there are none at all, nothing can be learnt.
                     here.Clear(); float area = 0, plants = 0; for (int z = bz * block; z < bz * block + block; z++) for (int x = bx * block; x < bx * block + block; x++)
                         {
-                            int i = z * side + x, s = plate.First[i]; if (s < 0) continue; int n = count[i]; for (int o = plate.Spots[s].Next; o >= 0; o = plate.Spots[o].Next) if (n > 0 ? MathF.Abs(plate.Spots[o].Y - height[i]) < MathF.Abs(plate.Spots[s].Y - height[i]) : plate.Spots[o].Y > plate.Spots[s].Y) s = o;
-                            ref var p = ref plate.Spots[s]; if (p.Coat < 0 || p.Up < .8f) continue; var c = coatList[p.Coat]; float mix = c.Second < 0 ? 0 : p.Mix; area++; plants += n; Note(c.FirstUse, 1 - mix, n); if (c.SecondUse >= 0) Note(c.SecondUse, mix, n);
+                            int i = z * side + x, s = chosen[i]; if (s < 0) continue; int n = count[i];
+                            ref var p = ref plate.Spots[s]; if (p.Coat < 0 || p.Up < .8f) continue; var c = coatList[p.Coat]; float mix = c.Second < 0 ? 0 : p.Mix; area++; plants += n; Note(c.FirstUse, 1 - mix, n, steps[i]); if (c.SecondUse >= 0) Note(c.SecondUse, mix, n, steps[i]);
                         }
                     if (plants < 8 || area < 32) continue; foreach (var (use, v) in here) { float due = v.Area * plants / area; var u = useList[use]; u.Plants += v.Plants; u.Due += due; paintList[u.Paint].Plants += v.Plants; paintList[u.Paint].Due += due; }
                 }
         }
-        void Note(int use, float w, int n) { if (w < .05f) return; var v = here.GetValueOrDefault(use); here[use] = (v.Area + w, v.Plants + w * n); }
+        void Note(int use, float w, int n, byte step) { if (w < .05f) return; if (step != 0) { var u = useList[use]; var p = paintList[u.Paint]; u.Trod += w; p.Trod += w; if ((step & 15) == 2) { u.Green += w; p.Green += w; } else if (MeadowThings.Hard(step)) { u.Firm += w; p.Firm += w; } } var v = here.GetValueOrDefault(use); here[use] = (v.Area + w, v.Plants + w * n); }
     }
 
     // ---- tiles
@@ -155,8 +170,8 @@ public sealed class MeadowLand
     /// <summary>A layer of ground under one point of the window. Held: how much of the plants near by stand on it. Close: square of the distance to the nearest of them.</summary>
     struct Floor { public Spot Spot; public float Held, Close; public int Next; }
     readonly int[] firstFloor = new int[All]; Floor[] floors = new Floor[All * 2]; int floorCount;
-    readonly float[] y = new float[All], up = new float[All], close = new float[All], thick = new float[All], mix = new float[All], fit = new float[All], path = new float[All], roots = new float[All], tended = new float[All], hard = new float[All], sand = new float[All], snow = new float[All], earth = new float[All], cover = new float[All], blur = new float[All], wet = new float[All]; readonly int[] coat = new int[All]; readonly Vector3[] tint = new Vector3[All], around = new Vector3[All];
-    readonly float[] around1 = new float[All], around2 = new float[All], here1 = new float[All], here2 = new float[All]; readonly double[] sums = new double[(Wide + 1) * (Wide + 1)];
+    readonly float[] y = new float[All], up = new float[All], close = new float[All], thick = new float[All], mix = new float[All], fit = new float[All], path = new float[All], roots = new float[All], tended = new float[All], hard = new float[All], sand = new float[All], snow = new float[All], earth = new float[All], cover = new float[All], blur = new float[All], wet = new float[All]; readonly int[] coat = new int[All]; readonly byte[] steps = new byte[All]; readonly Vector3[] tint = new Vector3[All], around = new Vector3[All];
+    readonly float[] around1 = new float[All], around2 = new float[All], here1 = new float[All], here2 = new float[All]; readonly float[] free = new float[MeadowTile.Side * MeadowTile.Side]; readonly double[] sums = new double[(Wide + 1) * (Wide + 1)];
 
     /// <summary>Makes a tile. Null if there is no ground there, or if it was told to stop.</summary>
     public MeadowTile? Make(int tx, int tz)
@@ -166,13 +181,13 @@ public sealed class MeadowLand
         // Inside FFXIV's own squares of grass its artists decided about every spot; some yalms outside them nobody did.
         Array.Clear(tended); foreach (int c in seen) { var m = grass!.Cells[c].Centre; for (int z = 0; z < Wide; z++) for (int x = 0; x < Wide; x++) tended[z * Wide + x] = MathF.Max(tended[z * Wide + x], Math.Clamp(2.2f - MathF.Max(MathF.Abs(ox + x - m.X), MathF.Abs(oz + z - m.Z)) / 16, 0, 1)); }
         foreach (int c in seen) { if (stop()) return null; plants.AddRange(PlantsOf(c)); }
-        if (!Layers(ox, oz)) return null; foreach (var g in plants) Hold(g, ox, oz); Choose(); Array.Clear(roots); foreach (var g in plants) { int x = (int)MathF.Round(g.Root.X) - ox, z = (int)MathF.Round(g.Root.Z) - oz; if (x >= 0 && z >= 0 && x < Wide && z < Wide && MathF.Abs(y[z * Wide + x] - g.Root.Y) < Layer) roots[z * Wide + x]++; } Flood(ox, oz); Cover();
-        Soften(cover); Soften(sand, 3); Soften(snow); Colours(); const int side = MeadowTile.Side; var tile = new MeadowTile { X = tx, Z = tz, Ground = new float[side * side], Cover = new byte[side * side], Tint = new uint[side * side], Kind = new MeadowKind[side * side], Plants = Own(plants, tx, tz, ox, oz), Low = Lowest(out float high), High = high }; bool any = false;
+        if (!Layers(ox, oz)) return null; foreach (var g in plants) Hold(g, ox, oz); Choose(); things!.Steps(ox, oz, Wide, y, steps); Array.Clear(roots); foreach (var g in plants) { int x = (int)MathF.Round(g.Root.X) - ox, z = (int)MathF.Round(g.Root.Z) - oz; if (x >= 0 && z >= 0 && x < Wide && z < Wide && MathF.Abs(y[z * Wide + x] - g.Root.Y) < Layer) roots[z * Wide + x]++; } Flood(ox, oz); Cover();
+        Soften(cover); Soften(sand, 3); Soften(snow); Colours(); const int side = MeadowTile.Side; var tile = new MeadowTile { X = tx, Z = tz, Ground = new float[side * side], Cover = new byte[side * side], Tint = new uint[side * side], Kind = new MeadowKind[side * side], Plants = Own(plants, tx, tz, ox, oz), Low = Lowest(out float high), High = high }; bool any = false; things!.Free(tx, tz, y, Wide, Margin, free);
         for (int z = 0; z < side; z++) for (int x = 0; x < side; x++)
             {
                 int i = (z + Margin) * Wide + x + Margin, o = z * side + x; tile.Ground[o] = y[i]; if (float.IsNaN(y[i])) continue; any = true; tile.Tint[o] = tint[i].X < 0 ? 0 : GroundColour.Pack(tint[i]);
                 // Edges are soft for about a yalm, but never climb a steep slope, run into water or spread over a road.
-                float c = cover[i] * Smooth(.72f, .8f, up[i]) * (1 - wet[i]) * (1 - path[i]); tile.Cover[o] = c < .06f ? (byte)0 : (byte)(c * 255 + .5f); if (tile.Cover[o] > 0) tile.Kind[o] = KindOf(around[i], sand[i], snow[i], earth[i]);
+                float c = cover[i] * Smooth(.72f, .8f, up[i]) * (1 - wet[i]) * (1 - path[i]) * free[o]; tile.Cover[o] = c < .06f ? (byte)0 : (byte)(c * 255 + .5f); if (tile.Cover[o] > 0) tile.Kind[o] = KindOf(around[i], sand[i], snow[i], earth[i]);
             }
         return any ? tile : null;
     }
@@ -249,7 +264,7 @@ public sealed class MeadowLand
             float most = Most(paintList[paint].Word); Box(here1, i => Counts(i) ? Part(i, paint) : 0); Box(here2, i => Counts(i) ? roots[i] * Part(i, paint) : 0);
             for (int i = 0; i < All; i++)
             {
-                float w = Part(i, paint); if (w < .004f) continue; var c = coatList[coat[i]]; var use = Judged(c.First == paint ? c.FirstUse : c.SecondUse); float zone = use.Elsewhere + (use.Grass - use.Elsewhere) * tended[i], due = around1[i] < 1 ? 0 : here1[i] * around2[i] / around1[i], all = around1[i] < 1 ? 0 : around2[i] / around1[i], sure = Math.Clamp((all - .03f) / .1f, 0, 1) * Math.Clamp(due / 6, 0, 1), share = due < .1f ? 0 : here2[i] / due, good = MathF.Max(Smooth(.7f, .95f, share) * use.Grass, Smooth(.15f, .4f, share) * Beside(thick[i], all)) * most, belongs = zone + (good - zone) * sure;
+                float w = Part(i, paint); if (w < .004f) continue; var c = coatList[coat[i]]; var use = Judged(c.First == paint ? c.FirstUse : c.SecondUse); float zone = use.Elsewhere + (use.Grass - use.Elsewhere) * tended[i]; if (use.Weak && (steps[i] & 15) == 2) zone = MathF.Max(zone, .85f); float  due = around1[i] < 1 ? 0 : here1[i] * around2[i] / around1[i], all = around1[i] < 1 ? 0 : around2[i] / around1[i], sure = Math.Clamp((all - .03f) / .1f, 0, 1) * Math.Clamp(due / 6, 0, 1), share = due < .1f ? 0 : here2[i] / due, good = MathF.Max(Smooth(.7f, .95f, share) * use.Grass, Smooth(.15f, .4f, share) * Beside(thick[i], all)) * most, belongs = zone + (good - zone) * sure;
                 fit[i] += w * belongs; path[i] += w * (1 - belongs);
             }
         }

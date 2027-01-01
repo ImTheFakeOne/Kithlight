@@ -3,7 +3,7 @@
 `MeadowMap` reads the player's own FFXIV files on a thread of its own and makes `MeadowTile`s: height, cover, kind and colour of the ground, and FFXIV's own plants. Nothing of those files is in this repository. The tests write a zone of their own in the same formats (`tests/MapTest/MadeUp.cs`).
 
 - `GameBytes`, `MeadowFiles`: the readers. Every look at a file is checked; a strange file means no meadow there.
-- `MeadowWords`: what a texture's name says. `MeadowLand`: one zone, from files to tiles. `MeadowMap`: thread, order, memory.
+- `MeadowWords`: what a texture's name says. `MeadowThings`: what stands on the ground. `MeadowLand`: one zone, from files to tiles. `MeadowMap`: thread, order, memory.
 - `src/Kithlight/Game/GameFiles.cs`: the files themselves, through Lumina.
 
 ## What the files hold (read from the bytes of two zones)
@@ -13,17 +13,24 @@ Little endian. `<zone>` is "bg/" and TerritoryType.Bg up to "/level/".
 - `<zone>/bgplate/terrain.tera`: at 4 the number of plates and their size (128); from 52 on x and z of each as i16. Plate n is `NNNN.mdl`, its own middle in the middle of its square.
 - A material `name.mtrl` blends two textures by the alpha of the vertex colours. `name_bgs0` and `name_bgs1` are those pieces of ground where only the first or only the second shows, and name that one as their only texture. So a material's own name says little, and its textures' names a lot.
 - Red, green and blue of the vertex colours are the same .5 on all green ground. One family of materials carries .25 beside pieces without colours, so grey is not darkness. Only a hue is taken over.
-- `<zone>/level/bg.lgb`: layers of placed parts, with place, turn, scale and model. Water is such a part, with `wat` in its name.
+- `<zone>/level/bg.lgb`: layers of placed parts. From byte 12 of a part: place, turn, scale (3 floats each), then where the model's name is, where its collision file's name is, and a number: 1 uses that file, 2 is a box round the model, 0 has none. Type 6 instead of 1 is a shared group: an `.sgb` file with layers of the same kind. Water is a part with `wat` in its name. The turn was checked for things turned about the upright axis only.
+- `<zone>/collision/list.pcb`: a count, then from 32 on 32 bytes for each piece: number, low and high corner. Piece n is `trNNNN.pcb`: the ground as one walks on it, and much that was built into it. Files that are not in the list are far-off walls and are left alone.
+- A `.pcb` file: from 16 on a tree of boxes. Each has where its two children are (from its own start), low and high corner, three u16 (packed corners, triangles, plain corners), the corners, and 12 bytes for each triangle: three corner numbers and what it is made of. The low four bits of that are the sound of a step: 1 earth, 2 grass, 4 stone, 5 rock or wood, 9 sand, 7 and 10 something hard. 99.8% of FFXIV's plants stand on 1 and 2.
 
 ## Where grass belongs
 1. FFXIV's plants come first. In some plates of the zone every texture of every material is asked how many plants it carries of those due to it by its area. Textures turned out to be either meadow (three quarters of their due and more) or not (a third and less), whatever they are called: a "grass" can be a trodden path, a "soil" a meadow.
 2. Near FFXIV's plants the same question is asked within 14 yalms. Where the answer is in between (paths with overgrown edges), only spots with enough plants count. Specks go.
 3. Where nobody planted, the texture's standing in the whole zone counts, then its name, then whether it is green.
-4. Nothing on stone, rock, wood, floors, water, slopes over about 40 degrees, or without ground. Edges are soft for a yalm or two.
+4. Where neither plants nor the name tell, the sound of a step does: grass is meadow. With every name made unreadable the two zones came out the same; with every plant gone as well, three points in four did.
+5. Nothing where a step sounds hard, and nothing under a thing whose surface lies between the ground and 2.5 yalms over it. Under a bridge higher than that it goes on. A thing with its top higher still, such as a big rock, is bare along its rim only: inside nobody sees.
+6. Nothing on stone, rock, wood, floors, water, slopes over about 40 degrees, or without ground. Edges are soft for a yalm or two.
 
 ## How sure the words are
 Seen in two zones, where the plants confirm them: grs (grass), soi (earth or leaves), stn, rck, min (stone), san (sand), trk, wod (bark, wood), mos (moss). That the names exist in other zones was found by asking the file index: many zones use these three letters; the first zones, and a good part of those after them, have four (gras, soil, ston, rock, wall, snow, sand, moss, road, grnd). What those show is taken from the word, nobody has looked at them. "grnd" says nothing, and there FFXIV's plants or the colour have to tell. Words like lef, snw, kusa or koke are guesses.
 
 ## What the map can't know
-It knows terrain and water, nothing else: bridges, floors, houses, stairs, rocks, tree trunks, carts and fences stand on it as parts of their own. Before anything is planted, the live game has to be asked by ray from above each spot whether something lies between the ground and a yalm or so over it. Water inside shared groups (.sgb) or with an unknown name isn't seen either.
+Things that are in none of these files: what the server places (people, monsters, aetherytes, gathering spots, treasure, event objects, housing and its furniture) and what quests or the season put up or take away. It takes every layer of `bg.lgb` as present, also those the game may show only at times; none of the two zones had one that said so. It reads no other `.lgb`.
+Models without any collision (small plants, banners, some floors whose collision was built into the ground) count only through the ground below them. Trunks and posts thinner than a third of a yalm can slip through the net. Water in a model with an unknown name isn't seen.
+So a ray near the player is still worth having for aetherytes, event objects and furniture.
 Where ground lies over ground, a tile has one layer: the one with most of FFXIV's plants, otherwise the topmost. In a cave or under an arch the height is that of the roof, so compare it with the player's own height before drawing.
+Which kind is expected in which zone: [MEADOW-ZONES.md](MEADOW-ZONES.md).
