@@ -10,7 +10,7 @@ static unsafe partial class Program
         {
             foreach (var (name, hour) in new[] { ("day", 12f), ("dusk", 19), ("night", 0) })
             {   // Beside the meadow, as a player comes upon it
-                var l = Ground(hour); var g = new Glade(l, On(3, 10, 3.0f), On(-2.5f, -6, .7f), w, h); var f = g.Frame(); f.Thickets.Add(Grown(l, ThicketKind.LanternGrass, -4, -4, 8.5f)); Stand(f, l, 8, -2.2f, 4.6f, .5f); var px = Graze(r, g, f); Save($"wild-lantern-{name}.png", px, w); Ok(r.ThicketTrouble is null && grow.Plants > 50 && f.Thickets[0].Land is { Barren: false }, $"a thicket by {name}: {grow.Plants:N0} plants of its own in {grow.Triangles:N0} triangles beside {r.Meadow.Plants:N0} of the meadow in {r.Meadow.Triangles:N0}{r.ThicketTrouble}");
+                var l = Ground(hour); var g = new Glade(l, On(3, 10, 3.0f), On(-2.5f, -6, .7f), w, h); var f = g.Frame(); f.Thickets.Add(Grown(l, ThicketKind.LanternGrass, -4, -4, 8.5f)); Stand(f, l, 8, -2.2f, 4.6f, .5f); var px = Graze(r, g, f); Save($"wild-lantern-{name}.png", px, w); Ok(r.ThicketTrouble is null && grow.Plants > 50 && grow.Triangles < 60_000 && f.Thickets[0].Land is { Barren: false }, $"a thicket by {name}: {grow.Plants:N0} plants of its own in {grow.Triangles:N0} triangles beside {r.Meadow.Plants:N0} of the meadow in {r.Meadow.Triangles:N0}{r.ThicketTrouble}");
                 if (name == "dusk") continue; foreach (var k in kinds) { if (k == ThicketKind.LanternGrass) continue; f = g.Frame(); f.Thickets.Add(Grown(l, k, -4, -4, 8.5f, 7996 + (uint)k * 31)); Stand(f, l, 8, -2.2f, 4.6f, .5f); Save($"wild-kind-{name}-{(int)k}-{k}.png", Graze(r, g, f), w); }
             }
             foreach (var (name, hour) in new[] { ("day", 12f), ("night", 0) })

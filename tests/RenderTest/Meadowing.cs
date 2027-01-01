@@ -28,7 +28,7 @@ static unsafe partial class Program
         {
             const int w = 1720, h = 720; foreach (var (name, hour) in new[] { ("day", 12f), ("dusk", 19), ("night", 0) }) { var l = Ground(hour); var g = new Glade(l, On(0, 8, 3.1f), On(1.2f, -6, .6f), w, h); var f = g.Frame(); Stand(f, l, 8, -2.2f, 1.6f, .5f); Save($"meadow-{name}.png", Graze(r, g, f, $"the meadow by {name}"), w); }
             var day = Ground();
-            {   // A thicket in it: taller, stranger, and no grass of the meadow inside
+            {   // A thicket in it: the same grass, grown tall, and the kind's own plants among it
                 var g = new Glade(day, On(0, 9, 3.3f), On(-1, -6, .5f), w, h); var f = g.Frame(); f.Thickets.Add(Bush(day, ThicketKind.LanternGrass, -4, -1.5f, 7)); Save("meadow-thicket.png", Graze(r, g, f, "the meadow with a thicket", but: new(-4, -1.5f, 7.6f)), w); f.Thickets[0] = f.Thickets[0] with { Height = .3f, From = Home + On(-4, -1.5f, 0) }; Stand(f, day, 8, -5.2f, .4f, .6f); Stand(f, day, 5, -2.6f, -3.2f, -2.4f); Save("meadow-battle.png", Graze(r, g, f), w);
             }
             foreach (var (name, eye, at) in new[] { ("far", On(-62, 26, 7), On(20, -60, 0)), ("slope", On(38, -62, 2.6f), On(70, -96, -1)), ("road", On(-6, -7.5f, 1.9f), On(3, -17, .1f)), ("pond", On(24, -18, 3), On(35, -32, 0)) }) { var g = new Glade(day, eye, at, w, h); Save($"meadow-{name}.png", Graze(r, g, g.Frame(), name), w); }
@@ -42,7 +42,7 @@ static unsafe partial class Program
     /// <summary>What tests/MeadowTest says about the same views (look name w=1720).</summary>
     static readonly Dictionary<string, Vector3> Known = new() { ["the meadow by day"] = new(0.284f, 0.305f, 0.113f), ["the meadow by dusk"] = new(0.231f, 0.210f, 0.075f), ["the meadow by night"] = new(0.100f, 0.120f, 0.060f), ["far"] = new(0.286f, 0.303f, 0.111f), ["slope"] = new(0.266f, 0.289f, 0.113f), ["road"] = new(0.336f, 0.356f, 0.130f), ["pond"] = new(0.292f, 0.308f, 0.111f) };
     static void Stand(WorldFrame f, Land l, int id, float x, float z, float yaw) { Add(f, day, id, x, z, yaw, y: Country.Height(x, z), shadow: false); ref var k = ref System.Runtime.InteropServices.CollectionsMarshal.AsSpan(f.Kith)[^1]; f.Walkers.Add(new(k.Centre with { Y = Home.Y + Country.Height(x, z) }, .5f)); f.Shadows.Add(new ShadowDraw { Centre = Home + On(x, z, 0), Radius = .4f, Height = .7f, Alpha = .5f }); }
-    static ThicketDraw Bush(Land l, ThicketKind kind, float x, float z, float radius) { const int side = 33; var g = new float[side * side]; for (int j = 0; j < side; j++) for (int i = 0; i < side; i++) { float gx = x - radius + i * 2 * radius / (side - 1), gz = z - radius + j * 2 * radius / (side - 1); g[j * side + i] = l.CoverAt(gx, gz) > 0 ? Home.Y + Country.Height(gx, gz) : float.NaN; } return new ThicketDraw { Shape = new Thicket("m", 1, Home.X + x, Home.Z + z, radius, kind, 7996), Ground = g, Side = side, Alpha = 1 }; }
+    static ThicketDraw Bush(Land l, ThicketKind kind, float x, float z, float radius) => Grown(l, kind, x, z, radius);
     /// <summary>Round something the server has put there nothing stands, and right beside that round everything does.</summary>
     static void Roomy(WorldRenderer r)
     {
