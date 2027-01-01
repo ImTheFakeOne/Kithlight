@@ -67,6 +67,20 @@ public sealed unsafe class WorldRenderer : IDisposable
 - `Wilds` looks for ground from 254 yalms. What it settled from beyond 112 is shown, and asked again from the same points when you come near, because walls may not have been loaded before.
 - `ThicketShapes` grows the plants, `ThicketShaders` lights them. `ThicketSketch` gives the old painter a few strokes.
 
+## The meadow in the live game
+- `Game/Greens.cs` decides when: Kithlight on, the setting on, kith drawn inside the frame, an open field or a town (`MeadowRules.Land`, TerritoryIntendedUse 0 and 1), no duty, PvP, cutscene, loading screen or group pose (`DalamudHost.MeadowLand`). It stays while FFXIV has the player fight, talk or gather: then `Stage.DrawLand` hands over a frame with nothing but the land.
+- Housing wards stay without one. Yards and greens lie on the same terrain, so it would take the borders of every plot, from the ward's own files or from FFXIV's housing manager, and a way to bare a whole plot.
+- Drawn apart (on top, or for a frame whose moment was missed) it is left out: it would cover the interface.
+- `WorldFrame.Bare` holds round spots for what the server places (aetherytes, event objects, chests, gathering points), from the object table five times a second. People and beasts are walkers, who only part the grass.
+- Getting files, sheets and squares is work for the map's own thread. The land is opened while FFXIV shows its loading screen.
+- `CardClock` asks the graphics card for its time: a disjoint query and two timestamps in a ring of six, read later, never waited for or flushed, off for good at the first failure. Only while the settings page is open, and for some seconds before the line in the log.
+
+## No hitches
+- .NET compiles a method on the thread that first calls it. `Rehearsal` does that beforehand on a quiet thread, and plays a pretend minute, because lists and JSON are only found by using them. What only the interface uses stands in `Rehearsal.Lists`: keep its types the same as in `Ui`.
+- Loops that run long on the game's thread carry `AggressiveOptimization`, or .NET compiles them a second time while they run.
+- Lands are laid out, saves read, packed and written, and FFXIV's sheets opened on workers. `SaveData.Copy` is what the worker writes from: name every new list in it. NetTests finds a forgotten one.
+- `tests/HitchTest` fails when a tick or a drawing takes more than 4 ms in a process that has never run Kithlight before.
+
 ## Sculpted kith
 - Made in `src/Kithlight.Sculpt`, baked to `Models/Kith/NNN.kith` (docs/SCULPT.md), read by `KithModels` on a worker thread. A file that is missing, damaged or of another version leaves the kith as it was before it was sculpted, with a line in the log.
 - `SkinPainter` belongs to `WorldRenderer` and draws every `KithDraw` whose mesh has a `Skin`. The matrices are the same as ever, one for each part. If it can't start, these kith are drawn from stiff parts, and `SkinTrouble` says why.
