@@ -47,6 +47,11 @@ sealed unsafe class Rig
 #endif
         Planted.AsSpan(at, p.Length).Fill(++puts); Bytes += p.Length * 16; Puts++; }
 
+#if NATIVE
+    SceneCamera? before; float drift;
+#endif
+    /// <summary>The processor's camera is always a frame behind the picture's, and a tree that knows chooses with more in sight all round, as WorldRenderer does.</summary>
+    public bool Late;
     /// <summary>Where the one who plays stands. Trees that measure from there are told.</summary>
     public Vector3? Hub;
     /// <summary>Everything arrives the moment it is wanted, fully grown.</summary>
@@ -65,9 +70,15 @@ sealed unsafe class Rig
 #if HUB
         Field.Hub = Hub;
 #endif
-        var cam = look ?? v; var L = Lens.Of(cam.VP, v.Eye, true); var M = Lens.Of(v.VP, v.Eye, true); Bytes = Puts = 0; Vector2 lo = new(9), hi = new(-9); if (Ease is { } e0) easeF.SetValue(Field, e0); if (AtOnce) Field.Ready(land, v.Eye, full, detail, Put); else Settle();
+        var cam = look ?? v; var L = Lens.Of(cam.VP, v.Eye, true);
+#if NATIVE
+        { SceneCamera.From(cam.VP, out var c1); float off = before is { } c0 ? SceneCamera.Apart(c1, c0) : 0; before = c1; drift = MathF.Max(drift * .9f, Late ? off : 0); if (drift > .004f) L = L.Wider(1 + MathF.Min(.25f, drift * 1.5f)); }
+#endif
+        var M = Lens.Of(v.VP, v.Eye, true); Bytes = Puts = 0; Vector2 lo = new(9), hi = new(-9); if (Ease is { } e0) easeF.SetValue(Field, e0); if (AtOnce) Field.Ready(land, v.Eye, full, detail, Put); else Settle();
         long t0 = Stopwatch.GetTimestamp(); Field.Fill(land, L, v.Eye, full, time, detail, Put, ref lo, ref hi); if (AtOnce && Lanes && small != null) for (int k = 0; k < 60; k++) { foreach (var q in small) Tread.Small(new(q.X, q.Y, q.Z), q.W); Tread.Turn(v.Eye, time - 6 + k * .1f); } /* the kith have stood there for a while */ if (walkers != null) foreach (var q in walkers) Tread.Step(new(q.X, q.Y, q.Z), q.W); if (small != null && Lanes) foreach (var q in small) Tread.Small(new(q.X, q.Y, q.Z), q.W); var press = Tread.Turn(v.Eye, time); if (Ids.Length < Field.Total) Ids = new uint[Field.Total * 2]; fixed (uint* q = Ids) Field.Write(q);
-#if HUB
+#if COMES
+        MeadowShaders.Looks(notes, press, Field.Reach, Field.From, Field.Flat, AtOnce || Learns > 1 ? 1 : 1 - MathF.Exp(-dt * MeadowShaders.LightComes));
+#elif HUB
         MeadowShaders.Looks(notes, press, Field.Reach, Field.From, Field.Flat);
 #elif STEADY
         MeadowShaders.Looks(notes, press, Field.Reach);

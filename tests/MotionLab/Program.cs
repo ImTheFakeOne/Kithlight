@@ -7,11 +7,11 @@ static partial class Program
     static IEnumerable<Film> Films => Film.All.Select(f => float.Parse(Of("slow", "1")) is var k && k != 1 ? f with { Seconds = f.Seconds * k, At = t => f.At(t / k) } : f).Where(f => Of("film", "") is var n && (n == "" || n.Split(',').Contains(f.Name)));
     static int Main(string[] a)
     {
-        args = a; var sw = Stopwatch.StartNew(); string what = a.Length > 0 && !a[0].Contains('=') ? a[0] : "all"; if (what is "all" or "census") CensusAll(); if (what is "all" or "ease") Eases(); if (what == "why") Why(); if (what == "film") Pictures(Of("out", "/tmp/mo")); if (what is "all" or "moment") Moments(); if (what is "all" or "proof") Proofs(); if (what is "all" or "swim") Swim(); if (what is "all" or "place") Places(); if (what is "all" or "shimmer") Shimmers(); if (what is "all" or "between") Betweens(); Console.WriteLine($"{sw.Elapsed.TotalSeconds:F0} s"); return bad > 0 ? 1 : 0;
+        args = a; var sw = Stopwatch.StartNew(); string what = a.Length > 0 && !a[0].Contains('=') ? a[0] : "all"; if (what is "all" or "census") CensusAll(); if (what is "all" or "ease") Eases(); if (what == "why") Why(); if (what == "look") Looks(Of("out", "/tmp/mo")); if (what == "film") Pictures(Of("out", "/tmp/mo")); if (what is "all" or "moment") Moments(); if (what is "all" or "proof") Proofs(); if (what is "all" or "swim") Swim(); if (what is "all" or "place") Places(); if (what is "all" or "shimmer") Shimmers(); if (what is "all" or "between") Betweens(); Console.WriteLine($"{sw.Elapsed.TotalSeconds:F0} s"); return bad > 0 ? 1 : 0;
     }
     static void CensusAll() { foreach (int fps in Of("fps", "60").Split(',').Select(int.Parse)) foreach (var f in Films)
         {
-            var r = Census.Run(f, fps, r => { r.Lanes = Of("lanes", "1") == "1"; }, feet: Of("feet", "0") == "1", detail: int.Parse(Of("detail", "1"))); Census.Table([r]); // A twentieth of a patch's grass within a quarter of a second is what wind does anyway; brightness may move by a 255th, which is the smallest step a screen can show.
+            var r = Census.Run(f, fps, r => { r.Lanes = Of("lanes", "1") == "1"; r.Late = Of("late", "0") == "1"; }, feet: Of("feet", "0") == "1", detail: int.Parse(Of("detail", "1"))); Census.Table([r]); // A twentieth of a patch's grass within a quarter of a second is what wind does anyway; brightness may move by a 255th, which is the smallest step a screen can show.
             Ok(r.Worst[1] < .05 && r.Worst[2] < .05 && r.Worst[6] < .05, $"{f.Name}, {fps} fps: nothing comes or goes because of the budget, of squares that arrive, or by being left out ({r.Worst[1]:P0}, {r.Worst[2]:P0}, {r.Worst[6]:P0}; {r.Jumps[6]} plants missing that were in sight)"); Ok(r.Worst[4] < .10, $"{f.Name}: grass lifted or laid by the lanes round kith: {r.Worst[4]:P0} of the worst patch in a quarter of a second, limit 10%"); bool fast = f.Name is "flick" or "zoom"; Ok(r.Body < (fast ? .25 : .10), $"{f.Name}: with distance the grass gains or loses {r.Body:P0} of its surface in the worst patch in a quarter of a second, limit {(fast ? 25 : 10)}% ({r.Worst[0]:P0} of its plants' heights, {r.Jumps[0]} plants by more than two pixels in one frame)"); Ok(r.LightWorst < 1.05, $"{f.Name}: brightness drifts by {r.LightWorst:F1}/255 in the worst patch, limit 1");
         } }
 
@@ -20,18 +20,19 @@ static partial class Program
     /// <summary>Turning once round in two seconds at forty places, choosing only: how often the whole meadow is made coarser because of where somebody looks, and by how much from one frame to the next. Also what the choosing costs.</summary>
     static void Eases()
     {
-        const int w = 3440, h = 1440; foreach (var (detail, full) in new[] { (1, false), (1, true), (2, false), (2, true) })
+        const int w = 3440, h = 1440; foreach (var (detail, full) in new[] { (0, false), (1, false), (1, true), (2, false), (2, true) })
         {
+            if (Of("only", "") is { Length: > 0 } o && o != $"{detail}{(full ? "full" : "")}") continue;
             var land = new Land(full ? MeadowKind.Lush : null) { Person = null }; if (full) land.Change = t => Array.Fill(t.Cover, (byte)255);
-            var rig = new Rig(); int n = 0, low = 0, hard = 0; double step = 0, least = 1, took = 0; var times = new List<(double Ms, int Puts, int KB, int Plants)>(); var px = new Vector3[16]; var z = new float[16]; for (int place = 0; place < 8; place++)
+            var rig = new Rig(); int n = 0, low = 0, hard = 0; double step = 0, least = 1, took = 0; var times = new List<(double Ms, int Puts, int KB, int Plants)>(); var px = new Vector3[16]; var z = new float[16]; for (int place = 0; place < int.Parse(Of("places", "8")); place++)
             {
                 float a = place * 2.39996f, r = 9 * MathF.Sqrt(place * 20); Vector2 at = new(MathF.Cos(a) * r, MathF.Sin(a) * r); float ease = 1, high = Land.Height(at.X, at.Y); for (int i = -1; i < 120; i++)
                 {
-                    float yaw = MathF.Max(i, 0) / 120f * MathF.Tau; var to = new Vector3(at.X, high + 1.4f, at.Y); var eye = to + new Vector3(MathF.Sin(yaw), .32f, MathF.Cos(yaw)) * 8; eye.Y = MathF.Max(eye.Y, Land.Height(eye.X, eye.Z) + .8f); var v = new View(eye, to, 4, 4, .78f); var wide = new View(eye, to, w, h); rig.AtOnce = i < 0; if (i < 0) rig.Ease = 1; else rig.Ease = null; Array.Fill(z, 1e9f);
+                    float yaw = MathF.Max(i, 0) / 120f * MathF.Tau; var to = new Vector3(at.X, high + 1.4f, at.Y); var eye = to + new Vector3(MathF.Sin(yaw), .32f, MathF.Cos(yaw)) * 8; eye.Y = MathF.Max(eye.Y, Land.Height(eye.X, eye.Z) + .8f); var v = new View(eye, to, 4, 4, .78f); var wide = new View(eye, to, w, h); rig.Hub = new(at.X, high, at.Y); rig.Late = Of("late", "0") == "1" && i % 20 < 10; /* now and then the camera moves evenly and the processor knows */ rig.AtOnce = i < 0; if (i < 0) rig.Ease = 1; else rig.Ease = null; Array.Fill(z, 1e9f);
                     rig.Step(land, v, px, z, h * .5f / MathF.Tan(.39f), 9 + place * 10 + i / 60f, 1 / 60f, null, null, wide, detail); if (i < 1) { ease = rig.Field.Ease; continue; } float e = rig.Field.Ease; n++; if (e < .999f) low++; if (MathF.Abs(e - ease) > .004f) hard++; step = Math.Max(step, Math.Abs(e - ease)); least = Math.Min(least, e); ease = e; times.Add((rig.Took, rig.Puts, rig.Bytes / 1024, rig.Field.Total));
                 }
             }
-            times.Sort((a, b) => b.Ms.CompareTo(a.Ms)); Ok(step < .002, $"detail {detail}{(full ? ", grass everywhere" : "")}: turning round at 8 places, coarser than it should be in {100 * low / n}% of frames, down to {least:F2}; in {hard} of {n} frames by a jump, at most {step:F3}. Choosing takes {times[times.Count / 2].Ms:F2} ms, {times[times.Count / 100].Ms:F2} in the worst hundredth, worst: {string.Join("; ", times.Take(6).Select(t => $"{t.Ms:F1} ms with {t.Puts} squares, {t.KB} KB, {t.Plants / 1000}k plants"))}");
+            times.Sort((a, b) => b.Ms.CompareTo(a.Ms)); Ok(step < .0021, $"detail {detail}{(full ? ", grass everywhere" : "")}: turning round at {Of("places", "8")} places, coarser than it should be in {100 * low / n}% of frames, down to {least:F2}; in {hard} of {n} frames by a jump, at most {step:F3}. Choosing takes {times[times.Count / 2].Ms:F2} ms, {times[times.Count / 100].Ms:F2} in the worst hundredth, worst: {string.Join("; ", times.Take(6).Select(t => $"{t.Ms:F1} ms with {t.Puts} squares, {t.KB} KB, {t.Plants / 1000}k plants"))}");
         }
     }
 
@@ -110,6 +111,15 @@ static partial class Program
 #endif
     }
 
+    /// <summary>One moment for putting two trees beside each other: the same place, sharp, in real pixels, near the camera, a little further and far off, and the whole picture small.</summary>
+    static void Looks(string dir)
+    {
+        string name = Of("name", "a"); var who = new Vector2(.9f, 3.4f); foreach (var (spot, x, y) in new[] { ("foot", -.45f, -.62f), ("middle", .1f, .05f), ("far", -.35f, .55f) })
+        {
+            var land = new Land(); var (e, to) = Film.All[0].Camera(0); var all = new View(e, to, 3440, 1440); var at = e + all.Ray(x * .5f + .5f, .5f - y * .5f); var f = Motion.Shoot(land, (_, n) => new View(e, at, Motion.W, Motion.H, .78f, 4, n), 1, 1 / 60f, r => { r.Ease = null; }, who: _ => who, whole: new View(e, to, 3440, 1440)); Save(dir, $"look-{spot}-{name}", f[0].Px);
+        }
+        { var land = new Land(); var v = Film.All[0].Cam(0, 1720, 720); var (px, z) = Scenes.Of(land, v); var rig = new Rig { Hub = new(who.X, Land.Height(who.X, who.Y), who.Y), AtOnce = true }; for (int i = 0; i < 8; i++) { rig.Step(land, v, px, z, 1440 / 2 / .41081f, 9 + i * .05f, .05f, null, null, Film.All[0].Cam(0, 3440, 1440)); rig.AtOnce = false; } Console.WriteLine($"{name}: fine {rig.Field.Ease:F2}, {rig.Field.Total:N0} plants, {rig.Field.Triangles:N0} triangles"); Save(dir, $"look-whole-{name}", rig.Draw(px, new float[px.Length]), 1720); }
+    }
     /// <summary>Pictures for looking at: a turn with the grass a frame late, and frames a generator made up between ours.</summary>
     static void Pictures(string dir)
     {

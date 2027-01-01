@@ -2,6 +2,14 @@
 
 Newest first. How to see it yourself: `tests/MotionLab/judge.sh steady /home/claude/w/n-steady`, then `dotnet /tmp/motion/steady/out/MotionLab.dll census film=zoom`.
 
+## n-steady at dd12a8b (1 January, 23:40)
+What was wrong at ae44dc3 is gone: no pop when zooming out, `ease` stays at 1 as in 0.9.0, and the grass before the camera looks nearly as it did (`motion-look-090-steady.jpg` among the rendered pictures).
+
+Still a little worse than 0.9.0:
+- **Flicker near the camera**, 7.4 against 6.6. Middle and far are calmer than 0.9.0 now.
+- **Brightness when turning on the spot**, 4.2/255 in the worst patch against 3.4. It was .5 at ae44dc3, where plants took their true light at once. They come to it over a fifth of a second now, which made single plants calmer. So it is one against the other.
+- More triangles: 3.7 million at most against 2.6.
+
 ## n-steady at ae44dc3 (1 January, 23:00)
 **Worse than 0.9.0: zooming out is a pop now.** Film `zoom`: the camera goes from 3 to 18 yalms behind the player in a second.
 - The view comes to 3.74 million triangles, over the 3 million of normal. Then the "last resort that Judge never lets happen" in `Fill` happens: `ease` falls by .19 in one frame, and 30,970 plants change their height by two pixels or more in that frame. In 0.9.0 `ease` stays at 1 in this film.

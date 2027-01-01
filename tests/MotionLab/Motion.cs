@@ -7,11 +7,11 @@ static class Motion
     public const int W = 860, H = 360; const float Full = 1440 / 2 / .41081f; public static float Grey(Vector3 c) => c.X * .30f + c.Y * .59f + c.Z * .11f;
     public static readonly float[] Nx = [0, -.25f, .25f, -.375f, .125f, -.125f, .375f, -.4375f], Ny = [-.1667f, .1667f, -.3889f, -.0556f, .2778f, -.2778f, .0556f, .3889f]; // Halton 2, 3
     /// <summary>nudged: the scene's depth wobbles with the upscaler's nudge, as DLAA leaves it, and ours is tested against that. apart: the camera ours is drawn with instead of the scene's. jitter: ours is nudged along, as if it were drawn inside the scene.</summary>
-    public static List<Frame> Shoot(Land land, Func<float, Vector2, View> cam, int n, float dt, Action<Rig>? how = null, bool nudged = false, Func<float, View>? apart = null, bool jitter = false, bool wind = true, Vector4[]? small = null, Func<float, Vector2>? who = null)
+    public static List<Frame> Shoot(Land land, Func<float, Vector2, View> cam, int n, float dt, Action<Rig>? how = null, bool nudged = false, Func<float, View>? apart = null, bool jitter = false, bool wind = true, Vector4[]? small = null, Func<float, Vector2>? who = null, View? whole = null)
     {
         var rig = new Rig { Ease = 1, AtOnce = true }; how?.Invoke(rig); var o = new List<Frame>(); for (int i = -6; i < n; i++)
         {
-            float t = Math.Max(0, i) * dt; var nudge = new Vector2(Nx[(i + 8) % 8], Ny[(i + 8) % 8]); var v = cam(t, jitter ? nudge : default); var (px, z) = Scenes.Of(land, v); var deep = nudged && !jitter ? Scenes.Of(land, cam(t, nudge)).Z : z; rig.Wind = wind ? null : 9; if (who != null) { var at = who(t); rig.Hub = new(at.X, Land.Height(at.X, at.Y), at.Y); } rig.Step(land, v, px, deep, Full, 9 + i * dt, i < 0 ? .1f : dt, null, small, v); if (i == -6) rig.AtOnce = false; if (i < 0) continue;
+            float t = Math.Max(0, i) * dt; var nudge = new Vector2(Nx[(i + 8) % 8], Ny[(i + 8) % 8]); var v = cam(t, jitter ? nudge : default); var (px, z) = Scenes.Of(land, v); var deep = nudged && !jitter ? Scenes.Of(land, cam(t, nudge)).Z : z; rig.Wind = wind ? null : 9; if (who != null) { var at = who(t); rig.Hub = new(at.X, Land.Height(at.X, at.Y), at.Y); } rig.Step(land, v, px, deep, Full, 9 + i * dt, i < 0 ? .1f : dt, null, small, whole ?? v); if (i == -6) rig.AtOnce = false; if (i < 0) continue;
             var f = new Frame { V = v, Scene = px, Z = z, Ours = new float[px.Length], Cover = new float[px.Length] }; f.Px = rig.Draw(px, f.Ours, apart?.Invoke(t), f.Cover); o.Add(f);
         }
         return o;
