@@ -182,7 +182,7 @@ sealed class ThicketShapes
             case ThicketKind.FrostBloom: // high pasture after a clear night: pale leaves edged with rime, white stars
             {
                 Vector3 a = Rgb(.130f, .185f, .135f), b = Rgb(.325f, .420f, .335f), c = Rgb(.620f, .690f, .620f), straw = Rgb(.66f, .64f, .56f); if (layer == 0) { Cover(Rgb(.16f, .21f, .18f), Rgb(.36f, .43f, .39f), straw, 1, 1.1f); break; }
-                if (layer == 1) { Tuft(14, new(14, 8, 6, 4), .34f, .70f, .05f, .46f, .6f, .0135f, 0, a, b, c, straw, .15f, .11f, 3); break; }
+                if (layer == 1) { Tuft(14, new(14, 8, 6, 4), .40f, .74f, .05f, .44f, .6f, .0140f, 0, a, b, c, straw, .15f, .11f, 3); break; }
                 Tuft(6, new(6, 4, 2, 1), .26f, .44f, .2f, .6f, .5f, .026f, 1, a, b, c, straw, .1f, .05f, 3); float turn = R(0, 6); for (int i = 0; i < 4; i++)
                 {
                     Next(); var p = new Path(new(R(-.05f, .05f), -.04f, R(-.05f, .05f)), turn + i * 1.7f, R(.05f, .30f), R(.1f, .45f), R(.50f, .78f)); float size = R(.60f, .95f), roll = R(0, 6), cup = R(.95f, 1.25f); By far = i == 3 ? new(1, 1.2f, 0, 0) : new(1, 1.2f, 2, 3); Blade(p, .0075f, 4, new(3, 2, 1, 1), far, a, Rgb(.26f, .33f, .29f), Rgb(.42f, .48f, .44f));
@@ -194,7 +194,7 @@ sealed class ThicketShapes
             case ThicketKind.CrystalScrub: // stony ground: grey wiry grass round slim smoky crystals
             {
                 Vector3 a = Rgb(.105f, .090f, .085f), b = Rgb(.300f, .265f, .250f), c = Rgb(.540f, .490f, .450f), straw = Rgb(.60f, .53f, .44f); if (layer == 0) { Cover(Rgb(.09f, .085f, .075f), Rgb(.215f, .20f, .175f), straw, .85f); break; }
-                if (layer == 1) { Tuft(14, new(14, 8, 6, 4), .36f, .78f, .05f, .48f, .40f, .0130f, 0, a, b, c, straw, .25f); break; }
+                if (layer == 1) { Tuft(14, new(14, 8, 6, 4), .41f, .80f, .05f, .46f, .40f, .0136f, 0, a, b, c, straw, .25f); break; }
                 float turn = R(0, 6); Vector3 va = Rgb(.155f, .115f, .195f), vb = Rgb(.470f, .390f, .560f), wa = Rgb(.120f, .155f, .195f), wb = Rgb(.420f, .520f, .580f);
                 for (int i = 0; i < 8; i++) { Next(); own = .5f; float yaw = turn + i * 2.4f, lean = i == 0 ? .10f : R(.20f, .85f), len = i == 0 ? .74f : i < 4 ? R(.34f, .58f) : R(.12f, .26f), r = len * R(.046f, .066f) + .008f; bool blue = i % 4 == 2; var d = new Vector3(MathF.Cos(yaw) * MathF.Sin(lean), MathF.Cos(lean), MathF.Sin(yaw) * MathF.Sin(lean)); Crystal(new Vector3(MathF.Cos(yaw), 0, MathF.Sin(yaw)) * (i == 0 ? 0 : R(.03f, .10f)) - new Vector3(0, .05f, 0), d, len + .05f, r, new(6, 5, 3, 3), i < 3 ? new(1, 1.05f, 1.25f, 1.9f) : i < 5 ? new(1, 1.05f, 1.25f, 0) : new(1, 0, 0, 0), blue ? wa : va, blue ? wb : vb, .55f); }
                 for (int i = 0; i < 5; i++)
@@ -219,7 +219,7 @@ sealed class ThicketShapes
             default: // Sea holly: dunes, silver leaves, steel blue thistles
             {
                 Vector3 a = Rgb(.150f, .165f, .130f), b = Rgb(.370f, .390f, .305f), c = Rgb(.640f, .620f, .480f), straw = Rgb(.70f, .62f, .45f); if (layer == 0) { Cover(Rgb(.16f, .18f, .14f), Rgb(.33f, .37f, .30f), straw, 1.1f); break; }
-                if (layer == 1) { Tuft(13, new(13, 8, 6, 4), .36f, .74f, .04f, .42f, .45f, .0125f, 0, a, b, c, straw, .22f); break; }
+                if (layer == 1) { Tuft(13, new(13, 8, 6, 4), .42f, .76f, .04f, .40f, .45f, .0135f, 0, a, b, c, straw, .22f); break; }
                 float turn = R(0, 6); for (int i = 0; i < 6; i++) { Next(); Blade(new(new(0, -.03f, 0), turn + i * 1.05f, R(.5f, .9f), R(.1f, .5f), R(.22f, .36f)), .055f, 1, new(3, 2, 1, 1), i < 3 ? new(1, 1.1f, 1.8f, 2.4f) : new(1, 1.1f, 0, 0), Rgb(.17f, .21f, .19f), Rgb(.34f, .40f, .37f), Rgb(.56f, .62f, .58f)); }
                 for (int i = 0; i < 4; i++)
                 {

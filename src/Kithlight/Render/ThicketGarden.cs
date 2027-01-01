@@ -17,7 +17,7 @@ sealed class ThicketGarden
     /// <summary>From afar only this share of the plants is drawn, out of a list for the whole thicket at once.</summary>
     public const float WideShare = .40f; const float TileSize = 3.5f, Strays = .5f;
     /// <summary>Plants to a square yalm in each layer, by kind, at the highest detail.</summary>
-    static readonly (float Cover, float Sward, float Own)[] fill = [(12, 30, 2.4f), (11, 25, 5.0f), (12, 11, 3.9f), (12, 26, 4.2f), (13, 30, 3.8f), (13, 33, 2.8f), (12, 20, 5.2f), (12, 27, 4.4f)];
+    static readonly (float Cover, float Sward, float Own)[] fill = [(12, 30, 2.4f), (11, 25, 5.0f), (12, 11, 3.9f), (12, 26, 4.2f), (13, 35, 3.8f), (13, 36, 2.8f), (12, 20, 5.2f), (12, 32, 4.4f)];
     ThicketStand[] raw = new ThicketStand[4096]; ulong[] place = new ulong[4096]; int[] index = new int[4096]; int[] head = [], next = new int[1024]; Vector2[] lamps = new Vector2[1024];
 
     public void Set(in ThicketDraw t) { Shape = t.Shape; Ground = t.Ground; Side = t.Side; Fault = null; State = Is.Busy; }

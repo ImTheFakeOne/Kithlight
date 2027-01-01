@@ -43,9 +43,9 @@ static class ThicketShaders
     {
         float t = FogD.z; float2 xz = (k.At + at).xz; gust = Gust(k.World + at.xz); float stiff = .8 + .4 * Rnd(seed * 5.1 + 2), a = .04 + .60 * gust, side = sin(t * Beat(2.3) + seed * 6.3 + var * 4) * (.03 + .07 * gust);
         float2 l = (Wind * a + Wind.yx * float2(-1, 1) * side) * (k.Sway * stiff), push = 0; float most = 0; trodden = press = 0;
-        float lie = 1 - k.Height; if (lie > .001) { float2 o = xz - k.From.xz; l = l * (1 - .5 * lie) + o / max(length(o), .8) * (lie * 1.2 * lerp(.25, 1, smoothstep(.35, .70, k.Sway)) * (1 - smoothstep(.45, .95, length(tilt)))); } // the whole field lies down, away from those who battle in it. What is stiff rather shrinks, and nothing hangs over an edge
-        [loop] for (uint i = 0; i < k.WalkN; i++) { Foot w = Feet[k.WalkAt + i]; float2 d = xz - w.At.xz; float r = length(d), level = saturate(1.5 - abs(k.At.y + at.y - w.At.y)), p = saturate(1 - r / (w.R + .36)) * level; p *= 2 - p; push += d / max(r, .02) * (p * w.Push); most = max(most, p * w.Push); press = max(press, saturate(1.5 - r / (w.R + .10)) * level * w.Press); trodden = max(trodden, saturate(1.25 - r / (w.R + .30)) * level * w.Dark); }
-        if (most > .001) l = l * (1 - .7 * most) + push / max(length(push), .001) * most * .72;
+        float lie = 1 - k.Height; if (lie > .001) { float2 o = xz - k.From.xz; l = l * (1 - .5 * lie) + o / max(length(o), .8) * (lie * 1.2 * lerp(.25, 1, smoothstep(.35, .60, k.Sway)) * (1 - smoothstep(.45, .95, length(tilt)))); } // the whole field lies down, away from those who battle in it. What is stiff rather shrinks, and nothing hangs over an edge
+        [loop] for (uint i = 0; i < k.WalkN; i++) { Foot w = Feet[k.WalkAt + i]; float2 d = xz - w.At.xz; float r = length(d), level = saturate(1.5 - abs(k.At.y + at.y - w.At.y)), p = saturate(1 - r / (w.R + .22)) * level; p *= 2 - p; push += d / max(r, .02) * (p * w.Push); most = max(most, p * w.Push); press = max(press, saturate(1.5 - r / (w.R + .10)) * level * w.Press); trodden = max(trodden, saturate(1.25 - r / (w.R + .30)) * level * w.Dark); }
+        if (most > .001) l = l * (1 - .7 * most) + push / max(length(push), .001) * most * .58;
         float2 q = xz - k.StirAt.xz; float near = k.Stir * exp(-dot(q, q) / 3.2); if (near > .004) l += near * (.42 * float2(sin(t * Beat(17) + seed * 6), sin(t * Beat(14.3) + seed * 4 + 1)) + .22 * q / max(length(q), .1));
         return l;
     }
@@ -158,7 +158,7 @@ static class ThicketShaders
     float Level(float2 px)
     {
         int2 t = int2(px * Size.zw * Scene.xy); float3 p = Spot(t), a = Spot(t + int2(1, 0)) - p, b = p - Spot(t - int2(1, 0)), u = Spot(t + int2(0, 1)) - p, v = p - Spot(t - int2(0, 1)); int2 last = int2(Scene.xy) - 1;
-        float3 n = cross(t.x >= last.x || t.x > 0 && dot(b, b) < dot(a, a) ? b : a, t.y >= last.y || t.y > 0 && dot(v, v) < dot(u, u) ? v : u); return smoothstep(.35, .62, abs(n.y) / max(length(n), 1e-12));
+        float3 n = cross(t.x >= last.x || t.x > 0 && dot(b, b) < dot(a, a) ? b : a, t.y >= last.y || t.y > 0 && dot(v, v) < dot(u, u) ? v : u); if (dot(n, p) > 0) n = -n; return smoothstep(.35, .62, n.y / max(length(n), 1e-12));
     }
     float4 PS(Mid i) : SV_Target
     {
