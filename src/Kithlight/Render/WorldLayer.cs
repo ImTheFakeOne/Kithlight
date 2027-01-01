@@ -49,7 +49,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     public Step Now => !wanted() || gaveUp || forced == 3 ? Step.Simple : !ready ? Step.Starting : step;
     /// <summary>One line for the settings page.</summary>
     public string Status => wanted() && forced == 0 && steps.Banned > 0 && Now != Step.InFrame ? StepDown.Line(steps.Banned, steps.Why) : Now switch { Step.InFrame => "Drawing inside FFXIV's frame", Step.OnTop => "Drawing with depth, on top", Step.Simple => "Simple drawing", _ => "Getting ready" } + (wanted() && forced > 0 ? ", as set by /kith render" : "");
-    public WorldFrame Begin() { SkinPainter.Quality = ThicketPainter.Detail = Fineness.Level; return swap.Begin(); }
+    public WorldFrame Begin() => swap.Begin();
 
     public void Submit(WorldFrame f) { try { Hand(f); } catch (Exception e) { GiveUp("Handing over a frame failed", e); } }
     void Hand(WorldFrame f)

@@ -26,7 +26,7 @@ sealed unsafe class SkinPainter : IDisposable
     /// <summary>Kith drawn the last time, how many were left for the next frames because their shapes were not ready, and how many triangles it took.</summary>
     public int Shown { get; private set; } public int Waiting { get; private set; } public long Triangles { get; private set; }
     /// <summary>0 low, 1 normal, 2 high: the player's choice. How far fine levels reach, how many throw shadows of their own, and how much hair is grown.</summary>
-    public static int Quality = 1; readonly record struct Means(float Fine, int Shadows, float Reach, float HairReach, int Hair); static readonly Means[] means = [new(.70f, 4, 22, 9, 120_000), new(1, 10, 36, 15, 420_000), new(1.35f, 16, 46, 20, 900_000)];
+    public static int Quality { get => Lavish.Level; set => Lavish.Level = value; } readonly record struct Means(float Fine, int Shadows, float Reach, float HairReach, int Hair); static readonly Means[] means = [new(.70f, 4, 22, 9, 120_000), new(1, 10, 36, 15, 420_000), new(1.35f, 16, 46, 20, 900_000)];
     /// <summary>For tests: more or less of it.</summary>
     public float Detail = 1; /// <summary>What the last frame took: calls, layers of hair, kith with hair and with shadows, and milliseconds of processor time to work out and to hand over.</summary>
     public int Calls { get; private set; } public int HairLayers { get; private set; } public int Haired { get; private set; } public int Shadowed => squares; public double TookFill { get; private set; } public double TookPaint { get; private set; }

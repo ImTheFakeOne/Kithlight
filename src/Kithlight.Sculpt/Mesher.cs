@@ -60,7 +60,8 @@ public sealed partial class Sculpt
     }
 
     // --- What a place on a skin looks like ---
-    Spot Look(Skin k, Vector3 p, Vector3 n)
+    /// <summary>bare: as it was before anything was cut out of it.</summary>
+    Spot Look(Skin k, Vector3 p, Vector3 n, bool bare = false)
     {
         var o = new Spot { P = p, N = n, Stuff = Stuff.Skin }; float near = 1e9f, c = CellOf(k); int m = k.Shapes.Count; Span<float> d = m <= 256 ? stackalloc float[m] : new float[m]; for (int i = 0; i < m; i++) { var s = k.Shapes[i]; d[i] = s.Use == Role.Brush ? 1e9f : Vector3.Distance(p, s.Mid) - s.Big > size * .15f + s.Soft ? 1e6f : s.D(p); if (s.Use == Role.Matter) near = MathF.Min(near, d[i]); }
         float sum = 0, most = 0, gloss = 0, hair = 0, glow = 0; Vector3 col = default, flow = default; Span<float> jw = stackalloc float[Limbs.Count];
@@ -73,7 +74,7 @@ public sealed partial class Sculpt
         sum = MathF.Max(sum, 1e-6f); o.C = col / sum; o.Gloss = gloss / sum; o.Hair = hair / sum; o.Glow = glow / sum; o.Flow = flow;
         for (int i = 0; i < m; i++)
         {
-            var s = k.Shapes[i]; if (s.Use == Role.Matter || d[i] > 1e5f && s.Use == Role.Carve) continue; if (s.Use == Role.Brush && Vector3.Distance(p, s.Mid) - s.Big > s.Soft) continue;
+            var s = k.Shapes[i]; if (s.Use == Role.Matter || bare && s.Use == Role.Carve || d[i] > 1e5f && s.Use == Role.Carve) continue; if (s.Use == Role.Brush && Vector3.Distance(p, s.Mid) - s.Big > s.Soft) continue;
             float w = s.Use == Role.Carve ? 1 - Smooth(c * .15f, c * .8f + s.Melt * .5f, d[i]) : (1 - Smooth(-s.Soft * .5f, s.Soft * .5f, s.D(p))) * s.Strength; if (w <= 0) continue; var q = s.ColourBy is { } cb ? MeshBuilder.Rgb(cb) : s.Coat.C; if (s.TipC is { } tc) q = Vector3.Lerp(q, tc, Smooth(s.TipFrom, s.TipTo, s.At(p).U)); q *= 1 + s.Bias * 1.3f; o.C = Vector3.Lerp(o.C, q, w); o.Glow += ((s.GlowBy ?? s.Coat.Glow) - o.Glow) * w;
             if (s.Use == Role.Carve || s.StuffBy is not null) { o.Gloss += ((s.GlossBy ?? s.Coat.Gloss) - o.Gloss) * w; o.Hair += ((s.HairBy ?? s.Coat.Hair) - o.Hair) * w; if (w > .5f) o.Stuff = s.StuffBy ?? s.Coat.Stuff; }
         }
@@ -169,7 +170,7 @@ public sealed partial class Sculpt
             }
             else
             {
-                int z = -1 - tag[i]; var q = Pieces[z]; int j = from[i]; var n = q.N[j]; var s = new Spot { P = p, N = n, U = q.U[j], V = q.V[j], Stuff = q.Coat.Stuff, Gloss = q.Coat.Gloss, Hair = q.Coat.Hair, Glow = q.Coat.Glow, C = q.Coat.C }; if (q.Wear is { } w && Skins.Find(k => k.Name == w) is { } on) { var t = Look(on, p, n); s.C = t.C; s.Stuff = t.Stuff; s.Gloss = t.Gloss; s.Hair = t.Hair * .4f; }
+                int z = -1 - tag[i]; var q = Pieces[z]; int j = from[i]; var n = q.N[j]; var s = new Spot { P = p, N = n, U = q.U[j], V = q.V[j], Stuff = q.Coat.Stuff, Gloss = q.Coat.Gloss, Hair = q.Coat.Hair, Glow = q.Coat.Glow, C = q.Coat.C }; if (q.Wear is { } w && Skins.Find(k => k.Name == w) is { } on) { var t = Look(on, p, n, true); s.C = t.C; s.Stuff = t.Stuff; s.Gloss = t.Gloss; s.Hair = t.Hair * .4f; }
                 if (q.TipC is { } tc) s.C = Vector3.Lerp(s.C, tc, Smooth(q.TipFrom, q.TipTo, s.U)); s.C *= 1 + q.Bias * 1.3f; s.Flow = q.Along[j]; q.Painter?.Invoke(ref s); s = Finish(s); (s.J0, s.J1, s.J2, s.J3, s.W) = (roots[z].J0, roots[z].J1, roots[z].J2, roots[z].J3, roots[z].W);
                 if (q.Joints.Length > 0) { var js = Array.ConvertAll(q.Joints, x => jointNo.TryGetValue(x, out int v) ? v : throw new InvalidOperationException($"A piece hangs on {x}, and there is no such joint")); Span<float> jw = stackalloc float[Limbs.Count]; if (js.Length == 1) jw[js[0]] = 1; else { var ju = Array.ConvertAll(js, x => { int b = 0; for (int a = 1; a < q.P.Length; a++) if (Vector3.DistanceSquared(q.P[a], Limbs[x].At) < Vector3.DistanceSquared(q.P[b], Limbs[x].At)) b = a; return q.U[b]; }); Share(js, ju, s.U, 1, jw); } Best(jw, ref s); }
                 spots[i] = s; open[i] = q.Pupil >= 0 ? MathF.Max(.45f, Open(p, n)) : MathF.Max(Open(p, n), Open(p, -n)); if (q.Pupil >= 0) { s.Gloss = q.EyeX![j]; s.Hair = q.EyeY![j]; spots[i] = s; }
