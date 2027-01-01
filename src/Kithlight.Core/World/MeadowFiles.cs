@@ -144,23 +144,24 @@ public static class GroundColour
     public static uint Pack(Vector3 l) => 0xFF000000u | (uint)(Screen(l.X) * 255 + .5f) | (uint)(Screen(l.Y) * 255 + .5f) << 8 | (uint)(Screen(l.Z) * 255 + .5f) << 16;
 }
 
-/// <summary>level/bg.lgb: what has been placed in a zone. Only the plain models are of interest here, and where they stand.</summary>
+/// <summary>level/bg.lgb: what has been placed in a zone, layer by layer. A shared group, an .sgb file, holds such layers as well.</summary>
 public static class PlacedModels
 {
-    public readonly record struct Part(string Model, Vector3 At, Vector3 Turn, Vector3 Scale);
-    /// <summary>The models the caller wants, going by name.</summary>
-    public static List<Part> Read(byte[]? file, Func<string, bool> want)
+    /// <summary>A plain model (with the collision file it has, or Box when its collision is a box round it), or a shared group of more parts.</summary>
+    public readonly record struct Part(string Model, string Solid, bool Box, string Group, Matrix4x4 Place);
+    public static List<Part> Read(byte[]? file)
     {
-        var l = new List<Part>(); var b = new GameBytes(file); if (!b.Is(0, "LGB1") || !b.Is(12, "LGP1")) return l; long layers = b.U32(0x20); if (layers > 4000 || !b.Has(0x24, 4 * layers)) return l; int looked = 0;
+        var l = new List<Part>(); var b = new GameBytes(file); long group = b.Is(0, "LGB1") && b.Is(12, "LGP1") ? 0x14 : b.Is(0, "SGB1") && b.Is(12, "SCN1") ? 0x14 + b.U32(0x14) : -1; if (group < 0) return l; long list0 = group + b.U32(group + 8), layers = b.U32(group + 12); if (layers > 4000 || !b.Has(list0, 4 * layers)) return l; int looked = 0;
         for (long i = 0; i < layers; i++)
         {
-            long layer = 0x24 + b.U32(0x24 + 4 * i), list = layer + b.U32(layer + 8), n = b.U32(layer + 12); if (!b.Has(layer, 16) || !b.Has(list, 4 * n)) continue;
+            long layer = list0 + b.U32(list0 + 4 * i), list = layer + b.U32(layer + 8), n = b.U32(layer + 12); if (!b.Has(layer, 28) || !b.Has(list, 4 * n)) continue;
             for (long k = 0; k < n && ++looked < 300000; k++)
             {
-                long o = list + b.U32(list + 4 * k); if (!b.Has(o, 64) || b.U32(o) != 1) continue; var name = b.Text(o + b.U32(o + 48), b.Length); if (!want(name)) continue;
-                Vector3 V(long at) => new(b.F32(at), b.F32(at + 4), b.F32(at + 8)); l.Add(new(name, V(o + 12), V(o + 24), V(o + 36)));
+                long o = list + b.U32(list + 4 * k); if (!b.Has(o, 64)) continue; uint type = b.U32(o); if (type is not (1 or 6)) continue; var name = b.Text(o + b.U32(o + 48), b.Length); if (name == "") continue; Vector3 at = V(o + 12), turn = V(o + 24), scale = V(o + 36);
+                var place = Matrix4x4.CreateScale(scale) * Matrix4x4.CreateRotationX(turn.X) * Matrix4x4.CreateRotationY(turn.Y) * Matrix4x4.CreateRotationZ(turn.Z) * Matrix4x4.CreateTranslation(at);
+                if (type == 6) l.Add(new("", "", false, name, place)); else { uint way = b.U32(o + 56); l.Add(new(name, way == 1 ? b.Text(o + b.U32(o + 52), b.Length) : "", way == 2, "", place)); }
             }
         }
-        return l;
+        return l; Vector3 V(long at) => new(b.F32(at), b.F32(at + 4), b.F32(at + 8));
     }
 }

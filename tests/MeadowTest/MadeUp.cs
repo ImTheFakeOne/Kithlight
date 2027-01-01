@@ -2,7 +2,7 @@ using System.Numerics; using System.Text; using Kithlight.Core;
 
 /// <summary>
 /// A zone that doesn't exist, written in the formats FFXIV uses, so that the readers can be tested without a byte of its files. Two by two plates from (-128, -128) to (128, 128):
-/// rolling grass, a stone road along x = 20, a trodden path along z = -40 whose texture is called grass too, brown earth with plants in the east, a lake, a cliff and a hole.
+/// rolling grass, a stone road along x = 20, a trodden path along z = -40 whose texture is called grass too, brown earth with plants in the east, a lake, a cliff and a hole. On the grass stand a floor, a high bridge, a box, a crate inside a shared group, and there is a paved spot that only the footsteps tell of.
 /// </summary>
 sealed class MadeUp : IGameFiles
 {
@@ -21,7 +21,11 @@ sealed class MadeUp : IGameFiles
         string M(string m) => $"{Root}/material/m1m1_t1_{m}.mtrl"; string T(string t) => $"{Root}/texture/m1m1_t1_{t}_d.tex";
         Files[M("grs01a")] = Material(T("grs01"), T("stn01")); Files[M("grs01a_bgs0")] = Material(T("grs01"), "bgcommon/texture/dummy_d.tex"); Files[M("grs01a_bgs1")] = Material(T("stn01"), null); Files[M("grs02a")] = Material(T("grs02"), null); Files[M("soi01a")] = Material(T("soi01"), null);
         Files[T("grs01")] = Texture(70, 90, 40); Files[T("stn01")] = Texture(140, 140, 140); Files[T("grs02")] = Texture(110, 95, 60); Files[T("soi01")] = Texture(90, 60, 40);
-        Files[Root + "/level/bg.lgb"] = Placed([(Root + "/bgparts/m1m1_a0_bos01.mdl", new(1, 2, 3), 1), (Root + "/bgparts/m1m1_a0_wat01.mdl", new(-24, 16, 80), 2)]);
+        string P(string name) => $"{Root}/bgparts/m1m1_{name}"; string C(string name) => $"{Root}/collision/m1m1_{name}.pcb"; Vector3 On(float x, float z, float up) => new(x, Height(x, z) + up, z);
+        Files[Root + "/level/bg.lgb"] = Placed(false, (P("a0_bos01.mdl"), "", 0, On(0, 0, 0), 0, 1), (P("a0_wat01.mdl"), "", 0, new(-24, 16, 80), 0, 2), (P("a0_flo01.mdl"), C("flo01"), 1, On(-60, -80, .9f), MathF.PI / 2, 1), (P("a0_brg01.mdl"), C("brg01"), 1, On(-60, 0, 6), 0, 2), (P("a0_box01.mdl"), "", 2, On(-30, -80, 0), 0, 1), (Root + "/shared/m1m1_crate.sgb", "", -1, On(-30, 0, 0), 0, 1));
+        Files[Root + "/shared/m1m1_crate.sgb"] = Placed(true, (P("a0_crt01.mdl"), C("crt01"), 1, new(5, 0, 0), 0, 1)); Files[P("a0_box01.mdl")] = Model([(M("none"), [new(-3, 0, -3), new(3, 1.5f, 3), new(3, 0, -3)], null, [0, 1, 2])]);
+        Files[C("flo01")] = Body(Slab(6, 3, 0), 5); Files[C("brg01")] = Body(Slab(4, 4, 0), 5); Files[C("crt01")] = Body(Slab(2, 2, 1), 5); var paved = new List<Vector3>(); for (int z = -100; z < -90; z += 2) for (int x = -20; x < 0; x += 2) { Vector3 a = On(x, z, 0), b = On(x + 2, z, 0), c = On(x, z + 2, 0), d = On(x + 2, z + 2, 0); paved.AddRange([a, c, b, b, c, d]); }
+        Files[Root + "/collision/tr0007.pcb"] = Body(paved, 0x7004); Files[Root + "/collision/list.pcb"] = Bytes(w => { w.Write(1); w.Write(new byte[28]); w.Write(7); foreach (float f in new float[] { -20, 0, -100, 0, 30, -90 }) w.Write(f); w.Write(0); });
         Files[Root + "/bgparts/m1m1_a0_wat01.mdl"] = Model([(M("none"), [new(-8, 0, -8), new(-8, 0, 8), new(8, 0, 8), new(8, 0, -8)], null, [0, 1, 2, 0, 2, 3])]);
         if (plants) Grass();
     }
@@ -79,11 +83,26 @@ sealed class MadeUp : IGameFiles
     }
     /// <summary>Eight by eight of one colour, in blocks of 8 bytes.</summary>
     static byte[] Texture(int r, int g, int b) => Bytes(w => { w.Write(0x800000); w.Write(0x3420); foreach (int v in new[] { 8, 8, 1, 1 }) w.Write((ushort)v); w.Write(new byte[12]); for (int i = 0; i < 13; i++) w.Write(i == 0 ? 80 : 0); int c = r * 31 / 255 << 11 | g * 63 / 255 << 5 | b * 31 / 255; for (int i = 0; i < 4; i++) { w.Write((ushort)c); w.Write((ushort)c); w.Write(0); } });
-    static byte[] Placed((string Model, Vector3 At, float Scale)[] parts) => Bytes(w =>
+    /// <summary>A flat piece, so many yalms to each side of the middle.</summary>
+    static List<Vector3> Slab(float x, float z, float y) => [new(-x, y, -z), new(-x, y, z), new(x, y, -z), new(x, y, -z), new(-x, y, z), new(x, y, z)];
+    /// <summary>A collision file: a box that holds two more, the first half of the triangles in the one with plain places, the rest in the other, packed into its size.</summary>
+    public static byte[] Body(List<Vector3> corners, uint step)
     {
-        // One layer: its header, the list of parts, the parts, then their names.
-        const int part = 92, list = 0x34; int first = 4 * parts.Length, names = first + part * parts.Length; w.Write("LGB1"u8); w.Write(0); w.Write(1); w.Write("LGP1"u8); w.Write(new byte[16]); w.Write(1); w.Write(4); w.Write(7); w.Write(0); w.Write(list); w.Write(parts.Length); w.Write(new byte[list - 16]); var all = new MemoryStream(); for (int i = 0; i < parts.Length; i++) w.Write(first + part * i);
-        for (int i = 0; i < parts.Length; i++) { var p = parts[i]; w.Write(1); w.Write(i); w.Write(0); foreach (float f in new[] { p.At.X, p.At.Y, p.At.Z, 0, 0, 0, p.Scale, 1, p.Scale }) w.Write(f); w.Write(names + (int)all.Length - (first + part * i)); w.Write(new byte[part - 52]); all.Write(Encoding.ASCII.GetBytes(p.Model + "\0")); } w.Write(all.ToArray());
+        var low = corners.Aggregate(Vector3.Min); var high = corners.Aggregate(Vector3.Max); byte[] Box(List<Vector3> own, bool pack, int left, int right) => Bytes(w =>
+        {
+            w.Write(0); w.Write(0); w.Write(left); w.Write(right); foreach (float f in new[] { low.X, low.Y, low.Z, high.X, high.Y, high.Z }) w.Write(f); w.Write((ushort)(pack ? own.Count : 0)); w.Write((ushort)(own.Count / 3)); w.Write((ushort)(pack ? 0 : own.Count)); w.Write((ushort)0);
+            foreach (var p in own) { var q = (p - low) / Vector3.Max(high - low, new(1e-6f)) * 65535; if (pack) { w.Write((ushort)q.X); w.Write((ushort)q.Y); w.Write((ushort)q.Z); } else { w.Write(p.X); w.Write(p.Y); w.Write(p.Z); } } for (int i = 0; i < own.Count; i += 3) { w.Write([(byte)i, (byte)(i + 1), (byte)(i + 2), 0]); w.Write(step); w.Write(0); }
+        });
+        // A box holds 255 corners at most, so long lists are cut into a chain.
+        var parts = new List<byte[]>(); for (int i = 0; i < corners.Count; i += 120) { var own = corners.Skip(i).Take(120).ToList(); int cut = own.Count / 6 * 3; var a = Box(own[..cut], false, 0, 0); var b = Box(own[cut..], true, 0, 0); int next = i + 120 < corners.Count ? 48 + a.Length + b.Length : 0; parts.Add([.. Box([], false, 48, 48 + a.Length), .. a, .. b]); if (next != 0) { BitConverter.GetBytes(b.Length).CopyTo(parts[^1], 48 + a.Length + 8); } }
+        return Bytes(w => { w.Write(0); w.Write(1); w.Write(0); w.Write(corners.Count / 3); foreach (var p in parts) w.Write(p); });
+    }
+    /// <summary>One layer: its header, the list of parts, the parts, then their names. Way: 0 without collision, 1 with a file for it, 2 a box round the model, -1 a shared group.</summary>
+    static byte[] Placed(bool shared, params (string Model, string Solid, int Way, Vector3 At, float Turn, float Scale)[] parts) => Bytes(w =>
+    {
+        const int part = 92, list = 0x34; int first = 4 * parts.Length, names = first + part * parts.Length; if (shared) { w.Write("SGB1"u8); w.Write(0); w.Write(1); w.Write("SCN1"u8); w.Write(0x48); w.Write(0x40); w.Write(new byte[60]); } else { w.Write("LGB1"u8); w.Write(0); w.Write(1); w.Write("LGP1"u8); w.Write(0x18); }
+        w.Write(0x100); w.Write(0); w.Write(16); w.Write(1); w.Write(4); w.Write(7); w.Write(0); w.Write(list); w.Write(parts.Length); w.Write(new byte[list - 16]); var all = new MemoryStream(); for (int i = 0; i < parts.Length; i++) w.Write(first + part * i);
+        for (int i = 0; i < parts.Length; i++) { var p = parts[i]; int Say(string s) { int at = names + (int)all.Length - (first + part * i); all.Write(Encoding.ASCII.GetBytes(s + "\0")); return at; } w.Write(p.Way < 0 ? 6 : 1); w.Write(i); w.Write(0); foreach (float f in new[] { p.At.X, p.At.Y, p.At.Z, 0, p.Turn, 0, p.Scale, 1, p.Scale }) w.Write(f); w.Write(Say(p.Model)); w.Write(Say(p.Solid)); w.Write(Math.Max(0, p.Way)); w.Write(new byte[part - 60]); } w.Write(all.ToArray());
     });
     static byte[] Name(string s, int n) { var b = new byte[n]; Encoding.ASCII.GetBytes(s, b); return b; }
     static byte[] Bytes(Action<BinaryWriter> f) { var m = new MemoryStream(); using var w = new BinaryWriter(m); f(w); w.Flush(); return m.ToArray(); }
