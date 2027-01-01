@@ -1,5 +1,6 @@
 using System.Diagnostics; using System.Numerics; using Kithlight.Core; using Kithlight.Core.Models;
-if (args is ["strip", ..]) { Strip.Run(args[1..]); return; } if (args is ["look", ..]) { Look.Run(args[1..]); return; }
+if (args is ["strip", ..]) { Strip.Run(args[1..]); return; } if (args is ["everybody", ..]) { Look.Everybody(args[1..]); return; }
+if (args is ["look", ..]) { Look.Run(args[1..]); return; }
 var outDir = args.Length > 0 ? args[0] : "../out"; const int C = 360, SS = 2;
 void Sheet(string name, int cols, List<(int id, float yaw, KithPose pose, bool pris, bool elder)> items, bool scale = false)
 {

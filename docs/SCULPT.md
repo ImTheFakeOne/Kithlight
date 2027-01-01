@@ -19,6 +19,8 @@ dotnet bin/Release/net10.0/ModelSheet.dll look 8 out=/tmp/me          five sides
                                           look 8 moves out=/tmp/me    walking, striking, fainted        moves_008.png
                                           look 8 lods out=/tmp/me     the three levels, large and at the size they are used
 ```
+`everybody level=0 [night] cell=240 out=/tmp/me` puts all kith as they ship into one picture.
+
 Add `big` (larger), `evening`, `night`, `fine` (as it ships; slower) or `baked` (through the file and back). Several numbers may be given. A look takes 4 to 8 seconds. It runs the very shader that runs in the game, compiled for the processor; what it can't show is four-sample edges, distance and FFXIV's own light. Use your own `out=` folder.
 
 Judge like the director would: does it live, does it stand in FFXIV, is it *better* than the concept? Look at the face first. Improve it at least three times.
