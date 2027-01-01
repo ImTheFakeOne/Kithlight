@@ -187,6 +187,10 @@ static class MeadowShaders
             float a = float(i) * 1.5708 + p.Yaw; float2 o = i == 4 ? float2(0, 0) : float2(cos(a), sin(a)) * reach; float3 at = p.At + float3(o.x, dot(o, p.Tilt), o.y); float4 r = Screen(at); if (r.w < .3) continue; float2 s = r.xy / r.w; if (max(abs(s.x), abs(s.y)) >= .998) continue; float2 uv = s * float2(.5, -.5) + .5; int2 q = int2(int(uv.x * Scene.x), int(uv.y * Scene.y)); float w = 1 / Inv(q);
             float slack = .22 + .006 * far + min(1.6 * far * far / (FogD.w * Scene.y * Size.w * max(.4, -p.At.y)), .05 * far), k = saturate(2 - 2 * abs(w - r.w) / slack); if (k <= 0) continue; sum = sum + Plain(Picture(int2(int(uv.x * Size.x), int(uv.y * Size.y))).rgb) * k; sure = sure + k;
         }
+        if (sure < .2 && far < 14)
+        {   // Its foot is just outside the picture: then the nearest ground inside it has to do.
+            float4 r = Screen(p.At); if (r.w > .3) { float2 s = r.xy / r.w; if (max(abs(s.x), abs(s.y)) >= .998 && max(abs(s.x), abs(s.y)) < 2.5) { s = float2(clamp(s.x, -.99, .99), clamp(s.y, -.99, .99)); float2 uv = s * float2(.5, -.5) + .5; float w = 1 / Inv(int2(int(uv.x * Scene.x), int(uv.y * Scene.y))); if (abs(w - r.w) < 1 + r.w * .8) { sum = Plain(Picture(int2(int(uv.x * Size.x), int(uv.y * Size.y))).rgb) * .35; sure = .35; } } }
+        }
         if (sure < .2) return float4(0, 0, 0, 0); float3 tint = p.Tint.g > .001 ? p.Tint : Ground_(Note(8u).rgb); float3 would = Fogged((tint + .01) * Lit(normalize(float3(-p.Tilt.x, 1, -p.Tilt.y))), far); return float4(clamp(sum / sure / (would + .004), .15, 8), saturate(sure * .6));
     }
     """;
