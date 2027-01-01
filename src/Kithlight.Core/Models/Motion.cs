@@ -19,7 +19,8 @@ public sealed class Rig
     /// <summary>Whether it is made of the new joints. Older models have parts that swing, and keep their own way of moving.</summary>
     public readonly bool Jointed, Hops, Snake; public readonly Leg[] Legs; /* for each part: its place in its chain, how long that chain is, which side, which leg */ public readonly int[] Link, Of, Side, LegOf; public readonly int Ranks;
     /// <summary>Length of the longest leg, the trunk's underside, its half width and middle, and how far feet stand from the middle.</summary>
-    public readonly float Length, /* between two of a snake's joints */ Joint, /* the longest way a foot can stay behind while its body goes on */ Stride = 1e6f, Belly, Wide, Middle, Spread, NeckLong, /* found by trying (Settle): how far neck and body bow for the mouth to be in the grass, and how far the neck does for the chin to lie on the ground */ Nod, Bow, Chin; public readonly int Necks, Spines, Arms, /* how it sleeps: 0 on its belly, 1 curled up, 2 hunched like a bird, 3 sitting */ Bedding; /* for each link of a tail, how far it has to bend for the tail to lie along the ground */ public readonly float[] Flat;
+    public readonly float Length, /* between two of a snake's joints */ Joint, /* the longest way a foot can stay behind while its body goes on */ Stride = 1e6f, Belly, Wide, Middle, Spread, NeckLong, /* found by trying (Settle): how far neck and body bow for the mouth to be in the grass, and how far the neck does for the chin to lie on the ground */ Nod, Bow, Chin; public readonly int Necks, Spines, Arms, /* how it sleeps: 0 on its belly, 1 curled up, 2 hunched like a bird, 3 sitting */ Bedding; /* for each link of a tail, how far it has to bend for the tail to lie along the ground */ public readonly float[] Flat; /// <summary>For a snake that lies in rings: each piece's turn and steepness, and how high the first one lies.</summary>
+    public readonly float[] Way = [], Steep = []; public readonly float Perch, Dip = 1; public readonly bool Ringed, /* its sculptor says so, with a Phase on the first piece: rings that melted into each other can't */ Unrolls, Crawls;
     static readonly ConditionalWeakTable<KithMesh, Rig> known = new(); public static Rig Of_(KithMesh m) => known.GetValue(m, static k => new Rig(k));
 
     Rig(KithMesh m)
@@ -30,6 +31,7 @@ public sealed class Rig
         for (int i = 1; i < n; i++) if (Link[i] > 0) Of[i] = Of[Math.Max(0, p[i].Parent)];
         var lo = new Vector3[n]; var hi = new Vector3[n]; Array.Fill(lo, new(1e6f)); Array.Fill(hi, new(-1e6f)); foreach (ref readonly var v in m.V.AsSpan()) if ((uint)v.Part < (uint)n) { lo[v.Part] = Vector3.Min(lo[v.Part], v.P); hi[v.Part] = Vector3.Max(hi[v.Part], v.P); }
         Belly = 1e6f; float top = -1e6f; int skull = -1, neck = -1; for (int i = 0; i < n; i++) { var a = p[i].Anim; if ((i == 0 || a is Anim.Spine or Anim.Chest) && lo[i].X < 1e5f) { Belly = MathF.Min(Belly, lo[i].Y); top = MathF.Max(top, hi[i].Y); Wide = MathF.Max(Wide, MathF.Max(-lo[i].X, hi[i].X)); } if (a == Anim.Skull && skull < 0) skull = i; if (a == Anim.Neck) { Necks = Math.Max(Necks, Link[i] + 1); if (Link[i] == 0) neck = i; } if (a is Anim.Spine or Anim.Chest) Spines++; if (a == Anim.Coil) { Snake = true; if (Link[i] > 0) Joint = MathF.Max(Joint, Vector3.Distance(p[i].Pivot, p[p[i].Parent].Pivot)); } if (a == Anim.Arm) Arms++; }
+        if (Belly > 1e5f || Snake) for (int i = 0; i < n; i++) if ((p[i].Anim == Anim.Coil || p[i].Anim == Anim.Fin && Snake && p[i].Parent == 0) && lo[i].X < 1e5f) { Belly = MathF.Min(Belly, lo[i].Y); top = MathF.Max(top, hi[i].Y); Wide = MathF.Max(Wide, MathF.Max(-lo[i].X, hi[i].X)); }
         if (Belly > 1e5f) { Belly = 0; top = m.Height; Wide = m.Height * .25f; } Middle = (Belly + top) / 2; if (skull > 0 && neck > 0) NeckLong = Vector3.Distance(p[skull].Pivot, p[neck].Pivot);
         var legs = new List<Leg>(); for (int i = 1; i < n; i++) if (p[i].Anim == Anim.Hip)
         {
@@ -42,16 +44,21 @@ public sealed class Rig
         // A tail's links, each against the one before it
         int tail = 0; float Lift(int i) { int next = -1; for (int k = i + 1; k < n; k++) if (p[k].Parent == i && p[k].Anim == Anim.Link) { next = k; break; } var d = next > 0 ? p[next].Pivot - p[i].Pivot : p[i].Anim == Anim.Link && Link[i] > 0 ? p[i].Pivot - p[p[i].Parent].Pivot : default; return d == default ? 0 : MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()); }
         for (int i = 1; i < n; i++) if (p[i].Anim == Anim.Link) { tail = Math.Max(tail, Link[i] + 1); Flat[i] = (Link[i] > 0 ? Lift(p[i].Parent) : -.25f) - Lift(i); }
+        // A snake that was sculpted lying in rings: how far each piece is turned against straight back, and how steep it lies, so that it can unroll to go somewhere
+        if (Snake) { Way = new float[n]; Steep = new float[n]; float was = 0, all = 0; for (int i = 1; i < n; i++) if (p[i].Anim == Anim.Coil) { int next = -1; for (int k = i + 1; k < n; k++) if (p[k].Parent == i && p[k].Anim == Anim.Coil) { next = k; break; } float a = was, e = 0; if (next > 0) { var d = p[next].Pivot - p[i].Pivot; a = MathF.Atan2(-d.X, -d.Z); a = was + (a - was) - MathF.Tau * MathF.Round((a - was) / MathF.Tau); e = MathF.Atan2(d.Y, new Vector2(d.X, d.Z).Length()); } all += MathF.Abs(a - was); Way[i] = was = a; Steep[i] = e; if (Link[i] == 0) Perch = p[i].Pivot.Y; } Ringed = all > 2.5f; int first = Array.FindIndex(p, q => q.Anim == Anim.Coil); Unrolls = Ringed && first > 0 && p[first].Phase > 0; }
+        Crawls = Legs.Length == 0 && legs.Count == 0 && !Snake && m.Hover <= 0;
+        // Wings of somebody who floats low must not beat into the ground
+        if (m.Hover > 0) { float tip = 0, root = 0; for (int i = 0; i < n; i++) if (p[i].Anim is Anim.WingA or Anim.WingB or Anim.WingC && lo[i].X < 1e5f) { tip = MathF.Max(tip, MathF.Max(-lo[i].X, hi[i].X)); if (p[i].Anim == Anim.WingA) root = p[i].Pivot.Y; } Dip = tip > 0 ? Math.Clamp(MathF.Asin(Math.Clamp(root * .9f / tip, 0, 1)) / 1.15f, .1f, 1) : 1; }
         // Front to back on each side
         foreach (int s in new[] { 1, -1 }) { int r = 0; foreach (int i in Enumerable.Range(0, legs.Count).Where(i => legs[i].Side == s).OrderByDescending(i => legs[i].Sole.Z).ToArray()) { var l = legs[i]; l.Rank = r++; legs[i] = l; Ranks = Math.Max(Ranks, r); } }
         Legs = legs.ToArray(); for (int i = 0; i < Legs.Length; i++) { ref var l = ref Legs[i]; LegOf[l.Hip] = i; if (l.Knee > 0) LegOf[l.Knee] = i; if (l.Foot > 0) LegOf[l.Foot] = i; Length = MathF.Max(Length, MathF.Min(l.La + l.Lb, MathF.Max(.02f, l.H.Y - l.Sole.Y) * 1.6f)); Spread = MathF.Max(Spread, new Vector2(l.Sole.X, l.Sole.Z).Length()); float all = (l.La + l.Lb) * .985f, tall = (l.H.Y - l.A.Y) * .95f, wide = l.A.X - l.H.X; Stride = MathF.Min(Stride, 2 * MathF.Sqrt(MathF.Max(.06f * all * all, all * all - tall * tall - wide * wide))); }
-        for (int i = 1; i < n; i++) if (p[i].Anim == Anim.Toe && p[i].Parent > 0) LegOf[i] = LegOf[p[i].Parent]; bool wings = Array.Exists(p, q => q.Anim == Anim.WingA); Bedding = Ranks == 2 && Spines >= 2 && tail >= 3 && Necks > 0 ? 1 : Ranks == 1 && Arms > 0 ? 3 : Ranks == 1 ? 2 : 0;
+        for (int i = 1; i < n; i++) if (p[i].Anim == Anim.Toe && p[i].Parent > 0) LegOf[i] = LegOf[p[i].Parent]; bool wings = Array.Exists(p, q => q.Anim == Anim.WingA); Bedding = Ranks == 2 && Spines >= 2 && tail >= 3 && Necks > 0 && m.Height < 1.8f ? 1 : Ranks == 1 && Arms > 0 ? 3 : Ranks == 1 ? 2 : 0;
         for (int i = 0; i < Legs.Length; i++)
         {
             // Lying down, forearms point ahead and hind feet lie along under the body. A long shank in front, as a deer has, is folded back under it instead. Insects draw their feet in.
             ref var l = ref Legs[i]; if (Ranks >= 3 || l.Knee < 0) { l.Bed = l.Sole with { X = float.Lerp(l.Sole.X, l.H.X, .22f), Z = float.Lerp(l.Sole.Z, l.H.Z, .3f) }; continue; } float up = l.A.Y - l.Sole.Y, far = MathF.Sqrt(up * up + l.Long * l.Long), at = MathF.Atan2(-l.Long, up); bool fore = l.Rank == 0 && Ranks == 2, fold = fore && up > .3f * (l.La + l.Lb); float tip = 1.57f - .22f; l.Lay = (fold ? tip : -tip) - at; if (!fold) l.Lay = MathF.Min(0, l.Lay);
             /* an elbow comes to lie on the ground, with the forearm flat ahead of it */ float h = l.H.Y - MathF.Max(0, Belly - .01f * m.Height), knee = l.K.Z - float.Lerp(l.H.Z, l.A.Z, l.H.Y - l.K.Y > 0 ? (l.H.Y - l.K.Y) / MathF.Max(.001f, l.H.Y - l.A.Y) : 0), ground = .03f * (l.La + l.Lb) + up * .2f, drop = MathF.Max(0, h - ground); float elbow = -MathF.Sqrt(MathF.Max(0, l.La * l.La - drop * drop)) * .9f + MathF.Sqrt(MathF.Max(.04f * l.Lb * l.Lb, l.Lb * l.Lb - MathF.Pow(MathF.Max(0, drop - l.La), 2))) * .95f;
-            float ankle = l.H.Z + (fold ? .62f * l.Lb : knee < 0 ? elbow : Ranks == 1 ? .05f * l.Lb : -.15f * l.Lb), now = at + l.Lay; l.Bed = new(l.Sole.X * (fore ? 1.05f : 1.2f), l.Sole.Y, ankle - far * MathF.Sin(now) - l.Long);
+            float shin = MathF.Sqrt(MathF.Max(0, l.La * l.La - drop * drop)) * .85f - MathF.Sqrt(MathF.Max(.04f * l.Lb * l.Lb, l.Lb * l.Lb - MathF.Pow(MathF.Max(0, drop - l.La), 2))) * (Ranks == 1 ? .7f : .9f); /* never right under the hip: a leg folded to nothing knows no direction */ float ankle = l.H.Z + (knee < 0 ? MathF.Max(elbow, .4f * (l.La + l.Lb)) : MathF.Min(shin, -.4f * (l.La + l.Lb))), now = at + l.Lay; l.Bed = new(l.Sole.X * (fore ? 1.05f : 1.2f), l.Sole.Y, ankle - far * MathF.Sin(now) - l.Long);
         }
         // Two legs hop when their Phase says so, or when they are a hare's: feet half as long as the whole leg
         Hops = Legs.Length == 2 && (MathF.Abs(MathF.Abs(Legs[0].Phase - Legs[1].Phase) - .5f) < .1f || !wings && Legs[0].Long > .42f * (Legs[0].La + Legs[0].Lb)); if (Hops) Legs[1].Phase = Legs[0].Phase + .5f;
@@ -89,7 +96,7 @@ public sealed class Motion
     internal int Pastime;
     internal void Try(Rig r, float nod, float bow, float chin, bool lies) { rig = r; Here = true; Swing = new Vector4[r.Link.Length]; Feet = new Foot[r.Legs.Length]; for (int i = 0; i < Feet.Length; i++) Feet[i].P = lies ? r.Legs[i].Bed : r.Legs[i].Sole; Sleep = lies ? 1 : 0; Graze = lies ? 0 : 1; TryNod = nod; TryBow = bow; TryChin = chin; }
     internal Foot[] Feet = []; internal Vector4[] Swing = []; internal bool Here; /* feet in the model's own space: a still picture */
-    internal float Size = 1, Cycle, Duty = .65f, Walk, Run, Gallop, Speed, Flap, Wave, Breath, Air, Sleep, Graze, Toil, Yawn, Blink, Glide, Attack, Hurt, Faint; internal Spring LookX, LookY, Lean, Bend, Surge, Shift, Sink, Whip;
+    internal float Size = 1, Cycle, Uncoil, Duty = .65f, Walk, Run, Gallop, Speed, Flap, Wave, Breath, Air, Sleep, Graze, Toil, Yawn, Blink, Glide, Attack, Hurt, Faint; internal Spring LookX, LookY, Lean, Bend, Surge, Shift, Sink, Whip;
     Rig? rig; Vector3 last; float lastYaw, lastUp, travel, gaze, gazeY, was; Vector2 vel; float spin, rise; int gait; bool known, restless; uint luck; float nextGaze, nextBlink, nextEar, nextShift, nextYawn, nextTail, shift, blink = 9, yawn = 9, wag = .5f, wagTo = .5f, soar, nextSoar;
     /// <summary>For tests: whether this foot bears weight, and where it stands.</summary>
     public (bool Stands, Vector3 At) FootAt(int i) => (!Feet[i].Up && Air < .01f && Faint < .01f, Feet[i].P); public float Feet1(int i) => Feet[i].Roll; public (float Cycle, float Duty) At => (Cycle, Duty);
@@ -102,7 +109,7 @@ public sealed class Motion
         for (int i = 0; i < Feet.Length; i++) { Feet[i] = new Foot { P = Home(r.Legs[i], d, 0), Turn = r.Turn(r.Legs[i], 0) }; } last = d.At; lastYaw = d.Yaw; vel = default; spin = rise = 0;
     }
     /// <summary>Where a foot belongs when its body stands easy, turned a little further.</summary>
-    static Vector3 Home(in Rig.Leg l, in Doings d, float turn) { var (s, c) = MathF.SinCos(d.Yaw + turn); var on = d.Asleep ? l.Bed : l.Sole; float x = on.X * d.Scale, z = on.Z * d.Scale; var o = new Vector3(x * c + z * s, 0, z * c - x * s); o.Y = d.Slope.X * o.X + d.Slope.Y * o.Z + d.Ground - d.At.Y; return d.At + o; }
+    Vector3 Home(in Rig.Leg l, in Doings d, float turn) { var (s, c) = MathF.SinCos(d.Yaw + turn); /* getting up, the body rises first and then the feet come under it */ var on = d.Asleep || Sleep > .35f ? l.Bed : l.Sole; float x = on.X * d.Scale, z = on.Z * d.Scale; var o = new Vector3(x * c + z * s, 0, z * c - x * s); o.Y = d.Slope.X * o.X + d.Slope.Y * o.Z + d.Ground - d.At.Y; return d.At + o; }
 
     /// <summary>One frame of life.</summary>
     public void Step(Rig r, in Doings d, float dt, float seed)
@@ -132,6 +139,7 @@ public sealed class Motion
             if (!f.Up && !moving) f.P.Y += (home.Y - f.P.Y) * Near(dt, 7); /* the lie of the land is often felt only after it has come to a stop */ if (!f.Up) f.Lift -= f.Lift * Near(dt, 45); if (!f.Up && moving) roll = Ease((at / duty - .6f) / .4f) * Walk; if (f.Up || off > length * .09f) restless = true; f.Roll += (roll * .75f - f.Roll) * Near(dt, 24);
         }
 
+        if (r.Unrolls) { float want1 = pace > .25f && !d.Asleep ? 1 : 0; Uncoil += Math.Clamp(want1 - Uncoil, -dt * .9f, dt * 1.6f); }
         // --- Clocks of its own. Each is added to, never multiplied out. ---
         float toil = Math.Clamp(Run * .5f + Gallop + (d.Attack > 0 ? .7f : 0), 0, 1); Toil += (toil - Toil) * Near(dt, toil > Toil ? 1.2f : .25f); Breath = (Breath + dt * (1.9f + 5.5f * Toil - .7f * Sleep)) % MathF.Tau; float beat = Math.Clamp(9 / MathF.Sqrt(MathF.Max(.12f, scale * r.Middle + .2f)), 6, 19); Flap = (Flap + dt * (beat * (.25f + .75f * Air) + (d.Attack > 0 ? 6 * MathF.Sin(d.Attack * MathF.PI) : 0))) % MathF.Tau; Wave = (Wave + dt * (.9f + ahead * 2.6f / MathF.Max(.3f, r.Middle * 6 * scale))) % MathF.Tau;
         if ((nextSoar -= dt) < 0) { soar = soar > .5f || pace < 2.4f ? 0 : 1; nextSoar = soar > .5f ? Wait(.7f, 1.8f) : Wait(1.2f, 3); } Glide += (soar * Air - Glide) * Near(dt, 4);
@@ -210,10 +218,11 @@ public static class Joints
         // Crouching for the blow, down on its belly to sleep, and the fall: the knees go first, then it tips over
         bool flat = r.Ranks >= 3 || r.Snake || r.Legs.Length == 0; float low = MathF.Max(0, r.Belly - .01f * h); y -= back * .10f * (legs > 0 ? legs : h * .5f) + hurt * .06f * legs + low * .97f * bed + (r.Bedding == 3 ? .22f * legs * Ease(o.Graze) * (1 - bed) : 0); if (air > 0) y += air * (S(t * bob) * .035f * h - .02f * h); float z = -.10f * back * size + Reaches(h) * forth - hurt * .15f * h;
         if (fall > 0) { float over = flat ? r.Ranks < 3 ? .15f : 1.18f : 1.42f, half = r.Middle - r.Belly, side1 = MathF.Min(r.Wide, r.Middle * 1.6f), lie = flat ? float.Lerp(r.Middle - low, MathF.Sqrt(half * half * MathF.Cos(over) * MathF.Cos(over) + side1 * side1 * MathF.Sin(over) * MathF.Sin(over)) * .94f, tip) : float.Lerp(r.Middle - low * .8f * buckle, MathF.Min(r.Middle, r.Wide * .92f), tip); roll = roll * (1 - fall) + (flat ? r.Snake || r.Ranks < 3 ? .15f : 1.18f : 1.42f) * tip * (p.Seed % .2f < .1f ? 1 : -1); y = float.Lerp(y, lie - r.Middle, buckle); side *= 1 - fall; pitch *= 1 - fall * .8f; }
-        /* a snake is its own ground: only its neck rears and strikes */ float rear = 0; if (r.Snake) { rear = pitch; pitch = 0; }
+        /* a snake is its own ground: only its neck rears and strikes */ float rear = 0; if (r.Snake || r.Crawls) { rear = pitch; pitch = 0; }
         // It leans and rolls about its own middle
         var q = Y(yaw) * Z(roll) * X(pitch); var mid = new Vector3(0, r.Middle, 0); var root = new Bone { Q = q, T = mid + new Vector3(side, y, z) - Vector3.Transform(mid, q) };
-        float coil = r.Snake ? (.34f * MathF.Min(1, MathF.Abs(o.Speed)) + .10f) * awake * (1 - fall) : 0, gap = r.Snake ? 1.05f : 0; if (r.Snake) root.Q = root.Q * Y(coil * S(o.Wave)); bones[0] = root;
+        float walk0 = MathF.Min(1, MathF.Abs(o.Speed)), down0 = MathF.Max(bed, Ease(fall * 1.5f)); 
+        float unroll = r.Unrolls ? Ease(o.Uncoil) * (1 - down0) : 0, coil = r.Snake ? (.34f * MathF.Min(1, MathF.Abs(o.Speed)) + .10f) * awake * (1 - fall) : 0, gap = r.Snake ? 1.05f : 0; if (r.Ringed && !r.Unrolls) { /* the whole pile sways along */ coil = .05f * coil; root.Q = root.Q * Y(.16f * S(o.Wave) * walk0) * Z(.05f * S(o.Wave + 1) * walk0); } if (r.Unrolls) { coil *= unroll; root.T.Y -= (r.Perch - r.Wide * .12f) * unroll; } if (r.Snake) root.Q = root.Q * Y(coil * S(o.Wave)); Quaternion behind = Quaternion.Identity; bones[0] = root;
 
         // --- Feet: where they stand in the model's own space ---
         bool stand = o.Feet.Length > 0 && !o.Here; Matrix4x4 inv = default; if (stand) stand = Matrix4x4.Invert(world, out inv); float limp = Ease(fall * 1.5f), one = stand ? 1 / MathF.Max(.01f, new Vector3(world.M21, world.M22, world.M23).Length()) : 1, /* still growing out of the grass, feet and all */ young = stand ? MathF.Min(1, new Vector3(world.M11, world.M12, world.M13).Length() / o.Size) : 1;
@@ -223,9 +232,9 @@ public static class Joints
             float drop = 0; for (int i = 0; i < o.Feet.Length; i++) { ref readonly var f = ref o.Feet[i]; ref readonly var g = ref r.Legs[i]; float weight = 1 - f.Lift / (.05f * legs); if (weight <= 0) continue; var on = stand ? Vector3.Transform(f.P, inv) * young : f.P; var hip = root.At(g.H); float all = (g.La + g.Lb) * MathF.Max(.965f, g.Full), dx = on.X + g.A.X - g.Sole.X - hip.X, dz = on.Z + g.A.Z - g.Sole.Z - hip.Z; drop = MathF.Max(drop, MathF.Min(1, weight) * (hip.Y - on.Y - (g.A.Y - g.Sole.Y) - MathF.Sqrt(MathF.Max(.3f * all * all, all * all - dx * dx - dz * dz)))); }
             root.T.Y -= MathF.Min(drop, .3f * legs) * (1 - .45f * forth) * (1 - limp) * (1 - air); bones[0] = root;
         }
-        int spines = Math.Max(1, r.Spines), necks = Math.Max(1, r.Necks); float way = p.Seed % 1 < .5f ? 1 : -1, curl = bed * way, turnBack = curl * (r.Bedding == 1 ? MathF.Min(.9f, .32f * spines) : .10f), turnNeck = curl * (r.Bedding switch { 1 => .85f, 2 => .25f, _ => .35f }) * Math.Clamp(r.NeckLong / MathF.Max(.01f, r.Wide), .3f, 1), down = MathF.Max(bed, Ease(fall * 1.5f)), breath = S(o.Breath) * (.012f + .016f * o.Toil + .008f * o.Sleep);
+        int spines = Math.Max(1, r.Spines), necks = Math.Max(1, r.Necks); if (r.Crawls) { roll *= 1 - fall * .5f; } float shy = r.Crawls ? MathF.Max(bed, Ease(fall * 1.5f)) : 0, way = p.Seed % 1 < .5f ? 1 : -1, curl = bed * way, turnBack = curl * (r.Bedding == 1 ? MathF.Min(.9f, .32f * spines) : .10f), turnNeck = curl * (r.Bedding switch { 1 => .85f, 2 => .25f, _ => .35f }) * Math.Clamp(r.NeckLong / MathF.Max(.01f, r.Wide), .3f, 1), down = MathF.Max(bed, Ease(fall * 1.5f)), breath = S(o.Breath) * (.012f + .016f * o.Toil + .008f * o.Sleep);
         // How far the neck tips to reach the grass, or to lie down
-        float meal = Ease(o.Graze), sweep = o.Pastime == 1 ? .38f * S(o.Breath) * meal : 0, wash = o.Pastime == 3 ? meal : 0, nod = float.Lerp((o.Trial ? o.TryNod : o.Pastime switch { 0 => r.Nod, 1 => r.Nod * (.9f + .1f * S(o.Breath * 2)), 2 => -.3f, _ => .55f + .10f * S(o.Breath * 2) }) * meal, r.Bedding == 3 ? .6f : o.Trial ? o.TryChin : r.Chin, bed); float munch = (o.Pastime is 0 or 3 ? o.Graze : 0) * (.5f + .5f * S(o.Breath * 3)) * .25f;
+        float meal = Ease(o.Graze), sweep = o.Pastime == 1 ? .38f * S(o.Breath) * meal : 0, wash = o.Pastime == 3 ? meal : 0, nod = float.Lerp((o.Trial ? o.TryNod : o.Pastime switch { 0 => r.Nod, 1 => r.Nod * (.9f + .1f * S(o.Breath * 2)), 2 => -.3f, _ => .55f + .10f * S(o.Breath * 2) }) * meal, r.Bedding == 3 ? .6f : r.Crawls ? .1f : o.Trial ? o.TryChin : r.Chin, bed); if (r.Snake) nod = MathF.Max(nod, r.Chin * .95f * limp); float munch = (o.Pastime is 0 or 3 ? o.Graze : 0) * (.5f + .5f * S(o.Breath * 3)) * .25f;
         float open = MathF.Max(MathF.Max(back * .5f + forth * (1 - Ease((o.Attack - .4f) / .2f)), MathF.Max(o.Yawn, o.Pastime == 2 ? .8f * meal : 0)), MathF.Max(hurt * .5f, MathF.Max(munch, o.Toil * .22f * (.6f + .4f * S(o.Breath))))) * (1 - fall * .7f), shut = MathF.Max(MathF.Max(o.Blink, Ease(o.Sleep * 1.5f)), MathF.Max(o.Yawn * .8f, Ease(fall * 1.3f))); shut = MathF.Max(shut, hurt * .8f);
 
         for (int i = 1; i < n; i++)
@@ -234,7 +243,7 @@ public static class Joints
             switch (a.Anim)
             {
                 case Anim.None: bones[i] = up; continue;
-                case Anim.Spine or Anim.Chest: l = Y((o.Bend.X + turnBack + wash * way * .35f) * w / spines - yaw * 1.6f / spines) * X((gallop * .30f * S(tau * (c - .05f)) + back * -.22f + forth * .12f + hurt * .12f + (r.Bedding == 3 ? bed * .45f + Ease(o.Graze) * .35f : 0)) * w / spines) * Z((slow * -.07f * S(tau * c) - o.Lean.X * .4f) * w / spines); break;
+                case Anim.Spine or Anim.Chest: l = Y((o.Bend.X + turnBack + wash * way * .35f) * w / spines - yaw * 1.6f / spines) * X((gallop * .30f * S(tau * (c - .05f)) + back * -.22f + forth * .12f + hurt * .12f + (r.Bedding == 3 ? bed * .45f + Ease(o.Graze) * .35f : 0)) * w / spines + (r.Crawls ? rear * .8f + .04f * S(o.Wave * 2) * walk : 0)) * Z((slow * -.07f * S(tau * c) - o.Lean.X * .4f) * w / spines + (r.Crawls ? .05f * S(o.Wave) * walk + .12f * way * Ease(fall * 1.5f) : 0)); break;
                 case Anim.Neck: l = Y((o.LookX.X * .5f + turnNeck + sweep + wash * way * 1.15f - o.Bend.X * .4f - (k == 0 ? coil * S(o.Wave) : 0)) * w / necks) * X((nod - pitch * .7f + rear * 1.4f + o.LookY.X * .4f - back * .35f + forth * .12f + (r.Bedding == 2 ? bed * (k == 0 ? -.7f : .6f) * necks : 0) + o.Whip.X * .35f + limp * .25f - trot * .04f * two) * w / necks); break;
                 case Anim.Skull:
                 {
@@ -249,15 +258,16 @@ public static class Joints
                 case Anim.Arm: { float mine = S(tau * (c + a.Phase / tau + (sd > 0 ? .5f : 0) + .12f)); l = X((-mine * (.35f * slow + .6f * trot) * w + (back * .7f - forth * 1.5f) * (sd > 0 ? 1 : .45f) - hurt * .4f) * (1 - limp) + .05f * S(o.Breath) * (1 - walk)) * Z(sd * (.05f + .25f * hurt + .2f * limp)); break; }
                 case Anim.Elbow: { float mine = S(tau * (c + a.Phase / tau + (sd > 0 ? .5f : 0) + .02f)); l = X(-(.10f + trot * .9f + slow * .15f + .15f * mine * walk + back * .9f + hurt * .5f) * w * (1 - limp)); break; }
                 case Anim.Hand: l = X((.15f * S(tau * (c + a.Phase / tau + (sd > 0 ? .5f : 0) - .1f)) * walk + forth * .4f) * w); break;
-                case Anim.WingA or Anim.WingB or Anim.WingC: l = Wing(a, o, sd, air, back, forth, hurt, limp); break;
+                case Anim.WingA or Anim.WingB or Anim.WingC: l = Wing(a, o, sd, air, back, forth, hurt, limp, m.Hover > 0 ? r.Dip * (1 - .85f * down) : 1); break;
                 case Anim.Case: l = About(Hinge(a), w * MathF.Min(1, MathF.Max(MathF.Max(o.Air, back + forth * .6f), hurt * .3f) + .02f * (1 + S(o.Breath)))); break;
                 case Anim.Link: l = Y((s.X + -curl * (r.Bedding == 1 ? 1.9f : .6f) / of) * w) * X(s.Y * w + a.Phase / of - forth * .10f * (1 - limp) + (k == 0 ? hurt * -.3f : 0) + down * r.Flat[i]); break;
                 case Anim.Hang: { var level = Level(up.Q); var own = up.Q; if (Quaternion.Dot(own, level) < 0) level = -level; l = Quaternion.Conjugate(up.Q) * Quaternion.Normalize(Quaternion.Lerp(own, level, k == 0 ? .8f * (1 - limp) : .3f)) * X(s.Y * w) * Z(-s.X * w); break; }
-                case Anim.Coil: l = Y((s.X + coil * (S(o.Wave - gap * (k + 1)) - S(o.Wave - gap * k))) * w - curl * 4.4f / of); break;
+                case Anim.Coil when r.Unrolls: { float turn = r.Way[i], e = r.Steep[i]; var (st, ct) = MathF.SinCos(turn); var mine = Y(-turn * unroll) * About(new Vector3(ct, 0, -st), -e * unroll); l = Quaternion.Conjugate(k == 0 ? Quaternion.Identity : behind) * mine * Y((s.X + coil * (S(o.Wave - gap * (k + 1)) - S(o.Wave - gap * k))) * w * unroll); behind = mine; break; }
+                case Anim.Coil: l = Y(((r.Ringed ? 0 : s.X) + coil * (S(o.Wave - gap * (k + 1)) - S(o.Wave - gap * k))) * w - (r.Ringed ? 0 : curl * 4.4f / of)); break;
                 case Anim.Fin: l = Y((.20f * S(o.Wave * 2 - a.Phase) + .08f * S(o.Breath - a.Phase) - o.Bend.X * .5f) * w) * X(.10f * S(o.Wave - a.Phase) * w); break;
                 default: { var was = KithRenderer.Old(a, p, t, walk, h, forth, out var shift); l = was; var b = Child(up, a.Pivot, l); b.T += Vector3.Transform(shift, up.Q); bones[i] = b; continue; }
             }
-            bones[i] = Child(up, a.Pivot, l);
+            bones[i] = Child(up, a.Pivot, l); if (shy > 0 && a.Anim == Anim.Neck && k == 0) bones[i].T += Vector3.Transform(new Vector3(0, -.15f, -.95f) * (r.NeckLong * shy), up.Q); // a snail draws in its head
         }
         for (int i = 0; i < n; i++)
         {
@@ -281,10 +291,10 @@ public static class Joints
         float free = MathF.Max(limp, air * .7f); var qf = X(turn); if (free > 0) { var hang = kb.Q; if (Quaternion.Dot(hang, qf) < 0) hang = -hang; qf = Quaternion.Normalize(Quaternion.Lerp(qf, hang, free)); } bones[l.Foot] = new Bone { Q = qf, T = kb.At(l.A) - Vector3.Transform(l.A, qf) };
     }
     /// <summary>One joint of a wing. Each beats a little after the one before it, folds on the way up, and on the ground lies back along the flank as far as its Phase says.</summary>
-    static Quaternion Wing(in Part a, Motion o, int side, float air, float back, float forth, float hurt, float limp)
+    static Quaternion Wing(in Part a, Motion o, int side, float air, float back, float forth, float hurt, float limp, float dip)
     {
         int j = a.Anim - Anim.WingA; float fold = Math.Clamp(a.Phase, 0, 1), at = o.Flap - j * .75f, beat = S(at + .35f * S(at)); float busy = air * (1 - .9f * o.Glide), rest = (1 - air) * (1 - limp); float flap = beat * busy * (j == 0 ? .62f : .36f) + (j == 0 ? .10f * air + .14f * o.Glide : -.05f * o.Glide) + (fold < .05f ? rest * .16f * S(o.Breath - j * .5f) : rest * .015f * S(o.Breath));
-        flap += (back * .70f - forth * .50f + hurt * .35f) * (j == 0 ? 1 : .22f) - limp * .35f * (j == 0 ? 1 : .2f); float shut = fold * MathF.Max(rest, limp * .8f) * (1 - MathF.Min(1, back * 1.2f + forth + hurt * .6f)); float tuck = busy * .22f * MathF.Max(0, S(at + 1.2f)) * (j == 0 ? 0 : 1);
+        flap += (back * .70f - forth * .50f + hurt * .35f) * (j == 0 ? 1 : .22f) - limp * .35f * (j == 0 ? 1 : .2f); if (flap < 0) flap *= dip; float shut = fold * MathF.Max(rest, limp * .8f) * (1 - MathF.Min(1, back * 1.2f + forth + hurt * .6f)); float tuck = busy * .22f * MathF.Max(0, S(at + 1.2f)) * (j == 0 ? 0 : 1);
         return Y(side * (shut * (j == 0 ? 1.05f : j == 1 ? .35f : .25f) + tuck) * a.Amp) * Z(side * (flap - shut * (j == 0 ? .55f : .05f)) * a.Amp);
     }
 }

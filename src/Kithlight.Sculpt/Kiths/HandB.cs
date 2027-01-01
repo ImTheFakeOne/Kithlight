@@ -17,7 +17,8 @@ static class HandB
     public static void Paw(Sculpt s, Vector3 at, float r, Coat fur, Coat claw, string joint, int toes = 4, float length = .6f, float thick = .15f, float yaw = 0, uint? toe = null)
     {
         float cy = MathF.Cos(yaw), sy = MathF.Sin(yaw); Vector3 P(float x, float y, float z) => at + V(x * cy + z * sy, y, z * cy - x * sy) * r;
-        s.Loft([P(0, .85f, -.75f), P(0, .74f, 0), P(0, .5f, .75f)], [.62f * r, .86f * r, .8f * r], [.66f * r, .68f * r, .44f * r], fur).On(joint).Pair();
+        s.Loft([P(0, .78f, -.62f), P(0, .72f, 0), P(0, .5f, .75f)], [.50f * r, .82f * r, .8f * r], [.56f * r, .66f * r, .44f * r], fur).On(joint).Pair();
+        s.Ball(P(0, .24f, -.72f), V(.42f, .24f, .34f) * r, fur).On(joint).Blend(.12f * r).Pair(); s.Loft([P(-.66f, .30f, -.30f), P(0, .22f, -.42f), P(.66f, .30f, -.30f)], [.05f * r, .07f * r, .05f * r], null, fur).Carve(.1f * r).Pair();   // the heel pad, parted from the rest
         for (int i = 0; i < toes; i++)
         {
             float k = toes == 1 ? 0 : i * 2f / (toes - 1) - 1, x = k * .74f, end = 1.34f - .26f * k * k; var t = s.Loft([P(x * .8f, .62f, .35f), P(x, .56f, .35f + (end - .35f) * .55f), P(x * 1.06f, .29f, end)], [.23f * r, .27f * r, .21f * r], [.28f * r, .34f * r, .25f * r], fur).Blend(.16f * r).On(joint).Pair(); if (toe is { } c) t.Colour(c);
@@ -64,5 +65,16 @@ static class HandB
     {
         foreach (float k in new[] { -1f, 1 }) s.Loft([at + V(k * .40f * r, h, -.15f * r), at + V(k * .48f * r, h * .5f, .22f * r), at + V(k * .50f * r, h * .1f, .55f * r)], [.46f * r, .50f * r, .46f * r], [.74f * r, .95f * r, 1.08f * r], coat, V(0, 0, 1)).Ends(.22f).Blend(0).On(joint).Pair();
         foreach (float k in new[] { -1f, 1 }) s.Ball(at + V(k * .5f * r, h * 1.15f, -1.05f * r), V(.25f, .34f, .28f) * r, coat).On(joint).Blend(0).Pair();
+    }
+    /// <summary>A long body along a path, from the head to the tail, in several skins, so that turns which lie on each other never grow together. at: points evenly spread; joints: each with the place on the path where it begins. Gives back the path, sampled.</summary>
+    public static Vector3[] Tube(Sculpt s, string skin, Vector3[] at, float[] w, float[]? h, int parts, Coat coat, (string Name, float U)[] joints, float fine, Action? after = null, Vector3? up = null, float keep = 1)
+    {
+        int n = parts * 24 + 1; var S = Shape.Spline(at, n); var W = Shape.Spline(w, n); var H = Shape.Spline(h ?? w, n);
+        for (int k = 0; k < parts; k++)
+        {
+            int a = Math.Max(0, k * 24 - 4), b = Math.Min(n - 1, (k + 1) * 24 + 4); float ua = a / (n - 1f), ub = b / (n - 1f), less = k % 2 == 0 ? 1 : .985f; var on = new List<string>(); string last = joints[0].Name; foreach (var (name, u) in joints) { if (u <= ua + .004f) last = name; else if (u < ub) on.Add(name); } on.Insert(0, last);
+            s.Use(skin + k, melt: .5f, fine: fine, keep: keep); s.Loft(S[a..(b + 1)], W[a..(b + 1)].Select(x => x * less).ToArray(), H[a..(b + 1)].Select(x => x * less).ToArray(), coat, up).On([.. on]).Ends(.9f); after?.Invoke();
+        }
+        return S;
     }
 }

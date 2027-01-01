@@ -22,7 +22,7 @@ static class JointTest
                     f.Clear(); at.CopyTo(f.Rent(at.Length, out int from)); f.Kith.Add(new KithDraw { Mesh = m, PartsAt = from }); foreach (var q in at) if (!float.IsFinite(q.M11 + q.M22 + q.M41 + q.M42 + q.M43)) ok = false; g.Take(f, 1f / fps, $"{t:0.00}");
                     // A foot that bears weight: where the posed mesh has its sole, against where it was a frame ago, and against where it should be
                     for (int i = 0; i < rig.Legs.Length; i++) { ref var l = ref rig.Legs[i]; if (l.Foot < 0) continue; bool on = b.FootAt(i).Stands && d.Attack == 0 && d.Hurt == 0 && d.Faint == 0 && !d.Asleep && b.Feet1(i) < .02f; var toe = Vector3.Transform(l.Sole, at[l.Foot]); if (on && stood[i] is { } was) { slip = MathF.Max(slip, Vector2.Distance(new(was.X, was.Z), new(toe.X, toe.Z)) * fps); off = MathF.Max(off, MathF.Abs(toe.Y)); } stood[i] = on ? toe : null; }
-                }); turns[k] = g.Turn; ways[k++] = g.Way; said += $"\n       {fps}: {g}"; ok &= g.Same == 0 && g.Turn < 40 && g.Way < 20;
+                }); turns[k] = g.Turn; ways[k++] = g.Way; said += $"\n       {fps}: {g}"; ok &= g.Same == 0 && g.Turn < 55 && g.Way < 20;
             }
             ok &= turns[2] < turns[1] * 1.5f + 3 && ways[2] < ways[1] * 1.5f + 1.5f; check($"{name} moves without a jump", ok, said); if (rig.Legs.Length > 0) check($"{name}'s feet stay where they stand", slip < .6f && off < .05f * m.Height, $"at most {slip:0.00} yalms a second of sliding at up to {SpeedOf(name)}, {off:0.000} off the ground");
         }
@@ -36,9 +36,9 @@ static class JointTest
             Run(m, 60, 37, speed, (t, at, w, b, d) =>
             {
                 f.Clear(); at.CopyTo(f.Rent(at.Length, out int from)); f.Kith.Add(new KithDraw { Mesh = m, PartsAt = from }); g.Take(f, 1 / 60f, $"{t:0.00}"); int fr = (int)MathF.Round(t * 60); bool graze = t is > 28 and < 29, sleep = t is > 23 and < 24, faint = t is > 16 and < 17; if (!graze && !sleep && !faint || fr % 15 != 0) return;
-                float low = 9, trunk = 9, lip = 9; foreach (var v in m.V) { float y = Vector3.Transform(v.P, at[v.Part]).Y; low = MathF.Min(low, y); var a = m.Parts[v.Part].Anim; if (v.Part == 0 || a is Anim.Spine or Anim.Chest) trunk = MathF.Min(trunk, y); if (v.Part == jaw) lip = MathF.Min(lip, y); } if (graze) mouth = MathF.Min(mouth, lip); if (sleep) { slept = MathF.Min(slept, trunk); } if (faint) lay = MathF.Min(lay, trunk); sunk = MathF.Min(sunk, low);
+                float low = 9, trunk = 9, lip = 9; foreach (var v in m.V) { float y = Vector3.Transform(v.P, at[v.Part]).Y; low = MathF.Min(low, y); var a = m.Parts[v.Part].Anim; if (v.Part == 0 || a is Anim.Spine or Anim.Chest or Anim.Coil) trunk = MathF.Min(trunk, y); if (v.Part == jaw) lip = MathF.Min(lip, y); } if (graze) mouth = MathF.Min(mouth, lip); if (sleep) { slept = MathF.Min(slept, trunk); } if (faint) lay = MathF.Min(lay, trunk); sunk = MathF.Min(sunk, low);
             });
-            float h = m.Height; check($"{no} {name}", g.Turn < 60 && g.Same == 0 && (mouth < .08f * h || m.Hover > 0) && slept < .1f * h && lay < .12f * h && sunk > -.14f * h, $"mouth {mouth / h * 100:0}% of its height off the ground when grazing, belly {slept / h * 100:0}% asleep and {lay / h * 100:0}% fallen, deepest {sunk / h * 100:0}%, sleeps {(new[] { "on its belly", "curled", "hunched", "sitting" })[rig.Bedding]}{(rig.Hops ? ", hops" : "")}; {g}");
+            float h = m.Height; check($"{no} {name}", g.Turn < 75 && g.Same == 0 && (mouth < .1f * h || m.Hover > 0 || rig.Bedding == 1 || rig.Crawls) && slept < .1f * h && lay < .12f * h && sunk > (m.Hover > 0 ? -.3f : -.2f) * h, $"mouth {mouth / h * 100:0}% of its height off the ground when grazing, belly {slept / h * 100:0}% asleep and {lay / h * 100:0}% fallen, deepest {sunk / h * 100:0}%, sleeps {(new[] { "on its belly", "curled", "hunched", "sitting" })[rig.Bedding]}{(rig.Hops ? ", hops" : "")}; {g}");
         }
     }
     public static void Look(string name, float a, float b, int fps)

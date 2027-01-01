@@ -37,7 +37,7 @@ public static class Rimekit
             float sock = Smooth(5.4f, 2.4f, q.Y); To(ref p, 0x35526C, sock); if (q.Y < 8.5f && q.Y > 4) To(ref p, 0x465A6D, .5f * Smooth(.45f, .8f, MathF.Sin(q.Y * 3.1f + q.Z * .6f)) * Smooth(0, .5f, MathF.Abs(p.N.X)));
         });
         s.Use("feet", melt: .5f, fine: .16f, keep: 1.3f); s.Loft([V(3, 3.2f, 5), V(3, 1.7f, 5.5f)], [1.12f, 1.35f], [1.15f, 1.4f], foot, V(0, 0, 1)).On("fore3L").Pair(); Paw(s, V(3.05f, 0, 5.9f), 1.95f, foot, claw, "fore3L", 4, .32f, .12f, .08f);
-        s.Loft([V(3.2f, 2.9f, -8.9f), V(3.25f, 1.5f, -8)], [.98f, 1.2f], [1.02f, 1.3f], foot, V(0, 0, 1)).On("hind3L").Pair(); Paw(s, V(3.3f, 0, -7.3f), 1.8f, foot, claw, "hind3L", 4, .32f, .12f, .08f);
+        s.Loft([V(3.2f, 2.9f, -8.9f), V(3.25f, 1.6f, -8.1f)], [.94f, 1f], [.98f, 1.05f], foot, V(0, 0, 1)).On("hind3L").Pair(); Paw(s, V(3.3f, 0, -7.3f), 1.8f, foot, claw, "hind3L", 4, .32f, .12f, .08f);
         s.Tint((ref Spot p) => { Life(ref p, .5f, 0x5F7F94, .5f); To(ref p, 0x7F9AA9, .35f * Smooth(.5f, 1, p.N.Y)); });
 
         // --- Head: short and broad, with a real cat's muzzle ---
@@ -56,7 +56,7 @@ public static class Rimekit
             float crown = Smooth(22.2f, 23.4f, q.Y) * (1 - Smooth(3, 4, q.X)); To(ref p, 0x2C3B4D, crown * .9f * Smooth(.3f, .7f, MathF.Abs(MathF.Sin(q.X * 1.55f + .7f)))); To(ref p, 0x566A7C, .4f * Smooth(.9f, .2f, q.X) * Smooth(20.6f, 21.6f, q.Y));
             p.Hair *= Mix(.45f, 1, Smooth(13.6f, 11, q.Z)); To(ref p, 0x1F3044, Smooth(25, 26.6f, q.Y)); if (p.N.Z < -.2f) To(ref p, 0x3E5468, .7f * Smooth(23.8f, 25, q.Y));
         });
-        s.Eye(V(1.95f, 21.35f, 12.65f), .84f, V(.40f, 0, .9f), 0x3F98AE, Pupil.Slit, .94f, 24, 23, 9, "head", .22f, 0x1B2230);
+        s.Eye(V(1.95f, 21.35f, 12.65f), .84f, V(.40f, 0, .9f), 0x36869B, Pupil.Slit, .94f, 24, 23, 9, "head", .22f, 0x1B2230);
 
         // --- Locks: ruff, chest, elbows, ear tufts ---
         foreach (var (a, b, w) in new[] { (V(3.1f, 21, 10.4f), V(5.7f, 19.4f, 9.2f), .95f), (V(3.3f, 20, 11), V(5.9f, 17.6f, 9.9f), 1.05f), (V(3.1f, 19.2f, 11.5f), V(5.1f, 16.1f, 10.7f), 1.05f), (V(2.5f, 18.7f, 12), V(3.9f, 15.4f, 11.5f), .95f), (V(1.6f, 18.5f, 11.8f), V(2.4f, 15.3f, 11.6f), .9f), (V(3, 20.4f, 9.6f), V(5, 17.9f, 7.9f), 1.1f), (V(2.7f, 19.3f, 9.9f), V(4, 15.9f, 8.6f), 1.1f), (V(3, 21.6f, 9.4f), V(5.2f, 20.2f, 7.6f), 1), (V(2.9f, 20.9f, 8.8f), V(4.7f, 18.8f, 6.8f), 1), (V(3.2f, 20.4f, 10.8f), V(5.3f, 18.4f, 10.5f), 1), (V(2.9f, 19.2f, 10.8f), V(4.4f, 16.2f, 9.9f), 1) }) s.Lock(a, b, w, ruff, V(.6f, .3f, .7f), .35f).On("head").Tip(0xD3DAD6, .15f, .75f).Pair();

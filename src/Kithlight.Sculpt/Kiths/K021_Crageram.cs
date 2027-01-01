@@ -25,6 +25,7 @@ public static class Crageram
             var q = p.P; var c = Cells(Clod(q)); float crack = 1 - Smooth(.02f, .30f, c.Edge); p.C *= .86f + .26f * c.Piece; To(ref p, 0x6D625A, .5f * Smooth(.55f, .8f, Noise(q * .16f))); Life(ref p, .3f, 0xA39E93, .5f);
             To(ref p, 0x383436, crack * .75f); To(ref p, 0xB9B7AE, .6f * Smooth(.55f, 1, p.N.Y) * Smooth(24, 30, q.Y) * (1 - crack)); To(ref p, 0x6B6A45, .55f * Smooth(.62f, .76f, Noise(q * .33f + V(4, 9, 1))) * Smooth(.1f, .8f, p.N.Y));  // old snow on top, lichen in patches
             To(ref p, 0x4E4643, Smooth(17, 12, q.Y) * .6f);
+            if (c.Piece > .60f && q.Y > 16.5f && c.Edge > .13f) { p.Stuff = Stuff.Stone; p.Hair = 0; p.C *= .86f; To(ref p, 0x5F5B59, .4f); To(ref p, 0x6B6A45, .5f * Smooth(.55f, .7f, Noise(q * .6f)) * Smooth(0, .8f, p.N.Y)); }   // some clods are stones, held in the wool
         });
         // skirts of wool, chest, and a little over the knees
         int n = 0; for (int i = 0; i < 15; i++) { float u = i / 14f, z = Mix(-12, 9, u); foreach (float y in new[] { 0f, 1 }) { float x = (6.2f - MathF.Abs(u - .5f) * 2.4f) * (1 - .22f * y); n++; s.Lock(V(x, 17.6f - y * 1.5f, z + y * .7f), V(x * (1.02f - .1f * y), 12.4f - y * .6f + 1.4f * Noise(V(n * .7f, 0, 0)), z - 1.1f + .6f * y), 1.15f, lock_, V(1, .2f, 0), .5f).On(u < .4f ? "root" : u < .6f ? "spine" : "chest").Tip(0x4A4443, .3f).Pair(); } }
@@ -59,7 +60,7 @@ public static class Crageram
         s.Tint((ref Spot p) =>
         {
             float u = on(p.P), g = Ring(u); p.C *= .84f + .32f * Noise(V(MathF.Floor(u * 23 + .9f * MathF.Sin(u * 9) ) * 3.7f, .5f, 0)); Life(ref p, .4f, 0x554A42, .5f, .25f); To(ref p, 0x2B282B, .7f * (1 - Smooth(.05f, .4f, g))); To(ref p, 0xA8A49A, .5f * Smooth(.5f, 1, p.N.Y)); To(ref p, 0x6B6A45, .5f * Smooth(.62f, .78f, Noise(p.P * .5f)) * Smooth(.2f, .8f, p.N.Y)); To(ref p, 0x3A3436, .6f * Smooth(.8f, 1, u));
-            if (Seam(u)) { float hot = (1 - Smooth(.10f, .34f, g)) * Smooth(.30f, .5f, Noise(p.P * .55f + V(3, 3, 3))); To(ref p, 0x6FD8D2, hot); p.Glow = MathF.Max(p.Glow, hot * .85f); }
+            if (Seam(u)) { float hot = (1 - Smooth(.16f, .42f, g)) * Smooth(.25f, .42f, Noise(p.P * .55f + V(3, 3, 3))); To(ref p, 0x86EDE4, hot); p.Glow = MathF.Max(p.Glow, hot); }
         });
     }
 }
