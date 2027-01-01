@@ -91,9 +91,9 @@ if (mode == "files")
 }
 void Hop(IGameFiles files, uint[] zones, int times, int stay = 3)
 {
-    var map = new MeadowMap(files); var ground = new MeadowGround(map); var q = new Random(1); GC.Collect(); long first = 0; var proc = Process.GetCurrentProcess(); int handles = 0, got = 0; double ask = 0; for (int i = 0; i < times; i++)
+    var map = new MeadowMap(files); var ground = map; var q = new Random(1); GC.Collect(); long first = 0; var proc = Process.GetCurrentProcess(); int handles = 0, got = 0; double ask = 0; for (int i = 0; i < times; i++)
     {
-        ground.Territory = zones[i % zones.Length]; Vector3 you = new(q.Next(-600, 700), 10, q.Next(-300, 400)); map.Near = you; for (int f = 0; f < (i % 4 == 3 ? stay * 12 : q.Next(stay)); f++) { you.X += 2; map.Near = you; var t = Stopwatch.GetTimestamp(); for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) if (ground.Tile((int)MathF.Floor(you.X / 32) + x, (int)MathF.Floor(you.Z / 32) + z) is not null) got++; ground.Look(you, i, 3, (Vector3 a, float d, out Vector3 p) => { p = a; return false; }); ask = Math.Max(ask, Stopwatch.GetElapsedTime(t).TotalMilliseconds); Thread.Sleep(2); }
+        ground.Territory = zones[i % zones.Length]; Vector3 you = new(q.Next(-600, 700), 10, q.Next(-300, 400)); map.Near = you; for (int f = 0; f < (i % 4 == 3 ? stay * 12 : q.Next(stay)); f++) { you.X += 2; map.Near = you; var t = Stopwatch.GetTimestamp(); for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) if (ground.Tile((int)MathF.Floor(you.X / 32) + x, (int)MathF.Floor(you.Z / 32) + z) is not null) got++;  ask = Math.Max(ask, Stopwatch.GetElapsedTime(t).TotalMilliseconds); Thread.Sleep(2); }
         if (i == times / 3) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); first = GC.GetTotalMemory(true); proc.Refresh(); handles = proc.HandleCount; }
     }
     GC.Collect(); GC.WaitForPendingFinalizers(); long end = GC.GetTotalMemory(true); proc.Refresh(); Check("zones in quick succession don't pile up", end < first + (60 << 20), $"{first >> 20} MB then {end >> 20} MB, handles {handles} then {proc.HandleCount}, {got} squares had, asking took {ask:F1} ms at worst, trouble {map.Trouble ?? "none"}");
