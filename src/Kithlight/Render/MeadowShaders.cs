@@ -232,7 +232,11 @@ static class MeadowShaders
     #endif
     }
     #endif
+    #ifdef ONE
+    float4 PS(Dot i) : SV_Target { return i.C; }
+    #else
     Two PS(Dot i) { Two o; o.A = i.C; o.B = i.D; return o; }
+    #endif
     """;
 
     /// <summary>The numbers of MeadowStyle, as the shader reads them.</summary>

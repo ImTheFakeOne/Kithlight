@@ -153,14 +153,14 @@ sealed unsafe class MeadowField : IDisposable
     /// <summary>What the worst direction came to the last time.</summary>
     public float Weighed { get; private set; }
     // --- How fine: by where one stands, never by where one looks ---
-    const int Sectors = 40, Share = 64; readonly float[] weights = new float[Sectors]; float close, aim = 1, weighed = 1, hurry = 20; int weighing; bool anew = true; Vector3 stood;
+    const int Sectors = 40, Share = 192; readonly float[] weights = new float[Sectors]; float close, aim = 1, weighed = 1, hurry = 20; int weighing; bool anew = true; Vector3 stood;
     /// <summary>
     /// `ease` coarsens everything together where there would be more to draw than the card should have. It hangs on the worst direction one could look in from here, so turning changes nothing at all. A few squares are weighed in every frame, and ease follows so slowly that nobody sees it. Only for a new land, a far jump or another detail it may hurry.
     /// </summary>
     void Judge(in Lens L, Vector3 eye, float scale, float dt)
     {
         if (!(Vector3.DistanceSquared(hub, stood) < 60 * 60)) hurry = 12; stood = hub; hurry = MathF.Max(0, hurry - dt); if (anew) { anew = false; aim = 1; for (int i = 0; i < 3; i++) { weighed = aim; weighing = 0; Weigh(L, eye, scale, grid.Length); } ease = aim; return; }
-        Weigh(L, eye, scale, grid.Length / Share); float go = aim - ease; if (go is > -.004f and < .03f && aim < 1) return; ease += Math.Clamp(go, -dt * (hurry > 0 ? .25f : .03f), dt * (hurry > 0 ? .25f : .015f));
+        Weigh(L, eye, scale, grid.Length / (hurry > 0 ? Share / 4 : Share) + 1); float go = aim - ease; if (go is > -.004f and < .03f && aim < 1) return; ease += Math.Clamp(go, -dt * (hurry > 0 ? .25f : .03f), dt * (hurry > 0 ? .25f : .015f));
     }
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void Weigh(in Lens L, Vector3 eye, float scale, int n)

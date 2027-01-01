@@ -32,6 +32,16 @@ static partial class Program
         }
         static bool Inside(Land l, in Soft.Sig q, Vector3 eye, View v) => MathF.Abs(q.X) < .9f && MathF.Abs(q.Y) < .9f;
     }
+    /// <summary>Blades narrower than a pixel crawl as the camera moves. The picture is moved by half a pixel: a smooth one then lies half way between itself and itself a pixel on, and what is off that is flicker. At his screen's size, seen through a part of it.</summary>
+    static void Crawls()
+    {
+        const int w = 860, h = 360; var land = new Land { Person = null }; string said = ""; bool fine = true; foreach (var (name, fall, most) in new[] { ("ten yalms off", .32f, 9f), ("twenty-five", .125f, 9f), ("sixty", .05f, 8f), ("a hundred and fifty", .02f, 7f) })
+        {
+            var eye = On(0, 20, 3.2f); var s = new Soft(); Vector3[] One(float px) { float a = px * .78f / 4 / h; var v = new View(eye, eye + new Vector3(.1f + a, -fall, -1), w, h, .78f / 4); var (q, z) = Old("crawl" + name.Replace(" ", "") + px, w, land, v, h); return s.Shoot(land, eye, v.VP, w, h, q, z, learns: px == 0 ? 8 : 1); } var p0 = One(0); var p1 = One(.5f); var p2 = One(1); double sum = 0, contrast = 0; int n = 0; static float G(Vector3 c) => (c.X * .3f + c.Y * .59f + c.Z * .11f) * 255;
+            for (int y = 60; y < h - 60; y++) for (int x = 60; x < w - 60; x++) { int i = y * w + x; float d = G(p1[i]) - (G(p0[i]) + G(p2[i])) / 2; sum += d * d; float e = G(p0[i]) - G(p0[i + 3]); contrast += e * e; n++; } double c = Math.Sqrt(sum / n); fine &= c < most; said += $" {name} {c:F2} (contrast {Math.Sqrt(contrast / n):F1});";
+        }
+        Ok(fine, $"half a pixel on, flicker in steps of 255:{said}");
+    }
     static string walk = ""; static bool loud => walk != "";
     /// <summary>One number thins all grass when there is more than the card should have to draw. It may hang on where one stands, never on where one looks.</summary>
     static void Eases(int w, int h)
