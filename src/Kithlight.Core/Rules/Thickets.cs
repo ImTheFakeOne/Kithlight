@@ -99,7 +99,7 @@ public static class Thickets
     /// <summary>What the files say about a site. Silent: they know nothing of this land, so the live game has to look for itself. Wait: not read yet.</summary>
     public enum Ground { Silent, Wait, No, Yes }
     /// <summary>So much of a thicket has to stand where the meadow does. Below Barren the land round about counts as one without grass, and there any soft ground will do.</summary>
-    public const float Enough = .6f, Barren = .2f, Covered = .2f; /// <summary>How far a site may move to find better ground.</summary>
+    public const float Enough = .66f, Barren = .2f, Covered = .4f; /// <summary>How far a site may move to find better ground.</summary>
     public const float Moves = 8;
     /// <summary>
     /// Settles where a site's thicket really stands, or whether it does, from the land in FFXIV's own files alone: everybody has the same files, so everybody gets the same answer, from wherever they ask.
@@ -122,7 +122,7 @@ public static class Thickets
     /// <summary>How much of a thicket there would stand on good ground. 0 where that is steep or broken.</summary>
     static float Share(IMeadowSource land, Thicket t, bool barren)
     {
-        float gap = t.Radius / 6; int all = 0, good = 0, solid = 0; double sy = 0, sxy = 0, szy = 0, sxx = 0, szz = 0, syy = 0, mid = double.NaN; for (int j = -6; j <= 6; j++) for (int i = -6; i <= 6; i++)
+        float gap = t.Radius / 9; int all = 0, good = 0, solid = 0; double sy = 0, sxy = 0, szy = 0, sxx = 0, szz = 0, syy = 0, mid = double.NaN; for (int j = -9; j <= 9; j++) for (int i = -9; i <= 9; i++)
         {
             float dx = i * gap, dz = j * gap, d = dx * dx + dz * dz; if (d > t.Radius * t.Radius || !t.Holds(t.X + dx, t.Z + dz)) continue; all++; if (!land.Ask(t.X + dx, t.Z + dz, out float c, out float y, out _) || float.IsNaN(y)) continue; if (double.IsNaN(mid)) mid = y; double h = y - mid; solid++; sy += h; sxy += dx * h; szy += dz * h; sxx += dx * dx; szz += dz * dz; syy += h * h; if (c >= Covered || barren && land.Wild(t.X + dx, t.Z + dz) >= .5f) good++;
         }

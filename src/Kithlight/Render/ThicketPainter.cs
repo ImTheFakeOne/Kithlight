@@ -29,12 +29,12 @@ sealed unsafe class ThicketPainter : IDisposable
     static readonly Look[] looks =
     [
         new(.62f, 1.00f, new(.115f, .125f, .060f), new(.52f, .44f, .24f), 0, new(1, .60f, .22f, .17f), .84f, .057f, new(1, .80f, .44f, .016f), .8f, .07f, true, .9f, .30f, 1.25f, 1.34f, .14f), // lantern grass: seeds that drift up like sparks
-        new(.78f, .70f, new(.110f, .120f, .085f), new(.56f, .50f, .34f), 0, new(.46f, .86f, .78f, .11f), .50f, .030f, new(.94f, .90f, .82f, .018f), .6f, .10f, false, .7f, .60f, 1.25f, 1.36f, .1f), // reeds: silk off the plumes
-        new(.56f, .60f, new(.085f, .115f, .062f), new(.36f, .31f, .17f), 0, new(.38f, .88f, .70f, .19f), .50f, .040f, new(.56f, 1, .80f, .014f), .8f, .10f, true, .55f, .35f, 1.55f, 1.1f, .45f), // glowing fern: spores
+        new(.78f, .70f, new(.110f, .120f, .085f), new(.56f, .50f, .34f), 0, new(.46f, .86f, .78f, .11f), .50f, .030f, new(.94f, .90f, .82f, .018f), .6f, .10f, false, .7f, .60f, 1.25f, 1.24f, .10f), // reeds: silk off the plumes
+        new(.56f, .60f, new(.085f, .115f, .062f), new(.36f, .31f, .17f), 0, new(.38f, .88f, .70f, .19f), .50f, .040f, new(.56f, 1, .80f, .014f), .8f, .10f, true, .55f, .35f, 1.45f, 1.1f, .45f), // glowing fern: spores
         new(.56f, .45f, new(.115f, .080f, .060f), new(.46f, .33f, .20f), .25f, new(1, .42f, .14f, .14f), .62f, .033f, new(1, .56f, .20f, .013f), .9f, .12f, true, 1.1f, .25f, 1.45f, 1.2f, .42f), // ember brush: sparks
         new(.44f, .60f, new(.310f, .350f, .350f), new(.58f, .57f, .50f), 1, new(.62f, .82f, 1, .15f), .50f, .033f, new(.90f, .95f, 1, .014f), .8f, .20f, false, .5f, .45f, 1.45f, 1.15f, .5f), // frost bloom: rime
         new(.50f, .40f, new(.130f, .110f, .125f), new(.48f, .42f, .36f), .2f, new(.66f, .50f, .94f, .18f), .36f, .043f, new(.84f, .76f, 1, .013f), .8f, .07f, true, .4f, .20f, 1.65f, 1.25f, .5f), // crystal scrub: glints
-        new(.50f, .75f, new(.070f, .095f, .060f), new(.42f, .39f, .24f), 0, new(.66f, .66f, 1, .17f), .66f, .033f, new(.86f, .90f, 1, .70f), .10f, .36f, false, .35f, .50f, 1.35f, 1.25f, .3f), // mist bells: mist
+        new(.50f, .75f, new(.070f, .095f, .060f), new(.42f, .39f, .24f), 0, new(.66f, .66f, 1, .17f), .66f, .033f, new(.86f, .90f, 1, .70f), .10f, .36f, false, .35f, .50f, 1.55f, 1.28f, .38f), // mist bells: mist
         new(.50f, .50f, new(.200f, .205f, .165f), new(.60f, .55f, .40f), .25f, new(.46f, .62f, 1, .14f), .60f, .030f, new(.86f, .92f, 1, .014f), .6f, .08f, false, .5f, .50f, 1.45f, 1.2f, .36f), // sea holly
     ];
     const int Room = 96, WalkMost = 48, Hands = 3; const float Spring = 4.5f;

@@ -3,7 +3,7 @@ using System.Numerics; using System.Reflection; using Kithlight.Core; using Kith
 static class LiveTest
 {
     static float Flat(Vector3 a, float x, float z) => MathF.Sqrt((a.X - x) * (a.X - x) + (a.Z - z) * (a.Z - z));
-    sealed class Walker
+    internal sealed class Walker
     {
         public readonly FakeHost H; public readonly KithGame G; public double T; public int Worst; public Action? Each; public List<(string Id, Is0 How)> Said = new(); public enum Is0 { In }
         public Walker(uint zone, float x, float z, int level = 30, int seed = 3)

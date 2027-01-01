@@ -37,5 +37,5 @@ static class MeadowStyle
     /// <summary>By day nothing is darker than this in its brightest channel.</summary>
     public static float Blackest = .06f;
     /// <summary>In a thicket: how tall the lowest and the highest plants stand, in yalms, though never more than Most times as high as anywhere else.</summary>
-    public static float WildLow = .95f, WildHigh = 1.68f, WildMost = 2.3f;
+    public static float WildLow = 1.15f, WildHigh = 1.95f, WildMost = 2.5f;
 }

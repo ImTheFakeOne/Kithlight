@@ -20,7 +20,7 @@ sealed class ThicketGarden
     public const float WideShare = .40f; const float TileSize = 3.5f; /// <summary>How far it may reach over its Radius where the ground there is known.</summary>
     public const float Over = 1.5f;
     /// <summary>Plants to a square yalm in each layer, by kind, at the highest detail: Own in the middle of a drift, and Kin is the share of the sward there that belongs to the kind and not to the meadow.</summary>
-    static readonly (float Cover, float Sward, float Own, float Kin)[] fill = [(12, 30, 5.2f, .05f), (11, 25, 7.5f, .16f), (12, 13, 7.0f, .55f), (12, 26, 6.6f, .16f), (13, 39, 6.6f, .12f), (13, 36, 4.6f, .10f), (12, 20, 7.6f, .22f), (12, 34, 7.0f, .12f)];
+    static readonly (float Cover, float Sward, float Own, float Kin)[] fill = [(11, 24, 9.0f, .06f), (10, 20, 7.8f, .17f), (11, 11, 6.6f, .50f), (11, 21, 7.2f, .15f), (12, 30, 7.6f, .10f), (12, 28, 6.4f, .09f), (11, 17, 8.4f, .14f), (11, 27, 7.8f, .12f)];
     ThicketStand[] raw = new ThicketStand[4096]; ulong[] place = new ulong[4096]; int[] index = new int[4096]; int[] head = [], next = new int[1024]; Vector2[] lamps = new Vector2[1024];
 
     public void Set(in ThicketDraw t) { Shape = t.Shape; Ground = t.Ground; Land = t.Land; Side = t.Side; Fault = null; State = Is.Busy; }
