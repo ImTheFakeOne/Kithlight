@@ -9,7 +9,7 @@ public enum Stuff : byte { Plain, Skin, WetSkin, ShortFur, LongFur, Feather, Chi
 public struct SkinVertex
 {
     public Vector3 P; /// <summary>Which way it faces; W is a little more or less gloss. On an eye W is how far to the side of the pupil it lies.</summary>
-    public Short4 N; /// <summary>Which way the hair lies; W is how long it is, 1 for a quarter of a yalm. On an eye W is how far above the pupil it lies.</summary>
+    public Short4 N; /// <summary>Which way the hair lies; W is how long it is: its square is 1 for a quarter of a yalm. On an eye W is how far above the pupil it lies.</summary>
     public uint T; /// <summary>Colour as on screen; the last byte is how much it glows.</summary>
     public uint C; /// <summary>Two stuffs, how much of the second, and how open to the sky it is.</summary>
     public uint M; public uint J, W;
@@ -49,14 +49,17 @@ public sealed class KithSkin
         {
             var lo = new Vector3(1e9f); var hi = -lo; foreach (ref var v in l.V.AsSpan()) { lo = Vector3.Min(lo, v.P); hi = Vector3.Max(hi, v.P); } var size = Vector3.Max(hi - lo, new(1e-6f)); w.Write(l.V.Length); w.Write(l.I.Length); foreach (var q in new[] { lo, size }) { w.Write(q.X); w.Write(q.Y); w.Write(q.Z); }
             // Like goes beside like, and only what changes from one corner to the next is written: that is what packs well.
-            int n = l.V.Length; for (int k = 0; k < 3; k++) { var a = new ushort[n]; for (int i = 0; i < n; i++) a[i] = (ushort)MathF.Round((l.V[i].P[k] - lo[k]) / size[k] * 65535); Deltas(w, a); }
-            foreach (var get in new Func<SkinVertex, short>[] { v => v.N.X, v => v.N.Y, v => v.N.Z, v => v.N.W }) { var a = new ushort[n]; for (int i = 0; i < n; i++) a[i] = (ushort)((get(l.V[i]) >> 5) + 1024); Deltas(w, a); }
-            foreach (var get in new Func<SkinVertex, uint>[] { v => v.T, v => v.C, v => v.M, v => v.J, v => v.W }) for (int b = 0; b < 32; b += 8) { byte was = 0; for (int i = 0; i < n; i++) { byte x = (byte)(get(l.V[i]) >> b); w.Write((byte)(x - was)); was = x; } }
+            int n = l.V.Length; for (int k = 0; k < 3; k++) { var a = new ushort[n]; for (int i = 0; i < n; i++) a[i] = (ushort)MathF.Round((l.V[i].P[k] - lo[k]) / size[k] * 16383); Deltas(w, a); }
+            foreach (var get in new Func<SkinVertex, short>[] { v => v.N.X, v => v.N.Y, v => v.N.Z, v => v.N.W }) { var a = new ushort[n]; for (int i = 0; i < n; i++) a[i] = (ushort)((get(l.V[i]) >> 6) + 512); Deltas(w, a); }
+            // Nobody sees the last bits of these.
+            foreach (var get in new Func<SkinVertex, uint>[] { v => v.T & 0xFFFCFCFC, v => v.C & 0xFEFEFEFE, v => v.M & 0xF8FFFFFF, v => v.J, v => Coarse(v.W) }) for (int b = 0; b < 32; b += 8) { byte was = 0; for (int i = 0; i < n; i++) { byte x = (byte)(get(l.V[i]) >> b); w.Write((byte)(x - was)); was = x; } }
             // Corners are numbered in the order they are first used, so most of these are small.
             var d = new ushort[l.I.Length]; int top = 0; for (int i = 0; i < d.Length; i++) { d[i] = (ushort)(top - l.I[i]); if (l.I[i] == top) top++; } for (int b = 0; b < 16; b += 8) foreach (var x in d) w.Write((byte)(x >> b));
         }
         w.Flush(); using var o = new MemoryStream(); o.Write(BitConverter.GetBytes(Magic)); o.Write(BitConverter.GetBytes((int)ms.Length)); using (var z = new BrotliStream(o, CompressionLevel.SmallestSize, true)) { ms.Position = 0; ms.CopyTo(z); } return o.ToArray();
     }
+    /// <summary>Weights in steps of an eighth of a hand, still adding up to 255.</summary>
+    static uint Coarse(uint w) { uint o = 0, sum = 0; for (int i = 8; i < 32; i += 8) { uint q = ((w >> i & 255) + 4) / 9 * 9; q = Math.Min(q, 255 - sum); o |= q << i; sum += q; } return o | 255 - sum; }
     static void Deltas(BinaryWriter w, ushort[] a) { var d = new ushort[a.Length]; ushort was = 0; for (int i = 0; i < a.Length; i++) { short q = (short)(a[i] - was); d[i] = (ushort)(q << 1 ^ q >> 15); was = a[i]; } for (int b = 0; b < 16; b += 8) foreach (var x in d) w.Write((byte)(x >> b)); }
     /// <summary>Reads what Write wrote. A few milliseconds: not for the game's own thread, KithModels sees to that.</summary>
     public static KithMesh Read(byte[] file)
@@ -68,8 +71,8 @@ public sealed class KithSkin
         for (int q = 0; q < levels.Length; q++)
         {
             int n = r.ReadInt32(), ni = r.ReadInt32(); var lo = V3(); var size = V3(); var v = new SkinVertex[n]; int at = (int)ms.Position; ushort[] Und() { var a = new ushort[n]; ushort was = 0; for (int i = 0; i < n; i++) { int x = raw[at + i] | raw[at + n + i] << 8; was = a[i] = (ushort)(was + (short)(x >> 1 ^ -(x & 1))); } at += n * 2; return a; }
-            var px = Und(); var py = Und(); var pz = Und(); var nx = Und(); var ny = Und(); var nz = Und(); var nw = Und(); static short Up(ushort a) => (short)Math.Clamp((a - 1024) * 32, -32767, 32767);
-            for (int i = 0; i < n; i++) { v[i].P = lo + new Vector3(px[i], py[i], pz[i]) / 65535f * size; v[i].N.X = Up(nx[i]); v[i].N.Y = Up(ny[i]); v[i].N.Z = Up(nz[i]); v[i].N.W = Up(nw[i]); }
+            var px = Und(); var py = Und(); var pz = Und(); var nx = Und(); var ny = Und(); var nz = Und(); var nw = Und(); static short Up(ushort a) => (short)Math.Clamp((a - 512) * 64, -32767, 32767);
+            for (int i = 0; i < n; i++) { v[i].P = lo + new Vector3(px[i], py[i], pz[i]) / 16383f * size; v[i].N.X = Up(nx[i]); v[i].N.Y = Up(ny[i]); v[i].N.Z = Up(nz[i]); v[i].N.W = Up(nw[i]); }
             uint[] Four() { var a = new uint[n]; for (int b = 0; b < 32; b += 8) { byte was = 0; for (int i = 0; i < n; i++) { was += raw[at + i]; a[i] |= (uint)was << b; } at += n; } return a; } var t = Four(); var c = Four(); var m = Four(); var j = Four(); var w = Four(); for (int i = 0; i < n; i++) { v[i].T = t[i]; v[i].C = c[i]; v[i].M = m[i]; v[i].J = j[i]; v[i].W = w[i]; }
             var ix = new ushort[ni]; int top = 0; for (int i = 0; i < ni; i++) { ushort d = (ushort)(raw[at + i] | raw[at + ni + i] << 8); ix[i] = (ushort)(top - d); if (d == 0) top++; if (ix[i] >= n) throw new InvalidDataException("A kith's file is damaged"); } ms.Position = at + ni * 2; levels[q] = new SkinLevel { V = v, I = ix };
             foreach (ref var x in v.AsSpan()) for (int b = 0; b < 32; b += 8) if ((x.J >> b & 255) >= np) throw new InvalidDataException("A kith's file is damaged");

@@ -109,7 +109,7 @@ public sealed partial class Sculpt
     static readonly Vector3[] rays = Enumerable.Range(0, 22).Select(i => { float y = 1 - (i + .5f) / 22 * .92f, a = i * 2.39996f, r = MathF.Sqrt(1 - y * y); return new Vector3(MathF.Cos(a) * r, y, MathF.Sin(a) * r); }).ToArray();
     float Open(Vector3 p, Vector3 n)
     {
-        var x = Square(n, Vector3.UnitX); var z = Vector3.Cross(x, n); var o = p + n * volStep * .6f; float sum = 0, all = 0; foreach (var r in rays) { var d = x * r.X + n * r.Y + z * r.Z; float see = 1; for (float t = size * .02f; t < size * .42f; t *= 1.7f) { var q = o + d * t; see = MathF.Min(see, Math.Clamp(Vol(q) / (t * .42f) + .25f, 0, 1)); if (Hover <= 0 && q.Y < floor) { see = MathF.Min(see, .55f); break; } } sum += see * r.Y; all += r.Y; } return Math.Clamp(sum / all * 1.06f, 0, 1);
+        var x = Square(n, Vector3.UnitX); var z = Vector3.Cross(x, n); var o = p + n * volStep * .6f; float sum = 0, all = 0; foreach (var r in rays) { var d = x * r.X + n * r.Y + z * r.Z; float see = 1; for (float t = size * .02f; t < size * .42f; t *= 1.7f) { var q = o + d * t; see = MathF.Min(see, Math.Clamp(Vol(q) / (t * .42f) + .25f, 0, 1)); if (Hover <= 0 && q.Y < floor) { see = MathF.Min(see, .55f); break; } } sum += see * r.Y; all += r.Y; } return .14f + .86f * Math.Clamp(sum / all * 1.06f, 0, 1); /* light creeps in everywhere */
     }
     float floor;
 
@@ -165,7 +165,7 @@ public sealed partial class Sculpt
             {
                 var k = Skins[tag[i]]; float c = CellOf(k); var g = Slope(k, p, c * .6f); float l = g.Length(); var n = l > .02f ? g / l : Vector3.UnitY; if (l > .2f) { float d = Field(k, p) / l; if (MathF.Abs(d) < c * 1.5f) P[i] = p -= n * d; } var z = Finish(Look(k, p, n)); open[i] = Open(p, n);
                 // Edges are worn a little lighter and hollows gather dirt, as on everything that lives outdoors.
-                float e = size * .011f, mean = 0; for (int q = 0; q < 6; q++) { var d = new Vector3(q / 2 == 0 ? e : 0, q / 2 == 1 ? e : 0, q / 2 == 2 ? e : 0) * (q % 2 == 0 ? 1 : -1); mean += Field(k, p + d); } float bulge = (mean / 6 - Field(k, p)) / e; if (z.Stuff != Stuff.Ember) z.C *= 1 + Math.Clamp(bulge * 1.5f - .06f, -.42f, .26f) * Wear; spots[i] = z;
+                float e = size * .011f, mean = 0; for (int q = 0; q < 6; q++) { var d = new Vector3(q / 2 == 0 ? e : 0, q / 2 == 1 ? e : 0, q / 2 == 2 ? e : 0) * (q % 2 == 0 ? 1 : -1); mean += Field(k, p + d); } float bulge = (mean / 6 - Field(k, p)) / e; if (z.Stuff != Stuff.Ember) { z.C *= 1 + Math.Clamp(bulge * 1.5f - .06f, -.42f, .26f) * Wear; z.Gloss += Math.Clamp(bulge * 1.4f - .05f, -.35f, .30f) * Wear; } spots[i] = z;
             }
             else
             {
@@ -179,13 +179,13 @@ public sealed partial class Sculpt
         var made = new Dictionary<(int, int), int>(); var o = new List<SkinVertex>(); var ix = new List<int>(I.Length); Span<int> tri = stackalloc int[3];
         for (int t = 0; t < I.Length; t += 3)
         {
-            var a = spots[I[t]].Stuff; var b = a; for (int q = 1; q < 3; q++) { var s = spots[I[t + q]].Stuff; if (s != a) b = s; } if (b < a) (a, b) = (b, a); bool flat = tag[I[t]] < 0 && Pieces[-1 - tag[I[t]]].Flat; int eye = tag[I[t]] < 0 ? Pieces[-1 - tag[I[t]]].Pupil : -1; var fn = flat ? Vector3.Normalize(Vector3.Cross(P[I[t + 1]] - P[I[t]], P[I[t + 2]] - P[I[t]])) : default; if (float.IsNaN(fn.X)) continue;
+            var a = spots[I[t]].Stuff; var b = a; for (int q = 1; q < 3; q++) { var s = spots[I[t + q]].Stuff; if (s != a) b = s; } if (b < a) (a, b) = (b, a); bool flat = tag[I[t]] < 0 && Pieces[-1 - tag[I[t]]].Flat; int eye = tag[I[t]] < 0 ? Pieces[-1 - tag[I[t]]].Pupil : -1; var fn = flat ? Vector3.Normalize(Vector3.Cross(P[I[t + 1]] - P[I[t]], P[I[t + 2]] - P[I[t]])) : default; if (float.IsNaN(fn.X)) continue; if (!flat && Vector3.Dot(Vector3.Cross(P[I[t + 1]] - P[I[t]], P[I[t + 2]] - P[I[t]]), spots[I[t]].N + spots[I[t + 1]].N + spots[I[t + 2]].N) < 0) (I[t + 1], I[t + 2]) = (I[t + 2], I[t + 1]);
             for (int q = 0; q < 3; q++)
             {
                 int i = I[t + q]; var key = (i, flat ? 1_000_000 + t : (int)a << 8 | (int)b); if (!made.TryGetValue(key, out int at))
                 {
-                    ref var s = ref spots[i]; var n = flat ? Vector3.Dot(fn, s.N) < 0 ? -fn : fn : s.N; at = made[key] = o.Count; uint mix = eye >= 0 ? (uint)(Pieces[-1 - tag[i]].Iris * 255) : s.Stuff == b && a != b ? 255u : 0; float Y(float v) => v;
-                    o.Add(new SkinVertex { P = (P[i] + new Vector3(0, dy, 0)) * scale, N = new Short4(n, eye >= 0 ? s.Gloss : Math.Clamp(s.Gloss, -1, 1)), T = KithSkin.PackS(s.Flow, eye >= 0 ? s.Hair : Y(s.Hair * scale * 4)), C = KithSkin.Pack(new(s.C, s.Glow)), M = (uint)a | (uint)(eye >= 0 ? eye : (int)b) << 8 | mix << 16 | (uint)(open[i] * 255) << 24, J = (uint)s.J0 | (uint)s.J1 << 8 | (uint)s.J2 << 16 | (uint)s.J3 << 24, W = Weights(s.W) });
+                    ref var s = ref spots[i]; var n = flat ? Vector3.Dot(fn, s.N) < 0 ? -fn : fn : s.N; at = made[key] = o.Count; uint mix = eye >= 0 ? (uint)(Pieces[-1 - tag[i]].Iris * 255) : s.Stuff == b && a != b ? 255u : 0;
+                    o.Add(new SkinVertex { P = (P[i] + new Vector3(0, dy, 0)) * scale, N = new Short4(n, eye >= 0 ? s.Gloss : Math.Clamp(s.Gloss, -1, 1)), T = KithSkin.PackS(s.Flow, eye >= 0 ? s.Hair : MathF.Sqrt(MathF.Max(0, s.Hair * scale * 4))), C = KithSkin.Pack(new(s.C, s.Glow)), M = (uint)a | (tag[i] < 0 && eye < 0 ? 128u : 0) /*thin: seen from behind too*/ | (uint)(eye >= 0 ? eye : (int)b) << 8 | mix << 16 | (uint)(open[i] * 255) << 24, J = (uint)s.J0 | (uint)s.J1 << 8 | (uint)s.J2 << 16 | (uint)s.J3 << 24, W = Weights(s.W) });
                 }
                 tri[q] = at;
             }

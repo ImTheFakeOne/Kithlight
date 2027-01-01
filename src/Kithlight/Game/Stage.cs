@@ -11,11 +11,12 @@ public sealed class Actor
     public Vector3 Lean; public Vector3 Top => Pos + Lean + new Vector3(0, (KithModels.Get(Model).Height + KithModels.Get(Model).Hover) * Scale, 0); public Vector3 Mid => Vector3.Lerp(Pos + Lean, Top, .55f);
     public float Radius => KithModels.Get(Model).Height * Scale * .45f; /// <summary>How quickly it fades in and out.</summary>
     public float FadeRate = 6; /// <summary>Distance-true walk cycle, in radians. The renderer's own clock-based cycle jumps whenever the speed changes.</summary>
-    public float Stride; public bool InAir => Air; public bool Turning => MathF.Abs(Spin) > .3f;
+    public float Stride; /// <summary>Where tail and wings are in their own cycles, and the part of a hit that shows: it takes a moment to arrive.</summary>
+    internal float Swish, Flap, Reel; internal bool Begun; public bool InAir => Air; public bool Turning => MathF.Abs(Spin) > .3f;
     // Movement: speed over the ground, turning speed, rising or falling speed
     internal Vector2 Vel; internal float Spin, VY; internal bool Air, Grounded, Turned, Moved; internal int Gait; public float Pace;
     // The stretch of ground being walked: height here, height at the end of it, how much of it is behind us
-    internal float FromY, ToY, Span, Gone; internal Vector2 Along; internal float Edge; internal bool OffPath;
+    internal float FromY, ToY, Span, Gone, Blind; internal Vector2 Along; internal float Edge; internal bool OffPath;
     // What the camera could see of it last time, as a grid of places on its body, and the place to ask about next
     internal int Cells = Stage.AllCells, Next; internal bool Settled; internal double LookedAt = -99; internal Vector3 LookedFrom, LookedPos; internal float[]? CellVis;
     // Words over its head: when somebody last wanted some, whether they may show, and how strongly they do
@@ -23,7 +24,7 @@ public sealed class Actor
     // How the ground leans here (rise for each yalm along x and z), and how far out of the ground it has come
     internal Vector2 Slope, SlopeTo; internal double NextSlope; internal float Grow = 1;
     // Its last pose for the real renderer, and how it sorts
-    internal Matrix4x4[] Posed = []; internal Vector3 PosedAt; internal int PosedOn = -9; internal KithMesh? PosedMesh; internal float Far, Key, Shown;
+    internal Matrix4x4[] Posed = []; internal int PosedOn = -9; internal KithMesh? PosedMesh; internal float Far, Key, Shown;
     /// <summary>Turns towards a point the way a body does: easing in, easing out, never snapping.</summary>
     public void Face(Vector3 p, float dt, float rate = 7) { var d = p - Pos; if (d.X * d.X + d.Z * d.Z < .01f) return; Turn(MathF.Atan2(d.X, d.Z), dt, rate); }
     public void Turn(float to, float dt, float rate = 7) { if (dt <= 0) return; Turned = true; float want = Math.Clamp(Wrap(to - Yaw) * rate, -rate * 1.3f, rate * 1.3f); Spin += (want - Spin) * MathF.Min(1, dt * rate * 4); Yaw = Wrap(Yaw + Math.Clamp(Spin * dt, -MathF.PI, MathF.PI)); }
@@ -101,18 +102,19 @@ public sealed partial class Stage(IGameHost host)
 
     // --- Walking ---
     /// <summary>Walks an actor towards a spot: gathers pace, turns into it, goes around others and eases to a stop. Without `bold` it refuses drops, cliffs and holes, and returns false on meeting one. `hint` is a height known to be right for the way ahead, `low` the lowest the path goes soon after.</summary>
-    public bool Move(Actor a, Vector3 to, float speed, float dt, bool bold = true, float? hint = null, float low = float.MaxValue)
+    /// <remarks>Without `look` there are no rays to spare this frame. It goes on all the same: over the stretch it knows, and a little beyond it as the land lay so far.</remarks>
+    public bool Move(Actor a, Vector3 to, float speed, float dt, bool bold = true, float? hint = null, float low = float.MaxValue, bool look = true)
     {
         if (dt <= 0) return true; a.Moved = true; if (!a.Grounded) Land(a); var want = Flat(to) - Flat(a.Pos); float len = want.Length(), accel = 7 + speed * 3, v = len < .07f || speed <= 0 ? 0 : MathF.Min(speed, MathF.Sqrt(accel * 1.2f * len)); var dir = len > .001f ? want / len : default;
         if (v > 0) { dir = Around(a, dir, len); if (dir == default) v = 0; else if (len > .15f) { float off = MathF.Abs(Actor.Wrap(MathF.Atan2(dir.X, dir.Y) - a.Yaw)); a.Turn(MathF.Atan2(dir.X, dir.Y), dt, 9); v *= Math.Clamp(1.25f - off * .62f, .08f, 1); } }
         var dv = dir * v - a.Vel; float most = (v <= 0 ? 14 + a.Vel.Length() * 2 : accel) * dt; a.Vel += dv.Length() > most ? dv / dv.Length() * most : dv; float now = a.Vel.Length(); if (now < .02f) { a.Vel = default; now = 0; } if (v > 0 && now * dt > len) { a.Vel *= len / (now * dt); now = len / dt; }
-        bool ok = true; if (now > 0) { ok = Step(a, a.Vel * dt, now, bold, hint, low); if (!ok) { a.Vel = default; now = 0; } } else Recheck(a);
+        /* pushed well off the way that was looked at */ bool aside = !bold && len > .3f && Vector2.Dot(a.Vel, want) < .9f * now * len; bool ok = true; if (now > 0) { ok = Step(a, a.Vel * dt, now, bold, hint, low, look, aside); if (!ok) { a.Vel = default; now = 0; } } else if (look) Recheck(a);
         a.Speed += (now - a.Speed) * MathF.Min(1, dt * 16); if (a.Speed < .02f) a.Speed = 0; Rise(a, dt); return ok;
     }
     /// <summary>Standing still: finishes the last step and keeps feet on the floor.</summary>
-    public void Settle(Actor a, float dt) => Move(a, a.Pos, 0, dt);
+    public void Settle(Actor a, float dt, bool look = true) => Move(a, a.Pos, 0, dt, look: look);
     /// <summary>Puts an actor somewhere outright.</summary>
-    public void Warp(Actor a, Vector3 p) { a.Pos = p; a.GroundY = p.Y; a.Grounded = true; a.NextGround = 0; a.Vel = default; a.Spin = a.VY = a.Speed = a.Span = a.Gone = 0; a.Air = false; a.LookedAt = -99; a.NextSlope = 0; a.Slope = a.SlopeTo = default; a.PosedOn = -9; }
+    public void Warp(Actor a, Vector3 p) { a.Pos = p; a.GroundY = p.Y; a.Grounded = true; a.NextGround = 0; a.Vel = default; a.Spin = a.VY = a.Speed = a.Span = a.Gone = a.Blind = 0; a.Air = false; a.LookedAt = -99; a.NextSlope = 0; a.Slope = a.SlopeTo = default; a.PosedOn = -9; }
     void Land(Actor a) { if (!Floor(a.Pos.X, a.Pos.Z, a.Pos.Y, out a.GroundY)) a.GroundY = a.Pos.Y; a.Pos.Y = a.GroundY; a.Grounded = true; a.NextGround = Time + 5 + a.Seed % 3; }
     // Ground that is stood on hardly ever changes; look again now and then in case the zone was still loading.
     void Recheck(Actor a) { if (a.Span > 0) { a.Span = 0; a.NextSlope = Time + .1; } if (Time >= a.NextSlope && !a.Air) Lean(a); if (Time < a.NextGround || a.Air) return; a.NextGround = Time + 7 + a.Seed % 3; if (Floor(a.Pos.X, a.Pos.Z, a.GroundY, out var y)) a.GroundY = y; }
@@ -123,13 +125,14 @@ public sealed partial class Stage(IGameHost host)
         a.SlopeTo = new(Floor(a.Pos.X + r, a.Pos.Z, a.GroundY, out var x, 2) && MathF.Abs(x - a.GroundY) < r * 1.1f ? (x - a.GroundY) / r : 0, Floor(a.Pos.X, a.Pos.Z + r, a.GroundY, out var z, 2) && MathF.Abs(z - a.GroundY) < r * 1.1f ? (z - a.GroundY) / r : 0);
     }
     /// <summary>Feels for the floor a stride ahead and glides along the line between, instead of asking about every spot.</summary>
-    bool Step(Actor a, Vector2 step, float speed, bool bold, float? hint, float low)
+    bool Step(Actor a, Vector2 step, float speed, bool bold, float? hint, float low, bool look, bool aside)
     {
         float go = step.Length(); var dir = step / go;
         if (a.Span <= 0 || a.Gone + go > a.Span || Vector2.Dot(dir, a.Along) < .85f)
         {
+            if (!look && a.Blind < .8f) { a.Blind += go; a.Span = 0; a.Pos.X += step.X; a.Pos.Z += step.Y; a.GroundY += Vector2.Dot(a.SlopeTo, step); return true; } a.Blind = 0;
             float span = Math.Clamp(.6f + speed * .09f, .6f, 1.5f) * (1 + Math.Clamp((Vector2.Distance(Flat(a.Pos), Flat(view.CameraPos)) - 14) / 30, 0, 1)), x = a.Pos.X + dir.X * span, z = a.Pos.Z + dir.Y * span, near = a.GroundY; if (hint is { } h0) near = Math.Clamp(near, h0 - 1.6f, h0 + .4f);
-            bool found = Floor(x, z, near, out var y); if (hint is { } h && (!found || y < MathF.Min(h, low) - 1.7f)) { y = h; found = true; a.OffPath = true; } float dy = y - a.GroundY, most = span * 1.05f + .3f; bool sheer = !found || MathF.Abs(dy) > most; if (sheer && !bold) { a.Span = 0; return false; }
+            bool found = Floor(x, z, near, out var y); if (hint is { } h && (!found || y < MathF.Min(h, low) - 1.7f)) { y = h; found = true; a.OffPath = true; } float dy = y - a.GroundY, most = span * 1.05f + .3f; bool sheer = !found || MathF.Abs(dy) > most; if (sheer && !bold || aside && !Clear(a.Pos + new Vector3(0, .65f, 0), new Vector3(x + dir.X * (a.Radius + .35f), y + .65f, z + dir.Y * (a.Radius + .35f)))) { a.Span = 0; return false; }
             a.FromY = a.GroundY; a.ToY = found ? y : a.GroundY; a.Span = span; a.Gone = 0; a.Along = dir; a.Edge = !sheer ? 0 : Floor(a.Pos.X + dir.X * span * .5f, a.Pos.Z + dir.Y * span * .5f, a.GroundY, out var half) && MathF.Abs(half - a.GroundY) < .6f ? .8f : .3f; a.NextGround = Time + 1.5;
             // The way it walks is known now; across it, whatever was known before still counts for something
             var across = new Vector2(-dir.Y, dir.X); a.SlopeTo = sheer || !found ? default : dir * ((a.ToY - a.FromY) / span) + across * (Vector2.Dot(a.SlopeTo, across) * .6f);
@@ -138,7 +141,7 @@ public sealed partial class Stage(IGameHost host)
     }
     static void Rise(Actor a, float dt)
     {
-        float d = a.GroundY - a.Pos.Y; if (!a.Air) { if (d > .5f) { a.Air = true; a.VY = MathF.Sqrt(44 * (d + .3f)); } else if (d < -.5f) { a.Air = true; a.VY = 1.5f; } else { a.Pos.Y += Math.Clamp(d, -12 * dt, 12 * dt); return; } }
+        float d = a.GroundY - a.Pos.Y; if (!a.Air) { if (d > .5f) { a.Air = true; a.VY = MathF.Sqrt(44 * (d + .3f)); } else if (d < -.5f) { a.Air = true; a.VY = 1.5f; } else { /* fast enough for the steepest ground it walks on, slow enough that a stair is climbed and not jumped */ float most = (2.5f + 2.2f * a.Vel.Length()) * dt; a.Pos.Y += Math.Clamp(d, -most, most); return; } }
         a.VY = MathF.Max(-30, a.VY - 22 * dt); a.Pos.Y += a.VY * dt; if (a.VY <= 0 && a.Pos.Y <= a.GroundY) { a.Pos.Y = a.GroundY; a.VY = 0; a.Air = false; }
     }
     /// <summary>Drops an actor onto the ground at a spot, taking the floor nearest a known height.</summary>
@@ -262,7 +265,7 @@ public sealed partial class Stage(IGameHost host)
     /// <summary>The zone's light, for the old painter.</summary>
     RenderStyle Light() { var l = host.Light; return new RenderStyle { LightDir = l.SunDir, LightColor = l.SunColour, Ambient = l.Ambient, Alpha = 1 }; }
     static float Ease(float t) => t * t * (3 - 2 * t);
-    KithPose Pose(Actor a) => new() { Time = (float)(Time % 3600), WalkSpeed = a.Pace, Stride = a.Stride + .001f, Attack = a.Attack < 0 ? 0 : a.Attack, Hurt = a.Hurt, Faint = Ease(a.Faint), Seed = a.Seed };
+    KithPose Pose(Actor a) => new() { Time = (float)(Time % 3600), WalkSpeed = a.Pace, Stride = a.Stride + .001f, Swish = a.Swish + .001f, Flap = a.Flap + .001f, Attack = a.Attack < 0 ? 0 : a.Attack, Hurt = a.Reel, Faint = Ease(a.Faint), Seed = a.Seed };
 
     /// <summary>The list as it is, or a copy of anything else, so that nothing is allocated in play.</summary>
     List<Actor> Listed(IEnumerable<Actor> l) { if (l is List<Actor> done) return done; guests.Clear(); guests.AddRange(l); return guests; } readonly List<Actor> guests = new();
@@ -275,6 +278,7 @@ public sealed partial class Stage(IGameHost host)
             if (!a.Moved && (a.Vel != default || a.Air)) Settle(a, dt); a.Moved = false; // changed its mind this frame: still finish the step
             // Turning on the spot takes little steps too. Three gaits, with some slack between them, keep the legs from flickering.
             if (!a.Turned) a.Spin = 0; a.Turned = false; float pace = a.Air ? 0 : MathF.Max(a.Speed, MathF.Min(1.2f, MathF.Abs(a.Spin) * .35f)); a.Gait = pace > 2.7f || a.Gait == 2 && pace > 2.1f ? 2 : pace > .4f || a.Gait > 0 && pace > .2f ? 1 : 0; a.Pace += (pace - a.Pace) * MathF.Min(1, dt * 12); a.Stride = (a.Stride + pace * dt * 2.6f / MathF.Sqrt(MathF.Max(.35f, a.Radius * 2.2f))) % (MathF.Tau * 100);
+            if (!a.Begun) { a.Begun = true; a.Swish = a.Seed * 16; a.Flap = a.Seed * 22; } float walk = Math.Clamp(a.Pace / 4, 0, 1), lunge = a.Attack > 0 ? MathF.Sin(a.Attack * MathF.PI) : 0; a.Swish = (a.Swish + KithRenderer.SwishRate(walk) * dt) % MathF.Tau; a.Flap = (a.Flap + KithRenderer.FlapRate(walk, lunge) * dt) % MathF.Tau; a.Reel = MathF.Min(a.Hurt, a.Reel + dt * 18);
             a.Sight += (a.SightTarget - a.Sight) * MathF.Min(1, dt * 9); a.Fade += ((a.Hidden ? 0 : 1) - a.Fade) * MathF.Min(1, dt * a.FadeRate);
             a.Worth = a.LookedAt >= 0 && (a.SightTarget >= .5f || a.Worth && a.SightTarget > 0); a.Word += ((a.Worth ? 1 : 0) - a.Word) * MathF.Min(1, dt * 9); a.Slope += ((a.Air ? default : a.SlopeTo) - a.Slope) * MathF.Min(1, dt * 7);
             if (a.Fade < .04f && !a.Fainting) a.Grow = 0; else if (a.Grow < 1) { if (a.Grow == 0 && !a.Hidden) Sprout(a); a.Grow = MathF.Min(1, a.Grow + dt * 2.4f); }
@@ -322,7 +326,7 @@ public sealed partial class Stage(IGameHost host)
     public int Inked { get; private set; } const int MostPainted = 16;
     public void Draw(IEnumerable<Actor> everyone)
     {
-        var actors = Listed(everyone); var v = view = host.View; order.Clear(); foreach (var a in actors) if (a.Alpha * a.Fade > .02f) { a.Far = Vector3.Distance(a.Pos, v.CameraPos); if (a.Far >= Farthest) continue; a.Shown = a.Alpha * a.Fade * Math.Clamp((Farthest - a.Far) / 14, 0, 1); order.Add(a); }
+        var actors = Listed(everyone); var v = view = host.View; order.Clear(); foreach (var a in actors) if (a.Alpha * a.Fade > .02f) { a.Far = Vector3.Distance(a.Pos, v.CameraPos); if (a.Far >= Farthest) continue; a.Shown = a.Alpha * a.Fade * Math.Clamp((Farthest - a.Far) / 20, 0, 1); order.Add(a); }
         Inked = 0; if (host.World is { Working: true } layer) { Fill(layer, v); return; }
         // The old way: painted over the finished picture, furthest first, with whatever scenery hides left out by guesswork.
         var dl = ImGui.GetBackgroundDrawList(); int before = dl.VtxBuffer.Size; dl.PushTextureID(ImGui.GetFontTexIdWhitePixel()); var style = Light(); var bodies = host.Bodies; foreach (var a in order) a.Key = a.Far; order.Sort(byKey);
