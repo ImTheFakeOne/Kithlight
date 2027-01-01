@@ -21,7 +21,7 @@ public sealed class MeadowMap(IGameFiles files, int most = MeadowMap.Most) : IMe
     }
     /// <summary>All that belongs to one stay in a zone. A change of zone puts a new one in its place, and whatever the worker still does for the old one falls away with it.</summary>
     sealed class Stay(uint territory) { public readonly uint Territory = territory; public readonly Pile<MeadowTile> Tiles = new(); public readonly Pile<MeadowBroad> Broads = new(); public volatile bool Gone, Opened, All; public volatile MeadowLand? Land; /* the worker's own: wide squares still to be made */ public readonly HashSet<(int X, int Z)> Rest = new(); public bool Listed; }
-    readonly AutoResetEvent ring = new(false); volatile Stay stay = new(0); Thread? worker; volatile bool over; long clock, sumX, sumZ; int asks; volatile string? trouble; readonly MeadowDesk desk = new();
+    readonly AutoResetEvent ring = new(false); volatile Stay stay = new(0); volatile Thread? worker; volatile bool over; long clock, sumX, sumZ; int asks; volatile string? trouble; readonly MeadowDesk desk = new();
     /// <summary>Where the player is, if somebody says so. Otherwise it is taken to be the middle of what is asked for.</summary>
     public Vector3? Near { get => near; set { near = value; } } Vector3? near; (int X, int Z) middle;
     /// <summary>The last thing that went wrong, for the log. A zone without ground is not trouble.</summary>
@@ -35,7 +35,7 @@ public sealed class MeadowMap(IGameFiles files, int most = MeadowMap.Most) : IMe
     public uint Territory { get => stay.Territory; set { var was = stay; if (was.Territory == value) return; stay = new(value); was.Gone = true; if (value != 0) Wake(); } }
     public MeadowTile? Tile(int x, int z)
     {
-        var s = stay; if (s.Territory == 0 || over) return null; long now = ++clock; sumX += x; sumZ += z; if (++asks >= 64) { middle = ((int)(sumX / asks * 32 + 16), (int)(sumZ / asks * 32 + 16)); sumX = sumZ = 0; asks = 0; }
+        var s = stay; if (s.Territory == 0 || over) return null; long now = ++clock; sumX += x; sumZ += z; int n = ++asks; if (n >= 64) { middle = ((int)(sumX / n * 32 + 16), (int)(sumZ / n * 32 + 16)); sumX = sumZ = 0; asks = 0; } /* FFXIV's drawing thread and its main thread may both be here: a count that somebody else has just set back must not be divided by */
         Here(); return Ask(s, s.Tiles, x, z, now, false);
     }
     public MeadowBroad? Broad(int x, int z) { var s = stay; if (s.Territory == 0 || over) return null; Here(); s.All = true; return Ask(s, s.Broads, x, z, ++clock, true); }
@@ -48,7 +48,7 @@ public sealed class MeadowMap(IGameFiles files, int most = MeadowMap.Most) : IMe
     public bool Coming(int x, int z) { var s = stay; if (s.Territory == 0 || over) return false; if (s.Tiles.Made.TryGetValue((x, z), out var k)) return k.Square is not null; return !s.Opened || s.Land is { } l && l.Has(x, z); }
     public bool BroadComing(int x, int z) { var s = stay; if (s.Territory == 0 || over) return false; if (s.Broads.Made.TryGetValue((x, z), out var k)) return k.Square is not null; return !s.Opened || s.Land is { } l && l.HasBroad(x, z); }
     public bool? Known { get { var s = stay; return s.Territory == 0 || over ? false : !s.Opened ? null : s.Land is not null; } }
-    void Wake() { if (over) return; if (worker is null) { worker = new(Work) { IsBackground = true, Name = "Kithlight meadow", Priority = ThreadPriority.BelowNormal }; worker.Start(); } ring.Set(); }
+    void Wake() { if (over) return; if (worker is null) lock (ring) if (worker is null && !over) { var w = new Thread(Work) { IsBackground = true, Name = "Kithlight meadow", Priority = ThreadPriority.BelowNormal }; w.Start(); worker = w; } ring.Set(); /* only ever one worker: the desk belongs to it */ }
 
     void Work()
     {
@@ -93,5 +93,5 @@ public sealed class MeadowMap(IGameFiles files, int most = MeadowMap.Most) : IMe
         foreach (var (k, _) in s.Broads.Wanted) { if (land.HasBroad(k.X, k.Z) && !s.Broads.Made.ContainsKey(k)) s.Rest.Add(k); s.Broads.Wanted.TryRemove(k, out _); }
         best = default; float order = float.MaxValue; foreach (var k in s.Rest) { float d = Order(k, MeadowBroad.Size, mx, mz); if (d > order) continue; d += 30 * land.Missing(k.X, k.Z); if (d < order || d == order && k.CompareTo(best) < 0) (order, best) = (d, k); } least = Away(best, MeadowBroad.Size, mx, mz); return s.Rest.Count > 0;
     }
-    public void Dispose() { if (over) return; over = true; stay.Gone = true; ring.Set(); if (worker?.Join(3000) ?? true) (files as IDisposable)?.Dispose(); }
+    public void Dispose() { lock (ring) { if (over) return; over = true; } stay.Gone = true; ring.Set(); if (worker?.Join(3000) ?? true) (files as IDisposable)?.Dispose(); }
 }
