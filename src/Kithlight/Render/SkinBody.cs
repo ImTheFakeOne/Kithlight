@@ -44,7 +44,7 @@ static partial class SkinShaders
     #endif
         float seen = Seen(i.Pos.xy, i.P.w); if (seen <= 0) discard;
         x.V = -normalize(i.P.xyz); x.N = normalize(i.N); if (!front) { x.N = -x.N; x.Nr = -x.Nr; } x.T = normalize(i.T - x.N * dot(i.T, x.N) + 1e-6); x.C = i.C.rgb; x.Glow = i.C.a; x.Open = i.X.y; x.Gloss = x.A == 18u ? 0 : i.X.z; x.Ex = i.X.z; x.Ey = i.X.w; x.Foot = foot; x.Time = k.Time; x.Dim = k.Dim; x.High = i.R.y * k.InvH; x.Small = k.InvH;
-        if (x.Layer >= 0) x.Open *= .50 + .50 * x.Layer; else if (k.Fur > 0 && x.Hair > .004 && (x.A == 3u || x.A == 4u || x.B == 3u || x.B == 4u)) x.Open *= lerp(1, .5, k.Fur);
+        if (x.Layer >= 0) x.Open *= .50 + .50 * x.Layer; else if (k.Fur > 0 && x.A != 18u && x.Hair > .004 && (x.A == 3u || x.A == 4u || x.B == 3u || x.B == 4u)) x.Open *= lerp(1, .5, k.Fur);
         x.Lit = 1; [branch] if (k.Tile >= 0) x.Lit = Shaded(i.P.xyz + x.N * (k.Ball.w * .022), k.Tile, k.Ball, 1.6, k.Ball.w * .012);
         if (k.Prismatic > 0) x.C = Shift(x.C); if (k.Elder > 0) x.C = lerp(x.C, float3(1.05, .86, .48) * (dot(x.C, float3(.3, .59, .11)) * .8 + .22), .38);
         // A zone darkens more at night than the light we are told of has it, and Amb already says so; what glows is not dimmed.
