@@ -27,7 +27,7 @@ static class InBattle
             // Wings and tails on the ground: the free space between the two, along or across the field
             var f = b.Field.Axis; var o = y.P - x.P; float along = o.X * f.X + o.Z * f.Z, side = MathF.Abs(o.X * f.Z - o.Z * f.X); if (x.I < y.I) { Body p1 = Body.Of(x.A.Model), p2 = Body.Of(y.A.Model); float Ahead(Body w, int i, bool plus) => i < 2 == plus ? w.Front : w.Back; float gap = MathF.Max(side - p1.Side - p2.Side, along > 0 ? along - Ahead(p1, x.I, true) - Ahead(p2, y.I, false) : -along - Ahead(p1, x.I, false) - Ahead(p2, y.I, true)); if (gap < t.Apart) { t.Apart = gap; t.Where = $"{GameData.GetSpecies(x.A.Model).Name} and {GameData.GetSpecies(y.A.Model).Name}"; } }
 
-            int hid = 0; float[] zx = depth[x.I], zy = depth[y.I]; for (int i = 0; i < zx.Length; i++) if (zx[i] > 0 && zy[i] > zx[i]) hid++; double share = hid / (double)Math.Max(1, x.N); if (share > 1 / 3d) t.Over++; if (share > t.Worst) { t.Worst = share; t.Who = $"{GameData.GetSpecies(x.A.Model).Name} {(x.I < 2 ? "of yours" : "of theirs")} behind {GameData.GetSpecies(y.A.Model).Name} {(y.I < 2 ? "of yours" : "of theirs")}"; }
+            int hid = 0; float[] zx = depth[x.I], zy = depth[y.I]; for (int i = 0; i < zx.Length; i++) if (zx[i] > 0 && zy[i] > zx[i]) hid++; double share = hid / (double)Math.Max(1, x.N); if (share > 1 / 3d) { t.Over++; if (Environment.GetEnvironmentVariable("HID") is not null) Console.WriteLine($"  {share * 100:0}% of {GameData.GetSpecies(x.A.Model).Name} ({x.I}) {Body.Of(x.A.Model)} {x.P:0.0} behind {GameData.GetSpecies(y.A.Model).Name} ({y.I}) {Body.Of(y.A.Model)} {y.P:0.0}, trouble {b.Field.Trouble:0.00}, you {h.PlayerPos:0.0} cam {v.CameraPos:0.0}"); } if (share > t.Worst) { t.Worst = share; t.Who = $"{GameData.GetSpecies(x.A.Model).Name} {(x.I < 2 ? "of yours" : "of theirs")} behind {GameData.GetSpecies(y.A.Model).Name} {(y.I < 2 ? "of yours" : "of theirs")}"; }
         }
         g.Battle = null;
     }
@@ -41,6 +41,22 @@ static class InBattle
         {
             h.CamDist = dist; h.CamPitch = pitch; var t = new Tally(); for (int i = 1; i <= all; i++) for (int j = 1; j <= all; j++) { if ((i * 3 + j) % 4 == 0) Meet(g, h, [i], [j], t, turn); if ((i * 5 + j) % 8 == 0) Meet(g, h, [i, 1 + (i * 5 + j) % all], [j, 1 + (j * 11 + i) % all], t, turn); }
             Check($"camera {name}", t.Over <= t.Battles / 50 && t.Off <= t.Battles / 50, $"{t.Battles} battles, the most covered is {t.Worst * 100:0}% ({t.Who}), {t.Over} over a third, {t.Off} off the screen, {t.Rays / (double)t.Battles:0} rays each"); } h.CamDist = 7.5f; h.CamPitch = .3f;
+        // An Elder fits on the screen, antlers and all, whoever of yours stands before it
+        string tops = ""; float least = 1; foreach (var e in Zones.Elders) foreach (int mine in new[] { 1, 9, 17 })
+        {
+            Meet(g, h, [mine], [e.Species], new Tally(), 0, true); if (g.Battle is not { } b) continue; var tall = Body.Of(e.Species, Actor.Grand(e.Species)); var f = g.Stage.Arrange(h.PlayerPos, b.Field.Axis, [[Body.Of(mine).High * .45f], [tall.High * .45f]], null, []); g.Stage.Fit(f, [Body.Of(mine)], [tall]); g.Stage.Project(f.Place[1][0] + new Vector3(0, tall.High, 0), out var top); float y = top.Y / h.Size.Y; least = MathF.Min(least, y); if (mine == 1) tops += $" {GameData.GetSpecies(e.Species).Name} {tall.High:0.0} yalms at {y:0.00}"; g.Battle = null;
+        }
+        Check("an Elder's crown stays on the screen", least > .08f, $"highest at {least:0.00} of the screen from its top;{tops}");
+        // A blow is felt when it lands: the one struck flinches as the one who strikes is at the end of the strike
+        {
+            float worst = 0; int blows = 0; string by = ""; foreach (int mine in new[] { 2, 8, 12, 15, 21, 30, 44, 47 }) foreach (float dt in new[] { 1 / 30f, 1 / 60f, 1 / 144f })
+            {
+                h.World = new SoftLayer(); Meet(g, h, [mine], [26], new Tally(), 0, true); var b = g.Battle!; void Step() { ImGui.NewFrame(); g.Update(dt); g.Draw(); ImGui.Render(); } for (int i = 0; i < 20 / dt && g.Battle is not { Choosing: true }; i++) Step();
+                int pick = g.Save.Team[0].Moves.ToList().FindIndex(x => GameData.GetMove(x) is { Kind: MoveKind.Physical, Aim: Aim.Foe }); if (pick < 0 || !b.Choosing) { g.Battle = null; continue; }
+                g.Choose(pick); float had = 0; bool mineGoes = false; for (int i = 0; i < 12 / dt && g.Battle is { Choosing: false }; i++) { var me = b.At(0, 0).A; var foe = b.At(1, 0).A; float attack = me.Attack; if (attack >= 0) mineGoes = true; Step(); if (foe.Hurt > had + .3f && mineGoes) { float now = me.Attack, off = now < 0 ? 1 : now < Joints.Lands ? (Joints.Lands - now) / 2 : (now - Joints.Lands) / 1.9f; blows++; if (off / dt > worst) { worst = off / dt; by = $"{GameData.GetSpecies(mine).Name} at {1 / dt:0}"; } break; } had = foe.Hurt; } g.Battle = null;
+            }
+            h.World = null; Check("a blow is felt when it lands", blows > 8 && worst < 2, $"{blows} blows, at most {worst:0.0} frames off ({by})");
+        }
         // To look at: wide ones on both sides, and one ray before something small, when it is time to choose
         void Picture(string name, int[] own, int[] foes) { h.World = new SoftLayer(); Meet(g, h, own, foes, new Tally(), 0, true); for (int i = 0; i < 600 && g.Battle is not { Choosing: true }; i++) Step(); for (int i = 0; i < 40; i++) Step(); void Step() { ImGui.NewFrame(); g.Update(1 / 60f); h.Down.Clear(); g.Draw(); ImGui.Render(); } var w = new SoftWorld(h, 1920, 1080); w.Draw(((SoftLayer)h.World).Last!); ink(w.R, ImGui.GetDrawData()); w.R.Save(Path.Combine(dir, name)); g.Battle = null; h.World = null; }
         for (int i = 0; i < 300; i++) { ImGui.NewFrame(); g.Update(1 / 60f); g.Draw(); ImGui.Render(); } Picture("battle_wide.png", [6, 5], [6, 50]); Picture("battle_ray.png", [4], [10]); Picture("battle_ray_big.png", [6], [4]); Console.WriteLine($"  took {sw.Elapsed.TotalSeconds:0.0} s"); g.Dispose(); FakeHost.Course = false; return fail;

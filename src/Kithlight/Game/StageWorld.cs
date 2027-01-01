@@ -10,7 +10,14 @@ public readonly record struct Body(float Side, float Front, float Back, float Lo
     /// <summary>Measured once from the model at rest, and kept.</summary>
     public static Body Of(KithMesh m)
     {
-        if (known.TryGetValue(m, out var b)) return b; KithRenderer.Pose(m, default, Matrix4x4.Identity, rest); Vector3 lo = new(9999), hi = new(-9999); var wide = new float[m.V.Length]; int n = 0; foreach (ref readonly var v in m.V.AsSpan()) { var p = Vector3.Transform(v.P, rest[v.Part]); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); wide[n++] = MathF.Abs(p.X); } /* the last tips of antlers and feelers hide nobody */ Array.Sort(wide); return known[m] = new(m.Skin is null ? MathF.Max(-lo.X, hi.X) : wide[(int)(n * .97f)], hi.Z, -lo.Z, lo.Y, hi.Y);
+        if (known.TryGetValue(m, out var b)) return b; var all = new Body(0, -9999, -9999, 9999, -9999); var wide = new float[m.V.Length];
+        // Whoever stays in the air beats their wings all the while: then it is the widest of a whole beat that counts
+        int looks = m.Skin is not null && m.Hover > 0 ? 8 : 1; for (int k = 0; k < looks; k++)
+        {
+            KithRenderer.Pose(m, new KithPose { Seed = k * .61f }, Matrix4x4.Identity, rest); Vector3 lo = new(9999), hi = new(-9999); int n = 0; foreach (ref readonly var v in m.V.AsSpan()) { var p = Vector3.Transform(v.P, rest[v.Part]); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); wide[n++] = MathF.Abs(p.X); }
+            /* the last tips of antlers and feelers hide nobody */ Array.Sort(wide); all = new(MathF.Max(all.Side, m.Skin is null ? MathF.Max(-lo.X, hi.X) : wide[(int)(n * .97f)]), MathF.Max(all.Front, hi.Z), MathF.Max(all.Back, -lo.Z), MathF.Min(all.Low, lo.Y), MathF.Max(all.High, hi.Y));
+        }
+        return known[m] = all;
     }
     public static Body Of(int model, float scale = 1) { var b = Of(KithModels.Get(model)); return new(b.Side * scale, b.Front * scale, b.Back * scale, b.Low * scale, b.High * scale); }
 }
@@ -100,7 +107,7 @@ public sealed partial class Stage
         // Everybody is posed in every frame, near or far. Only those nowhere near the picture are left out, and they cost nothing.
         var at = a.Pos + a.Lean; float tall = m.Height * a.Scale; if (a.Far > 12 && Outside(at + new Vector3(0, tall * .5f, 0), tall * 1.6f + 2)) return; if (a.Posed.Length < n) a.Posed = new Matrix4x4[n]; a.PosedMesh = m; a.PosedOn = drawn; KithRenderer.Pose(m, Pose(a), Standing(a, m), a.Posed);
         a.Posed.AsSpan(0, n).CopyTo(f.Rent(n, out int first));
-        f.Kith.Add(new KithDraw { Mesh = m, PartsAt = first, Centre = Vector3.Transform(new Vector3(0, m.Height * .5f + m.Hover, 0), a.Posed[0]), Radius = tall * 1.1f, Alpha = a.Shown, Flash = a.Flash, FlashColor = a.FlashColor, Dim = a.Dim, Time = (float)(Time % 3600), Seed = a.Seed, Prismatic = a.Prismatic, Elder = a.Elder });
+        f.Kith.Add(new KithDraw { Mesh = m, PartsAt = first, Centre = Vector3.Transform(new Vector3(0, m.Tall - m.Height * .5f, 0), a.Posed[0]), Radius = tall * 1.1f, Alpha = a.Shown, Flash = a.Flash, FlashColor = a.FlashColor, Dim = a.Dim, Time = (float)(Time % 3600), Seed = a.Seed, Prismatic = a.Prismatic, Elder = a.Elder });
         float high = MathF.Max(0, at.Y - a.GroundY), dark = a.Shown * .46f * Math.Clamp(1 - high / 9, 0, 1) * Math.Clamp((125 - a.Far) / 30, 0, 1), wide = tall * .5f * (1 - a.Faint * .25f) * Grown(a) * (1 + high * .08f); if (dark > .01f) f.Shadows.Add(new ShadowDraw { Centre = new(at.X, a.GroundY, at.Z), Radius = wide, Height = wide * .9f + .25f, Alpha = dark });
     }
     /// <summary>Light that belongs on somebody's near side is moved out of their body, straight towards the camera and shrunk to match, so it looks the same size and is not swallowed.</summary>

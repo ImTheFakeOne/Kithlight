@@ -294,7 +294,7 @@ public static class Joints
                 case Anim.Fin: l = Y((.20f * S(o.Wave * 2 - a.Phase) + .08f * S(o.Breath - a.Phase) - o.Bend.X * .5f) * w) * X(.10f * S(o.Wave - a.Phase) * w); break;
                 default: { var was = KithRenderer.Old(a, p, t, walk, h, forth, out var shift); l = was; var b = Child(up, a.Pivot, l); b.T += Vector3.Transform(shift, up.Q); bones[i] = b; continue; }
             }
-            float held = a.Anim == Anim.Arm ? MathF.Max(down, meal) : a.Anim == Anim.Link && of > 3 && k == of - 1 ? /* the very tip just follows */ 0 : down; if (held > 0 && r.Ends[i] is { } ends)
+            float held = a.Anim == Anim.Arm ? MathF.Max(down, meal) : a.Anim == Anim.Link && of > 3 && k == of - 1 ? /* the very tip just follows */ 0 : a.Anim == Anim.Link && m.Hover > 0 ? /* nor does a tail trail on the ground under somebody who glides */ 1 : down; if (held > 0 && r.Ends[i] is { } ends)
             {   // Straight down is no way to lie: a tail goes on the way it came, an arm goes ahead, or to its side when it has fallen
                 var aside = Vector3.Transform(-Vector3.UnitZ, up.Q) * 1.2f; l = Above(up, a.Pivot, l, ends, (a.Anim == Anim.Link ? .03f : .01f) * h, held, a.Anim == Anim.Link ? new(aside.X, aside.Z) : new(.5f * sd * limp, a.Anim == Anim.Arm ? .3f : -.2f));
             }

@@ -8,7 +8,9 @@ public sealed class Actor
     /// <summary>For lanterns: leaning to one side in radians, height against its natural height, and how low its light burns (1 nearly out, below 0 brighter).</summary>
     public float Tilt, Stretch = 1, Dim;
     public readonly MeshFrame Frame = new(); public float Sight = 1, SightTarget = 1; public double NextGround; public float GroundY; /// <summary>How far a rush at somebody has carried it from where it stands.</summary>
-    public Vector3 Lean; public Vector3 Top => Pos + Lean + new Vector3(0, (KithModels.Get(Model).Height + KithModels.Get(Model).Hover) * Scale, 0); public Vector3 Mid => Vector3.Lerp(Pos + Lean, Top, .55f);
+    /// <summary>An Elder is twice the size of its kind, but never so tall that its crown leaves the screen in battle.</summary>
+    public static float Grand(int model) => Math.Clamp(Loftiest / KithModels.Get(model).Tall, 1.25f, 2.1f); const float Loftiest = 3.7f;
+    public Vector3 Lean; public Vector3 Top => Pos + Lean + new Vector3(0, KithModels.Get(Model).Tall * Scale, 0); public Vector3 Mid => Vector3.Lerp(Pos + Lean, Top, .55f);
     public float Radius => KithModels.Get(Model).Height * Scale * .45f; /// <summary>How quickly it fades in and out.</summary>
     public float FadeRate = 6; /// <summary>Distance-true walk cycle, in radians. The renderer's own clock-based cycle jumps whenever the speed changes.</summary>
     public float Stride; /// <summary>Where tail and wings are in their own cycles, and the part of a hit that shows: it takes a moment to arrive.</summary>

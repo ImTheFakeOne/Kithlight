@@ -143,7 +143,7 @@ public sealed class Ui(IGameHost host)
         if (a <= .02f) return; if (!shots.TryGetValue(slot, out var c)) shots[slot] = c = new(); var key = (model, prismatic, silhouette, b.W, b.H); if (move) c.Time += ImGui.GetIO().DeltaTime;
         if (move || key != c.Key)
         {
-            c.Key = key; var m = KithModels.Get(model); float h = m.Height + m.Hover; var cam = new Vector3(0, h * .72f, h * 2.6f); var v = new RenderView { CameraPos = cam, Origin = default, Size = b.Max - b.Min, ViewProj = Matrix4x4.CreateLookAt(cam, new Vector3(0, h * .47f, 0), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(.60f, b.W / b.H, .05f, 100) };
+            c.Key = key; var m = KithModels.Get(model); float h = m.Tall; var cam = new Vector3(0, h * .72f, h * 2.6f); var v = new RenderView { CameraPos = cam, Origin = default, Size = b.Max - b.Min, ViewProj = Matrix4x4.CreateLookAt(cam, new Vector3(0, h * .47f, 0), Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(.60f, b.W / b.H, .05f, 100) };
             var st = new RenderStyle { LightDir = new(.5f, 1, .8f), LightColor = new(1.02f, .96f, .88f), Ambient = new(.60f, .60f, .70f), Alpha = 1, Prismatic = prismatic, Flash = silhouette ? 1 : 0, FlashColor = new(.10f, .12f, .20f) }; if (!KithRenderer.Build(m, new KithPose { Time = c.Time, Seed = slot % 7 }, Matrix4x4.CreateRotationY(.55f), v, st, c.Frame)) { c.Key = default; return; }
         }
         D.PushClipRect(b.Min, b.Max, true); Emit(D, c.Frame, b.Min, a); D.PopClipRect();
