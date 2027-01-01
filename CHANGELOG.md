@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+- Grass over the whole world. Wherever FFXIV's own plants grow, a meadow now grows too, from your feet to about 200 yalms, in the colour of the ground it stands on. Roads, rock, floors, water and the ground under houses and bridges stay bare. It needs nothing but your own game files, and nothing in them is changed.
+- The grass parts for you and for kith, stays low round small ones, and lies down in battles. Thickets, where wild kith live, still stand out.
+- New settings: "Meadow" on or off, and how far it reaches. Housing areas have none for now.
+- New screens: warm dark panels in place of blue boxes, FFXIV's own lettering, and names over heads without boxes.
+- The settings page shows how long your graphics card works for Kithlight.
+- Saving and the first appearance of things no longer cost a noticeable moment.
+- Fixed: crystals and stalks in thickets were lit like plain leaves.
+
 ## 0.7.1
 - Switching Kithlight on and walking into a new zone no longer freeze the game for a moment.
 - Where kith stand close together, the ground under them no longer goes nearly black, and their shadows no longer darken the shade of trees and walls.

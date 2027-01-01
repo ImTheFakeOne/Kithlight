@@ -67,7 +67,7 @@ static class ThicketShaders
     }
     Mid VS(In i)
     {
-        Clump k = Clumps[(uint)i.Y.w]; Mid o = (Mid)0; float seed = i.X.w, mat = floor(i.U.w), var = i.U.w - mat, keep, px, g = Grown(k, k.At + i.At, i.X.z, keep, px); if (g > 0 && frac(i.Y.w) > .25) g *= Footing(k.At + i.At); if (g <= 0) return o;
+        Clump k = Clumps[(uint)i.Y.w]; Mid o = (Mid)0; float seed = i.X.w, mat = floor(i.U.z), var = i.U.z - mat, keep, px, g = Grown(k, k.At + i.At, i.X.z, keep, px); if (g > 0 && frac(i.Y.w) > .25) g *= Footing(k.At + i.At); if (g <= 0) return o;
         // Is this the level of detail this plant has right now? If not, another call draws it. By the time it changes over, both look alike.
         int tag = (int)round(i.N.w * 127 / 8), layer = tag / 4; float lv = clamp(Level(px) + (seed - .5) * .24, 0, 3.99); if ((int)lv != tag % 4) return o; float turn = tag % 4 == 3 ? 0 : smoothstep(.40, 1, frac(lv)); if (layer == 0) g *= smoothstep(36, 64, px); if (g <= 0) return o;
         float s, c; sincos(i.X.x, s, c); float own = Rnd(seed * 17 + var * 31), size = i.X.y * g * (layer == 2 ? .88 + .24 * own : .74 + .50 * own), wider = pow(keep, layer == 2 ? -.40 : -.58) * max(1, pow(.72 / k.Dense, layer == 2 ? .2 : .55)) * (layer == 2 ? 1 : 1.95 - .95 * k.Height); // broader too in a field that lies low, so that it stays closed
