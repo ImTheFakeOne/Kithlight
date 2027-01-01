@@ -6,7 +6,7 @@ struct MeadowCall { public int Piece, At, N; }
 /// <summary>Where a plant stands in its square and its rank (0 to 4095), for choosing close by, where it pays to look at every one.</summary>
 struct MeadowPlace { public ushort X, Z, Rank; public Half Y; }
 /// <summary>Something that changes the meadow round itself: a thicket, in which it ends, or a battle, where it lies low. Relative to the eye.</summary>
-struct MeadowSpot { public Vector3 At; public float R, EdgeA, EdgeB, Thin, Height, Reach; public Vector3 From; }
+struct MeadowSpot { public Vector3 At; public float R, EdgeA, EdgeB, Thin, Height, Reach; public Vector3 From; /* not uneven, as a thicket is */ public bool Round; }
 
 /// <summary>
 /// Keeps the squares of the meadow that are in sight and works out what to draw of them. Knows nothing of Direct3D: whoever owns it puts finished squares onto the card (Put) and draws the Calls.

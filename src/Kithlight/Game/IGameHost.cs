@@ -24,6 +24,10 @@ public interface IGameHost
     bool MeadowLand => false;
     /// <summary>Hands the meadow to whoever draws, or takes it away with null. `battle`: where it lies low, how far round, how high it still stands, and what it leans away from.</summary>
     void Grow(Kithlight.Core.IMeadowSource? from, (Vector3 At, float Radius, float Height, Vector3 From)? battle) { }
+    /// <summary>What FFXIV's server has put on the ground near you, and the files don't tell of: aetherytes, things to use, chests. Where, and how wide (W), the nearest first.</summary>
+    IReadOnlyList<Vector4> Obstacles => [];
+    /// <summary>FFXIV's own people and beasts near you: where, and how wide (W). The meadow parts round them.</summary>
+    IReadOnlyList<Vector4> Standers => [];
     /// <summary>How the meadow runs, for the log.</summary>
     string MeadowNote => "";
     /// <summary>Milliseconds the graphics card needs for all of ours, or 0 while that isn't known. It is only measured while somebody asks.</summary>

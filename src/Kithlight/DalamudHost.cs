@@ -59,13 +59,32 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
     {
         this.active = active; heardAt = Environment.TickCount64;
         if (Svc.Objects.LocalPlayer is { } me) { PlayerPos = me.Position; if (active) map.Near = me.Position; PlayerRot = me.Rotation; Name = me.Name.TextValue; home = me.HomeWorld.ValueNullable?.Name.ExtractText() ?? ""; world = me.CurrentWorld.ValueNullable?.Name.ExtractText() ?? ""; }
-        if (Svc.Client.TerritoryType != terr) { terr = Svc.Client.TerritoryType; var t = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr); use = t?.TerritoryIntendedUse.RowId ?? uint.MaxValue; isField = use == 1; zoneName = t?.PlaceName.ValueNullable?.Name.ExtractText() ?? ""; Aetheryte = null; scan = 0; bones.Clear(); lands.Enter(terr); _ = lands.Places; /* opened while FFXIV shows its loading screen: it takes a second of work and some memory */ if (active && cfg.Meadow && cfg.InWorld) map.Territory = MeadowRules.Land(use, lands.Duty) ? terr : 0; }
+        if (Svc.Client.TerritoryType != terr) { terr = Svc.Client.TerritoryType; var t = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr); use = t?.TerritoryIntendedUse.RowId ?? uint.MaxValue; isField = use == 1; zoneName = t?.PlaceName.ValueNullable?.Name.ExtractText() ?? ""; Aetheryte = null; scan = 0; bones.Clear(); things.Clear(); people2.Clear(); lands.Enter(terr); _ = lands.Places; /* opened while FFXIV shows its loading screen: it takes a second of work and some memory */ if (active && cfg.Meadow && cfg.InWorld) map.Territory = MeadowRules.Land(use, lands.Duty) ? terr : 0; }
         onFoot?.Tick(active, Svc.Cond.Any(ConditionFlag.Jumping, ConditionFlag.Jumping61), m => Svc.Chat.Print("Kithlight: " + m));
         if (!active) { pressed.Clear(); return; }
         var fw = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance(); if (fw != null) EorzeaHour = fw->ClientTime.EorzeaTime / 3600f % 24; double now = Environment.TickCount64 / 1000.0;
+        if (cfg.Meadow && now > look) { look = now + .2; LookRound(); }
         if (now > scan) { scan = now + .5; Vector3? best = null; foreach (var o in Svc.Objects) if (o.ObjectKind == ObjectKind.Aetheryte && (best is null || Vector3.DistanceSquared(o.Position, PlayerPos) < Vector3.DistanceSquared(best.Value, PlayerPos))) best = o.Position; Aetheryte = best; var c = RaptureAtkUnitManager.Instance()->GetAddonByName("ChatLog"); ChatRect = c != null && c->IsVisible ? new(c->X, c->Y, c->X + c->GetScaledWidth(true), c->Y + c->GetScaledHeight(true)) : default; }
         others.Clear(); foreach (var o in Svc.Objects.PlayerObjects) if (o is IPlayerCharacter p && p.Address != Svc.Objects.LocalPlayer?.Address) others.Add(new(p.Name.TextValue, p.HomeWorld.ValueNullable?.Name.ExtractText() ?? "", p.Position, p.Rotation)); ReadKeys();
     }
+    // What the server has put on the ground. Aetherytes, things to use, chests and the like get a bare round of their own; people and beasts only part the grass.
+    const float ThingsWithin = 60, PeopleWithin = 30; const int MostThings = 24, MostPeople = 40; double look; readonly List<Vector4> things = new(), people2 = new(); public IReadOnlyList<Vector4> Obstacles => things; public IReadOnlyList<Vector4> Standers => people2; Vector3 around; Comparison<Vector4>? nearest;
+    void LookRound()
+    {
+        things.Clear(); people2.Clear(); around = PlayerPos; foreach (var o in Svc.Objects)
+        {
+            var p = o.Position; float d = Vector3.DistanceSquared(p, around); if (d > ThingsWithin * ThingsWithin || !float.IsFinite(d)) continue; switch (o.ObjectKind)
+            {
+                case ObjectKind.Aetheryte or ObjectKind.EventObj or ObjectKind.Treasure or ObjectKind.GatheringPoint when Shown(o.Address): things.Add(new(p, Wide(o))); break;
+                case ObjectKind.EventNpc or ObjectKind.BattleNpc or ObjectKind.Retainer when d < PeopleWithin * PeopleWithin && Shown(o.Address): people2.Add(new(p, Math.Clamp(o.HitboxRadius, .35f, 3))); break;
+            }
+        }
+        nearest ??= (a, b) => Vector3.DistanceSquared(new(a.X, a.Y, a.Z), around).CompareTo(Vector3.DistanceSquared(new(b.X, b.Y, b.Z), around)); foreach (var (l, most) in new[] { (things, MostThings), (people2, MostPeople) }) { l.Sort(nearest); if (l.Count > most) l.RemoveRange(most, l.Count - most); }
+    }
+    /// <summary>Many event objects are only places where something happens, with nothing to see. They leave no hole in the grass.</summary>
+    static bool Shown(nint address) { var o = (FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject*)address; return o != null && o->DrawObject != null && o->DrawObject->IsVisible; }
+    /// <summary>The large aetherytes stand on a round of their own, the small ones in towns don't. Everything else is as wide as FFXIV lets you come near it.</summary>
+    static float Wide(Dalamud.Game.ClientState.Objects.Types.IGameObject o) => o.ObjectKind == ObjectKind.Aetheryte ? Svc.Data.GetExcelSheet<Aetheryte>().GetRowOrDefault(o.BaseId) is { IsAetheryte: true } ? 4.5f : 1.3f : Math.Clamp(o.HitboxRadius, .5f, 3);
     void ReadKeys()
     {
         pressed.Clear(); var atk = RaptureAtkModule.Instance(); Typing = atk != null && atk->IsTextInputActive() || Dalamud.Bindings.ImGui.ImGui.GetIO().WantTextInput; bool front = GetForegroundWindow() == Svc.Pi.UiBuilder.WindowHandlePtr, mod = GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0;

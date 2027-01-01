@@ -28,7 +28,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     /// <summary>Who draws thickets. Null when that can't be done here, and then ThicketTrouble says why. Everything else is drawn all the same.</summary>
     internal ThicketPainter? Thickets => grow;
     public string? ThicketTrouble => growTrouble ?? grow?.Problem;
-    MeadowPainter? meadow; string? meadowTrouble;
+    MeadowPainter? meadow; string? meadowTrouble; bool within; /* drawing into FFXIV's own frame, before its interface */
     /// <summary>Who draws the grass over the whole land. Null when that can't be done here, and then MeadowTrouble says why. Everything else is drawn all the same.</summary>
     internal MeadowPainter? Meadow => meadow; public string? MeadowTrouble => meadowTrouble ?? meadow?.Problem;
     /// <summary>Why nothing could be drawn the last time. Null when all is well.</summary>
@@ -82,7 +82,7 @@ public sealed unsafe class WorldRenderer : IDisposable
         Problem = null; if (dev == null || c == null || onto == null) { Problem = "Nothing to draw on"; return false; } if (f.Empty && !(MeadowPainter.Wanted && MeadowTrouble is null)) { grow?.Idle(); return depth != null; } ticks++; bool taken = false;
         try
         {
-            Look(onto, out uint w, out uint h, out bool linear); var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, w, h, z != null, linear, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + (skin?.Shown ?? 0) + f.Shadows.Count + f.Rings.Count + f.Motes.Count + (grow?.Shown ?? 0) + (meadow?.Shown ?? 0) == 0) return z != null;
+            Look(onto, out uint w, out uint h, out bool linear); within = true; var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, w, h, z != null, linear, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + (skin?.Shown ?? 0) + f.Shadows.Count + f.Rings.Count + f.Motes.Count + (grow?.Shown ?? 0) + (meadow?.Shown ?? 0) == 0) return z != null;
             if (rect.right > rect.left) Room(w, h); saved!.Take(c); taken = true; CopyDepth(c, depth); Sound(c, z, f, viewProj, eye); Paint(c, onto, overColour, z, w, h, rect); return z != null;
         }
         catch (Exception e) { Problem = e.Message; return false; } finally { if (taken) saved!.Restore(c); }
@@ -97,7 +97,7 @@ public sealed unsafe class WorldRenderer : IDisposable
             {
                 FreeApart(); const DXGI_FORMAT F = DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM; apart = Gpu.Texture(dev, width, height, F, Gpu.Target | Gpu.Shader); apartR = Gpu.TargetView(dev, apart, F); apartV = Gpu.View(dev, apart, F); plain = Gpu.Texture(dev, width, height, F, Gpu.Target | Gpu.Shader); plainR = Gpu.TargetView(dev, plain, F); plainV = Gpu.View(dev, plain, F); aw = width; ah = height;
             }
-            var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, width, height, z != null, false, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (rect.right > rect.left) Room(width, height); saved!.Take(c); taken = true; var clear = stackalloc float[4]; c->ClearRenderTargetView(apartR, clear);
+            within = false; var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, width, height, z != null, false, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (rect.right > rect.left) Room(width, height); saved!.Take(c); taken = true; var clear = stackalloc float[4]; c->ClearRenderTargetView(apartR, clear);
             CopyDepth(c, depth); Sound(c, z, f, viewProj, eye); Paint(c, apartR, over, z, width, height, rect); var r = plainR; c->OMSetRenderTargets(1, &r, null); Views(c, null, apartV, null); Scissor(c, new RECT { right = (int)width, bottom = (int)height }); Whole(c, straightPs, set); return plainV;
         }
         catch (Exception e) { Problem = e.Message; return null; } finally { if (taken) saved!.Restore(c); }
@@ -111,7 +111,7 @@ public sealed unsafe class WorldRenderer : IDisposable
             VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene, 0, 0), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour * dusk, 0), Amb = new(s.Ambient * dusk, dusk),
             FogC = new(s.FogColour, s.FogEnd > s.FogStart ? Math.Clamp(s.FogMost, 0, 1) : 0), FogD = new(s.FogStart, s.FogEnd > s.FogStart ? 1 / (s.FogEnd - s.FogStart) : 0, f.Time, L.Cy.Length() * h * .5f),
         };
-        *(FrameData*)frame.Open(dev, c, 1) = fd; frame.Close(c); Vector2 lo = new(9), hi = new(-9); FillKith(c, L, eye, f, ref lo, ref hi); var sun = new Vector3(fd.Sun.X, fd.Sun.Y, fd.Sun.Z); try { skin?.Fill(c, L, eye, f, sun, dusk, fd.FogD.W, ref lo, ref hi); } catch (Exception e) { skinTrouble = e.Message; skin?.Dispose(); skin = null; } FillPatches(c, L, eye, f); grow?.Fill(c, L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi); meadow?.Fill(c, L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi);
+        *(FrameData*)frame.Open(dev, c, 1) = fd; frame.Close(c); Vector2 lo = new(9), hi = new(-9); FillKith(c, L, eye, f, ref lo, ref hi); var sun = new Vector3(fd.Sun.X, fd.Sun.Y, fd.Sun.Z); try { skin?.Fill(c, L, eye, f, sun, dusk, fd.FogD.W, ref lo, ref hi); } catch (Exception e) { skinTrouble = e.Message; skin?.Dispose(); skin = null; } FillPatches(c, L, eye, f); grow?.Fill(c, L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi); if (within) meadow?.Fill(c, L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi); else meadow?.Leave();
         int n = dotCount = f.Motes.Count; patchCount = f.Shadows.Count + f.Rings.Count; if (n > 0)
         {
             var to = (Dot*)dotF.Open(dev, c, n); float least = .8f / (L.Cy.Length() * h * .5f); foreach (ref var m in CollectionsMarshal.AsSpan(f.Motes)) { var at = m.Pos - eye; if (!float.IsFinite(at.LengthSquared() + m.Size + m.Turn + m.Alpha)) { *to++ = default; continue; } *to++ = new Dot { At = at, R = m.Size, C = new(m.Colour, Math.Clamp(m.Alpha, 0, 1)), Turn = m.Turn, Shape = m.Shape, Glows = m.Additive ? 1 : 0 }; L.Bound(at, MathF.Max(m.Size, least * MathF.Max(.1f, L.W(at))) * 1.6f, ref lo, ref hi); } dotF.Close(c);

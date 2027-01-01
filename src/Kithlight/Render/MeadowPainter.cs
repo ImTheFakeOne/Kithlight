@@ -84,6 +84,7 @@ sealed unsafe class MeadowPainter : IDisposable
                 spots[n++] = new() { At = rel, R = s.Radius, EdgeA = a / 100f, EdgeB = b / 100f, Thin = Math.Min(1, t.Alpha * 1.3f), Height = height, Reach = s.Radius + (height < 1 ? 5.5f : MeadowStyle.FromThicket + 1), From = float.IsFinite(t.From.X + t.From.Y + t.From.Z) ? t.From - eye : rel };
             }
             foreach (var b in battles) if (n < spots.Length && float.IsFinite(b.At.X + b.At.Y + b.At.Z + b.Radius + b.Height + b.From.X + b.From.Z) && b.Height < .999f) spots[n++] = new() { At = b.At - eye, R = Math.Clamp(b.Radius, 0, 40), Height = Math.Clamp(b.Height, .1f, 1), Reach = Math.Clamp(b.Radius, 0, 40) + 5.5f, From = b.From - eye };
+            foreach (ref var b in CollectionsMarshal.AsSpan(f.Bare)) if (n < spots.Length && float.IsFinite(b.X + b.Y + b.Z + b.W) && b.W > 0) { float r = MathF.Min(b.W, 12); spots[n++] = new() { At = new Vector3(b.X, b.Y, b.Z) - eye, R = r, Thin = 1, Height = 1, Reach = r + 2, Round = true }; }
             t0 = Stopwatch.GetTimestamp(); var to = new Span<Vector4>(notes.Open(dev, c, MeadowShaders.Rows), MeadowShaders.Rows); card += Stopwatch.GetTimestamp() - t0; try { MeadowShaders.Looks(to, at, land.Fine, land.Far, 1 - MathF.Exp(-dt * 14)); for (int i = 0; i < n; i++) MeadowShaders.Spot(to[(MeadowShaders.SpotsAt + i * MeadowShaders.SpotRows)..], spots[i]); land.Notes(to[MeadowShaders.TilesAt..], eye, spots.AsSpan(0, n), to.Slice(MeadowShaders.ListsAt, MeadowShaders.MostLists), MeadowShaders.ListsAt, out _); } finally { notes.Close(c); }
             if (press.V == null || tread.Changed) { t0 = Stopwatch.GetTimestamp(); var q = press.Open(dev, c, tread.Map.Length); card += Stopwatch.GetTimestamp() - t0; try { tread.Map.CopyTo(new Span<uint>(q, tread.Map.Length)); } finally { press.Close(c); } }
             uint need = (uint)land.Total; if (need > idRoom) { Gpu.Free(ref ids); idRoom = 0; uint room = BitOperations.RoundUpToPowerOf2(Math.Max(need, 65536)); ids = Gpu.Buffer(dev, room * 4, Gpu.Vertex, null, 0, true); idRoom = room; } D3D11_MAPPED_SUBRESOURCE m; t0 = Stopwatch.GetTimestamp(); Gpu.Check(c->Map((ID3D11Resource*)ids, 0, D3D11_MAP.D3D11_MAP_WRITE_DISCARD, 0, &m), "Map"); card += Stopwatch.GetTimestamp() - t0; try { land.Write((uint*)m.pData); } finally { c->Unmap((ID3D11Resource*)ids, 0); }
@@ -91,6 +92,8 @@ sealed unsafe class MeadowPainter : IDisposable
         }
         catch (Exception e) { Problem = e.Message; any = false; } finally { now = null; Took = Stopwatch.GetElapsedTime(was).TotalMilliseconds; }
     }
+    /// <summary>Nothing of it in this frame: it isn't drawn at FFXIV's own moment, and would lie over the whole interface.</summary>
+    public void Leave() => any = false;
     /// <summary>How high the middle of a thicket lies: the first known height outwards from there.</summary>
     static float Middle(in ThicketDraw t) { if (t.Ground is not { } g || t.Side < 2 || g.Length < t.Side * t.Side) return float.NaN; int m = t.Side * (t.Side / 2) + t.Side / 2; for (int i = 0; i < t.Side * t.Side / 2; i++) { if (float.IsFinite(g[Math.Max(0, m - i)])) return g[Math.Max(0, m - i)]; if (float.IsFinite(g[Math.Min(t.Side * t.Side - 1, m + i)])) return g[Math.Min(t.Side * t.Side - 1, m + i)]; } return float.NaN; }
 

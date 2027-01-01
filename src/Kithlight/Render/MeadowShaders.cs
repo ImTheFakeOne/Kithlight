@@ -71,7 +71,7 @@ static class MeadowShaders
         thin = 1; low = 1; away = float2(0, 0); for (uint i = 0u; i < p.SpotN; i++)
         {
             uint k = uint(SPOTS) + uint(Note(p.SpotAt + i).x) * 3u; float4 a = Note(k), b = Note(k + 1u), c = Note(k + 2u); float2 d = p.At.xz - a.xy; float r = length(d), level = saturate(2.5 - abs(p.At.y - c.w) * .4);
-            if (b.z > 0) { float turn = atan2(d.y, d.x), edge = a.z * (.85 + .09 * sin(turn * 3 + b.x) + .06 * sin(turn * 5 + b.y)); thin = min(thin, 1 - b.z * level * (1 - smoothstep(-.45, a.w * .7, r - edge + (Rnd(p.Seed * 3.3) - .5) * .5))); }
+            if (b.z > 0) { float edge = a.z + .7; if (c.z < .5) { float turn = atan2(d.y, d.x); edge = a.z * (.85 + .09 * sin(turn * 3 + b.x) + .06 * sin(turn * 5 + b.y)); } thin = min(thin, 1 - b.z * level * (1 - smoothstep(-.45, a.w * .7, r - edge + (Rnd(p.Seed * 3.3) - .5) * .5))); }
             if (b.w < 1) { float k2 = (1 - smoothstep(a.z + .5, a.z + 5, r)) * level, h = lerp(1, b.w, k2); if (h < low) { low = h; float2 o = p.At.xz - c.xy; away = o / max(length(o), .8) * (1 - h); } }
         }
     }
@@ -182,5 +182,5 @@ static class MeadowShaders
         to[7] = new(MeadowStyle.ThroughColour, learn); to[15] = new(MeadowStyle.Sheen, MeadowStyle.Blackest, 0, 0); to[Common] = new(press.X, press.Y, fine, press.W); to[Common + 1] = new(MeadowStyle.Darkest, MeadowStyle.Palest, far, MeadowStyle.Root); to[Common + 2] = new(MeadowStyle.Straw, MeadowStyle.ClumpTone); to[Common + 3] = new(MeadowStyle.Deep, MeadowStyle.Through, MeadowStyle.Single, MeadowStyle.Open);
     }
     /// <summary>A spot, as the shader reads it.</summary>
-    public static void Spot(Span<Vector4> to, in MeadowSpot s) { to[0] = new(s.At.X, s.At.Z, s.R, MeadowStyle.FromThicket); to[1] = new(s.EdgeA, s.EdgeB, s.Thin, s.Height); to[2] = new(s.From.X, s.From.Z, 0, s.At.Y); }
+    public static void Spot(Span<Vector4> to, in MeadowSpot s) { to[0] = new(s.At.X, s.At.Z, s.R, s.Round ? .5f : MeadowStyle.FromThicket); to[1] = new(s.EdgeA, s.EdgeB, s.Thin, s.Height); to[2] = new(s.From.X, s.From.Z, s.Round ? 1 : 0, s.At.Y); }
 }

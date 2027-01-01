@@ -22,11 +22,13 @@ public sealed class WorldFrame
     public readonly List<KithDraw> Kith = new(); public readonly List<ShadowDraw> Shadows = new(); public readonly List<RingDraw> Rings = new(); public readonly List<MoteDraw> Motes = new(); public readonly List<ThicketDraw> Thickets = new();
     /// <summary>Everybody whose legs push the growth aside: where, and how wide (W).</summary>
     public readonly List<Vector4> Walkers = new();
+    /// <summary>Round spots where the meadow leaves room for something FFXIV's server has put there, an aetheryte for one: where, and how wide (W). The nearest first.</summary>
+    public readonly List<Vector4> Bare = new();
     public Matrix4x4[] Parts = new Matrix4x4[4096]; public int PartCount;
     public bool Empty => Kith.Count + Shadows.Count + Rings.Count + Motes.Count + Thickets.Count == 0;
     /// <summary>Room for the matrices of one mesh. Fill it before asking for more.</summary>
     public Span<Matrix4x4> Rent(int n, out int at) { if (PartCount + n > Parts.Length) Array.Resize(ref Parts, Math.Max(Parts.Length * 2, PartCount + n)); at = PartCount; PartCount += n; return Parts.AsSpan(at, n); }
-    public void Clear() { Kith.Clear(); Shadows.Clear(); Rings.Clear(); Motes.Clear(); Thickets.Clear(); Walkers.Clear(); PartCount = 0; }
+    public void Clear() { Kith.Clear(); Shadows.Clear(); Rings.Clear(); Motes.Clear(); Thickets.Clear(); Walkers.Clear(); Bare.Clear(); PartCount = 0; }
 }
 
 /// <summary>How much detail is drawn: 0 low, 1 normal, 2 high. Kept apart from the painters, so that the game can set it without Direct3D being there.</summary>
