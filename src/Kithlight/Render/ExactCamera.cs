@@ -12,10 +12,10 @@ namespace Kithlight.Render;
 /// </summary>
 sealed unsafe class ExactCamera : IDisposable
 {
-    public const int Most = 12, FrameRows = 16; const int AskRows = FrameRows + 6, NoteRows = 6, Ring = 5;
+    public const int Most = 12, FrameRows = 22; const int AskRows = FrameRows + 7, NoteRows = 6, Ring = 5;
     struct Back { public ID3D11Buffer* B; public bool Out; public SceneCamera[] Then; }
-    ID3D11Device* dev; ID3D11ComputeShader* cs; ID3D11Buffer* rows, made, note, ours; ID3D11ShaderResourceView* rowsV; ID3D11UnorderedAccessView* madeU, noteU; Feed ask = new(16); readonly Back[] back = new Back[Ring]; int next, oldest, count; bool turned, atZero;
-    readonly SceneCamera[] then = new SceneCamera[CameraChoice.Choices]; Matrix4x4 raw; SceneCamera known; bool asked;
+    ID3D11Device* dev; ID3D11ComputeShader* cs; ID3D11Buffer* rows, made, note, ours, past; ID3D11ShaderResourceView* rowsV, pastV; ID3D11UnorderedAccessView* madeU, noteU; Feed ask = new(16); readonly Back[] back = new Back[Ring]; int next, oldest, count; bool turned, atZero;
+    readonly SceneCamera[] then = new SceneCamera[CameraChoice.Choices]; Matrix4x4 raw; SceneCamera known; bool asked, havePast, nowPast;
 
     /// <summary>Our constants, with the exact camera in them. Good after Aim said true.</summary>
     public ID3D11Buffer* Frame => ours;
@@ -36,8 +36,8 @@ sealed unsafe class ExactCamera : IDisposable
         dev = device; dev->AddRef(); try
         {
             var b = Gpu.Compile(Code, "CS", "cs_5_0"); try { ID3D11ComputeShader* s = null; Gpu.Check(dev->CreateComputeShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreateComputeShader"); cs = s; } finally { Gpu.Free(ref b); }
-            rows = Make(Most * 64, Gpu.Shader); made = Make(FrameRows * 16, Writable); note = Make(NoteRows * 16, Writable); ours = Make(FrameRows * 16, Gpu.Constant); for (int i = 0; i < Ring; i++) { back[i].B = Make(NoteRows * 16, 0, true); back[i].Then = new SceneCamera[CameraChoice.Choices]; }
-            var v = new D3D11_SHADER_RESOURCE_VIEW_DESC { Format = F, ViewDimension = D3D_SRV_DIMENSION.D3D11_SRV_DIMENSION_BUFFER }; v.Anonymous.Buffer.Anonymous1.FirstElement = 0; v.Anonymous.Buffer.Anonymous2.NumElements = Most * 4; ID3D11ShaderResourceView* sv = null; Gpu.Check(dev->CreateShaderResourceView((ID3D11Resource*)rows, &v, &sv), "CreateShaderResourceView"); rowsV = sv; madeU = Write(made, FrameRows); noteU = Write(note, NoteRows);
+            rows = Make(Most * 64, Gpu.Shader); made = Make(FrameRows * 16, Writable); note = Make(NoteRows * 16, Writable); past = Make(NoteRows * 16, Gpu.Shader); ours = Make(FrameRows * 16, Gpu.Constant); for (int i = 0; i < Ring; i++) { back[i].B = Make(NoteRows * 16, 0, true); back[i].Then = new SceneCamera[CameraChoice.Choices]; }
+            var v = new D3D11_SHADER_RESOURCE_VIEW_DESC { Format = F, ViewDimension = D3D_SRV_DIMENSION.D3D11_SRV_DIMENSION_BUFFER }; v.Anonymous.Buffer.Anonymous1.FirstElement = 0; v.Anonymous.Buffer.Anonymous2.NumElements = Most * 4; ID3D11ShaderResourceView* sv = null; Gpu.Check(dev->CreateShaderResourceView((ID3D11Resource*)rows, &v, &sv), "CreateShaderResourceView"); rowsV = sv; v.Anonymous.Buffer.Anonymous2.NumElements = NoteRows; sv = null; Gpu.Check(dev->CreateShaderResourceView((ID3D11Resource*)past, &v, &sv), "CreateShaderResourceView"); pastV = sv; madeU = Write(made, FrameRows); noteU = Write(note, NoteRows);
         }
         catch { Dispose(); throw; }
     }
@@ -46,7 +46,7 @@ sealed unsafe class ExactCamera : IDisposable
     ID3D11UnorderedAccessView* Write(ID3D11Buffer* b, uint n) { var d = new D3D11_UNORDERED_ACCESS_VIEW_DESC { Format = F, ViewDimension = D3D11_UAV_DIMENSION.D3D11_UAV_DIMENSION_BUFFER }; d.Anonymous.Buffer.NumElements = n; ID3D11UnorderedAccessView* u = null; Gpu.Check(dev->CreateUnorderedAccessView((ID3D11Resource*)b, &d, &u), "CreateUnorderedAccessView"); return u; }
 
     /// <summary>A new frame of the game's begins: the copies of the last one are no good any more, and what it found may be there to read.</summary>
-    public void Begin(ID3D11DeviceContext* c) { count = 0; asked = false; if (Trouble is null) try { Read(c); } catch (Exception e) { Trouble = e.Message; } }
+    public void Begin(ID3D11DeviceContext* c) { count = 0; asked = false; havePast = nowPast; nowPast = false; if (Trouble is null) try { Read(c); } catch (Exception e) { Trouble = e.Message; } }
 
     /// <summary>The scene was drawn on until now: copies what stands at that place in its constants.</summary>
     public void Take(ID3D11DeviceContext* c, in CameraPlace at, int pass)
@@ -57,16 +57,18 @@ sealed unsafe class ExactCamera : IDisposable
     }
 
     /// <summary>What the processor knows about this frame: the matrix as the game has it, nudge and all, the same without the nudge, and all choices of this moment.</summary>
-    public void Knows(in Matrix4x4 asGiven, in SceneCamera camera, ReadOnlySpan<SceneCamera> choices) { raw = asGiven; known = camera; choices.CopyTo(then); asked = true; }
+    public void Knows(in Matrix4x4 asGiven, in SceneCamera camera, ReadOnlySpan<SceneCamera> choices) { inside = false; raw = asGiven; known = camera; choices.CopyTo(then); asked = true; }
 
+    /// <summary>The same for drawing inside the scene, nudged as the scene is. camera is the matrix with its nudge in place and taken for none, and this remembers the picture's camera for the movement in the next one.</summary>
+    public void KnowsInside(in Matrix4x4 asGiven, in SceneCamera camera, ReadOnlySpan<SceneCamera> choices) { Knows(asGiven, camera, choices); inside = true; } bool inside;
     /// <summary>Writes Frame: the given constants, but with the picture's own camera. False: use the given ones. Changes the compute shader and its slots, which Saved puts back.</summary>
     public bool Aim(ID3D11DeviceContext* c, ReadOnlySpan<Vector4> frame)
     {
         if (Trouble is not null || !asked || frame.Length != FrameRows) return false; if (count == 0) { Unused++; Missing++; return false; } try
         {
-            var to = new Span<Vector4>(ask.Open(dev, c, AskRows), AskRows); frame.CopyTo(to); fixed (Matrix4x4* m = &raw) new ReadOnlySpan<Vector4>(m, 4).CopyTo(to[FrameRows..]); to[FrameRows + 4] = new(known.Eye, count); to[FrameRows + 5] = new(known.Jitter, turned ? 1 : 0, atZero ? 1 : 0); ask.Close(c);
-            var v = stackalloc ID3D11ShaderResourceView*[2]; v[0] = ask.V; v[1] = rowsV; var u = stackalloc ID3D11UnorderedAccessView*[2]; u[0] = madeU; u[1] = noteU; var keep = stackalloc uint[2]; keep[0] = keep[1] = uint.MaxValue; c->CSSetShader(cs, null, 0); c->CSSetShaderResources(1, 2, v); c->CSSetUnorderedAccessViews(0, 2, u, keep); c->Dispatch(1, 1, 1);
-            v[0] = v[1] = null; u[0] = u[1] = null; c->CSSetShaderResources(1, 2, v); c->CSSetUnorderedAccessViews(0, 2, u, keep); c->CopyResource((ID3D11Resource*)ours, (ID3D11Resource*)made); ref var b = ref back[next]; if (!b.Out) { c->CopyResource((ID3D11Resource*)b.B, (ID3D11Resource*)note); then.CopyTo(b.Then, 0); b.Out = true; next = (next + 1) % Ring; } return true;
+            var to = new Span<Vector4>(ask.Open(dev, c, AskRows), AskRows); frame.CopyTo(to); fixed (Matrix4x4* m = &raw) new ReadOnlySpan<Vector4>(m, 4).CopyTo(to[FrameRows..]); to[FrameRows + 4] = new(known.Eye, count); to[FrameRows + 5] = new(inside ? default : known.Jitter, turned ? 1 : 0, atZero ? 1 : 0); to[FrameRows + 6] = new(inside ? 1 : 0, inside && havePast && !atZero ? 1 : 0, known.Jitter.X, known.Jitter.Y); ask.Close(c);
+            var v = stackalloc ID3D11ShaderResourceView*[3]; v[0] = ask.V; v[1] = rowsV; v[2] = pastV; var u = stackalloc ID3D11UnorderedAccessView*[2]; u[0] = madeU; u[1] = noteU; var keep = stackalloc uint[2]; keep[0] = keep[1] = uint.MaxValue; c->CSSetShader(cs, null, 0); c->CSSetShaderResources(1, 3, v); c->CSSetUnorderedAccessViews(0, 2, u, keep); c->Dispatch(1, 1, 1);
+            v[0] = v[1] = v[2] = null; u[0] = u[1] = null; c->CSSetShaderResources(1, 3, v); c->CSSetUnorderedAccessViews(0, 2, u, keep); if (inside) { c->CopyResource((ID3D11Resource*)past, (ID3D11Resource*)note); nowPast = true; } c->CopyResource((ID3D11Resource*)ours, (ID3D11Resource*)made); ref var b = ref back[next]; if (!b.Out) { c->CopyResource((ID3D11Resource*)b.B, (ID3D11Resource*)note); then.CopyTo(b.Then, 0); b.Out = true; next = (next + 1) % Ring; } return true;
         }
         catch (Exception e) { Trouble = e.Message; return false; }
     }
@@ -80,7 +82,7 @@ sealed unsafe class ExactCamera : IDisposable
     }
     public void Dispose()
     {
-        Trouble ??= "closed"; foreach (ref var b in back.AsSpan()) { Gpu.Free(ref b.B); b.Out = false; } ask.Free(); Gpu.Free(ref noteU); Gpu.Free(ref madeU); Gpu.Free(ref rowsV); Gpu.Free(ref rows); Gpu.Free(ref made); Gpu.Free(ref note); Gpu.Free(ref ours); Gpu.Free(ref cs); Gpu.Free(ref dev);
+        Trouble ??= "closed"; foreach (ref var b in back.AsSpan()) { Gpu.Free(ref b.B); b.Out = false; } ask.Free(); Gpu.Free(ref pastV); Gpu.Free(ref past); Gpu.Free(ref noteU); Gpu.Free(ref madeU); Gpu.Free(ref rowsV); Gpu.Free(ref rows); Gpu.Free(ref made); Gpu.Free(ref note); Gpu.Free(ref ours); Gpu.Free(ref cs); Gpu.Free(ref dev);
     }
 
     /// <summary>
@@ -88,12 +90,12 @@ sealed unsafe class ExactCamera : IDisposable
     /// Two cameras a frame apart differ by little, so their difference is exact, and the large numbers of a place far from the middle of a zone fall out before they can spoil anything.
     /// </summary>
     const string Code = """
-    StructuredBuffer<float4> Ask : register(t1); Buffer<float4> Rows : register(t2); RWBuffer<float4> Made : register(u0); RWBuffer<float4> Notes : register(u1);
+    StructuredBuffer<float4> Ask : register(t1); Buffer<float4> Rows : register(t2); Buffer<float4> Past : register(t3); RWBuffer<float4> Made : register(u0); RWBuffer<float4> Notes : register(u1);
     bool Whole(float4 v) { return all((asuint(v) & 0x7f800000u) != 0x7f800000u); }
     [numthreads(1, 1, 1)] void CS()
     {
-        uint i; for (i = 0; i < 16; i++) Made[i] = Ask[i]; float4x4 R = float4x4(Ask[0], Ask[1], Ask[2], Ask[3]), P = float4x4(Ask[16], Ask[17], Ask[18], Ask[19]), best = R, seen = P; float4 eye = Ask[20], how = Ask[21]; float3 rx = Ask[7].xyz, ry = Ask[8].xyz, r0 = Ask[9].xyz, ro = Ask[10].xyz, ahead = float3(R[0].w, R[1].w, R[2].w);
-        float low = .6, which = -1; float2 nudge = how.xy; uint n = (uint)eye.w;
+        uint i; for (i = 0; i < 22; i++) Made[i] = Ask[i]; float4x4 R = float4x4(Ask[0], Ask[1], Ask[2], Ask[3]), P = float4x4(Ask[22], Ask[23], Ask[24], Ask[25]), best = R, seen = P; float4 eye = Ask[26], how = Ask[27], in_ = Ask[28]; float3 rx = Ask[7].xyz, ry = Ask[8].xyz, r0 = Ask[9].xyz, ro = Ask[10].xyz, ahead = float3(R[0].w, R[1].w, R[2].w);
+        float low = .6, which = -1; float2 nudge = in_.x > 0 ? in_.zw : how.xy; uint n = (uint)eye.w;
         for (i = 0; i < n; i++)
         {
             float4x4 m = float4x4(Rows[i * 4], Rows[i * 4 + 1], Rows[i * 4 + 2], Rows[i * 4 + 3]); if (!(Whole(m[0]) && Whole(m[1]) && Whole(m[2]) && Whole(m[3]))) continue; if (how.z > 0) m = transpose(m);
@@ -105,8 +107,14 @@ sealed unsafe class ExactCamera : IDisposable
         }
         if (which >= 0)
         {
+            if (in_.x > 0) { best[0].xy += nudge * best[0].w; best[1].xy += nudge * best[1].w; best[2].xy += nudge * best[2].w; best[3].xy += nudge * best[3].w; } // inside the scene everything is nudged as the scene is
             for (i = 0; i < 4; i++) Made[i] = float4(best[i].xy, 0, best[i].w); float3 a = float3(best[0].x, best[1].x, best[2].x), b = float3(best[0].y, best[1].y, best[2].y), c = float3(best[0].w, best[1].w, best[2].w); float det = dot(a, cross(b, c)); rx = cross(b, c) / det; ry = cross(c, a) / det; r0 = cross(a, b) / det;
-            Made[7] = float4(rx, 0); Made[8] = float4(ry, 0); Made[9] = float4(r0, 0); Made[10] = float4(-(rx * best[3].x + ry * best[3].y + r0 * best[3].w), 0); Made[5] = float4(Ask[5].xy, nudge * float2(.5, -.5) * Ask[5].xy);
+            Made[7] = float4(rx, 0); Made[8] = float4(ry, 0); Made[9] = float4(r0, 0); Made[10] = float4(-(rx * best[3].x + ry * best[3].y + r0 * best[3].w), 0); Made[5] = float4(Ask[5].xy, in_.x > 0 ? float2(0, 0) : nudge * float2(.5, -.5) * Ask[5].xy); if (in_.x > 0) Made[20] = float4(Ask[20].xy, nudge);
+        }
+        if (in_.y > 0)
+        {   // The picture's own camera of the last frame, for places relative to the eye as it is now.
+            precise float4 d0 = Past[0] - P[0], d1 = Past[1] - P[1], d2 = Past[2] - P[2], d3 = (Past[3] - P[3]) + (d0 * eye.x + d1 * eye.y + d2 * eye.z); float4x4 w = R; w[0] += d0; w[1] += d1; w[2] += d2; w[3] += d3; float2 j = Ask[20].y > 0 ? float2(0, 0) : Past[5].xy;
+            for (i = 0; i < 4; i++) Made[16 + i] = float4(w[i].xy - j * w[i].w, 0, w[i].w);
         }
         for (i = 0; i < 4; i++) Notes[i] = seen[i]; Notes[4] = float4(which, n, which < 0 ? 0 : low, how.w); Notes[5] = float4(nudge, 0, 0);
     }

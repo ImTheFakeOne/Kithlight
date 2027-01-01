@@ -21,7 +21,7 @@ static partial class SkinShaders
     float Lum(float3 c) { return dot(c, float3(.3, .55, .15)); }
     float4 PS(float4 p : SV_Position) : SV_Target
     {
-        Foot f = Feet[(uint)p.x]; if (f.Size < 4 || Lin.z == 0) return 1; float sum = 0, n = 0; [loop] for (int i = 0; i < 49; i++) { float2 o = floor((float2((uint)i % 7, (uint)i / 7) + .5) / 7 * f.Size), px = f.At + o; float w = 1 / Inv(int2(Texel(px + .5))); if (abs(w - f.W) > .30 + .05 * f.W) continue; float3 c = Ground.Load(int3(f.From + o, 0)).rgb; c = clamp(c, 0, 4); sum += Lin.w == 0 ? Lum(c) : sqrt(Lum(c)); n++; }
+        Foot f = Feet[(uint)p.x]; if (f.Size < 4 || Lin.z == 0) return 1; float sum = 0, n = 0; [loop] for (int i = 0; i < 49; i++) { float2 o = floor((float2((uint)i % 7, (uint)i / 7) + .5) / 7 * f.Size), px = f.At + o; float w = 1 / Inv(int2(Texel(px + .5))); if (abs(w - f.W) > .30 + .05 * f.W) continue; float3 c = Ground.Load(int3(f.From + o, 0)).rgb; c = clamp(Lin.w == 0 ? c : c * Lin.w, 0, 4); sum += Lin.w == 0 ? Lum(c) : sqrt(Lum(c)); n++; }
         if (n < 8) return 1; float open = sqrt(.12 * (Lum(Amb.rgb * Amb.rgb) + Lum(SunC.rgb * SunC.rgb) * 1.08 * max(Sun.y, .25))); return lerp(1, smoothstep(.40, .74, sum / n / max(open, .02)), saturate((n - 8) / 10));
     }
     """;

@@ -6,7 +6,7 @@ namespace Kithlight.Render;
 /// Nothing may be seen to change with distance. Every plant works out its own detail in the shader: each level's shape turns into the next one's before it takes over, plants that are no longer needed shrink one by one while the others grow wider, and no leaf gets thinner than a pixel. This class only picks which tiles and levels can matter at all.
 /// Should anything go wrong here, thickets stay away and everything else is drawn as ever.
 /// </summary>
-sealed unsafe class ThicketPainter : IDisposable
+sealed unsafe partial class ThicketPainter : IDisposable
 {
     /// <summary>0 low, 1 normal, 2 high: how dense thickets are, how fine, and from how far they are seen. May be changed at any time.</summary>
     public static int Detail { get => Lavish.Level; set => Lavish.Level = value; }
@@ -193,7 +193,7 @@ sealed unsafe class ThicketPainter : IDisposable
     /// <summary>The plants, into our own picture and its depth, the nearest tiles first.</summary>
     public void PaintPlants(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11RasterizerState* flat, ID3D11DepthStencilState* write, ID3D11BlendState* set)
     {
-        if (drawn == 0 || Bare) return; Views(c, depth, clumpF.V, walkF.V); var air = Air; c->VSSetShaderResources(3, 1, &air); c->IASetInputLayout(plantL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(plantVs, null, 0); c->PSSetShader(plantPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0); c->IASetIndexBuffer(corners, DXGI_FORMAT.DXGI_FORMAT_R16_UINT, 0);
+        if (drawn == 0 || Bare) return; Views(c, depth, clumpF.V, walkF.V); var air = Air; c->VSSetShaderResources(3, 1, &air); c->IASetInputLayout(plantL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(Stirs ? stirVs : plantVs, null, 0); c->PSSetShader(Stirs ? stirPs : plantPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0); c->IASetIndexBuffer(corners, DXGI_FORMAT.DXGI_FORMAT_R16_UINT, 0);
         int bound = -1; for (int i = 0; i < drawn; i++) { ref var q = ref calls[order[i]]; if (bound != q.Slot) { Bind(c, kept[q.Slot]!); bound = q.Slot; } ref var m = ref pieces[q.Piece]; c->DrawIndexedInstanced((uint)m.Count, (uint)q.N, (uint)m.First, m.Base, (uint)q.At); }
         air = null; c->VSSetShaderResources(3, 1, &air);
     }
@@ -207,6 +207,6 @@ sealed unsafe class ThicketPainter : IDisposable
     static void Views(ID3D11DeviceContext* c, ID3D11ShaderResourceView* a, ID3D11ShaderResourceView* b, ID3D11ShaderResourceView* d) { var v = stackalloc ID3D11ShaderResourceView*[3]; v[0] = a; v[1] = b; v[2] = d; c->VSSetShaderResources(0, 3, v); c->PSSetShaderResources(0, 3, v); }
     public void Dispose()
     {
-        for (int i = 0; i < Room; i++) { kept[i]?.Free(); kept[i] = null; } clumpF.Free(); walkF.Free(); Gpu.Free(ref leaves); Gpu.Free(ref corners); Gpu.Free(ref plantVs); Gpu.Free(ref glowVs); Gpu.Free(ref soilVs); Gpu.Free(ref plantPs); Gpu.Free(ref glowPs); Gpu.Free(ref soilPs); Gpu.Free(ref plantL); Gpu.Free(ref glowL); Gpu.Free(ref dev); shown = drawn = 0;
+        FreeStirs();         for (int i = 0; i < Room; i++) { kept[i]?.Free(); kept[i] = null; } clumpF.Free(); walkF.Free(); Gpu.Free(ref leaves); Gpu.Free(ref corners); Gpu.Free(ref plantVs); Gpu.Free(ref glowVs); Gpu.Free(ref soilVs); Gpu.Free(ref plantPs); Gpu.Free(ref glowPs); Gpu.Free(ref soilPs); Gpu.Free(ref plantL); Gpu.Free(ref glowL); Gpu.Free(ref dev); shown = drawn = 0;
     }
 }

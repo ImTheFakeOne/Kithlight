@@ -42,6 +42,8 @@ sealed unsafe class Rig : IDisposable
         D3D11_TEXTURE2D_DESC e; t->GetDesc(&e); d = e; e.Usage = D3D11_USAGE.D3D11_USAGE_STAGING; e.BindFlags = 0; e.CPUAccessFlags = 0x20000; e.MiscFlags = 0; ID3D11Texture2D* s = null; Gpu.Check(D->CreateTexture2D(&e, null, &s), "staging"); C->CopyResource((ID3D11Resource*)s, (ID3D11Resource*)t); D3D11_MAPPED_SUBRESOURCE m; Gpu.Check(C->Map((ID3D11Resource*)s, 0, D3D11_MAP.D3D11_MAP_READ, 0, &m), "map");
         int row = (int)e.Width * (Half(e.Format) ? 8 : 4); var o = new byte[row * e.Height]; for (int y = 0; y < e.Height; y++) new Span<byte>((byte*)m.pData + y * m.RowPitch, row).CopyTo(o.AsSpan(y * row)); C->Unmap((ID3D11Resource*)s, 0); s->Release(); return o;
     }
+    /// <summary>The same for four bytes a texel in the formats Bytes knows, and for movement, which has two halves.</summary>
+    public byte[] Bytes2(ID3D11Texture2D* t) => Bytes(t, out _);
     public static Vector4[] Colours(byte[] raw, DXGI_FORMAT f)
     {
         int bytes = Half(f) ? 8 : 4; var o = new Vector4[raw.Length / bytes]; fixed (byte* b = raw) for (int i = 0; i < o.Length; i++) { if (Half(f)) { var h = (Half*)b + i * 4; o[i] = new((float)h[0], (float)h[1], (float)h[2], (float)h[3]); } else { uint u = ((uint*)b)[i]; o[i] = Ten(f) ? new((u & 1023) / 1023f, (u >> 10 & 1023) / 1023f, (u >> 20 & 1023) / 1023f, (u >> 30) / 3f) : new((u & 255) / 255f, (u >> 8 & 255) / 255f, (u >> 16 & 255) / 255f, (u >> 24) / 255f); if (Bgr(f)) o[i] = new(o[i].Z, o[i].Y, o[i].X, o[i].W); } } return o;
