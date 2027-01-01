@@ -19,7 +19,7 @@ sealed unsafe class ThicketPainter : IDisposable
         public Vector3 At; public float Alpha; public Vector3 StirAt; public float Stir; public uint WalkAt, WalkN; public float Sway, Fine; public Vector4 Halo; public float HaloY, HaloK, Rise, Drift; public Vector4 Spore; public float SporeA, SporeChance, SporeAdds, Phase; public Vector4 Rect;
         public Vector3 Soil; public float SoilA; public Vector3 Mean; public float Dense; public Vector2 World; public float Far, Tall; public float R, EdgeA, EdgeB, Side; public Vector3 Dry; public float Rime;
     }
-    [StructLayout(LayoutKind.Sequential)] struct Foot { public Vector3 At; public float R, Push, Dark, P0, P1; }
+    [StructLayout(LayoutKind.Sequential)] struct Foot { public Vector3 At; public float R, Push, Dark, Press, P1; }
     struct Print { public Vector3 At; public float R, Last; }
     /// <summary>What is kept for one thicket.</summary>
     sealed class Patch { public Thicket Shape = null!; public float[] Ground = []; public ID3D11Buffer* Stands, Heights; public ID3D11ShaderResourceView* HeightsV; public ThicketTile[] Tiles = [], Wide = []; public Vector3 Mid; public float Low, High; public long Used; public void Free() { Gpu.Free(ref HeightsV); Gpu.Free(ref Heights); Gpu.Free(ref Stands); } }
@@ -37,11 +37,11 @@ sealed unsafe class ThicketPainter : IDisposable
         new(.50f, .75f, new(.070f, .095f, .060f), new(.42f, .39f, .24f), 0, new(.66f, .66f, 1, .30f), .66f, .10f, new(.86f, .90f, 1, .70f), .10f, .36f, false, .35f, .50f), // mist bells: mist
         new(.50f, .50f, new(.200f, .205f, .165f), new(.60f, .55f, .40f), .25f, new(.46f, .62f, 1, .26f), .60f, .09f, new(.86f, .92f, 1, .014f), .6f, .08f, false, .5f, .50f), // sea holly
     ];
-    const int Room = 96, WalkMost = 48, Hands = 3; const float Spring = 3.6f;
+    const int Room = 96, WalkMost = 48, Hands = 3; const float Spring = 4.5f;
 
     ID3D11Device* dev; ID3D11VertexShader* plantVs, glowVs, soilVs; ID3D11PixelShader* plantPs, glowPs, soilPs; ID3D11InputLayout* plantL, glowL; ID3D11Buffer* leaves, corners; readonly Piece[] pieces; readonly Vector3[] means;
     Feed clumpF = new((uint)sizeof(Clump)), walkF = new((uint)sizeof(Foot)); readonly Patch?[] kept = new Patch?[Room]; readonly int[] slots = new int[Room]; int shown, walkers;
-    Call[] calls = new Call[512]; int[] order = new int[512]; float[] keys = new float[512]; int drawn; long ticks; bool anyGlow; readonly Print[] prints = new Print[96]; int printed; float printTime; readonly ThicketGarden?[] hands = new ThicketGarden?[Hands];
+    Call[] calls = new Call[512]; int[] order = new int[512]; float[] keys = new float[512]; int drawn; long ticks; bool anyGlow; readonly Print[] prints = new Print[256]; int printed; float printTime; readonly ThicketGarden?[] hands = new ThicketGarden?[Hands];
 
     /// <summary>Why no thickets are drawn. Null when all is well.</summary>
     public string? Problem { get; private set; }
@@ -132,7 +132,7 @@ sealed unsafe class ThicketPainter : IDisposable
         float now = f.Time; if (now < printTime - .5f || now > printTime + 20) printed = 0; printTime = now; for (int i = 0; i < printed;) if (now - prints[i].Last > Spring) prints[i] = prints[--printed]; else i++;
         foreach (ref var w in CollectionsMarshal.AsSpan(f.Walkers))
         {
-            if (!float.IsFinite(w.X + w.Y + w.Z + w.W) || w.W <= 0) continue; var at = new Vector3(w.X, w.Y, w.Z); float r = Math.Min(w.W, 4), apart = MathF.Max(.34f, r); int near = -1, old = 0; for (int i = 0; i < printed; i++) { if (Vector3.DistanceSquared(prints[i].At, at) < apart * apart) { near = i; break; } if (prints[i].Last < prints[old].Last) old = i; }
+            if (!float.IsFinite(w.X + w.Y + w.Z + w.W) || w.W <= 0) continue; var at = new Vector3(w.X, w.Y, w.Z); float r = Math.Min(w.W, 4), apart = MathF.Max(.5f, r * 1.1f); int near = -1, old = 0; for (int i = 0; i < printed; i++) { if (Vector3.DistanceSquared(prints[i].At, at) < apart * apart) { near = i; break; } if (prints[i].Last < prints[old].Last) old = i; }
             if (near < 0) { near = printed < prints.Length ? printed++ : old; prints[near].At = at; } prints[near].R = r; prints[near].Last = now;
         }
     }
@@ -152,8 +152,9 @@ sealed unsafe class ThicketPainter : IDisposable
                 if (shown >= Room || !Sound(t) || !(t.Alpha > .004f)) continue; int slot = Have(t); if (slot < 0) continue; var p = kept[slot]!; if (p.Tiles.Length == 0) continue; bool twice = false; for (int i = 0; i < shown; i++) twice |= slots[i] == slot; if (twice) continue; // the same one handed over two times
                 var shape = p.Shape; var at = p.Mid - eye; float half = (p.High - p.Low) / 2 + .8f; Vector2 a = new(9), b = new(-9); L.Bound(at + new Vector3(0, .5f, 0), MathF.Sqrt(shape.Radius * shape.Radius + half * half) + .5f, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue;
                 var look = looks[(int)shape.Kind]; float reach0 = MathF.Sqrt(shape.Radius * shape.Radius + half * half), near = MathF.Max(.5f, at.Length() - reach0); if (near > how.Far || scale / near < 3) continue; int from = walkers;
-                void Step(Vector3 w, float r, float push, float dark) { float dx = w.X - shape.X, dz = w.Z - shape.Z, reach = shape.Radius + 1.5f; if (walkers - from < WalkMost && dx * dx + dz * dz < reach * reach) feet[walkers++] = new() { At = w - eye, R = r, Push = push, Dark = dark }; }
-                foreach (ref var w in walk) if (float.IsFinite(w.X + w.Y + w.Z + w.W)) Step(new(w.X, w.Y, w.Z), Math.Clamp(w.W, 0, 4), 1, 1); for (int i = 0; i < printed; i++) { float age = (f.Time - prints[i].Last) / Spring, s = Math.Clamp(1 - age, 0, 1); if (age > .004f) Step(prints[i].At, prints[i].R, s * s * (1.45f + .20f * s * MathF.Sin(age * 24)), .5f * s); }
+                void Step(Vector3 w, float r, float push, float dark, float press = 0) { float dx = w.X - shape.X, dz = w.Z - shape.Z, reach = shape.Radius + 1.5f; if (walkers - from < WalkMost && dx * dx + dz * dz < reach * reach) feet[walkers++] = new() { At = w - eye, R = r, Push = push, Dark = dark, Press = press }; }
+                foreach (ref var w in walk) if (float.IsFinite(w.X + w.Y + w.Z + w.W)) Step(new(w.X, w.Y, w.Z), Math.Clamp(w.W, 0, 4), 1, 1); // What somebody has trodden down lies flat for a moment and then rises, the oldest part of the track first. When there is no room for all, the oldest go.
+                for (int pass = 0; pass < 2; pass++) for (int i = 0; i < printed; i++) { float age = f.Time - prints[i].Last, x = Math.Clamp((age / Spring - .12f) / .88f, 0, 1), flat = Math.Clamp(age / .3f, 0, 1) * (1 - x * x * (3 - 2 * x)); if (age < Spring / 2 == (pass == 0) && flat > .003f) Step(prints[i].At, prints[i].R, flat * 1.25f, flat * .5f, flat); }
                 // Far enough away the whole thicket is one or two calls: fewer plants, already sorted by who stays longest.
                 bool wide = Keep(scale / near) * how.Dense * 1.16f < ThicketGarden.WideShare; float share = wide ? 1 / ThicketGarden.WideShare : 1; var tiles = wide ? p.Wide : p.Tiles; for (int i = 0; i < tiles.Length; i++)
                 {
