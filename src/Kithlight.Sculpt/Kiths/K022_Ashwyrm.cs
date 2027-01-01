@@ -9,7 +9,7 @@ public static class Ashwyrm
     [Kith(22)] public static void Make(Sculpt s)
     {
         var ash = new Coat(Stuff.Scale, 0x3D3431, 0x2A2322, Gloss: -.25f); var face = new Coat(Stuff.Scale, 0x443A36, 0x54433A, Gloss: -.2f); var pit = new Coat(Stuff.Skin, 0x120C0D); var fire = new Coat(Stuff.Ember, 0xF07A22, Glow: .95f); var horn = new Coat(Stuff.Horn, 0x2A2326, null, Gloss: .1f);
-        var way = Way(); float[] w = [2.35f, 2.5f, 2.6f, 2.85f, 3.15f, 3.4f, .. Enumerable.Range(0, 16).Select(i => Thick(i / 15f * 2.45f))]; float U(int i) => i / (way.Length - 1f); Vector3 At(float u) { float k = u * (way.Length - 1); int i = Math.Min((int)k, way.Length - 2); return Vector3.Lerp(way[i], way[i + 1], k - i); }
+        s.Face = 30; var way = Way(); float[] w = [2.35f, 2.5f, 2.6f, 2.85f, 3.15f, 3.4f, .. Enumerable.Range(0, 16).Select(i => Thick(i / 15f * 2.45f))]; float U(int i) => i / (way.Length - 1f); Vector3 At(float u) { float k = u * (way.Length - 1); int i = Math.Min((int)k, way.Length - 2); return Vector3.Lerp(way[i], way[i + 1], k - i); }
         s.Joint("neck2b", "root", At(U(4)).X, At(U(4)).Y, At(U(4)).Z, Anim.Neck).Joint("neck1b", "neck2b", 0, 23.4f, -1.9f, Anim.Neck).Joint("head", "neck1b", 0, 29.4f, 2.8f, Anim.Skull).Joint("jaw", "head", 0, 29, 5.6f, Anim.Jaw, .4f);
         var js = new List<(string, float)> { ("head", 0), ("neck1b", U(1)), ("neck2b", U(2)), ("mid", U(4)) }; var turns = new List<Vector3>(); for (int i = 7; i < way.Length - 1; i += 2) { turns.Add(way[i]); js.Add(("coil" + turns.Count, U(i))); } s.Chain("coil", "root", Anim.Coil, turns, .3f);
 
