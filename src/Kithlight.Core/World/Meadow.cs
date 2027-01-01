@@ -23,6 +23,8 @@ public sealed class MeadowTile
     /// <summary>The ground's own colour there, sRGB as 0xAABBGGRR, for the foot of the plants. 0: unknown.</summary>
     public required uint[] Tint { get; init; }
     public required MeadowKind[] Kind { get; init; }
+    /// <summary>How far this is land of its own accord, 0 to 255, whether a meadow grows there or not: sand, earth, snow. 0 on roads of stone, floors, rock, water, steep slopes and under things. For thickets in lands without grass. Null: nobody has looked.</summary>
+    public byte[]? Wild { get; init; }
     public MeadowPlant[] Plants { get; init; } = [];
 }
 
@@ -44,9 +46,34 @@ public interface IMeadowSource
     MeadowTile? Tile(int x, int z);
     /// <summary>False once it is certain that nothing will come for this square.</summary>
     bool Coming(int x, int z);
+    /// <summary>Whether there is ground in this zone's files at all. Null while nobody knows yet.</summary>
+    bool? Known => Territory != 0;
     /// <summary>A wide square, or null while it is being made or where there is none. Like Tile: asking starts the work, nobody waits.</summary>
     MeadowBroad? Broad(int x, int z) => null;
     bool BroadComing(int x, int z) => false;
+}
+
+/// <summary>A few squares held on to: the ground under one thicket. Never changes, so any thread may ask it. Barren: a land without grass, where a thicket stands on sand and earth instead.</summary>
+public sealed class MeadowPatch(MeadowTile[] tiles, bool barren) : IMeadowSource
+{
+    public bool Barren => barren; public uint Territory { get; set; } = 1; public MeadowTile? Tile(int x, int z) { foreach (var t in tiles) if (t.X == x && t.Z == z) return t; return null; } public bool Coming(int x, int z) => Tile(x, z) is not null;
+    /// <summary>The squares below a thicket, as far as it can reach.</summary>
+    public static MeadowPatch Under(IMeadowSource from, Thicket t, bool barren)
+    {
+        var l = new List<MeadowTile>(); const float S = MeadowTile.Size, More = 2; for (int z = (int)MathF.Floor((t.Z - t.Radius - More) / S); z <= (int)MathF.Floor((t.Z + t.Radius + More) / S); z++) for (int x = (int)MathF.Floor((t.X - t.Radius - More) / S); x <= (int)MathF.Floor((t.X + t.Radius + More) / S); x++) if (from.Tile(x, z) is { } q) l.Add(q); return new(l.ToArray(), barren);
+    }
+    /// <summary>The heights below it, as a ThicketDraw wants them: about one for every yalm, and NaN where nothing of it may stand.</summary>
+    public float[] Heights(Thicket t, out int side)
+    {
+        int n = side = 2 * (int)MathF.Ceiling(t.Radius) + 1; var g = new float[n * n]; float gap = t.Radius * 2 / (n - 1); for (int i = 0; i < n * n; i++) g[i] = Look(t.X - t.Radius + i % n * gap, t.Z - t.Radius + i / n * gap, out _, out _, out float y, out _, out _) ? y : float.NaN; return g;
+    }
+    /// <summary>What a thicket needs to know of a spot. Grows: how good the ground is for it, 0 where nothing may stand, by the rule the meadow itself goes by. Cover: how much of that the meadow does itself. Tint: the ground's colour, 0 to 1, or less than 0.</summary>
+    public bool Look(float x, float z, out float grows, out float cover, out float y, out MeadowKind kind, out Vector3 tint)
+    {
+        grows = 0; tint = new(-1); if (!this.Ask(x, z, out cover, out y, out kind) || float.IsNaN(y)) return false; const int S = MeadowTile.Side; int tx = (int)MathF.Floor(x / MeadowTile.Size), tz = (int)MathF.Floor(z / MeadowTile.Size); var t = Tile(tx, tz)!; float fx = Math.Clamp(x - tx * MeadowTile.Size, 0, MeadowTile.Size), fz = Math.Clamp(z - tz * MeadowTile.Size, 0, MeadowTile.Size); int i = Math.Min((int)fx, S - 2), k = Math.Min((int)fz, S - 2), at = k * S + i; fx -= i; fz -= k;
+        int near = at + (fz > .5f ? S : 0) + (fx > .5f ? 1 : 0); bool soft = barren && t.Wild is { } w && w[near] > 0; if (t.Cover[near] == 0) cover = 0; if (cover <= 0 && !soft) return false; grows = soft ? MathF.Max(cover, this.Wild(x, z)) : cover;
+        var c = t.Tint[near]; if (c != 0) tint = new Vector3(c & 255, c >> 8 & 255, c >> 16 & 255) / 255; return true;
+    }
 }
 
 public static class MeadowAsk
@@ -64,5 +91,11 @@ public static class MeadowAsk
             int at = (k + (n >> 1)) * MeadowTile.Side + i + (n & 1); float w = ((n & 1) == 0 ? 1 - fx : fx) * (n < 2 ? 1 - fz : fz); if (w <= 0) continue; float y = t.Ground[at]; if (!float.IsNaN(y)) { known += w; height += w * y; } float c = w * t.Cover[at] / 255; cover += c; if (c > best) (best, kind) = (c, t.Kind[at]);
         }
         if (known > 0) ground = height / known; return true;
+    }
+    /// <summary>The same for land that carries no meadow: how far it is land all the same, 0 to 1.</summary>
+    public static float Wild(this IMeadowSource from, float x, float z)
+    {
+        if (!(MathF.Abs(x) < 1e6f && MathF.Abs(z) < 1e6f)) return 0; int tx = (int)MathF.Floor(x / MeadowTile.Size), tz = (int)MathF.Floor(z / MeadowTile.Size); if (from.Tile(tx, tz) is not { Wild: { } w }) return 0; float fx = Math.Clamp(x - tx * MeadowTile.Size, 0, MeadowTile.Size), fz = Math.Clamp(z - tz * MeadowTile.Size, 0, MeadowTile.Size); int i = Math.Min((int)fx, MeadowTile.Side - 2), k = Math.Min((int)fz, MeadowTile.Side - 2), at = k * MeadowTile.Side + i; fx -= i; fz -= k;
+        return ((w[at] * (1 - fx) + w[at + 1] * fx) * (1 - fz) + (w[at + MeadowTile.Side] * (1 - fx) + w[at + MeadowTile.Side + 1] * fx) * fz) / 255;
     }
 }

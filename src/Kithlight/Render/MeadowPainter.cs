@@ -81,7 +81,7 @@ sealed unsafe class MeadowPainter : IDisposable
             int n = 0; foreach (ref var t in CollectionsMarshal.AsSpan(f.Thickets))
             {
                 if (n == spots.Length || t.Shape is not { } s || !(t.Alpha > .004f)) continue; float height = float.IsFinite(t.Height) ? Math.Clamp(t.Height, .1f, 1) : 1; var centre = new Vector3(s.X, eye.Y, s.Z); float y = Middle(t); if (!float.IsFinite(y)) continue; centre.Y = y; var rel = centre - eye; if (rel.Length() > land.Far + 20) continue; uint a = s.Seed % 628, b = s.Seed / 628 % 628;
-                spots[n++] = new() { At = rel, R = s.Radius, EdgeA = a / 100f, EdgeB = b / 100f, Thin = Math.Min(1, t.Alpha * 1.3f), Height = height, Reach = s.Radius + (height < 1 ? 5.5f : MeadowStyle.FromThicket + 1), From = float.IsFinite(t.From.X + t.From.Y + t.From.Z) ? t.From - eye : rel };
+                spots[n++] = new() { At = rel, R = s.Radius, EdgeA = a / 100f, EdgeB = b / 100f, Wild = Math.Min(1, t.Alpha), Part = ThicketPainter.Part(s.Kind), Height = height, Reach = s.Radius + (height < 1 ? 5.5f : 3), From = float.IsFinite(t.From.X + t.From.Y + t.From.Z) ? t.From - eye : rel };
             }
             foreach (var b in battles) if (n < spots.Length && float.IsFinite(b.At.X + b.At.Y + b.At.Z + b.Radius + b.Height + b.From.X + b.From.Z) && b.Height < .999f) spots[n++] = new() { At = b.At - eye, R = Math.Clamp(b.Radius, 0, 40), Height = Math.Clamp(b.Height, .1f, 1), Reach = Math.Clamp(b.Radius, 0, 40) + 5.5f, From = b.From - eye };
             foreach (ref var b in CollectionsMarshal.AsSpan(f.Bare)) if (n < spots.Length && float.IsFinite(b.X + b.Y + b.Z + b.W) && b.W > 0) { float r = MathF.Min(b.W, 12); spots[n++] = new() { At = new Vector3(b.X, b.Y, b.Z) - eye, R = r, Thin = 1, Height = 1, Reach = r + 2, Round = true }; }
@@ -92,6 +92,9 @@ sealed unsafe class MeadowPainter : IDisposable
         }
         catch (Exception e) { Problem = e.Message; any = false; } finally { now = null; Took = Stopwatch.GetElapsedTime(was).TotalMilliseconds; }
     }
+    /// <summary>How far it goes in this frame, or 0 when there is none. Thickets have it as their body then.</summary>
+    public float Goes => any ? land.Far : 0; /// <summary>One pixel: how bright the scene is against what we would make of it. Null without a meadow.</summary>
+    public ID3D11ShaderResourceView* Air => any ? meanV : null;
     /// <summary>Nothing of it in this frame: it isn't drawn at FFXIV's own moment, and would lie over the whole interface.</summary>
     public void Leave() => any = false;
     /// <summary>How high the middle of a thicket lies: the first known height outwards from there.</summary>

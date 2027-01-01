@@ -31,6 +31,7 @@ public sealed class MeadowMap(IGameFiles files, int most = MeadowMap.Most) : IMe
         if (s.Wanted.TryAdd((x, z), now)) Wake(); else if (s.Wanted.TryGetValue((x, z), out long was)) s.Wanted.TryUpdate((x, z), now, was); /* rung for every new one, and never put back in silence: the worker may be done with it just now */ return null;
     }
     public bool Coming(int x, int z) { var s = stay; if (s.Territory == 0 || over) return false; if (s.Tiles.TryGetValue((x, z), out var k)) return k.Tile is not null; return !s.Opened || s.Land is { } l && l.Has(x, z); }
+    public bool? Known { get { var s = stay; return s.Territory == 0 || over ? false : !s.Opened ? null : s.Land is not null; } }
     void Wake() { if (over) return; if (worker is null) { worker = new(Work) { IsBackground = true, Name = "Kithlight meadow", Priority = ThreadPriority.BelowNormal }; worker.Start(); } ring.Set(); }
 
     void Work()

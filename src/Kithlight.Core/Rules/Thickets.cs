@@ -7,13 +7,28 @@ public sealed record Thicket(string Id, uint Territory, float X, float Z, float 
 {
     /// <summary>How far the growth reaches in this direction, between 0.7 and 1 times Radius.</summary>
     public float Edge(float angle) { float a = Seed % 628 / 100f, b = Seed / 628 % 628 / 100f; return Radius * (.85f + .09f * MathF.Sin(angle * 3 + a) + .06f * MathF.Sin(angle * 5 + b)); }
+    /// <summary>How deep inside the growth a spot lies, in yalms, and less than 0 outside. Its rim wanders in and out by another yalm, so that it is no round. MeadowShaders and ThicketShaders say the same: change all three.</summary>
+    public float Deep(float x, float z)
+    {
+        float dx = x - X, dz = z - Z, a = Seed % 628 / 100f, b = Seed / 628 % 628 / 100f; return Edge(MathF.Atan2(dz, dx)) - MathF.Sqrt(dx * dx + dz * dz) + .8f * MathF.Sin(dx * .83f + a) * MathF.Sin(dz * .71f + b) + .45f * MathF.Sin(dx * 1.9f - dz * 1.3f + a + b);
+    }
+    /// <summary>From where the growth begins to where it is full, as Deep counts: it thins out over so much.</summary>
+    public const float Out = -1.9f, In = 1.8f;
+    /// <summary>How wild it grows at a spot: 0 as everywhere, 1 as in the middle.</summary>
+    public float Growth(float x, float z) => Soft(Out, In, Deep(x, z));
+    /// <summary>The plants that give a thicket its name stand in drifts of a few yalms, with plain grass between them: 0 there, 1 in the middle of one.</summary>
+    public float Drift(float x, float z)
+    {
+        float dx = x - X, dz = z - Z, a = Seed % 628 / 100f, b = Seed / 628 % 628 / 100f; return Soft(-.12f, .42f, MathF.Sin(dx * 1.15f + a + 1.5f * MathF.Sin(dz * .47f + b)) * MathF.Sin(dz * 1.02f + b * 1.7f + 1.2f * MathF.Sin(dx * .55f + a * .6f)));
+    }
+    static float Soft(float a, float b, float v) { v = Math.Clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }
     public bool Holds(float x, float z) { float dx = x - X, dz = z - Z, d = dx * dx + dz * dz; return d < Radius * Radius && MathF.Sqrt(d) < Edge(MathF.Atan2(dz, dx)); }
 }
 /// <summary>A place a thicket could stand. We don't know the ground here, only FFXIV does: the live game looks at it and says yes or no. Rank 0 stands wherever the ground allows.
 /// Ranks 1 and 2 are spares: one stands only if its own ground is good and none of Before, its betters close by, stands. All of that comes from the map alone, so everybody ends up with the same ones.</summary>
 public sealed record ThicketSite(Thicket Thicket, int Rank, ThicketSite[] Before);
 
-/// <summary>Where thickets stand, and what grows there. From the territory alone: never the clock, the instance or who is asking.
+/// <summary>Where thickets stand, and what grows there. From the territory and, for the last few yalms, FFXIV's own files: never the clock, the instance or who is asking.
 /// They keep near FFXIV's named places and along the likely ways from one place or way out to the next, a little to one side, so that there is always a way round.</summary>
 public static class Thickets
 {
@@ -78,6 +93,40 @@ public static class Thickets
     static ThicketKind KindAt(uint t, Area[] areas, float x, float z, uint seed)
     {
         var here = areas.Length == 0 ? null : Areas.At(t, x, z); if (here is not null && seed % 4 != 0) return here.Grows; var e = Zones.Get(t, false)!.Elements; var el = e[(int)(seed / 4 % (uint)Math.Min(3, e.Length))].Element; for (int k = 0; k < 8; k++) if (here is null || (ThicketKind)k != here.Grows) if (Likes((ThicketKind)k).First == el) return (ThicketKind)k; return here?.Grows ?? ThicketKind.LanternGrass;
+    }
+
+    // --- On the land itself ---
+    /// <summary>What the files say about a site. Silent: they know nothing of this land, so the live game has to look for itself. Wait: not read yet.</summary>
+    public enum Ground { Silent, Wait, No, Yes }
+    /// <summary>So much of a thicket has to stand where the meadow does. Below Barren the land round about counts as one without grass, and there any soft ground will do.</summary>
+    public const float Enough = .6f, Barren = .2f, Covered = .2f; /// <summary>How far a site may move to find better ground.</summary>
+    public const float Moves = 8;
+    /// <summary>
+    /// Settles where a site's thicket really stands, or whether it does, from the land in FFXIV's own files alone: everybody has the same files, so everybody gets the same answer, from wherever they ask.
+    /// It stays where it was laid out if the meadow covers enough of it. Otherwise it goes to the best of the spots four and eight yalms round about, and if none of those will do there is none.
+    /// </summary>
+    public static Ground Settle(IMeadowSource land, ThicketSite site, out Thicket at, out bool barren)
+    {
+        at = site.Thicket; barren = false; if (land.Known is not { } known) return Ground.Wait; if (!known) return Ground.Silent; var t = at; const float See = 24; int x0 = (int)MathF.Floor((t.X - See) / MeadowTile.Size), x1 = (int)MathF.Floor((t.X + See) / MeadowTile.Size), z0 = (int)MathF.Floor((t.Z - See) / MeadowTile.Size), z1 = (int)MathF.Floor((t.Z + See) / MeadowTile.Size); bool wait = false;
+        for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) if (land.Tile(x, z) is null && land.Coming(x, z)) wait = true; /* all of them are asked for at once */ if (wait) return Ground.Wait;
+        int green = 0, solid = 0, all = 0; for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { all++; if (!land.Ask(t.X + i * See / 3, t.Z + j * See / 3, out float c, out float y, out _) || float.IsNaN(y)) continue; solid++; if (c >= Covered) green++; } if (solid == 0) return Ground.Silent; /* islands built of something else than ground */ barren = green < Barren * all;
+        float best = 0; var found = t; foreach (var (dx, dz) in tries) { var q = dx == 0 && dz == 0 ? t : t with { X = t.X + dx, Z = t.Z + dz }; if (q != t && !Clear(q, site)) continue; float share = Share(land, q, barren); if (share > best + .04f) (best, found) = (share, q); if (q == t && share >= Enough) break; } if (best < Enough) return Ground.No; at = found; return Ground.Yes;
+    }
+    static readonly (float X, float Z)[] tries = [(0, 0), (4, 0), (0, 4), (-4, 0), (0, -4), (2.75f, 2.75f), (-2.75f, 2.75f), (-2.75f, -2.75f), (2.75f, -2.75f), (8, 0), (0, 8), (-8, 0), (0, -8), (5.5f, 5.5f), (-5.5f, 5.5f), (-5.5f, -5.5f), (5.5f, -5.5f)];
+    /// <summary>Whether a site may move there: still clear of aetherytes and ways out, and no nearer to any other than they are laid out.</summary>
+    static bool Clear(Thicket q, ThicketSite own)
+    {
+        var land = Areas.Of(q.Territory); foreach (var a in land.Areas) if (a.Aetheryte && Far((a.X, a.Z), (q.X, q.Z)) < FromAetheryte + q.Radius) return false; foreach (var p in land.Exits) if (Far(p, (q.X, q.Z)) < FromExit + q.Radius) return false; foreach (var p in land.Places) if (Far(p, (q.X, q.Z)) < FromPlace + q.Radius) return false;
+        var zone = Of(q.Territory); for (int i = B(q.X - Closest); i <= B(q.X + Closest); i++) for (int j = B(q.Z - Closest); j <= B(q.Z + Closest); j++) if (zone.Near.TryGetValue((i, j), out var l)) foreach (var s in l) if (s != own && Sq(s.Thicket, q.X, q.Z) < (Closest - 4) * (Closest - 4) && Array.IndexOf(own.Before, s) < 0 && Array.IndexOf(s.Before, own) < 0) return false; return true;
+    }
+    /// <summary>How much of a thicket there would stand on good ground. 0 where that is steep or broken.</summary>
+    static float Share(IMeadowSource land, Thicket t, bool barren)
+    {
+        float gap = t.Radius / 6; int all = 0, good = 0, solid = 0; double sy = 0, sxy = 0, szy = 0, sxx = 0, szz = 0, syy = 0, mid = double.NaN; for (int j = -6; j <= 6; j++) for (int i = -6; i <= 6; i++)
+        {
+            float dx = i * gap, dz = j * gap, d = dx * dx + dz * dz; if (d > t.Radius * t.Radius || !t.Holds(t.X + dx, t.Z + dz)) continue; all++; if (!land.Ask(t.X + dx, t.Z + dz, out float c, out float y, out _) || float.IsNaN(y)) continue; if (double.IsNaN(mid)) mid = y; double h = y - mid; solid++; sy += h; sxy += dx * h; szy += dz * h; sxx += dx * dx; szz += dz * dz; syy += h * h; if (c >= Covered || barren && land.Wild(t.X + dx, t.Z + dz) >= .5f) good++;
+        }
+        if (all == 0 || solid < all * .8f) return 0; double ax = sxy / Math.Max(1e-6, sxx), az = szy / Math.Max(1e-6, szz), a0 = sy / solid, off = syy / solid - a0 * a0 - (ax * ax * sxx + az * az * szz) / solid; if (ax * ax + az * az > .42 * .42 || off > .6 * .6) return 0; return good / (float)all;
     }
 
     // --- Who hides in them ---

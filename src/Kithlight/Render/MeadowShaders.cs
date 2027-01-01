@@ -65,13 +65,16 @@ static class MeadowShaders
         if (Lin.z == 0) return false; float4 a = Screen(root), b = Screen(root + float3(0, high, 0)); if (a.w < 3 || b.w < 3) return false; float2 p = (a.xy / a.w * float2(.5, -.5) + .5) * Scene.xy, q = (b.xy / b.w * float2(.5, -.5) + .5) * Scene.xy; float side = wide * FogD.w / a.w * Scene.x * Size.z, near = 1 / (a.w - .6 - wide - a.w * .01);
         return Inv(int2(int(p.x - side), int(p.y))) > near && Inv(int2(int(p.x + side), int(p.y))) > near && Inv(int2(int(q.x - side), int(q.y - 1))) > near && Inv(int2(int(q.x + side), int(q.y - 1))) > near;
     }
-    // Where the meadow ends because a thicket stands there, and where it lies low because there is a battle. thin: 1 as ever, 0 gone. low: 1 upright. away: which way it leans then.
-    void Around_(Plant p, OUT(float) thin, OUT(float) low, OUT(float2) away)
+    // How deep inside a thicket, how far its growth has come up there, and whether its own plants stand here: Thicket.Deep, Growth and Drift say the same. d: from its middle. e: its two turns.
+    float Deep_(float2 d, float r, float2 e) { float a = atan2(d.y, d.x); return r * (.85 + .09 * sin(a * 3 + e.x) + .06 * sin(a * 5 + e.y)) - length(d) + .8 * sin(d.x * .83 + e.x) * sin(d.y * .71 + e.y) + .45 * sin(d.x * 1.9 - d.y * 1.3 + e.x + e.y); }
+    float Drift_(float2 d, float2 e) { return smoothstep(-.12, .42, sin(d.x * 1.15 + e.x + 1.5 * sin(d.y * .47 + e.y)) * sin(d.y * 1.02 + e.y * 1.7 + 1.2 * sin(d.x * .55 + e.x * .6))); }
+    // What is there besides the meadow. thin: 1 as ever, 0 no room. wild: 0 as ever, 1 in a thicket, where the meadow grows tall; part: how much lower it stays among the plants of that kind. low: 1 upright, less where there is a battle. away: which way it leans then.
+    void Around_(Plant p, OUT(float) thin, OUT(float) low, OUT(float2) away, OUT(float2) wild)
     {
-        thin = 1; low = 1; away = float2(0, 0); for (uint i = 0u; i < p.SpotN; i++)
+        thin = 1; low = 1; away = float2(0, 0); wild = float2(0, 0); for (uint i = 0u; i < p.SpotN; i++)
         {
             uint k = uint(SPOTS) + uint(Note(p.SpotAt + i).x) * 3u; float4 a = Note(k), b = Note(k + 1u), c = Note(k + 2u); float2 d = p.At.xz - a.xy; float r = length(d), level = saturate(2.5 - abs(p.At.y - c.w) * .4);
-            if (b.z > 0) { float edge = a.z + .7; if (c.z < .5) { float turn = atan2(d.y, d.x); edge = a.z * (.85 + .09 * sin(turn * 3 + b.x) + .06 * sin(turn * 5 + b.y)); } thin = min(thin, 1 - b.z * level * (1 - smoothstep(-.45, a.w * .7, r - edge + (Rnd(p.Seed * 3.3) - .5) * .5))); }
+            if (b.z > 0) { if (c.z > .5) { float edge = a.z + .7; thin = min(thin, 1 - b.z * level * (1 - smoothstep(-.45, a.w * .7, r - edge + (Rnd(p.Seed * 3.3) - .5) * .5))); } else { float2 e = float2(b.x, b.y); float g = smoothstep(-1.9, 1.8, Deep_(d, a.z, e)) * b.z * level; if (g > wild.x) wild = float2(g, a.w * Drift_(d, e) * smoothstep(.2, .9, g)); } }
             if (b.w < 1) { float k2 = (1 - smoothstep(a.z + .5, a.z + 5, r)) * level, h = lerp(1, b.w, k2); if (h < low) { low = h; float2 o = p.At.xz - c.xy; away = o / max(length(o), .8) * (1 - h); } }
         }
     }
@@ -103,12 +106,12 @@ static class MeadowShaders
         float lv = clamp(Level(px) + (p.Seed - .5) * .16, 0, 3.99), turn; if (tuft < .5) { lv = lv / 1.5; if ((lv < 1 ? 0.0 : 1.0) != i.W.w) return o; turn = i.W.w > .5 ? 0.0 : smoothstep(.55, 1, lv); } else { if (floor(lv) != i.W.w) return o; turn = lv >= 3 ? 0.0 : smoothstep(.35, 1, frac(lv)); }
         // Whoever is next to be thinned out is already smaller than the rest, so nobody vanishes. Nothing grows into the camera, and the last stretch sinks into the land.
         float4 all = Note(uint(COMMON) + 1u); float keep = min(Keep(px), p.Most), g = saturate((keep * 1.10 - p.Rank) / (keep * .36)) * p.Up * smoothstep(.5, 1.5, far) * (1 - smoothstep(all.z * .70, all.z, far)); if (tuft < .5) g *= smoothstep(19, 34, px); if (g <= 0) return o;
-        float thin, low; float2 away; Around_(p, thin, low, away); g *= saturate(thin * 1.4 - p.Rank * .4); if (g <= 0) return o;
-        uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float high = (tuft > .5 ? p.High * more.x * lerp(.60, 1, smoothstep(6, 42, px)) : p.High * 2) * g; high *= lerp(1, .55, smoothstep(24, 48, length(p.At))); /* further off it stands lower, so that small kith are seen in it */ float4 trod = Trodden(p.At.xz); if (trod.w > .01) high = min(high, max(.05, 1 - trod.w) * (tuft > .5 ? .86 : 2.4)); // round a small kith it is low. A herb is made in its real size
+        float thin, low; float2 away, wild; Around_(p, thin, low, away, wild); g *= saturate(thin * 1.4 - p.Rank * .4); if (g <= 0) return o;
+        uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float high = (tuft > .5 ? p.High * more.x * lerp(.60, 1, smoothstep(6, 42, px)) : p.High * 2) * g; high *= lerp(1, .55, smoothstep(24, 48, length(p.At))); /* further off it stands lower, so that small kith are seen in it */ if (wild.x > 0 && tuft > .5) high = lerp(high, lerp(Note(7u + 16u).x, Note(7u + 16u).y, p.High) * min(1, more.x * Note(7u + 16u).z / 1.6) * (1 - wild.y) * lerp(.45, 1, saturate(p.Room * 1.5)) * g, wild.x * (1 - .8 * (1 - low))); /* a thicket is the same grass, grown tall */ float4 trod = Trodden(p.At.xz); if (trod.w > .01) high = min(high, max(.05, 1 - trod.w) * (tuft > .5 ? .86 : 2.4)); // round a small kith it is low. A herb is made in its real size
         float few = rsqrt(max(min(keep, 1), .02)); if (Hidden(p.At, high * .8, .12 + .05 * few)) return o; g = Footing(p.At); if (g < .999) { high *= g; if (high < .01) return o; }
         float mat = floor(i.U.z), var = i.U.z - mat, along = lerp(i.U.y, i.R.z, turn), s, c; sincos(p.Yaw, s, c); float leaf = Rnd(p.Seed * 17 + var * 31), t = FogD.z;
         // The fewer there are, the wider apart their blades stand and the broader they are. Nothing is thinner than a pixel: it gives up its contrast instead.
-        float3 q = (i.P + i.D.xyz * turn) * high; float2 root = i.R.xy * (tuft > .5 ? lerp(1, min(few, 4), p.Room) * lerp(.8, 1, g) : 1.0); float w0 = length(i.W.xyz), w1 = w0 * lerp(1, i.D.w, turn) * (mat == 2 ? .01 * min(1.8, few) : more.y * (tuft > .5 ? pow(few, 1.25) * (1.9 - .9 * low) : min(2.0, few))) * lerp(.55, 1, saturate(g * 1.5)), thin1 = 1, least = .56 * far / FogD.w * lerp(1, saturate(i.D.w * 4), turn);
+        float3 q = (i.P + i.D.xyz * turn) * high; float2 root = i.R.xy * (tuft > .5 ? lerp(1, min(few, 4), p.Room) * lerp(.8, 1, g) : 1.0); float w0 = length(i.W.xyz), w1 = w0 * lerp(1, i.D.w, turn) * (mat == 2 ? .01 * min(1.8, few) : more.y * (1 + .4 * wild.x) * (tuft > .5 ? pow(few, 1.25) * (1.9 - .9 * low) : min(2.0, few))) * lerp(.55, 1, saturate(g * 1.5)), thin1 = 1, least = .56 * far / FogD.w * lerp(1, saturate(i.D.w * 4), turn);
         if (w0 > 1e-6 && w1 < least) { thin1 = w1 / least; w1 = least; } float3 w = w0 > 1e-6 ? i.W.xyz / w0 * w1 : float3(0, 0, 0);
         float2 r2 = float2(root.x * c - root.y * s, root.x * s + root.y * c); float3 v = float3(q.x * c - q.z * s, q.y, q.x * s + q.z * c), n = float3(i.N.x * c - i.N.z * s, i.N.y, i.N.x * s + i.N.z * c); w = float3(w.x * c - w.z * s, w.y, w.x * s + w.z * c);
         // A blade seen edge on turns a little towards the eye, or it would come and go.
@@ -179,8 +182,8 @@ static class MeadowShaders
     public static void Looks(Span<Vector4> to, Vector4 press, float fine, float far, float learn)
     {
         for (int k = 0; k < 8; k++) { ref var l = ref MeadowStyle.Of[k]; var r = to.Slice(k * LookRows, LookRows); r[0] = new(l.Own, l.Mix); r[1] = new(l.Foot, l.Sat); r[2] = new(l.Mid, MeadowStyle.Hue); r[3] = new(l.Tip, MeadowStyle.BladeTone); r[4] = new(l.High, l.Width, l.Stiff, l.Cap); r[5] = new(l.Dead, 0, 0, 0); r[6] = r[7] = default; }
-        to[7] = new(MeadowStyle.ThroughColour, learn); to[15] = new(MeadowStyle.Sheen, MeadowStyle.Blackest, 0, 0); to[Common] = new(press.X, press.Y, fine, press.W); to[Common + 1] = new(MeadowStyle.Darkest, MeadowStyle.Palest, far, MeadowStyle.Root); to[Common + 2] = new(MeadowStyle.Straw, MeadowStyle.ClumpTone); to[Common + 3] = new(MeadowStyle.Deep, MeadowStyle.Through, MeadowStyle.Single, MeadowStyle.Open);
+        to[7] = new(MeadowStyle.ThroughColour, learn); to[15] = new(MeadowStyle.Sheen, MeadowStyle.Blackest, 0, 0); to[23] = new(MeadowStyle.WildLow, MeadowStyle.WildHigh, MeadowStyle.WildMost, 0); to[Common] = new(press.X, press.Y, fine, press.W); to[Common + 1] = new(MeadowStyle.Darkest, MeadowStyle.Palest, far, MeadowStyle.Root); to[Common + 2] = new(MeadowStyle.Straw, MeadowStyle.ClumpTone); to[Common + 3] = new(MeadowStyle.Deep, MeadowStyle.Through, MeadowStyle.Single, MeadowStyle.Open);
     }
     /// <summary>A spot, as the shader reads it.</summary>
-    public static void Spot(Span<Vector4> to, in MeadowSpot s) { to[0] = new(s.At.X, s.At.Z, s.R, s.Round ? .5f : MeadowStyle.FromThicket); to[1] = new(s.EdgeA, s.EdgeB, s.Thin, s.Height); to[2] = new(s.From.X, s.From.Z, s.Round ? 1 : 0, s.At.Y); }
+    public static void Spot(Span<Vector4> to, in MeadowSpot s) { to[0] = new(s.At.X, s.At.Z, s.R, s.Round ? .5f : s.Part); to[1] = new(s.EdgeA, s.EdgeB, s.Round ? s.Thin : s.Wild, s.Height); to[2] = new(s.From.X, s.From.Z, s.Round ? 1 : 0, s.At.Y); }
 }

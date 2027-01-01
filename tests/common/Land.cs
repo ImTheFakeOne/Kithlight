@@ -9,6 +9,9 @@ sealed class Land(MeadowKind? only = null, float hour = 12) : IMeadowSource
     /// <summary>How the picture differs from what we think the light is: the zone's own exposure.</summary>
     public Vector3 Exposure = new(.92f, .96f, .90f);
 
+    /// <summary>A land without grass: sand as far as one can see.</summary>
+    public bool Sand;
+
     // --- The ground ---
     public static float Road(float x) => 9 * MathF.Sin(x * .021f) + 5 * MathF.Sin(x * .053f + 1) - 14; const float RoadWide = 2.3f;
     public static float Height(float x, float z)
@@ -28,8 +31,10 @@ sealed class Land(MeadowKind? only = null, float hour = 12) : IMeadowSource
     /// <summary>What a plain grassy ground of this kind looks like, as the picture on it is painted.</summary>
     static Vector3 Soil(MeadowKind k) => k switch { MeadowKind.Dry => new(.345f, .295f, .175f), MeadowKind.Moor => new(.265f, .235f, .165f), MeadowKind.Forest => new(.205f, .215f, .115f), MeadowKind.Shore => new(.355f, .335f, .235f), MeadowKind.Snow => new(.62f, .64f, .66f), MeadowKind.Strange => new(.265f, .225f, .335f), _ => new(.255f, .270f, .130f) };
     Vector3 Grassy(float x, float z) { var a = Soil(KindAt(x - 4, z)); var b = Soil(KindAt(x + 4, z)); var c = Soil(KindAt(x, z + 4)); return (a + b + c) / 3 * (.86f + .28f * Noise(x * .12f, z * .12f)); }
-    Vector3 Plain(float x, float z) { var c = Grassy(x, z); c = Vector3.Lerp(c, new(.40f, .345f, .25f), OnRoad(x, z)); c = Vector3.Lerp(c, new(.37f, .355f, .33f), Rock(x, z)); return InPond(x, z) ? new(.20f, .19f, .14f) : c; }
-    public float CoverAt(float x, float z) { if (InPond(x, z) || Height(x, z) < Water + .3f && Vector2.DistanceSquared(new(x, z), Pond) < 900) return 0; float c = 1 - MathF.Max(OnRoad(x, z), Rock(x, z)); foreach (var b in walls) if (x > b.A.X - .4f && x < b.B.X + .4f && z > b.A.Z - .4f && z < b.B.Z + .4f) return 0; c *= Soft(.10f, .22f, Noise(x * .07f + 3, z * .07f + 9)); return c < .08f ? 0 : c; }
+    /// <summary>Soft ground that could carry something, whether a meadow stands on it or not. The road is paved.</summary>
+    public float WildAt(float x, float z) { if (InPond(x, z)) return 0; foreach (var b in walls) if (x > b.A.X - .4f && x < b.B.X + .4f && z > b.A.Z - .4f && z < b.B.Z + .4f) return 0; float c = 1 - MathF.Max(OnRoad(x, z), Rock(x, z)); return c < .08f ? 0 : c; }
+    Vector3 Plain(float x, float z) { var c = Sand ? new Vector3(.50f, .42f, .29f) * (.90f + .2f * Noise(x * .12f, z * .12f)) : Grassy(x, z); c = Vector3.Lerp(c, new(.40f, .345f, .25f), OnRoad(x, z)); c = Vector3.Lerp(c, new(.37f, .355f, .33f), Rock(x, z)); return InPond(x, z) ? new(.20f, .19f, .14f) : c; }
+    public float CoverAt(float x, float z) { if (Sand || InPond(x, z) || Height(x, z) < Water + .3f && Vector2.DistanceSquared(new(x, z), Pond) < 900) return 0; float c = 1 - MathF.Max(OnRoad(x, z), Rock(x, z)); foreach (var b in walls) if (x > b.A.X - .4f && x < b.B.X + .4f && z > b.A.Z - .4f && z < b.B.Z + .4f) return 0; c *= Soft(.10f, .22f, Noise(x * .07f + 3, z * .07f + 9)); return c < .08f ? 0 : c; }
 
     // --- What stands on it ---
     public static readonly (Vector3 A, Vector3 B)[] walls = [(new(-22, -3, -19), new(-13, 6, -18.2f)), (new(-22, -3, -27), new(-21.2f, 5, -19))];
@@ -79,8 +84,8 @@ sealed class Land(MeadowKind? only = null, float hour = 12) : IMeadowSource
     {
         Asked++; if (Missing?.Invoke(x, z) == true) return null; return made.GetOrAdd((x, z), q =>
         {
-            const int S = MeadowTile.Side; var g = new float[S * S]; var c = new byte[S * S]; var t = new uint[S * S]; var k = new MeadowKind[S * S]; float lo = 1e9f, hi = -1e9f; for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) { float wx = q.Item1 * 32 + i - Home.X, wz = q.Item2 * 32 + j - Home.Z, y = Height(wx, wz) + Home.Y; int n = j * S + i; g[n] = y; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); c[n] = (byte)(CoverAt(wx, wz) * 255); var b = Plain(wx, wz); t[n] = (uint)(b.X * 255 + .5f) | (uint)(b.Y * 255 + .5f) << 8 | (uint)(b.Z * 255 + .5f) << 16 | 255u << 24; k[n] = KindAt(wx, wz); }
-            var tile = new MeadowTile { X = q.Item1, Z = q.Item2, Low = lo, High = hi, Ground = g, Cover = c, Tint = t, Kind = k }; Change?.Invoke(tile); return tile;
+            const int S = MeadowTile.Side; var g = new float[S * S]; var c = new byte[S * S]; var t = new uint[S * S]; var k = new MeadowKind[S * S]; var w = new byte[S * S]; float lo = 1e9f, hi = -1e9f; for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) { float wx = q.Item1 * 32 + i - Home.X, wz = q.Item2 * 32 + j - Home.Z, y = Height(wx, wz) + Home.Y; int n = j * S + i; g[n] = y; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); c[n] = (byte)(CoverAt(wx, wz) * 255); w[n] = (byte)(WildAt(wx, wz) * 255); var b = Plain(wx, wz); t[n] = (uint)(b.X * 255 + .5f) | (uint)(b.Y * 255 + .5f) << 8 | (uint)(b.Z * 255 + .5f) << 16 | 255u << 24; k[n] = KindAt(wx, wz); }
+            var tile = new MeadowTile { X = q.Item1, Z = q.Item2, Low = lo, High = hi, Ground = g, Cover = c, Tint = t, Kind = k, Wild = w }; Change?.Invoke(tile); return tile;
         });
     }
     public Kithlight.Render.SceneLight Light => new() { SunDir = Sun, SunColour = SunC, Ambient = Amb, FogColour = FogC, FogStart = FogFrom, FogEnd = FogTo, FogMost = FogMost };

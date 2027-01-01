@@ -30,20 +30,33 @@ public sealed class Wilds
     /// <summary>What players read for an area, in the language FFXIV runs in where it is known.</summary>
     public string NameOf(Area a) { foreach (var p in Host.Places) if (p.Name != "" && Journey.Plain(p.Key) == Journey.Plain(a.Key)) return p.Name; return a.Key; }
     /// <summary>Thickets standing near you.</summary>
-    public IEnumerable<Thicket> Standing => patches.Values.Where(p => p.State == Is.Standing).Select(p => p.Site.Thicket);
-    /// <summary>For tests: sites decided so far, and why some were turned down (no floor, steep or uneven, broken or walled, water).</summary>
-    public int Decided { get; private set; } public readonly int[] Refused = new int[4]; public int Rays { get; private set; } public int WorstRays { get; private set; }
+    public IEnumerable<Thicket> Standing => patches.Values.Where(p => p.State == Is.Standing).Select(p => p.T);
+    /// <summary>For tests: sites decided so far, and why some were turned down (no floor, steep or uneven, broken or walled, water, and by the files: not enough ground that grows anything).</summary>
+    public int Decided { get; private set; } public readonly int[] Refused = new int[5]; public int Rays { get; private set; } public int WorstRays { get; private set; }
 
     // --- The ground under them ---
     enum Is { Unknown, Standing, No }
     readonly record struct Blade(Vector3 At, float Tall, float Phase, int Tone, int Cell);
-    sealed class Patch { public required ThicketSite Site; public Is State; public float[] Ground = []; public int Side; public float Show, Stir, Floor; public Vector3 At; public double Next; public int Misses, Waits; public float WaitedFrom; public bool Far, Again; public Blade[]? Blades; public readonly bool[] Seen = new bool[5]; public readonly double[] Looked = [-9, -9, -9, -9, -9]; }
-    readonly Dictionary<string, Patch> patches = new(); readonly List<ThicketSite> around = new(); readonly List<Patch> near = new(); double nextLook; float side(Patch p) => p.Site.Thicket.Radius * 2 / (p.Side - 1);
+    sealed class Patch { public required ThicketSite Site; /* where it really stands, which may be some yalms from where it was laid out */ public required Thicket T; /* the land below it out of FFXIV's files, where they tell */ public MeadowPatch? Land; public Is State; public float[] Ground = []; public int Side; public float Show, Stir, Floor; public Vector3 At; public double Next; public int Misses, Waits; public float WaitedFrom; public bool Far, Again; public Blade[]? Blades; public readonly bool[] Seen = new bool[5]; public readonly double[] Looked = [-9, -9, -9, -9, -9]; }
+    readonly Dictionary<string, Patch> patches = new(); readonly List<ThicketSite> around = new(); readonly List<Patch> near = new(); double nextLook; float side(Patch p) => p.T.Radius * 2 / (p.Side - 1);
     public void Clear() { patches.Clear(); near.Clear(); low.Clear(); job = null; Here = null; Inside = null; coming = null; nextLook = 0; nextArea = 0; steps.Rest(); known = false; }
-    Patch Of(ThicketSite s) { if (!patches.TryGetValue(s.Thicket.Id, out var p)) patches[s.Thicket.Id] = p = new Patch { Site = s, Side = s.Thicket.Radius < 8 ? 9 : 11 }; return p; }
+    Patch Of(ThicketSite s) { if (!patches.TryGetValue(s.Thicket.Id, out var p)) patches[s.Thicket.Id] = p = new Patch { Site = s, T = s.Thicket, Side = s.Thicket.Radius < 8 ? 9 : 11 }; return p; }
     void LookRound()
     {
-        var you = Host.PlayerPos; Thickets.Near(g.Zone!.Territory, you.X, you.Z, Ahead, around); near.Clear(); foreach (var s in around) near.Add(Of(s)); near.Sort((a, b) => Flat(you, a.Site.Thicket.X, a.Site.Thicket.Z).CompareTo(Flat(you, b.Site.Thicket.X, b.Site.Thicket.Z)));
+        var you = Host.PlayerPos; Thickets.Near(g.Zone!.Territory, you.X, you.Z, Ahead, around); near.Clear(); foreach (var s in around) near.Add(Of(s)); near.Sort((a, b) => Flat(you, a.T.X, a.T.Z).CompareTo(Flat(you, b.T.X, b.T.Z)));
+    }
+
+    // FFXIV's own files come first: they know paving, roads, rock, lamps and water, and they are the same for everybody, from any distance. Rays are only for lands they say nothing of.
+    /// <summary>The sites the files have settled, and those left to rays. For tests and the log.</summary>
+    public int ByFiles { get; private set; }
+    /// <summary>Settles a site by the files. False if somebody has to look for themselves.</summary>
+    bool Read(Patch p)
+    {
+        if (Host.Meadow is not { } from || g.Zone is not { } zone) return false; if (from.Territory != zone.Territory) from.Territory = zone.Territory; switch (Thickets.Settle(from, p.Site, out var at, out bool barren))
+        {
+            case Thickets.Ground.Silent: return false; case Thickets.Ground.Wait: p.Next = Clock + .3; return true; case Thickets.Ground.No: ByFiles++; Refused[4]++; Settle(p, Is.No); return true;
+        }
+        p.T = at; p.Land = MeadowPatch.Under(from, at, barren); p.Ground = p.Land.Heights(at, out p.Side); int mid = p.Side * p.Side / 2; for (int i = 0; i <= mid; i++) if (float.IsFinite(p.Floor = p.Ground[mid - i]) || float.IsFinite(p.Floor = p.Ground[mid + i])) break; ByFiles++; Settle(p, Is.Standing); p.Far = false; return true;
     }
 
     // One site at a time, a few rays each frame, always from the same points: the middle from high above, then outwards, each spot from what its neighbour nearer the middle has shown to be floor.
@@ -56,36 +69,36 @@ public sealed class Wilds
     }
     Patch? Next()
     {
-        var you = Host.PlayerPos; foreach (var p in near) { if (p is { Far: true, State: Is.Standing } && p.Next <= Clock && Flat(you, p.Site.Thicket.X, p.Site.Thicket.Z) < Near) { p.Again = true; return p; } if (First(p) is { } first) return first; } return null;
+        var you = Host.PlayerPos; foreach (var p in near) { if (p is { Far: true, State: Is.Standing } && p.Next <= Clock && Flat(you, p.T.X, p.T.Z) < Near) { p.Again = true; return p; } if (First(p) is { } first) return first; } return null;
     }
     /// <summary>What has to be decided before this one can be, all the way down: a spare may only be judged once every better place near it has been. Otherwise it would matter which way you came from.</summary>
     Patch? First(Patch p)
     {
-        if (p.State != Is.Unknown) return null; float d = Flat(Host.PlayerPos, p.Site.Thicket.X, p.Site.Thicket.Z); if (p.Next > Clock && !(p.Waits > 1 && d < p.WaitedFrom - 25)) return null; bool wait = false; Patch? before = null;
+        if (p.State != Is.Unknown) return null; float d = Flat(Host.PlayerPos, p.T.X, p.T.Z); if (p.Next > Clock && !(p.Waits > 1 && d < p.WaitedFrom - 25)) return null; bool wait = false; Patch? before = null;
         foreach (var b in p.Site.Before) { var q = Of(b); if (q.State == Is.Standing) { Settle(p, Is.No); return null; } if (q.State == Is.Unknown) { wait = true; before ??= First(q); } }
         return wait ? before : p;
     }
     /// <summary>For /kith thickets and the log: how many stand, why others don't, and the nearest few with how far above or below you they are.</summary>
     public IEnumerable<string> Report()
     {
-        var you = Host.PlayerPos; int up = patches.Values.Count(p => p.State == Is.Standing); yield return $"Zone {g.Zone?.Territory ?? 0}, area {(Here is { } h ? $"{NameOf(h)} ({h.Key})" : "none")}. Thickets looked at {Decided}: {up} stand, refused {Refused[0]} for no floor, {Refused[1]} steep, {Refused[2]} broken or walled, {Refused[3]} water or level floor.";
-        foreach (var p in patches.Values.Where(p => p.State == Is.Standing).OrderBy(p => Flat(you, p.Site.Thicket.X, p.Site.Thicket.Z)).Take(5)) { var t = p.Site.Thicket; yield return $"{t.Id} {t.Kind}: {Flat(you, t.X, t.Z):0} yalms away at {t.X:0}, {t.Z:0}, floor {p.Floor:0.0}, {p.Floor - you.Y:+0.0;-0.0;0} from your feet."; }
+        var you = Host.PlayerPos; int up = patches.Values.Count(p => p.State == Is.Standing); yield return $"Zone {g.Zone?.Territory ?? 0}, area {(Here is { } h ? $"{NameOf(h)} ({h.Key})" : "none")}. Thickets looked at {Decided}: {up} stand, refused {Refused[0]} for no floor, {Refused[1]} steep, {Refused[2]} broken or walled, {Refused[3]} water or level floor, {Refused[4]} too little grass. {ByFiles} settled by the files.";
+        foreach (var p in patches.Values.Where(p => p.State == Is.Standing).OrderBy(p => Flat(you, p.T.X, p.T.Z)).Take(5)) { var t = p.T; yield return $"{t.Id} {t.Kind}: {Flat(you, t.X, t.Z):0} yalms away at {t.X:0}, {t.Z:0}, floor {p.Floor:0.0}, {p.Floor - you.Y:+0.0;-0.0;0} from your feet."; }
     }
     double tellAt; int told = -1;
     /// <summary>One line for the log when a good few more have been looked at.</summary>
     public string? News() { if (g.Zone is null || Clock < tellAt || Decided == told || Decided < told + 12 && told >= 0) return null; tellAt = Clock + 60; told = Decided; return "Thickets. " + Report().First(); }
     void Settle(Patch p, Is to)
     {
-        bool again = p.Again, turned = again && p.State != to; p.Again = false; p.Far = to == Is.Standing && Flat(Host.PlayerPos, p.Site.Thicket.X, p.Site.Thicket.Z) > Near; p.State = to; if (!again) Decided++; if (turned) Undo(p);
+        bool again = p.Again, turned = again && p.State != to; p.Again = false; p.Far = to == Is.Standing && Flat(Host.PlayerPos, p.T.X, p.T.Z) > Near; p.State = to; if (!again) Decided++; if (turned) Undo(p);
     }
     /// <summary>A better place turned out not to do after all. Whoever gave way to it has to be asked again.</summary>
-    void Undo(Patch p) { foreach (var q in patches.Values) if (q != p && q.State != Is.Unknown && Array.Exists(q.Site.Before, b => b.Thicket.Id == p.Site.Thicket.Id)) { bool stood = q.State == Is.Standing; q.State = Is.Unknown; q.Far = q.Again = false; q.Next = 0; q.Misses = 0; Decided--; if (stood) Undo(q); } }
+    void Undo(Patch p) { foreach (var q in patches.Values) if (q != p && q.State != Is.Unknown && Array.Exists(q.Site.Before, b => b.Thicket.Id == p.T.Id)) { bool stood = q.State == Is.Standing; q.State = Is.Unknown; q.Far = q.Again = false; q.Next = 0; q.Misses = 0; Decided--; if (stood) Undo(q); } }
     void Feel()
     {
-        long since = stage.Rays; bool Can(int n) => stage.Rays - since + n <= RaysPerFrame;
+        int read = 0; long since = stage.Rays; bool Can(int n) => stage.Rays - since + n <= RaysPerFrame;
         while (Can(2))
         {
-            if (job is null) { job = Next(); if (job is null) break; step = -1; layer = 0; top = 1300; } var p = job; var t = p.Site.Thicket; int n = p.Side; float gap = side(p);
+            if (job is null) { job = Next(); if (job is null) break; if (!job.Again && Read(job)) { job = null; if (++read == 3) break; continue; } step = -1; layer = 0; top = 1300; } var p = job; var t = p.T; int n = p.Side; float gap = side(p);
             if (step < 0)
             {
                 if (!stage.Ground(new Vector3(t.X, top, t.Z), top + 1300, out var floor)) { Refuse(p, layer == 0 ? 0 : fault); continue; } mid = floor.Y; if (Host.Wet(floor)) { Refuse(p, 3); continue; } heights = new float[n * n]; Array.Fill(heights, float.NaN); heights[n / 2 * n + n / 2] = mid; step = 0; continue;
@@ -103,12 +116,12 @@ public sealed class Wilds
     void Deeper(Patch p, int why) { if (layer == 0) fault = why; if (++layer < 3) { top = mid - 3; step = -1; } else Refuse(p, fault); }
     void Refuse(Patch p, int why)
     {
-        job = null; float d = Flat(Host.PlayerPos, p.Site.Thicket.X, p.Site.Thicket.Z); if (d > Sure || why == 0 && ++p.Misses < 3) { p.Next = Clock + (d > Sure ? Math.Min(30, 2 << Math.Min(4, p.Waits++)) : 2); p.WaitedFrom = d; p.Again = false; /* land that isn't there yet is asked less and less often, until you come closer */ return; } Refused[why]++; Settle(p, Is.No);
+        job = null; float d = Flat(Host.PlayerPos, p.T.X, p.T.Z); if (d > Sure || why == 0 && ++p.Misses < 3) { p.Next = Clock + (d > Sure ? Math.Min(30, 2 << Math.Min(4, p.Waits++)) : 2); p.WaitedFrom = d; p.Again = false; /* land that isn't there yet is asked less and less often, until you come closer */ return; } Refused[why]++; Settle(p, Is.No);
     }
     void Judge(Patch p)
     {
         // The plane that fits best, and how far the ground strays from it
-        var t = p.Site.Thicket; int n = p.Side, c = n / 2; float gap = side(p); int all = 0, good = 0; double sy = 0, sxy = 0, szy = 0, sxx = 0, szz = 0, sxz = 0, sx = 0, sz = 0; float lo = float.MaxValue, hi = float.MinValue; for (int i = 0; i < n * n; i++) { float x = (i % n - c) * gap, z = (i / n - c) * gap; if (x * x + z * z > t.Radius * t.Radius) continue; all++; float y = heights[i]; if (float.IsNaN(y)) continue; good++; y -= mid; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); sx += x; sz += z; sy += y; sxx += x * x; szz += z * z; sxz += x * z; sxy += x * y; szy += z * y; }
+        var t = p.T; int n = p.Side, c = n / 2; float gap = side(p); int all = 0, good = 0; double sy = 0, sxy = 0, szy = 0, sxx = 0, szz = 0, sxz = 0, sx = 0, sz = 0; float lo = float.MaxValue, hi = float.MinValue; for (int i = 0; i < n * n; i++) { float x = (i % n - c) * gap, z = (i / n - c) * gap; if (x * x + z * z > t.Radius * t.Radius) continue; all++; float y = heights[i]; if (float.IsNaN(y)) continue; good++; y -= mid; lo = MathF.Min(lo, y); hi = MathF.Max(hi, y); sx += x; sz += z; sy += y; sxx += x * x; szz += z * z; sxz += x * z; sxy += x * y; szy += z * y; }
         if (good < all * .72f) { Deeper(p, 2); return; } sxx -= sx * sx / good; szz -= sz * sz / good; sxz -= sx * sz / good; sxy -= sx * sy / good; szy -= sz * sy / good; double det = Math.Max(1e-6, sxx * szz - sxz * sxz), ax = (sxy * szz - szy * sxz) / det, az = (szy * sxx - sxy * sxz) / det, a0 = (sy - ax * sx - az * sz) / good, off = 0;
         for (int i = 0; i < n * n; i++) { float x = (i % n - c) * gap, z = (i / n - c) * gap; if (x * x + z * z > t.Radius * t.Radius || float.IsNaN(heights[i])) continue; double e = heights[i] - mid - (a0 + ax * x + az * z); off += e * e; }
         if (Math.Sqrt(ax * ax + az * az) > .42 || Math.Sqrt(off / good) > .6) { Refuse(p, 1); return; }
@@ -120,7 +133,7 @@ public sealed class Wilds
     /// <summary>Height of the ground at a spot in a thicket, or NaN where nothing grows.</summary>
     static float Height(Patch p, float x, float z)
     {
-        var t = p.Site.Thicket; float gap = t.Radius * 2 / (p.Side - 1), u = (x - t.X + t.Radius) / gap, v = (z - t.Z + t.Radius) / gap; if (u < 0 || v < 0 || u > p.Side - 1 || v > p.Side - 1) return float.NaN; int i = Math.Min(p.Side - 2, (int)u), j = Math.Min(p.Side - 2, (int)v); u -= i; v -= j; float A(int a, int b) => p.Ground[(j + b) * p.Side + i + a]; return (A(0, 0) * (1 - u) + A(1, 0) * u) * (1 - v) + (A(0, 1) * (1 - u) + A(1, 1) * u) * v;
+        var t = p.T; float gap = t.Radius * 2 / (p.Side - 1), u = (x - t.X + t.Radius) / gap, v = (z - t.Z + t.Radius) / gap; if (u < 0 || v < 0 || u > p.Side - 1 || v > p.Side - 1) return float.NaN; int i = Math.Min(p.Side - 2, (int)u), j = Math.Min(p.Side - 2, (int)v); u -= i; v -= j; float A(int a, int b) => p.Ground[(j + b) * p.Side + i + a]; return (A(0, 0) * (1 - u) + A(1, 0) * u) * (1 - v) + (A(0, 1) * (1 - u) + A(1, 1) * u) * v;
     }
 
     // --- Steps, and who they wake ---
@@ -131,15 +144,15 @@ public sealed class Wilds
     {
         var you = Host.PlayerPos; var by = you - last; by.Y = 0; float go = known ? by.Length() : 0; if (known && go < .4f) go = 0; /* trembling on the spot isn't walking: it only counts once you are a step away */ else { if (go > 1 && go > 14 * dt + .4f) go = 0; /* carried off, not walked */ last = you; known = true; }
         if (g.Battle is not null) { fought = true; coming = null; return; } if (fought) { fought = false; steps.Rest(); }
-        Patch? here = null; if (!Host.Mounted) foreach (var p in near) if (p.State == Is.Standing && p.Site.Thicket.Holds(you.X, you.Z) && Height(p, you.X, you.Z) is var y && MathF.Abs(y - you.Y) < 2.5f) { here = p; break; } Inside = here?.Site.Thicket; string id = Inside?.Id ?? ""; if (id != was) { was = id; if (id != "" && g.Save.Started) SteppedIn?.Invoke(id); }
+        Patch? here = null; if (!Host.Mounted) foreach (var p in near) if (p.State == Is.Standing && p.T.Holds(you.X, you.Z) && Height(p, you.X, you.Z) is var y && MathF.Abs(y - you.Y) < 2.5f) { here = p; break; } Inside = here?.T; string id = Inside?.Id ?? ""; if (id != was) { was = id; if (id != "" && g.Save.Started) SteppedIn?.Invoke(id); }
         if (coming is { } c)
         {
-            if (!Ready || Flat(you, c.In.Site.Thicket.X, c.In.Site.Thicket.Z) > c.In.Site.Thicket.Radius + 5) { coming = null; return; } c.In.Stir = 1; c.In.At = c.At; coming = c with { Wait = c.Wait - dt }; if (c.Wait - dt <= 0) { coming = null; Pounce(c.Who, c.At); } return;
+            if (!Ready || Flat(you, c.In.T.X, c.In.T.Z) > c.In.T.Radius + 5) { coming = null; return; } c.In.Stir = 1; c.In.At = c.At; coming = c with { Wait = c.Wait - dt }; if (c.Wait - dt <= 0) { coming = null; Pounce(c.Who, c.At); } return;
         }
         if (!Ready) return; if (!steps.Step(go, here is not null) || here is null) return;
         // A sway ahead of you, a rustle, and a moment to take it in
-        float yaw = go > .001f ? MathF.Atan2(by.X, by.Z) : Host.PlayerRot; Vector3 at = you; foreach (float turn in new[] { .35f, -.35f, .9f, -.9f, 1.7f, -1.7f, 2.6f, -2.6f }) { var q = you + new Vector3(MathF.Sin(yaw + turn), 0, MathF.Cos(yaw + turn)) * 3.4f; if (here.Site.Thicket.Holds(q.X, q.Z) && Height(here, q.X, q.Z) is var h && !float.IsNaN(h)) { at = q with { Y = h }; break; } }
-        bool night = Host.EorzeaHour is < 6 or >= 18; coming = (Beat, Spawner.Meet(g.Zone!, here.Site.Thicket, night, luck.NextInt64()), here, at); here.At = at; here.Stir = 1; Host.Play(Sfx.Step); stage.Burst(at + new Vector3(0, .5f, 0), Tones(here.Site.Thicket.Kind).Tip, 9, 1.3f, .05f, .8f, 2, 2.4f);
+        float yaw = go > .001f ? MathF.Atan2(by.X, by.Z) : Host.PlayerRot; Vector3 at = you; foreach (float turn in new[] { .35f, -.35f, .9f, -.9f, 1.7f, -1.7f, 2.6f, -2.6f }) { var q = you + new Vector3(MathF.Sin(yaw + turn), 0, MathF.Cos(yaw + turn)) * 3.4f; if (here.T.Holds(q.X, q.Z) && Height(here, q.X, q.Z) is var h && !float.IsNaN(h)) { at = q with { Y = h }; break; } }
+        bool night = Host.EorzeaHour is < 6 or >= 18; coming = (Beat, Spawner.Meet(g.Zone!, here.T, night, luck.NextInt64()), here, at); here.At = at; here.Stir = 1; Host.Play(Sfx.Step); stage.Burst(at + new Vector3(0, .5f, 0), Tones(here.T.Kind).Tip, 9, 1.3f, .05f, .8f, 2, 2.4f);
     }
     void Pounce(WildSpawn who, Vector3 at)
     {
@@ -155,7 +168,7 @@ public sealed class Wilds
         if (Clock >= nextLook) { nextLook = Clock + .5; LookRound(); } Feel(); WorstRays = Math.Max(WorstRays, Rays); Walk(dt); if (Host.World is not { Working: true }) Peek();
         var you = Host.PlayerPos; foreach (var p in near) { if (p.State != Is.Standing) { p.Show = MathF.Max(0, p.Show - dt * .9f); continue; } p.Show = MathF.Min(1, p.Show + dt * .9f); if (p.Stir > 0 && coming?.In != p) p.Stir = MathF.Max(0, p.Stir - dt * 1.6f); }
         // Now and then something small moves in there, for no reason but its own.
-        if (coming is null && whim.NextDouble() < dt / 14 && near.Count > 0 && near[whim.Next(Math.Min(3, near.Count))] is { State: Is.Standing, Stir: 0 } q && Flat(you, q.Site.Thicket.X, q.Site.Thicket.Z) < 45) { float t = whim.NextSingle() * MathF.Tau, r = q.Site.Thicket.Radius * .5f; float x = q.Site.Thicket.X + MathF.Sin(t) * r, z = q.Site.Thicket.Z + MathF.Cos(t) * r, y = Height(q, x, z); if (!float.IsNaN(y)) { q.At = new(x, y, z); q.Stir = .4f; } }
+        if (coming is null && whim.NextDouble() < dt / 14 && near.Count > 0 && near[whim.Next(Math.Min(3, near.Count))] is { State: Is.Standing, Stir: 0 } q && Flat(you, q.T.X, q.T.Z) < 45) { float t = whim.NextSingle() * MathF.Tau, r = q.T.Radius * .5f; float x = q.T.X + MathF.Sin(t) * r, z = q.T.Z + MathF.Cos(t) * r, y = Height(q, x, z); if (!float.IsNaN(y)) { q.At = new(x, y, z); q.Stir = .4f; } }
     }
     readonly Random whim = new(21);
     void Locate()
@@ -176,7 +189,7 @@ public sealed class Wilds
     /// <summary>How far it has lain down by now, 0 to 1, gently at both ends, and what it leans away from. Down and up again take a second each.</summary>
     (float Down, Vector3 From) Lie(Patch p, bool on)
     {
-        var (now, from) = low.GetValueOrDefault(p); if (on) { var t = p.Site.Thicket; bool lie = false; if (g.Battle is { } b && Flat(b.Centre, t.X, t.Z) < t.Radius + 9) { lie = true; from = b.Centre; } now = Math.Clamp(now + (lie ? 1 : -1) * g.Dt / LieTime, 0, 1); if (now <= 0) low.Remove(p); else low[p] = (now, from); } return (now * now * (3 - 2 * now), from);
+        var (now, from) = low.GetValueOrDefault(p); if (on) { var t = p.T; bool lie = false; if (g.Battle is { } b && Flat(b.Centre, t.X, t.Z) < t.Radius + 9) { lie = true; from = b.Centre; } now = Math.Clamp(now + (lie ? 1 : -1) * g.Dt / LieTime, 0, 1); if (now <= 0) low.Remove(p); else low[p] = (now, from); } return (now * now * (3 - 2 * now), from);
     }
     void Paint(ImDrawListPtr dl, bool front)
     {
@@ -184,7 +197,7 @@ public sealed class Wilds
     }
     void Fill(WorldFrame f)
     {
-        var eye = Host.View.CameraPos; int from = f.Thickets.Count; foreach (var p in near) { if (p.Show <= 0 || p.Ground.Length == 0) continue; var t = p.Site.Thicket; /* how they sink into the distance is for ThicketPainter to say */ float alpha = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)) > ThicketPainter.SeenMost + t.Radius ? 0 : p.Show; var (down, from0) = Lie(p, true); if (alpha > .01f) f.Thickets.Add(new ThicketDraw { Height = 1 - (1 - Lowest) * down, From = from0, Shape = t, Ground = p.Ground, Side = p.Side, Alpha = alpha, Stir = p.Stir, At = p.At }); } if (f.Thickets.Count == from && !g.Greens.Standing) return;
+        var eye = Host.View.CameraPos; int from = f.Thickets.Count; foreach (var p in near) { if (p.Show <= 0 || p.Ground.Length == 0) continue; var t = p.T; /* how they sink into the distance is for ThicketPainter to say */ float alpha = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)) > ThicketPainter.SeenMost + t.Radius ? 0 : p.Show; var (down, from0) = Lie(p, true); if (alpha > .01f) f.Thickets.Add(new ThicketDraw { Height = 1 - (1 - Lowest) * down, From = from0, Shape = t, Land = p.Land, Ground = p.Ground, Side = p.Side, Alpha = alpha, Stir = p.Stir, At = p.At }); } if (f.Thickets.Count == from && !g.Greens.Standing) return;
         foreach (var w in Walkers(g.Greens.Standing)) f.Walkers.Add(w); if (g.Greens.Standing) f.Bare.AddRange(Host.Obstacles);
     }
     readonly List<Vector4> walkers = new();
@@ -193,7 +206,7 @@ public sealed class Wilds
     /// <param name="open">In the meadow too, which is everywhere: then all who are near you count.</param>
     List<Vector4> Walkers(bool open = false)
     {
-        walkers.Clear(); void Add(Vector3 p, float wide) { if (walkers.Count >= 48) return; if (open && Vector3.DistanceSquared(p, Host.PlayerPos) < 30 * 30) { walkers.Add(new(p, wide)); return; } foreach (var q in near) if (q.State == Is.Standing && Flat(p, q.Site.Thicket.X, q.Site.Thicket.Z) < q.Site.Thicket.Radius + wide + .5f && MathF.Abs(p.Y - q.Floor) < 8) { walkers.Add(new(p, wide)); return; } } void One(Actor? a) { /* growth closes slowly over whoever fades or takes off, and never snaps back */ if (a is { Fade: > .05f } && a.Lean.Y < .5f) Add(a.Pos, (a.Radius + .15f) * MathF.Min(1, a.Fade * 1.2f) * (1 - 2 * MathF.Max(0, a.Lean.Y))); }
+        walkers.Clear(); void Add(Vector3 p, float wide) { if (walkers.Count >= 48) return; if (open && Vector3.DistanceSquared(p, Host.PlayerPos) < 30 * 30) { walkers.Add(new(p, wide)); return; } foreach (var q in near) if (q.State == Is.Standing && Flat(p, q.T.X, q.T.Z) < q.T.Radius + wide + .5f && MathF.Abs(p.Y - q.Floor) < 8) { walkers.Add(new(p, wide)); return; } } void One(Actor? a) { /* growth closes slowly over whoever fades or takes off, and never snaps back */ if (a is { Fade: > .05f } && a.Lean.Y < .5f) Add(a.Pos, (a.Radius + .15f) * MathF.Min(1, a.Fade * 1.2f) * (1 - 2 * MathF.Max(0, a.Lean.Y))); }
         Add(Host.PlayerPos, .45f); One(g.Companion); if (g.Battle is { } b) foreach (var s in b.All) if (s.On) One(s.A); foreach (var o in Host.Others) Add(o.Pos, .45f); foreach (var o in g.Fellows.Values) One(o.A); foreach (var w in g.Wild) { One(w.A); One(w.Pal); } if (open) foreach (var o in Host.Standers) Add(new(o.X, o.Y, o.Z), o.W); return walkers;
     }
 
@@ -206,7 +219,7 @@ public sealed class Wilds
     static readonly Vector2[] spots = [new(0, 0), new(.6f, 0), new(-.6f, 0), new(0, .6f), new(0, -.6f)]; int peek;
     static Blade[] Sow(Patch p)
     {
-        var t = p.Site.Thicket; var r = new Rng(t.Seed); var l = new List<Blade>(); int want = 20 + (int)(t.Radius * 9); for (int i = 0; i < want * 3 && l.Count < want; i++)
+        var t = p.T; var r = new Rng(t.Seed); var l = new List<Blade>(); int want = 20 + (int)(t.Radius * 9); for (int i = 0; i < want * 3 && l.Count < want; i++)
         {
             float x = t.X + (r.Float() * 2 - 1) * t.Radius, z = t.Z + (r.Float() * 2 - 1) * t.Radius, tall = .75f + r.Float() * .6f, ph = r.Float() * 6.28f; int tone = r.Int(5); if (!t.Holds(x, z)) continue; float y = Height(p, x, z); if (float.IsNaN(y)) continue; int cell = 0; float by = 9; for (int k = 0; k < 5; k++) { float d = (new Vector2(x - t.X, z - t.Z) / t.Radius - spots[k]).LengthSquared(); if (d < by) (by, cell) = (d, k); } l.Add(new(new(x, y, z), tall, ph, tone, cell));
         }
@@ -215,7 +228,7 @@ public sealed class Wilds
     /// <summary>One look a frame: can the camera see this part of a thicket? The painted picture has no depth of its own.</summary>
     void Peek()
     {
-        if (Rays >= RaysPerFrame) return; var eye = Host.View.CameraPos; Patch? pick = null; int cell = 0; double oldest = Clock - .6; foreach (var p in near) { if (p.State != Is.Standing || Flat(eye, p.Site.Thicket.X, p.Site.Thicket.Z) > 48) continue; for (int k = 0; k < 5; k++) if (p.Looked[k] < oldest) { oldest = p.Looked[k]; pick = p; cell = k; } } if (pick is null) return; var t = pick.Site.Thicket; pick.Looked[cell] = Clock; float x = t.X + spots[cell].X * t.Radius, z = t.Z + spots[cell].Y * t.Radius, y = Height(pick, x, z); pick.Seen[cell] = !float.IsNaN(y) && stage.Clear(eye, new(x, y + .7f, z)); Rays++; peek++;
+        if (Rays >= RaysPerFrame) return; var eye = Host.View.CameraPos; Patch? pick = null; int cell = 0; double oldest = Clock - .6; foreach (var p in near) { if (p.State != Is.Standing || Flat(eye, p.T.X, p.T.Z) > 48) continue; for (int k = 0; k < 5; k++) if (p.Looked[k] < oldest) { oldest = p.Looked[k]; pick = p; cell = k; } } if (pick is null) return; var t = pick.T; pick.Looked[cell] = Clock; float x = t.X + spots[cell].X * t.Radius, z = t.Z + spots[cell].Y * t.Radius, y = Height(pick, x, z); pick.Seen[cell] = !float.IsNaN(y) && stage.Clear(eye, new(x, y + .7f, z)); Rays++; peek++;
     }
     /// <summary>Speeds that come round exactly when the clock starts again after an hour.</summary>
     static readonly float B13 = Kithlight.Core.Models.KithRenderer.Beat(1.3f), B11 = Kithlight.Core.Models.KithRenderer.Beat(1.1f), B19 = Kithlight.Core.Models.KithRenderer.Beat(19), B17 = Kithlight.Core.Models.KithRenderer.Beat(17);
@@ -225,7 +238,7 @@ public sealed class Wilds
         var v = Host.View; var eye = v.CameraPos; float time = (float)(stage.Time % 3600), mine = Vector3.Distance(eye, Host.PlayerPos); people.Clear(); if (!front) { void Person(Vector3 q) { if (stage.Project(q, out var a) && stage.Project(q + new Vector3(0, 1.8f, 0), out var b)) { float w = MathF.Abs(a.Y - b.Y) * .2f; people.Add((new(b.X - w, b.Y), new(b.X + w, a.Y + w * .4f), Vector3.Distance(q, eye))); } } Person(Host.PlayerPos); foreach (var o in Host.Others) if (Vector3.DistanceSquared(o.Pos, eye) < 900) Person(o.Pos); }
         var hole = Host.ChatRect; var by = Walkers(); int drawn = 0; foreach (var p in near)
         {
-            if (p.State != Is.Standing || drawn >= 5) continue; var t = p.Site.Thicket; float far = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)); if (far > 46) continue; drawn++; float alpha = p.Show * Math.Clamp((46 - far) / 8, 0, 1) * (1 - .8f * Lie(p, !front).Down); /* nothing hides anything in the painted picture, so there it fades */ var (root, tip, light) = Tones(t.Kind); p.Blades ??= Sow(p);
+            if (p.State != Is.Standing || drawn >= 5) continue; var t = p.T; float far = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)); if (far > 46) continue; drawn++; float alpha = p.Show * Math.Clamp((46 - far) / 8, 0, 1) * (1 - .8f * Lie(p, !front).Down); /* nothing hides anything in the painted picture, so there it fades */ var (root, tip, light) = Tones(t.Kind); p.Blades ??= Sow(p);
             foreach (ref readonly var b in p.Blades.AsSpan())
             {
                 float d = Vector3.Distance(b.At, eye); if (!p.Seen[b.Cell] || (d < mine - .4f) != front || d < 1.2f) continue; var lean = new Vector3(MathF.Sin(time * B13 + b.Phase + b.At.X * .3f), 0, MathF.Cos(time * B11 + b.Phase)) * .09f; float bow = 1; if (p.Stir > 0) { float s = MathF.Max(0, 1 - Vector3.Distance(b.At, p.At) / 3.2f) * p.Stir; lean += new Vector3(MathF.Sin(time * B19 + b.Phase), 0, MathF.Cos(time * B17 + b.Phase)) * (.42f * s); }

@@ -10,8 +10,9 @@ public struct RingDraw { public Vector3 Centre; public float Inner, Outer, Alpha
 /// <summary>A small picture facing the camera: a spark, petal, bubble. Shape picks which. Additive ones glow.</summary>
 public struct MoteDraw { public Vector3 Pos; public float Size, Turn, Alpha; public Vector3 Colour; public int Shape; public bool Additive; }
 /// <summary>A thicket to draw. Ground holds Side x Side heights over the square from (X - Radius, Z - Radius) to (X + Radius, Z + Radius), row by row along X, NaN where nothing can grow. The array never changes once it has been handed over, so the renderer may keep what it makes of it. Stir (0 to 1) shakes the growth round At: somebody unseen is moving in there.
-/// Alpha is for coming up out of the ground and going again: with less of it there are fewer plants. Height (1 as usual) presses a whole field low, with every plant still there and hanging away from From: somebody battles in it and has to be seen.</summary>
-public struct ThicketDraw { public Kithlight.Core.Thicket Shape; public float[] Ground; public int Side; public float Alpha, Stir, Height = 1; public Vector3 At, From; public ThicketDraw() { Shape = null!; Ground = null!; } }
+/// Alpha is for coming up out of the ground and going again: with less of it there are fewer plants. Height (1 as usual) presses a whole field low, with every plant still there and hanging away from From: somebody battles in it and has to be seen.
+/// Land: the same ground out of FFXIV's files, with how thick the meadow stands on it and in which colour. Where it is given nothing grows on bare ground, and the meadow's own grass is the body of the thicket.</summary>
+public struct ThicketDraw { public Kithlight.Core.Thicket Shape; public float[] Ground; public Kithlight.Core.MeadowPatch? Land; public int Side; public float Alpha, Stir, Height = 1; public Vector3 At, From; public ThicketDraw() { Shape = null!; Ground = null!; } }
 /// <summary>The zone's light and air right now.</summary>
 public struct SceneLight { public Vector3 SunDir, SunColour, Ambient, FogColour; public float FogStart, FogEnd, FogMost; }
 

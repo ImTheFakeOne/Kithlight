@@ -5,8 +5,8 @@ namespace Kithlight.Render;
 struct MeadowCall { public int Piece, At, N; }
 /// <summary>Where a plant stands in its square and its rank (0 to 4095), for choosing close by, where it pays to look at every one.</summary>
 struct MeadowPlace { public ushort X, Z, Rank; public Half Y; }
-/// <summary>Something that changes the meadow round itself: a thicket, in which it ends, or a battle, where it lies low. Relative to the eye.</summary>
-struct MeadowSpot { public Vector3 At; public float R, EdgeA, EdgeB, Thin, Height, Reach; public Vector3 From; /* not uneven, as a thicket is */ public bool Round; }
+/// <summary>Something that changes the meadow round itself: a thicket, where it grows wild and tall (Wild, 0 to 1), lower by Part among the kind's own plants; a thing that needs room, where it ends (Thin); or a battle, where it lies low. Relative to the eye.</summary>
+struct MeadowSpot { public Vector3 At; public float R, EdgeA, EdgeB, Thin, Wild, Part, Height, Reach; public Vector3 From; /* not uneven, as a thicket is */ public bool Round; }
 
 /// <summary>
 /// Keeps the squares of the meadow that are in sight and works out what to draw of them. Knows nothing of Direct3D: whoever owns it puts finished squares onto the card (Put) and draws the Calls.
@@ -133,9 +133,9 @@ sealed class MeadowField
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void Piece(in Lens L, Vector3 at, float scale, MeadowRun[] runs, MeadowCell[] cells, MeadowPlace[] where, float middle, int slot, bool close, float most)
     {
-        int top = (int)MathF.Min(65535, most * Shrink * 4095 + 1); float middleW = .3f * L.Cw.Y, edge = .9f * L.Lw, wideX = .9f * L.Cx.Length(), wideY = .9f * L.Cy.Length(); foreach (ref var c in cells.AsSpan())
+        int top = (int)MathF.Min(65535, most * Shrink * 4095 + 1); const float Tall = 1.25f; /* half the height of the tallest, in a thicket, and some room */ float middleW = .6f * L.Cw.Y, edge = Tall * L.Lw, wideX = Tall * L.Cx.Length(), wideY = Tall * L.Cy.Length(); foreach (ref var c in cells.AsSpan())
         {
-            var mid = at + c.Mid; float d = mid.Length(), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > how.Far) continue; float keep = MathF.Min(Keep(px), most) * Shrink; if (close && keep <= MeadowGarden.BaseShare) continue; Vector2 a = new(9), b = new(-9); L.Bound(mid, c.R + .2f, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue;
+            var mid = at + c.Mid; float d = mid.Length(), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > how.Far) continue; float keep = MathF.Min(Keep(px), most) * Shrink; if (close && keep <= MeadowGarden.BaseShare) continue; Vector2 a = new(9), b = new(-9); L.Bound(mid, c.R + .8f, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue;
             float pxFar = scale / (d + c.R), l0 = MathF.Max(0, Level(px) - .10f), l1 = Level(pxFar) + .10f; int e0 = MeadowGarden.Eighth(keep, close); bool each = (int)l0 != (int)MathF.Min(3, l1) && l0 < 2.9f || d0 < 9; each &= d + c.R < Steps / PerYalm; for (int i = c.At; i < c.At + c.N; i++)
             {
                 ref var r = ref runs[i]; bool small = r.Shape >= MeadowShapes.Herb; if (small && px < Specks) continue; int n = r.Most(e0); if (n == 0) continue; if (each)

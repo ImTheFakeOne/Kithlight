@@ -170,7 +170,7 @@ public sealed class MeadowLand
     /// <summary>A layer of ground under one point of the window. Held: how much of the plants near by stand on it. Close: square of the distance to the nearest of them.</summary>
     struct Floor { public Spot Spot; public float Held, Close; public int Next; }
     readonly int[] firstFloor = new int[All]; Floor[] floors = new Floor[All * 2]; int floorCount;
-    readonly float[] y = new float[All], up = new float[All], close = new float[All], thick = new float[All], mix = new float[All], fit = new float[All], path = new float[All], roots = new float[All], tended = new float[All], hard = new float[All], sand = new float[All], snow = new float[All], earth = new float[All], cover = new float[All], blur = new float[All], wet = new float[All]; readonly int[] coat = new int[All]; readonly byte[] steps = new byte[All]; readonly Vector3[] tint = new Vector3[All], around = new Vector3[All];
+    readonly float[] y = new float[All], up = new float[All], close = new float[All], thick = new float[All], mix = new float[All], fit = new float[All], path = new float[All], roots = new float[All], tended = new float[All], hard = new float[All], sand = new float[All], snow = new float[All], earth = new float[All], cover = new float[All], blur = new float[All], wet = new float[All], land = new float[All]; readonly int[] coat = new int[All]; readonly byte[] steps = new byte[All]; readonly Vector3[] tint = new Vector3[All], around = new Vector3[All];
     readonly float[] around1 = new float[All], around2 = new float[All], here1 = new float[All], here2 = new float[All]; readonly float[] free = new float[MeadowTile.Side * MeadowTile.Side]; readonly double[] sums = new double[(Wide + 1) * (Wide + 1)];
 
     /// <summary>Makes a tile. Null if there is no ground there, or if it was told to stop.</summary>
@@ -182,12 +182,12 @@ public sealed class MeadowLand
         Array.Clear(tended); foreach (int c in seen) { var m = grass!.Cells[c].Centre; for (int z = 0; z < Wide; z++) for (int x = 0; x < Wide; x++) tended[z * Wide + x] = MathF.Max(tended[z * Wide + x], Math.Clamp(2.2f - MathF.Max(MathF.Abs(ox + x - m.X), MathF.Abs(oz + z - m.Z)) / 16, 0, 1)); }
         foreach (int c in seen) { if (stop()) return null; plants.AddRange(PlantsOf(c)); }
         if (!Layers(ox, oz)) return null; foreach (var g in plants) Hold(g, ox, oz); Choose(); things!.Steps(ox, oz, Wide, y, steps); Array.Clear(roots); foreach (var g in plants) { int x = (int)MathF.Round(g.Root.X) - ox, z = (int)MathF.Round(g.Root.Z) - oz; if (x >= 0 && z >= 0 && x < Wide && z < Wide && MathF.Abs(y[z * Wide + x] - g.Root.Y) < Layer) roots[z * Wide + x]++; } Flood(ox, oz); Cover();
-        Soften(cover); Soften(sand, 3); Soften(snow); Colours(); const int side = MeadowTile.Side; var tile = new MeadowTile { X = tx, Z = tz, Ground = new float[side * side], Cover = new byte[side * side], Tint = new uint[side * side], Kind = new MeadowKind[side * side], Plants = Own(plants, tx, tz, ox, oz), Low = Lowest(out float high), High = high }; bool any = false; things!.Free(tx, tz, y, Wide, Margin, free);
+        Lands(); Soften(cover); Soften(sand, 3); Soften(snow); Colours(); const int side = MeadowTile.Side; var tile = new MeadowTile { X = tx, Z = tz, Ground = new float[side * side], Cover = new byte[side * side], Wild = new byte[side * side], Tint = new uint[side * side], Kind = new MeadowKind[side * side], Plants = Own(plants, tx, tz, ox, oz), Low = Lowest(out float high), High = high }; bool any = false; things!.Free(tx, tz, y, Wide, Margin, free);
         for (int z = 0; z < side; z++) for (int x = 0; x < side; x++)
             {
                 int i = (z + Margin) * Wide + x + Margin, o = z * side + x; tile.Ground[o] = y[i]; if (float.IsNaN(y[i])) continue; any = true; tile.Tint[o] = tint[i].X < 0 ? 0 : GroundColour.Pack(tint[i]);
                 // Edges are soft for about a yalm, but never climb a steep slope, run into water or spread over a road.
-                float c = cover[i] * Smooth(.72f, .8f, up[i]) * (1 - wet[i]) * (1 - path[i]) * free[o]; tile.Cover[o] = c < .06f ? (byte)0 : (byte)(c * 255 + .5f); if (tile.Cover[o] > 0) tile.Kind[o] = KindOf(around[i], sand[i], snow[i], earth[i]);
+                float c = cover[i] * Smooth(.72f, .8f, up[i]) * (1 - wet[i]) * (1 - path[i]) * free[o]; tile.Cover[o] = c < .06f ? (byte)0 : (byte)(c * 255 + .5f); tile.Wild[o] = land[i] * free[o] is var l && l < .06f ? (byte)0 : (byte)(l * 255 + .5f); if (tile.Cover[o] > 0) tile.Kind[o] = KindOf(around[i], sand[i], snow[i], earth[i]);
             }
         return any ? tile : null;
     }
@@ -277,6 +277,11 @@ public sealed class MeadowLand
         }
         // Patches too small to be meant, among bare ground and with no more than a stray plant: gone. Looks three yalms to each side, no further, so that neighbours agree.
         Box(here1, i => cover[i] > .2f ? 1 : 0, 3); Box(here2, i => roots[i], 3); for (int i = 0; i < All; i++) if (here1[i] < 17 && here2[i] < 4) cover[i] = 0;
+    }
+    /// <summary>Land of its own accord, with or without grass: nothing hard, wet or steep, and a soft yalm round all that is.</summary>
+    void Lands()
+    {
+        for (int i = 0; i < All; i++) land[i] = float.IsNaN(y[i]) || coat[i] < 0 || wet[i] > 0 || (steps[i] & 15) is 4 or 5 or 7 or 10 ? 0 : (1 - Smooth(.2f, .5f, hard[i])) * Smooth(.75f, .86f, up[i]); Soften(land); for (int i = 0; i < All; i++) land[i] = Smooth(.5f, .95f, land[i]);
     }
     /// <summary>Some paths are overgrown along their edges. On such ground only the spots count where FFXIV's plants stand about as close as they do around it; a stray one is not enough.</summary>
     static float Beside(float here, float all) => Smooth(.25f, .6f, here / MathF.Max(all, .3f));
