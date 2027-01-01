@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+- Switching Kithlight on and walking into a new zone no longer freeze the game for a moment.
+- Where kith stand close together, the ground under them no longer goes nearly black, and their shadows no longer darken the shade of trees and walls.
+- Kith and thickets took a step towards FFXIV's own look: greens are olive instead of lime, and shells, scales and leaves shine less.
+
 ## 0.7.0
 - All 51 kith are new. Each one is sculpted in one piece, with its own fur, feathers, shell, stone, scales or glass, and takes the light and the shade of the place it stands in.
 - Fur is real hair when you stand close. In sunlight kith cast the shadow of their own body.
