@@ -2,7 +2,14 @@ using System.Numerics; using Kithlight.Core; using Kithlight.Render;
 /// <summary>Squares out of a file that somebody made from a real zone, for looking at on one's own machine. Such files and pictures of them never go into the repository. Without one this does nothing.</summary>
 sealed class Dump : IMeadowSource
 {
-    public readonly Dictionary<(int, int), MeadowTile> Tiles = new(); public uint Territory { get; set; } = 1; public MeadowTile? Tile(int x, int z) => Tiles.GetValueOrDefault((x, z)); public bool Coming(int x, int z) => false;
+    public readonly Dictionary<(int, int), MeadowTile> Tiles = new(); public uint Territory { get; set; } = 1; /// <summary>Where the file has no square, one is made up out of the wide ones, so that the meadow goes on.</summary>
+    public MeadowTile? Tile(int x, int z)
+    {
+        if (Tiles.TryGetValue((x, z), out var t) || made.TryGetValue((x, z), out t)) return t; if (!Wide.ContainsKey(((int)MathF.Floor(x / 4f), (int)MathF.Floor(z / 4f)))) return null; const int S = MeadowTile.Side; var g = new float[S * S]; var c = new byte[S * S]; var t2 = new uint[S * S]; var k = new MeadowKind[S * S]; float lo = 1e9f, hi = -1e9f;
+        for (int i = 0; i < S * S; i++) { float a = x * 32 + Math.Min(i % S, 31.99f), b = z * 32 + Math.Min(i / S, 31.99f); var (w, at, u, v) = At(a, b); if (w == null) return null; int near = at + (u > .5f ? 1 : 0) + (v > .5f ? 33 : 0); g[i] = float.Lerp(float.Lerp(w.Ground[at], w.Ground[at + 1], u), float.Lerp(w.Ground[at + 33], w.Ground[at + 34], u), v); c[i] = (byte)float.Lerp(float.Lerp(w.Cover[at], w.Cover[at + 1], u), float.Lerp(w.Cover[at + 33], w.Cover[at + 34], u), v); t2[i] = w.Tint[near]; k[i] = w.Kind[near]; if (float.IsFinite(g[i])) { lo = MathF.Min(lo, g[i]); hi = MathF.Max(hi, g[i]); } else c[i] = 0; } if (hi < lo) lo = hi = 0;
+        return made[(x, z)] = new() { X = x, Z = z, Low = lo, High = hi, Ground = g, Cover = c, Tint = t2, Kind = k };
+    }
+    readonly Dictionary<(int, int), MeadowTile> made = new(); public bool Coming(int x, int z) => false;
     public readonly Dictionary<(int, int), MeadowBroad> Wide = new(); MeadowBroad? IMeadowSource.Broad(int x, int z) => Wide.GetValueOrDefault((x, z));
     /// <summary>wide: a second file with the wide squares of the same zone, or nothing.</summary>
     public Dump(string path, string? wide = null)
