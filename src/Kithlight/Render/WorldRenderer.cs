@@ -110,7 +110,7 @@ public sealed unsafe class WorldRenderer : IDisposable
     // --- Working out what to draw. Nothing on the context changes here except our own buffers ---
     void Fill(ID3D11DeviceContext* c, uint w, uint h, bool hides, bool linear, Vector2 scene, bool reversed, in Matrix4x4 vp, Vector3 eye, WorldFrame f, out RECT rect)
     {
-        var L = Lens.Of(vp, eye, reversed); if (!L.Fine) throw new InvalidOperationException("The camera makes no sense"); lens = L; ref var s = ref f.Light; float dusk = Dusk(s); var fd = new FrameData
+        var L = Lens.Of(vp, eye, reversed); if (!L.Fine) throw new InvalidOperationException("The camera makes no sense"); if (within && Exact is { } own) L.Slack = .004f + MathF.Min(.3f, own.Drift * 1.3f); lens = L; ref var s = ref f.Light; float dusk = Dusk(s); var fd = new FrameData
         {
             VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene, Nudge.X * .5f * scene.X, Nudge.Y * -.5f * scene.Y), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour * dusk, 0), Amb = new(s.Ambient * dusk, dusk),
             FogC = new(s.FogColour, s.FogEnd > s.FogStart ? Math.Clamp(s.FogMost, 0, 1) : 0), FogD = new(s.FogStart, s.FogEnd > s.FogStart ? 1 / (s.FogEnd - s.FogStart) : 0, f.Time, L.Cy.Length() * h * .5f),
@@ -120,7 +120,7 @@ public sealed unsafe class WorldRenderer : IDisposable
         {
             var to = (Dot*)dotF.Open(dev, c, n); float least = .8f / (L.Cy.Length() * h * .5f); foreach (ref var m in CollectionsMarshal.AsSpan(f.Motes)) { var at = m.Pos - eye; if (!float.IsFinite(at.LengthSquared() + m.Size + m.Turn + m.Alpha)) { *to++ = default; continue; } *to++ = new Dot { At = at, R = m.Size, C = new(m.Colour, Math.Clamp(m.Alpha, 0, 1)), Turn = m.Turn, Shape = m.Shape, Glows = m.Additive ? 1 : 0 }; L.Bound(at, MathF.Max(m.Size, least * MathF.Max(.1f, L.W(at))) * 1.6f, ref lo, ref hi); } dotF.Close(c);
         }
-        if (within && Exact is not null) { lo -= new Vector2(.06f); hi += new Vector2(.06f); } /* the exact camera may look a little elsewhere */ lo = Vector2.Max(lo, new(-1)); hi = Vector2.Min(hi, new(1)); rect = default; if (hi.X <= lo.X || hi.Y <= lo.Y) return; rect.left = Math.Max(0, (int)((lo.X * .5f + .5f) * w) - 3); rect.right = Math.Min((int)w, (int)((hi.X * .5f + .5f) * w) + 4); rect.top = Math.Max(0, (int)((.5f - hi.Y * .5f) * h) - 3); rect.bottom = Math.Min((int)h, (int)((.5f - lo.Y * .5f) * h) + 4);
+        lo -= new Vector2(L.Slack); hi += new Vector2(L.Slack); lo = Vector2.Max(lo, new(-1)); hi = Vector2.Min(hi, new(1)); rect = default; if (hi.X <= lo.X || hi.Y <= lo.Y) return; rect.left = Math.Max(0, (int)((lo.X * .5f + .5f) * w) - 3); rect.right = Math.Min((int)w, (int)((hi.X * .5f + .5f) * w) + 4); rect.top = Math.Max(0, (int)((.5f - hi.Y * .5f) * h) - 3); rect.bottom = Math.Min((int)h, (int)((.5f - lo.Y * .5f) * h) + 4);
     }
     /// <summary>1 by day, down to a little over half at night. A zone darkens more than the light we are told of, and pale kith would shine in it as if lit from inside.</summary>
     static float Dusk(in SceneLight s) { var grey = new Vector3(.3f, .59f, .11f); float t = Math.Clamp((Vector3.Dot(s.Ambient + s.SunColour * .62f, grey) - .72f) / .42f, 0, 1); return .58f + .42f * t * t * (3 - 2 * t); }
@@ -254,6 +254,8 @@ public sealed unsafe class WorldRenderer : IDisposable
 struct Lens
 {
     public Matrix4x4 VP; public Vector3 Cx, Cy, Cw, RayX, RayY, Ray0, RayO; public float A, InvB, Tx, Ty, Tw, Lw; public bool Fine;
+    /// <summary>How far, as a part of half the screen, the picture's own camera may be from this one: every box on screen is that much larger.</summary>
+    public float Slack;
     public static Lens Of(in Matrix4x4 m, Vector3 eye, bool reversed)
     {
         var L = new Lens { Cx = new(m.M11, m.M21, m.M31), Cy = new(m.M12, m.M22, m.M32), Cw = new(m.M14, m.M24, m.M34) }; var cz = new Vector3(m.M13, m.M23, m.M33);
@@ -283,7 +285,7 @@ struct Lens
     /// <summary>The part of the screen that can hold an upright box: left, bottom, right, top.</summary>
     public readonly Vector4 Box(Vector3 p, float r, float h)
     {
-        Vector2 lo = new(9), hi = new(-9); for (int i = 0; i < 8; i++) { var q = p + new Vector3((i & 1) == 0 ? -r : r, (i & 2) == 0 ? -h : h, (i & 4) == 0 ? -r : r); float w = W(q); if (w < .05f) { if (W(p) < -(r + h) * 2) return default; return new(-1, -1, 1, 1); } var s = new Vector2(Vector3.Dot(q, Cx) + Tx, Vector3.Dot(q, Cy) + Ty) / w; lo = Vector2.Min(lo, s); hi = Vector2.Max(hi, s); }
+        Vector2 lo = new(9), hi = new(-9); for (int i = 0; i < 8; i++) { var q = p + new Vector3((i & 1) == 0 ? -r : r, (i & 2) == 0 ? -h : h, (i & 4) == 0 ? -r : r); float w = W(q); if (w < .05f) { if (W(p) < -(r + h) * 2) return default; return new(-1, -1, 1, 1); } var s = new Vector2(Vector3.Dot(q, Cx) + Tx, Vector3.Dot(q, Cy) + Ty) / w; lo = Vector2.Min(lo, s); hi = Vector2.Max(hi, s); } lo -= new Vector2(Slack); hi += new Vector2(Slack);
         lo = Vector2.Clamp(lo - new Vector2(.004f), new(-1), new(1)); hi = Vector2.Clamp(hi + new Vector2(.004f), new(-1), new(1)); return new(lo, hi.X, hi.Y);
     }
 }

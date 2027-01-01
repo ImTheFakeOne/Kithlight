@@ -19,8 +19,8 @@ jobs:
     timeout-minutes: 45
     env:
       DALAMUD_HOME: ${{ github.workspace }}/../dalamud
-      # A push whose message holds [grass] draws thickets only, [meadow] the meadow only: a few minutes in place of ten.
-      ONLY: ${{ contains(github.event.head_commit.message, '[grass]') && 'grass' || contains(github.event.head_commit.message, '[meadow]') && 'meadow' || '' }}
+      # A push whose message holds [grass] draws thickets only, [meadow] the meadow only, [camera] what follows the camera only: a few minutes in place of ten.
+      ONLY: ${{ contains(github.event.head_commit.message, '[grass]') && 'grass' || contains(github.event.head_commit.message, '[meadow]') && 'meadow' || contains(github.event.head_commit.message, '[camera]') && 'camera' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
