@@ -16,6 +16,8 @@ public interface IGameHost
     Kithlight.Render.IWorldLayer? World => null;
     /// <summary>The zone's light and air right now.</summary>
     Kithlight.Render.SceneLight Light => Kithlight.Render.Daylight.At(EorzeaHour);
+    /// <summary>Real time passes between frames, so long work is put on workers and waited for. Tests that play faster than that have it done at once.</summary>
+    bool Live => false;
     /// <summary>In a few words, how kith are being drawn. Empty where there is only one way.</summary>
     string Drawing => "";
     /// <summary>Ways of travelling FFXIV may use right now. Anything missing is refused on this PC, at the button.</summary>

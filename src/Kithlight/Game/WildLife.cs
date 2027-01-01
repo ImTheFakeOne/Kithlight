@@ -42,6 +42,7 @@ public sealed class WildLife(KithGame g)
     static readonly Comparison<(WildSpawn S, float Rank)> nearest = (a, b) => a.Rank.CompareTo(b.Rank); bool Arriving => Clock < arrived + 5;
     public void Clear() { dens.Clear(); near.Clear(); queue.Clear(); later.Clear(); site = null; fresh = true; nextLook = 0; }
     /// <summary>False when there is still land to hear about.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] // see KithRenderer.Build
     bool LookRound()
     {
         var zone = g.Zone!; var p = You; bool night = Host.EorzeaHour is < 6 or >= 18; long now = g.Unix; float reach = Reach; mark++; int room = Arriving ? 50 : 12; near.Clear(); queue.Clear(); long x0 = Spawner.NestOf(p.X - reach - 7), x1 = Spawner.NestOf(p.X + reach + 7), z0 = Spawner.NestOf(p.Z - reach - 7), z1 = Spawner.NestOf(p.Z + reach + 7);

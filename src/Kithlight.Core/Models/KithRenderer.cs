@@ -67,6 +67,7 @@ public static class KithRenderer
     {
         t = t % period - from; return Smooth(0, rise, t) * (1 - Smooth(rise + hold, rise + hold + fall, t));
     }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] /* A long loop compiled in a hurry is compiled again while it runs, on the game's thread: 15 to 40 ms. So it is done thoroughly the first time, by Rehearsal. */
     public static bool Build(KithMesh m, in KithPose p, in Matrix4x4 world, in RenderView v, in RenderStyle s, MeshFrame o)
     {
         // A sculpted body bends here as it does on the graphics card: with its middle level when it is large, as in a portrait, and its last one otherwise.

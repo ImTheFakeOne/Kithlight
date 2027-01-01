@@ -363,7 +363,7 @@ public sealed partial class Stage(IGameHost host)
         }
         else Raw(dl, f);
     }
-    static void Raw(ImDrawListPtr dl, MeshFrame f)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] static void Raw(ImDrawListPtr dl, MeshFrame f)
     {
         dl.PushTextureID(ImGui.GetFontTexIdWhitePixel()); var uv = ImGui.GetFontTexUvWhitePixel(); dl.PrimReserve(f.IndexCount, f.VertexCount); uint b = dl.VtxCurrentIdx; for (int i = 0; i < f.IndexCount; i++) dl.PrimWriteIdx((ushort)(b + f.Indices[i])); for (int i = 0; i < f.VertexCount; i++) dl.PrimWriteVtx(f.Pos[i], uv, f.Color[i]); dl.PopTextureID();
     }

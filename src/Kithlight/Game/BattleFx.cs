@@ -105,8 +105,8 @@ public sealed class Motes(Stage stage, IGameHost host, int limit)
         }
     }
     /// <summary>Rocks, ice and folded paper are real things: small models, lit by the zone's own light.</summary>
-    static readonly Dictionary<(Shape, uint, uint), KithMesh> pieces = new();
-    public static bool IsPiece(KithMesh m) => pieces.ContainsValue(m);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(Shape, uint, uint), KithMesh> pieces = new();
+    public static bool IsPiece(KithMesh m) => pieces.Values.Contains(m);
     static KithMesh Piece(Shape s, uint c, uint d)
     {
         if (pieces.TryGetValue((s, c, d), out var m)) return m; if (pieces.Count > 90) foreach (var (k, old) in pieces) if (k.Item1 == s) return old; var b = new MeshBuilder();

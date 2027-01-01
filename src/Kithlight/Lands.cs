@@ -4,19 +4,34 @@ namespace Kithlight;
 /// <summary>What FFXIV's own tables and map say about the zone you are in. Read once per zone. Anything that can't be read is simply left out.</summary>
 sealed unsafe class Lands(Action<string, Exception?> warn)
 {
-    uint territory, area, spot; bool read, warned; IReadOnlyList<MapPlace> places = []; readonly HashSet<uint> onMap = new(); (string, string) standing = ("", "");
+    uint territory, area, spot; bool warned; (string, string) standing = ("", ""); /* read on a worker, and only ever replaced as a whole */ sealed record Read_(uint Of, IReadOnlyList<MapPlace> Places, HashSet<uint> OnMap); volatile Read_? known; uint reading;
     public bool City { get; private set; } public bool Ordinary { get; private set; } public bool Duty { get; private set; }
 
-    /// <summary>A new zone. Its places are only read when somebody asks.</summary>
+    /// <summary>A new zone. Its places are read on a worker: the first time FFXIV's tables are opened takes 10 to 80 ms, and that used to happen on the game's own thread, when the first line about thickets was written.</summary>
     public void Enter(uint to)
     {
-        territory = to; read = false; places = []; onMap.Clear(); area = spot = 0; standing = ("", ""); City = Ordinary = Duty = false;
+        territory = to; area = spot = 0; standing = ("", ""); City = Ordinary = Duty = false;
         try { if (Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(to) is { } t) { uint use = t.TerritoryIntendedUse.RowId; City = MapRules.City(use, t.PCSearch); Ordinary = MapRules.Ordinary(use); Duty = t.ContentFinderCondition.RowId != 0; } } catch (Exception e) { Trouble(e); }
     }
 
     /// <summary>The named places on this zone's main maps, exits to other zones left out. A village and its aetheryte can share a name and then are both here.</summary>
-    public IReadOnlyList<MapPlace> Places { get { if (!read) { read = true; try { places = Read(); } catch (Exception e) { places = []; Trouble(e); } } return places; } }
-    List<MapPlace> Read()
+    public IReadOnlyList<MapPlace> Places => Here?.Places ?? [];
+    /// <summary>What is known of this zone, or null while a worker is still reading.</summary>
+    Read_? Here
+    {
+        get
+        {
+            if (known is { } k && k.Of == territory) return k; if (reading == territory) return null; uint of = reading = territory; Task.Run(() => { var on = new HashSet<uint>(); IReadOnlyList<MapPlace> l; try { l = Read(of, on); } catch (Exception e) { l = []; on.Clear(); Trouble(e); } if (of == reading) known = new(of, l, on); }); return null;
+        }
+    }
+    /// <summary>Opens the tables we shall need on a worker, when the plugin is loaded. Opening one takes up to 50 ms, and after that a look costs nothing.</summary>
+    public static void Open() => Task.Run(() =>
+    {
+        void Try(System.Action a) { try { a(); } catch { /* whoever needs it will say so */ } }
+        Try(() => Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(1)); Try(() => Svc.Data.GetExcelSheet<PlaceName>().GetRowOrDefault(1)?.Name.ExtractText()); Try(() => Svc.Data.GetExcelSheet<PlaceName>(ClientLanguage.English).GetRowOrDefault(1)?.Name.ExtractText()); Try(() => Svc.Data.GetExcelSheet<Weather>(ClientLanguage.English).GetRowOrDefault(1)?.Name.ExtractText());
+        Try(() => Svc.Data.GetExcelSheet<Item>(ClientLanguage.English).GetRowOrDefault(1)?.Name.ExtractText()); Try(() => Svc.Data.GetExcelSheet<Map>().GetRowOrDefault(1)); Try(() => Svc.Data.GetSubrowExcelSheet<MapMarker>().TryGetRow(1, out _)); Try(() => Svc.Data.GetExcelSheet<Aetheryte>().GetRowOrDefault(1)); Try(() => Svc.Data.GetExcelSheet<World>().GetRowOrDefault(1)?.Name.ExtractText());
+    });
+    static List<MapPlace> Read(uint territory, HashSet<uint> onMap)
     {
         var found = new List<MapPlace>(); if (territory == 0) return found; var seen = new HashSet<(string, int, int, bool)>(); var markers = Svc.Data.GetSubrowExcelSheet<MapMarker>(); var aetherytes = Svc.Data.GetExcelSheet<Aetheryte>();
         foreach (var m in Svc.Data.GetExcelSheet<Map>())
@@ -37,7 +52,7 @@ sealed unsafe class Lands(Action<string, Exception?> warn)
     {
         get
         {
-            try { var t = TerritoryInfo.Instance(); if (t == null) return ("", ""); if (t->AreaPlaceNameId == area && t->SubAreaPlaceNameId == spot) return standing; _ = Places; area = t->AreaPlaceNameId; spot = t->SubAreaPlaceNameId; return standing = Name(MapRules.Standing(area, spot, onMap.Contains)); } catch (Exception e) { Trouble(e); return ("", ""); }
+            try { var t = TerritoryInfo.Instance(); if (t == null) return ("", ""); if (t->AreaPlaceNameId == area && t->SubAreaPlaceNameId == spot) return standing; if (Here is not { } here) return ("", ""); area = t->AreaPlaceNameId; spot = t->SubAreaPlaceNameId; return standing = Name(MapRules.Standing(area, spot, here.OnMap.Contains)); } catch (Exception e) { Trouble(e); return ("", ""); }
         }
     }
     static (string Key, string Name) Name(uint id)

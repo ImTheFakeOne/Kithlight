@@ -18,12 +18,12 @@ public sealed class Plugin : IDalamudPlugin
         if (a.Length > 1 && Array.IndexOf(["auto", "inside", "top", "simple"], a[1]) is >= 0 and var way) { host.Layer.Force(way); Svc.Chat.Print($"Kithlight: {(way == 0 ? "it picks the way of drawing by itself again" : $"kith are drawn the \"{a[1]}\" way until the plugin is loaded again. /kith render auto ends that")}. Wait some seconds, then /kith render tells what became of it."); return; }
         foreach (var line in host.Layer.Report()) { Svc.Chat.Print("Kithlight: " + line); Svc.Log.Information(line); }
     }
-    void Toggle() { trouble = 0; if (!game.Active && !Svc.Client.IsLoggedIn) { Svc.Log.Information("Log in to a character first."); return; } host.Refresh(true); game.Toggle(); Explain(); }
+    void Toggle() { trouble = 0; if (!game.Active && !Svc.Client.IsLoggedIn) { Svc.Log.Information("Log in to a character first."); return; } host.Refresh(true); if (game.Active || game.Waking) game.Toggle(); else game.Enter(Explain); }
     void Explain() { if (!game.Active && game.Trouble != "") Svc.Chat.PrintError("Kithlight: " + game.Trouble); }
-    void Config() { if (!game.Active) Toggle(); if (game.Active && game.Save.Started) game.Satchel.Show(Page.Settings); }
+    void Config() { void Show() { if (game.Active && game.Save.Started) game.Satchel.Show(Page.Settings); } if (game.Active) { Show(); return; } if (game.Waking) return; trouble = 0; if (!Svc.Client.IsLoggedIn) { Toggle(); return; } host.Refresh(true); game.Enter(() => { Explain(); Show(); }); }
     void Tick(IFramework f)
     {
-        float dt = clock.Next(); try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) { game.Enter(); Explain(); } } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update(dt); while (Kithlight.Core.Models.KithModels.Troubles.TryDequeue(out var odd)) Svc.Log.Warning(odd); if (game.Active && game.Wilds.News() is { } news) Svc.Log.Information(news); }
+        float dt = clock.Next(); try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) game.Enter(Explain); } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update(dt); while (Kithlight.Core.Models.KithModels.Troubles.TryDequeue(out var odd)) Svc.Log.Warning(odd); if (game.Active && game.Wilds.News() is { } news) Svc.Log.Information(news); }
         catch (Exception e) { Fault(e); }
     }
     void Draw() { try { game.Draw(); } catch (Exception e) { Fault(e); } }
