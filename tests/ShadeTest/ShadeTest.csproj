@@ -5,6 +5,6 @@
     <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DALAMUD_HOME)/TerraFX.Interop.Windows.dll</HintPath></Reference>
     <None Include="../FrameTest/tapes/ffxiv-3440x1440-dlaa.txt" Link="frame.txt" CopyToOutputDirectory="PreserveNewest" /><Compile Include="../../src/Kithlight/Render/FrameWatch.cs;../RenderTest/Rig.cs;../RenderTest/Scene.cs" />
     <Compile Include="../../src/Kithlight/Render/ThicketGarden.cs" />
-    <Compile Include="../../src/Kithlight/Render/Meadow*.cs" />
+    <Compile Include="../../src/Kithlight/Render/Meadow*.cs;../../src/Kithlight/Render/*Camera.cs;../../src/Kithlight/Render/CameraProof.cs" />
   </ItemGroup>
 </Project>

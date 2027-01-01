@@ -21,7 +21,7 @@ static unsafe partial class Program
         }
         return px;
     }
-    static int Meadows(WorldRenderer r) { Meadow(r); r.Dispose(); foreach (var m in rig.Complaints().Distinct().Take(20)) Ok(false, "Direct3D: " + m); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); MeadowSpeed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0; }
+    static int Meadows(WorldRenderer r) { Steers(r); Meadow(r); r.Dispose(); foreach (var m in rig.Complaints().Distinct().Take(20)) Ok(false, "Direct3D: " + m); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); MeadowSpeed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0; }
     static void Meadow(WorldRenderer r)
     {
         if (r.Meadow is not { } grass) { Ok(false, "a meadow can be drawn: " + r.MeadowTrouble); return; } try

@@ -159,7 +159,21 @@ static Matrix4x4 Cam(Vector3 eye, float yaw, float pitch, Vector2 nudge, DepthLa
         }
         Check(choice.Settled && choice.Use == real, $"the right camera is chosen (real {real}, stored way {way}, chose {choice.Use}, {choice.Votes} votes)");
     }
-    { var still = new CameraChoice(); SceneCamera.From(clean, out var s); var three = new[] { s, s, s }; for (int i = 0; i < 20; i++) still.Judge(s, three); Check(still.Votes == 0 && still.Use == 0, "a camera at rest says nothing"); SceneCamera.From(Cam(eye, 2, 0, default, law, out _), out var other); Check(!still.Judge(other, three), "somebody else's camera is no vote"); }
+    // The constants hold the camera of the picture before as well, for motion, and before or after the real one: the newer one is the picture's.
+    foreach (bool first in new[] { false, true }) for (int lag = 0; lag < 2; lag++)
+    {
+        var choice = new CameraChoice(); int wrong = 0; for (int step = 0; step < 14; step++)
+        {
+            SceneCamera At(int s) { SceneCamera.From(Cam(eye + new Vector3(.03f * s, 0, 0), .02f * s, -.2f, default, law, out _), out var o); return o; } var three = new[] { At(step), At(step - 1), At(step - 2) }; var data = new float[128]; void Put(int at, int s, Vector2 by) { var q = Cam(eye + new Vector3(.03f * s, 0, 0), .02f * s, -.2f, by, law, out _); System.Runtime.InteropServices.MemoryMarshal.Cast<Matrix4x4, float>(new[] { q }).CopyTo(data.AsSpan(at)); }
+            Put(first ? 16 : 64, step - lag, new(.0003f, -.0002f)); Put(first ? 64 : 16, step - lag - 1, new(-.0001f, .0001f)); Put(96, step - lag, default); if (!CameraChoice.Find(data, three, out var h) || h.At != (first ? 16 : 64) || Vector2.Distance(h.Real.Jitter, new(.0003f, -.0002f)) > 2e-5f) wrong++; choice.Judge(h, three);
+        }
+        Check(wrong == 0 && choice.Use == lag, $"with the last picture's camera beside it {(first ? "behind" : "before")}: the newer, and the nudged one ({wrong} wrong, chose {choice.Use} for {lag})");
+    }
+    {   // A tool moves the camera after the game told of it: none of ours is right, and the nearest counts. Later it is switched off.
+        var choice = new CameraChoice(); void Turn(int from, float ahead) { for (int s = from; s < from + 20; s++) { SceneCamera At(float q) { SceneCamera.From(Cam(eye, .02f * q, -.2f, default, law, out _), out var o); return o; } Check(choice.Judge(At(s - ahead), new[] { At(s), At(s - 1), At(s - 2) }), "a camera between two of ours is still this camera"); } }
+        Turn(0, .3f); Check(choice.Use == 0 && choice.Agree == 0 && choice.Worst[0] is > .005f and < .05f, $"between two, nearer to now: now ({choice.Use}, off by {choice.Worst[0]})"); Turn(20, 1); Check(choice.Use == 1, "then a picture late: it follows, settled or not"); choice.Afresh(); Turn(40, 1); Check(choice.Worst[1] < 1e-4f && choice.Worst[0] > .01f, "and the diary starts again"); Turn(60, 0); Check(choice.Use == 0, "and back");
+    }
+    { var still = new CameraChoice(); SceneCamera.From(clean, out var s); var three = new[] { s, s, s }; for (int i = 0; i < 20; i++) still.Judge(s, three); Check(still.Votes == 0 && still.Use == 0 && !still.Settled, "a camera at rest says nothing"); SceneCamera.From(Cam(eye, 2, 0, default, law, out _), out var other); Check(!still.Judge(other, three), "somebody else's camera is no vote"); }
 }
 
 // --- The part of the depth in use ---

@@ -9,7 +9,7 @@ static class Shaders
     {
         row_major float4x4 VP;
         float4 Size;    // the picture: width, height, 1/width, 1/height
-        float4 Scene;   // the part of the depth texture in use, in texels
+        float4 Scene;   // the part of the depth texture in use, in texels, and how many texels the nudge of this frame has moved what is in it
         float4 Lin;     // depth to 1/distance: subtract x, times y. z: there is depth. w: the picture wants linear colour
         float4 RayX, RayY, Ray0, RayO; // from a place on screen and a distance back into the world
         float4 Sun, SunC, Amb, FogC, FogD; // Amb.w: how much of full daylight there is. FogC.w: most fog. FogD: start, 1/length, time, pixels a yalm covers at a distance of one
@@ -17,10 +17,12 @@ static class Shaders
     Texture2D<float> SceneDepth : register(t0);
 
     float Inv(int2 t) { return max((SceneDepth.Load(int3(clamp(t, 0, int2(Scene.xy) - 1), 0)) - Lin.x) * Lin.y, 1e-6); }
+    // Where in the depth texture a pixel of the picture is. The scene is drawn nudged by part of a pixel, another part each frame, and the finished picture is not.
+    float2 Texel(float2 px) { return px * Size.zw * Scene.xy + Scene.zw; }
     // The four texels around a spot on screen: 1/distance of each, and how much each counts.
     float4 Around(float2 px, out float4 weight, out float2 f)
     {
-        float2 t = px * Size.zw * Scene.xy - .5, b = floor(t); int2 p = int2(b); f = t - b;
+        float2 t = Texel(px) - .5, b = floor(t); int2 p = int2(b); f = t - b;
         weight = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y);
         return float4(Inv(p), Inv(p + int2(1, 0)), Inv(p + int2(0, 1)), Inv(p + int2(1, 1)));
     }
@@ -28,7 +30,7 @@ static class Shaders
     // The blend reaches about two pixels, or one texel where those are larger: that smooths the steps, and calms the wobble upscalers put into the depth.
     float Seen(float2 px, float w)
     {
-        if (Lin.z == 0) return 1; float2 t = px * Size.zw * Scene.xy - .5, b = floor(t), f = t - b, reach = clamp(2 * Scene.xy * Size.zw, 1, 2); float near = 1 / max(w - .02 - .0015 * w, .01);
+        if (Lin.z == 0) return 1; float2 t = Texel(px) - .5, b = floor(t), f = t - b, reach = clamp(2 * Scene.xy * Size.zw, 1, 2); float near = 1 / max(w - .02 - .0015 * w, .01);
         float4 x = saturate(1 - abs(float4(-1, 0, 1, 2) - f.x) / reach.x), y = saturate(1 - abs(float4(-1, 0, 1, 2) - f.y) / reach.y); float sum = 0;
         [unroll] for (int j = 0; j < 4; j++) { int3 q = int3(b.x - 1, b.y - 1 + j, 0); sum += y[j] * dot(x, float4(Inv(q.xy), Inv(q.xy + int2(1, 0)), Inv(q.xy + int2(2, 0)), Inv(q.xy + int2(3, 0))) < near ? 1.0 : 0.0); }
         sum /= dot(x, 1) * dot(y, 1); return sum > .999 ? 1 : sum < .001 ? 0 : sum; // rounding must not leave a solid kith a hair see-through
@@ -151,8 +153,8 @@ static class Shaders
         float4 m = Dark.Load(int3(p.xy, 0)); if (max(m.x, m.y) < .002) discard; float k = m.x, open = m.z * m.z * 2;
         if (k > 0 && open > .004)
         {   // A little way around, so that a dark pebble is no shade.
-            float w = 1 / Inv(int2(p.xy * Size.zw * Scene.xy)), r = clamp(FogD.w / w * .09, 1.5, 20), sum = Look(Ground.Load(int3(p.xy, 0)).rgb), n = 1;
-            [loop] for (int i = 0; i < 12; i++) { float2 px = clamp(p.xy + Near[i] * r, .5, Size.xy - .5); if (abs(1 / Inv(int2(px * Size.zw * Scene.xy)) - w) > .15 + .04 * w) continue; sum += Look(Ground.Load(int3(px, 0)).rgb); n++; }
+            float w = 1 / Inv(int2(Texel(p.xy))), r = clamp(FogD.w / w * .09, 1.5, 20), sum = Look(Ground.Load(int3(p.xy, 0)).rgb), n = 1;
+            [loop] for (int i = 0; i < 12; i++) { float2 px = clamp(p.xy + Near[i] * r, .5, Size.xy - .5); if (abs(1 / Inv(int2(Texel(px))) - w) > .15 + .04 * w) continue; sum += Look(Ground.Load(int3(px, 0)).rgb); n++; }
             float lit = saturate(sum / n / open); lit = lerp(lit, 1, smoothstep(.68, .88, lit)); k = 1 - min(1, (1 - k) / max(lit, .01)); // a little darker than its surroundings is only the colour of the soil, and that stays to be seen in a shadow
         }
         float a = 1 - (1 - k) * (1 - m.y); if (a < .002) discard; if (Lin.w != 0) a = 1 - pow(1 - a, 2.2); return Out(0, a); // a picture blended as light needs a stronger shadow to look the same

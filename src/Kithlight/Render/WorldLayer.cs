@@ -14,9 +14,10 @@ namespace Kithlight.Render;
 /// (also under ReShade), and the end of a frame from IUiBuilder.Draw, which runs inside Present. Hooking the swapchain a third time,
 /// beside Dalamud's and perhaps ReShade's hooks, would add risk and tell us nothing new.
 ///
-/// The camera. Control.ViewProjectionMatrix is what the game made for this tick. FFXIV normally moves the camera, draws and presents
-/// in one tick, so at our moment it is the picture's own. In case drawing trails behind, the matrices of the last two Presents are kept too,
-/// and CameraProof finds out which of the three the graphics card really had. It is taken while the scene is drawn, not when WorldFrame was filled.
+/// The camera. What counts is the matrix the scene's own shaders had for this very picture. CameraProof finds out in which constants it stands, and from then on ExactCamera has the
+/// graphics card hand it to our shaders in the same frame, whoever else moved the camera meanwhile. The processor needs one too, to choose what is in sight, and in case that fails:
+/// Control.ViewProjectionMatrix is what the game made for this tick. In case drawing trails behind, the matrices of the last two Presents are kept too, and what was read back from the card
+/// decides, again and again, which of them comes nearest. It is taken while the scene is drawn, not when WorldFrame was filled.
 ///
 /// Threads. The hook runs wherever the game draws, everything else on the main thread. One lock guards all of it. The hook never waits
 /// for it: if it is taken, that call is let through unseen.
@@ -34,10 +35,10 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     delegate void SetTargets(ID3D11DeviceContext* c, uint n, ID3D11RenderTargetView** colours, ID3D11DepthStencilView* depth);
     const int Tries = 5; const long Patience = 2000;
 
-    readonly Func<bool> wanted; readonly FirstSteps steps; readonly object gate = new(); readonly FrameSwap swap = new(); readonly FrameWatch watch; readonly Dictionary<nint, Look> looks = new(256); readonly SceneCamera[] choices = new SceneCamera[CameraChoice.Choices];
-    WorldRenderer? renderer; CameraProof? proof; Arrival? arrival; Saved? aside; ID3D11DeviceContext* real; /* What stands behind context, which is the game's. Ours to release. */ Tap? hook; readonly List<Tap> old = new(); Task? making; nint context; int rehooks, hookThread, uiThread; volatile int drawingThread; volatile bool ready, closing, momentOff, gaveUp, warming; bool wasOn, wasOff, resting = true, single; long asked = long.MinValue / 2;
+    readonly Func<bool> wanted; readonly FirstSteps steps; readonly object gate = new(); readonly FrameSwap swap = new(); readonly FrameWatch watch; readonly Dictionary<nint, Look> looks = new(256); readonly SceneCamera[] choices = new SceneCamera[CameraChoice.Choices]; readonly Matrix4x4[] raws = new Matrix4x4[CameraChoice.Choices]; readonly CameraDiary diary = new();
+    WorldRenderer? renderer; CameraProof? proof; ExactCamera? exact; Arrival? arrival; Saved? aside; ID3D11DeviceContext* real; /* What stands behind context, which is the game's. Ours to release. */ Tap? hook; readonly List<Tap> old = new(); Task? making; nint context; int rehooks, hookThread, uiThread, missedLock; volatile int drawingThread; volatile bool ready, closing, momentOff, gaveUp, warming; bool wasOn, wasOff, resting = true, single; long asked = long.MinValue / 2;
     // Set by the hook, read and cleared by the main thread.
-    int drew, seen; Matrix4x4 last, before; bool haveLast, haveBefore; SceneCamera camera; bool haveCamera; long lookNumber = -1, lastHeard, lastInFrame, lastSeen; int pass; bool sampled;
+    int drew, seen; Matrix4x4 last, before; bool haveLast, haveBefore; SceneCamera camera; Matrix4x4 cameraRaw; bool haveCamera; long lookNumber = -1, lastHeard, lastInFrame, lastSeen; int pass; bool sampled;
     int inFrameFails, onTopFails, noDepth, streak, notes; Step step; string trouble = "", sizeFrom = "", pictureText = "none yet", depthText = "none yet", lawFrom = ""; Vector2 size; DepthLaw law; nint depthNow, drawnDepth; int shown; uint screenW, screenH; StringBuilder? tape; volatile bool wantTape; volatile string? taped;
     readonly StepDown down = new(); int judged = 1, late; bool pending, measured, sameTexture, reboundLast; string reallyText = "not known yet", arrivalTrouble = ""; long arrivedAt; volatile int forced; volatile bool again; WorldFrame? topFrame; SceneCamera topCamera; bool topBegun;
 
@@ -54,7 +55,14 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     /// <summary>How long the graphics card needs for ours, in milliseconds. Asking is what makes it measure. 0: not known.</summary>
     public double CardTook => card.Took;
     /// <summary>How the meadow runs, for the log.</summary>
-    public string MeadowNote { get { double t = card.Took; lock (gate) return renderer is not { } r ? "Nothing is drawn yet." : $"{r.Meadow?.ToString() ?? $"Meadow: none ({r.MeadowTrouble})"}. All our drawing {drawTook:F2} ms a frame, graphics card {(card.Problem is { } p ? $"not measured ({p})" : t > 0 ? $"{t:F2} ms" : "not known")}."; } }
+    public string MeadowNote { get { double t = card.Took; lock (gate) return renderer is not { } r ? "Nothing is drawn yet." : $"{r.Meadow?.ToString() ?? $"Meadow: none ({r.MeadowTrouble})"}. All our drawing {drawTook:F2} ms a frame, graphics card {(card.Problem is { } p ? $"not measured ({p})" : t > 0 ? $"{t:F2} ms" : "not known")}. {CameraNote(true)}"; } }
+    /// <summary>Which camera is used, how sure that is, and how smoothly pictures come. afresh: what was worst is counted anew from here, so that each line in the log tells of its own minute.</summary>
+    string CameraNote(bool afresh)
+    {
+        if (proof is not { } p) return ""; bool own = exact is { Trouble: null } && p.Place is not null && p.Choice.Forced < 0; string o = $"Camera: {(own ? $"the picture's own, from {p.Place}" : CameraChoice.Names[p.Choice.Use])}{(p.Choice.Forced >= 0 ? " (set by hand)" : "")}{(own ? $" (otherwise {CameraChoice.Names[p.Choice.Use]})" : "")}, {p.Found} of {p.Taken} looks found it, {p.Choice.Agree} of {p.Choice.Votes} agreed while turning";
+        if (exact is { } x) o += $", on the card in {x.Used} frames and not in {x.Unused}{(x.Trouble is { } t ? $", off because: {t}" : "")}"; o += $". {diary.Tell(p.Choice, screenW)} Nudge {p.RealJitter.X * screenW / 2:0.###}, {p.RealJitter.Y * screenH / 2:0.###} pixels, {choices[0].Jitter.X * screenW / 2:0.###}, {choices[0].Jitter.Y * screenH / 2:0.###} in the game's matrix. Drawn on the main thread: {Ask(hookThread == uiThread)}. {missedLock} calls unseen. Around us: {Around.Names}.";
+        if (afresh) { diary.Afresh(); p.Choice.Afresh(); } return o;
+    }
 
     public void Submit(WorldFrame f) { try { Hand(f); } catch (Exception e) { GiveUp("Handing over a frame failed", e); } }
     void Hand(WorldFrame f)
@@ -99,7 +107,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     {
         try
         {
-            uiThread = Environment.CurrentManagedThreadId; watch.Presented(); long now = Environment.TickCount64; bool on = wanted() && !closing, idle = now - asked > 2000; if (!on) wasOff = true;
+            uiThread = Environment.CurrentManagedThreadId; watch.Presented(); diary.Shown(System.Diagnostics.Stopwatch.GetTimestamp()); long now = Environment.TickCount64; bool on = wanted() && !closing, idle = now - asked > 2000; if (!on) wasOff = true;
             if (on && (!wasOn || again))
             {
                 again = false; if (wasOff) steps.Forgive(); wasOff = false; int by = forced; gaveUp = by == 0 && steps.Banned >= 2; momentOff = by == 0 ? steps.Banned >= 1 : by == 2; trouble = by == 0 && momentOff ? StepDown.Reason(steps.Banned, steps.Why) : ""; if (trouble != "") Svc.Log.Warning(StepDown.Line(steps.Banned, steps.Why)); lock (gate) watch.AtCopy = steps.SecondMoment; Judge(momentOff ? 2 : 1, true);
@@ -138,11 +146,14 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         if (making is not null) return; var dev = Device.Instance(); if (dev == null || dev->D3D11DeviceContext == null || dev->SwapChain == null) return; var c = Gpu.Real((ID3D11DeviceContext*)dev->D3D11DeviceContext); ID3D11Device* d = null, given = null; c->GetDevice(&given); if (given == null) { c->Release(); return; } d = Gpu.Real(given); given->Release(); nint device = (nint)d; context = (nint)dev->D3D11DeviceContext; lock (gate) { Gpu.Free(ref real); real = c; }
         void Work()
         {
-            WorldRenderer? r = null; CameraProof? p = null; Saved? s = null; Arrival? a = null; try { r = new WorldRenderer((ID3D11Device*)device); p = new CameraProof((ID3D11Device*)device); s = new Saved((ID3D11Device*)device); a = new Arrival(); r.Watch = a; } catch (Exception e) { if (!closing) GiveUp("The renderer couldn't be made", e); } finally { ((ID3D11Device*)device)->Release(); }
-            if (a is null) { s?.Dispose(); p?.Dispose(); r?.Dispose(); return; } lock (gate) { if (closing) { a.Dispose(); s!.Dispose(); p!.Dispose(); r!.Dispose(); return; } renderer = r; proof = p; aside = s; arrival = a; ready = true; }
+            WorldRenderer? r = null; CameraProof? p = null; ExactCamera? x = null; Saved? s = null; Arrival? a = null; try { r = new WorldRenderer((ID3D11Device*)device); p = new CameraProof((ID3D11Device*)device); Around.Look(); try { x = new ExactCamera((ID3D11Device*)device) { Found = Told }; } catch (Exception e) { Svc.Log.Warning(e, "The picture's own camera can't be handed on, so the one the game tells of is used"); } s = new Saved((ID3D11Device*)device); a = new Arrival(); r.Watch = a; } catch (Exception e) { if (!closing) GiveUp("The renderer couldn't be made", e); } finally { ((ID3D11Device*)device)->Release(); }
+            if (a is null) { s?.Dispose(); x?.Dispose(); p?.Dispose(); r?.Dispose(); return; } lock (gate) { if (closing) { a.Dispose(); s!.Dispose(); x?.Dispose(); p!.Dispose(); r!.Dispose(); return; } renderer = r; proof = p; exact = x; aside = s; arrival = a; ready = true; }
         }
         single = (d->GetCreationFlags() & (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_SINGLETHREADED) != 0; if (single) { making = Task.CompletedTask; Work(); } else making = Task.Run(Work);
     }
+
+    /// <summary>The card's own camera of some frames ago, beside what the processor could choose from then. The lock is held.</summary>
+    void Told(SceneCamera real, DepthLaw law, bool atZero, SceneCamera[] then) { if (proof is not { } p) return; p.Choice.Judge(new CameraHit(0, false, atZero, real, law, 0), then); p.Tell(real, law); }
 
     /// <summary>Hooks the function the context uses now. Direct3D may swap that function for a variant while the game runs, so it is looked at again each frame.</summary>
     void KeepHooked(ID3D11DeviceContext* c)
@@ -194,7 +205,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     /// <summary>True: draw once the call has gone through.</summary>
     bool Listen(ID3D11DeviceContext* c, uint n, ID3D11RenderTargetView** colours, ID3D11DepthStencilView* depth)
     {
-        long now = Environment.TickCount64; if (now - swap.LastSubmit > FrameSwap.Lifetime) return false; var dev = Device.Instance(); if (dev == null || c != dev->D3D11DeviceContext || !Monitor.TryEnter(gate)) return false;
+        long now = Environment.TickCount64; if (now - swap.LastSubmit > FrameSwap.Lifetime) return false; var dev = Device.Instance(); if (dev == null || c != dev->D3D11DeviceContext) return false; if (!Monitor.TryEnter(gate)) { missedLock++; return false; }
         try
         {
             if (closing || renderer is null || real == null) return false; if (now - lastHeard > FrameSwap.Lifetime) { looks.Clear(); watch.Forget(); } lastHeard = now; /* After a pause the old views may be gone and their addresses used again. */ int pictures = watch.Shown; if (pictures != shown) { shown = pictures; looks.Clear(); } /* So is each picture shown: while no world is drawn no frame ends. */ var rt = RenderTargetManager.Instance(); if (rt == null || rt->DepthStencil == null || dev->SwapChain == null) return false; hookThread = Environment.CurrentManagedThreadId;
@@ -208,13 +219,14 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     }
     void NewFrame(ID3D11DeviceContext* c)
     {
-        lookNumber = watch.Number; looks.Clear(); pass = 0; sampled = false; proof?.Read(c); if (tape is not null) { taped = tape.ToString(); tape = null; } else if (wantTape) { wantTape = false; tape = new(); }
+        lookNumber = watch.Number; looks.Clear(); pass = 0; sampled = false; proof?.Read(c); exact?.Begin(c); if (exact is { Missing: > 60 } && proof?.Place is not null) { Svc.Log.Information($"The scene's camera isn't at {proof.Place} any more, so it is looked for again."); proof.Again(); } diary.Scene(); if (tape is not null) { taped = tape.ToString(); tape = null; } else if (wantTape) { wantTape = false; tape = new(); }
     }
     /// <summary>The scene was drawn on until now. This is when its camera and its shaders' constants can be read.</summary>
     void LeavePass(ID3D11DeviceContext* c)
     {
-        Volatile.Write(ref seen, 1); if (!ReadCamera(out var m) || !SceneCamera.From(m, out choices[0])) return; if (!haveLast || !SceneCamera.From(last, out choices[1])) choices[1] = choices[0]; if (!haveBefore || !SceneCamera.From(before, out choices[2])) choices[2] = choices[1];
-        camera = choices[proof?.Choice.Use ?? 0]; haveCamera = true; if (!sampled && proof is { Done: false } p) sampled = p.Sample(c, pass, choices); pass++;
+        Volatile.Write(ref seen, 1); if (!ReadCamera(out var m) || !SceneCamera.From(m, out choices[0])) return; raws[0] = m; void Else(int i, bool have, in Matrix4x4 w, int or) { if (have && SceneCamera.From(w, out choices[i])) raws[i] = w; else { choices[i] = choices[or]; raws[i] = raws[or]; } }
+        Else(1, haveLast, last, 0); Else(2, haveBefore, before, 1); var rc = MainCamera(); Else(3, rc != null, rc == null ? default : (Matrix4x4)rc->ViewMatrix * (Matrix4x4)rc->ProjectionMatrix, 0); int use = proof?.Choice.Use ?? 0; camera = choices[use]; cameraRaw = raws[use]; haveCamera = true; if (pass == 0) diary.Turned(SceneCamera.Apart(choices[0], choices[1]));
+        if (proof?.Place is { } at && exact is { Trouble: null }) exact.Take(c, at, pass); if (proof is not null) proof.Keep = exact is not { Trouble: null }; if (!sampled && proof is { Done: false } p) sampled = p.Sample(c, pass, choices); pass++;
     }
     Look ILooker.At(nint view)
     {
@@ -235,13 +247,15 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             reboundLast = moved; if (onto == null) problem = "the picture that is really bound isn't one to draw on (" + reallyText + ")";
             else
             {
-                Describe(onto); if (look) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); bool ok; card.Begin(real); try { ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null; } finally { card.End(real); } drawTook += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - drawTook) * .05;
-                if (look) try { arrival!.After(real, onto); pending = true; } catch (Exception e) { Unmeasured(e); } if (ok) { inFrameFails = 0; Volatile.Write(ref drew, 1); return; } problem = renderer.Problem;
+                Describe(onto); if (look) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); bool ok; card.Begin(real); try { Steer(cam); ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null; } finally { card.End(real); } drawTook += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - drawTook) * .05;
+                if (look) try { arrival!.After(real, onto); pending = true; } catch (Exception e) { Unmeasured(e); } if (ok) { inFrameFails = 0; diary.Drawn(); Volatile.Write(ref drew, 1); return; } problem = renderer.Problem;
             }
         }
         finally { if (onto != null) onto->Release(); if (moved) aside!.Restore(real); drawingThread = 0; }
         if (++inFrameFails >= Tries) MomentOff("Drawing in the game's frame kept failing: " + problem, null);
     }
+    /// <summary>Gives the renderer the nudge, and the way to the picture's own camera, unless one was chosen by hand.</summary>
+    void Steer(in SceneCamera cam) { renderer!.Nudge = cam.Jitter; bool own = exact is { Trouble: null } && proof is { Place: not null } p && p.Choice.Forced < 0; if (own) exact!.Knows(cameraRaw, cam, choices); renderer.Exact = own ? exact : null; }
     /// <summary>The first colour target the graphics card has now, with a reference that is the caller's to release. Null when there is none, or none that can be the game's whole picture.</summary>
     ID3D11RenderTargetView* ReallyBound(bool whole)
     {
@@ -258,8 +272,8 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         lock (gate)
         {
             if (renderer is null || real == null || closing) return; var dev = Device.Instance(); if (dev == null || dev->D3D11DeviceContext == null || dev->Width == 0 || dev->Height == 0 || dev->RequestResolutionChange != 0 || swap.Take(now) is not { } f || f.Empty /* the meadow is never laid over the interface */) return;
-            if (hook is null || momentOff || !haveCamera || now - lastSeen > Patience) { if (!ReadCamera(out var m) || !SceneCamera.From(m, out camera)) return; haveCamera = true; } if (!Prepare(out var depth, out var cam)) { if (++noDepth > 300) GiveUp("FFXIV's depth can't be found", null); return; } noDepth = 0;
-            ID3D11ShaderResourceView* view = null; Exception? error = null; drawingThread = Environment.CurrentManagedThreadId; try { view = renderer.DrawApart(real, dev->Width, dev->Height, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f); } catch (Exception e) { error = e; } finally { drawingThread = 0; }
+            if (hook is null || momentOff || !haveCamera || now - lastSeen > Patience) { if (!ReadCamera(out var m) || !SceneCamera.From(m, out camera)) return; cameraRaw = m; haveCamera = true; } if (!Prepare(out var depth, out var cam)) { if (++noDepth > 300) GiveUp("FFXIV's depth can't be found", null); return; } noDepth = 0;
+            ID3D11ShaderResourceView* view = null; Exception? error = null; drawingThread = Environment.CurrentManagedThreadId; renderer.Nudge = cam.Jitter; try { view = renderer.DrawApart(real, dev->Width, dev->Height, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f); } catch (Exception e) { error = e; } finally { drawingThread = 0; }
             if (view == null || renderer.Problem is not null) { if (++onTopFails >= Tries) GiveUp("Drawing on top kept failing: " + renderer.Problem, error); return; } onTopFails = 0; steps.Drew(2, now); var vp = ImGui.GetMainViewport(); var list = ImGui.GetBackgroundDrawList(); bool look = judged == 2 && arrival is not null && arrivalTrouble == ""; if (judged == 2 && !look) measured = true; topFrame = look ? f : null; topCamera = cam; topBegun = false;
             if (look) list.AddCallback(AsTopBegins, null); list.AddImage(new ImTextureID((nint)view), vp.Pos, vp.Pos + vp.Size); if (look) list.AddCallback(AsTopEnds, null);
         }
@@ -314,7 +328,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         closing = true; if (showing == this) showing = null; Svc.Pi.UiBuilder.Draw -= OnUiDraw; Svc.Pi.UiBuilder.ResizeBuffers -= OnResize; bool clear = false; try { clear = Unhook(); } catch (Exception e) { Svc.Log.Warning(e, "The hook couldn't be taken off"); }
         if (!clear) Svc.Log.Warning("A drawing call never came back, so the renderer is left in memory.");
         else if (Monitor.TryEnter(gate, 20)) try { LetGo(); } finally { Monitor.Exit(gate); } else Task.Run(() => { try { lock (gate) LetGo(); } catch { } }); steps.Rest();
-        void LetGo() { ready = false; card.Dispose(); try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); }
+        void LetGo() { ready = false; card.Dispose(); try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; exact?.Dispose(); exact = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); }
     }
 
     // --- For bug reports ---
@@ -329,11 +343,11 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             o.Add($"Screen {dev->Width}x{dev->Height}. Picture {pictureText}, really {reallyText} ({(sameTexture ? "the same texture" : "another texture")}{(reboundLast ? ", bound again for us" : "")}). Depth {depthText}, {size.X:0}x{size.Y:0} in use (from {sizeFrom})."); if (rt->DepthStencil != null) o.Add($"Game says: used {rt->DepthStencil->ActualWidth}x{rt->DepthStencil->ActualHeight}, made {rt->DepthStencil->AllocatedWidth}x{rt->DepthStencil->AllocatedHeight}, resolution {rt->Resolution_Width}x{rt->Resolution_Height}, height {rt->RenderHeight} of {rt->MaxRenderHeight}, scale {rt->GraphicsRezoScale:0.###}, upscaler {rt->UpscalerRenderScale:0.###}.");
             o.Add($"Moment: known {Ask(watch.Certain)}, {watch.Where.Kind switch { FrameWatch.Kind.Follow => "interface start with the copied depth,", FrameWatch.Kind.Begin => "interface start on its own depth,", _ => "depth copy" }} {watch.Where.Order + 1}, {watch.Frames} frames watched, {watch.Unknown} without one. Hook on: {Ask(hook is { IsEnabled: true })}. Same thread: {Ask(hookThread == uiThread)}.");
             o.Add($"Seen {(judged == 1 ? "inside" : "on top")}: {Found() switch { Seen.Arrives => "kith arrive on screen", Seen.Nothing => "nothing appears", Seen.Lost => "kith are drawn, but don't reach the screen", Seen.Blind => "can't be checked", _ => "not sure yet" }}{(down.Proven ? ", and did before" : "")}. {down.Looks} looks. {arrival?.Tell()} {arrivalTrouble}".TrimEnd()); o.Add($"Another tool in front of Direct3D: {Ask(real != null && (nint)real != context)}. Way set by hand: {forced switch { 1 => "inside", 2 => "on top", 3 => "simple", _ => "no" }}. Given up before: {(steps.Banned == 0 ? "nothing" : (steps.Banned == 1 ? "inside" : "inside and on top") + ", because " + StepDown.Reason(steps.Banned, steps.Why))}.");
-            if (proof is { } p) o.Add($"Camera: {CameraChoice.Names[p.Choice.Use]}{(p.Choice.Forced >= 0 ? " (set by hand)" : "")}, {p.Choice.Agree} of {p.Choice.Votes} votes, {p.Found} of {p.Taken} looks found it. Nudge {p.RealJitter.X:0.#####}, {p.RealJitter.Y:0.#####}.");
+            if (proof is not null) o.Add(CameraNote(false));
             o.Add($"Depth: near {law.Near:0.###}, far {(law.Far <= 0 || !float.IsFinite(law.Far) ? "endless" : law.Far.ToString("0"))}, reversed {Ask(law.Reversed)} (from {lawFrom}). Failures: {inFrameFails} inside, {onTopFails} on top. {renderer?.Problem}"); return o;
         }
     }
-    /// <summary>Use one of the three cameras whatever was measured. -1 leaves it to us.</summary>
+    /// <summary>Use one of the cameras the processor knows, whatever was measured, and not the picture's own. -1 leaves it to us.</summary>
     public void ForceCamera(int which) { lock (gate) if (proof is not null) proof.Choice.Forced = Math.Clamp(which, -1, CameraChoice.Choices - 1); }
     /// <summary>For this session, only for finding out: 1 inside the frame, 2 on top, 3 simple, whatever was seen or given up. 0 leaves it to us.</summary>
     public void Force(int way) { forced = Math.Clamp(way, 0, 3); again = true; }

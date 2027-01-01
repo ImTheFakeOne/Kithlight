@@ -21,6 +21,10 @@ public sealed unsafe class WorldRenderer : IDisposable
     ID3D11Texture2D* ours, oursZ, apart, plain; ID3D11RenderTargetView* oursR, apartR, plainR; ID3D11ShaderResourceView* oursV, apartV, plainV; ID3D11DepthStencilView* oursD; uint ow, oh, aw, ah; readonly Held[] depths = new Held[4];
     readonly Dictionary<KithMesh, Shape> shapes = new(ReferenceEqualityComparer.Instance); long ticks; int nextId; Shape?[] pick = new Shape?[128]; int[] order = new int[128]; float[] keys = new float[128]; int solid, count, dotCount, patchCount;
 
+    /// <summary>Hands our shaders the camera the picture was really drawn with. Null: the one given to Draw counts.</summary>
+    internal ExactCamera? Exact;
+    /// <summary>How far the scene was nudged in this frame for the sake of an upscaler or smooth edges, from -1 to 1 across the screen. The finished picture isn't, but its depth still is.</summary>
+    public Vector2 Nudge; FrameData given; bool aimed; ID3D11Buffer* Constants => aimed ? Exact!.Frame : frame.B;
     Lens lens; SkinPainter? skin; string? skinTrouble;
     /// <summary>Who draws sculpted kith. Null when that can't be done here; SkinTrouble says why, and they are drawn from stiff parts instead.</summary>
     internal SkinPainter? Skins => skin; public string? SkinTrouble => skinTrouble;
@@ -82,8 +86,8 @@ public sealed unsafe class WorldRenderer : IDisposable
         Problem = null; if (dev == null || c == null || onto == null) { Problem = "Nothing to draw on"; return false; } if (f.Empty && !(MeadowPainter.Wanted && MeadowTrouble is null)) { grow?.Idle(); return depth != null; } ticks++; bool taken = false;
         try
         {
-            Look(onto, out uint w, out uint h, out bool linear); within = true; var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, w, h, z != null, linear, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + (skin?.Shown ?? 0) + f.Shadows.Count + f.Rings.Count + f.Motes.Count + (grow?.Shown ?? 0) + (meadow?.Shown ?? 0) == 0) return z != null;
-            if (rect.right > rect.left) Room(w, h); saved!.Take(c); taken = true; CopyDepth(c, depth); Sound(c, z, f, viewProj, eye); Paint(c, onto, overColour, z, w, h, rect); return z != null;
+            Look(onto, out uint w, out uint h, out bool linear); within = true; aimed = false; var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, w, h, z != null, linear, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + (skin?.Shown ?? 0) + f.Shadows.Count + f.Rings.Count + f.Motes.Count + (grow?.Shown ?? 0) + (meadow?.Shown ?? 0) == 0) return z != null;
+            if (rect.right > rect.left) Room(w, h); saved!.Take(c); taken = true; aimed = Exact is { } x && x.Aim(c, MemoryMarshal.Cast<FrameData, Vector4>(new ReadOnlySpan<FrameData>(ref given))); CopyDepth(c, depth); Sound(c, z, f, viewProj, eye); Paint(c, onto, overColour, z, w, h, rect); return z != null;
         }
         catch (Exception e) { Problem = e.Message; return false; } finally { if (taken) saved!.Restore(c); }
     }
@@ -97,7 +101,7 @@ public sealed unsafe class WorldRenderer : IDisposable
             {
                 FreeApart(); const DXGI_FORMAT F = DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM; apart = Gpu.Texture(dev, width, height, F, Gpu.Target | Gpu.Shader); apartR = Gpu.TargetView(dev, apart, F); apartV = Gpu.View(dev, apart, F); plain = Gpu.Texture(dev, width, height, F, Gpu.Target | Gpu.Shader); plainR = Gpu.TargetView(dev, plain, F); plainV = Gpu.View(dev, plain, F); aw = width; ah = height;
             }
-            within = false; var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, width, height, z != null, false, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (rect.right > rect.left) Room(width, height); saved!.Take(c); taken = true; var clear = stackalloc float[4]; c->ClearRenderTargetView(apartR, clear);
+            within = aimed = false; var z = depth == null ? null : FindDepth(depth, c, ref sceneSize); Fill(c, width, height, z != null, false, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (rect.right > rect.left) Room(width, height); saved!.Take(c); taken = true; var clear = stackalloc float[4]; c->ClearRenderTargetView(apartR, clear);
             CopyDepth(c, depth); Sound(c, z, f, viewProj, eye); Paint(c, apartR, over, z, width, height, rect); var r = plainR; c->OMSetRenderTargets(1, &r, null); Views(c, null, apartV, null); Scissor(c, new RECT { right = (int)width, bottom = (int)height }); Whole(c, straightPs, set); return plainV;
         }
         catch (Exception e) { Problem = e.Message; return null; } finally { if (taken) saved!.Restore(c); }
@@ -108,15 +112,15 @@ public sealed unsafe class WorldRenderer : IDisposable
     {
         var L = Lens.Of(vp, eye, reversed); if (!L.Fine) throw new InvalidOperationException("The camera makes no sense"); lens = L; ref var s = ref f.Light; float dusk = Dusk(s); var fd = new FrameData
         {
-            VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene, 0, 0), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour * dusk, 0), Amb = new(s.Ambient * dusk, dusk),
+            VP = L.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(scene, Nudge.X * .5f * scene.X, Nudge.Y * -.5f * scene.Y), Lin = new(L.A, L.InvB, hides ? 1 : 0, linear ? 1 : 0), RayX = new(L.RayX, 0), RayY = new(L.RayY, 0), Ray0 = new(L.Ray0, 0), RayO = new(L.RayO, 0), Sun = new(s.SunDir.LengthSquared() > 1e-6f ? Vector3.Normalize(s.SunDir) : Vector3.UnitY, 0), SunC = new(s.SunColour * dusk, 0), Amb = new(s.Ambient * dusk, dusk),
             FogC = new(s.FogColour, s.FogEnd > s.FogStart ? Math.Clamp(s.FogMost, 0, 1) : 0), FogD = new(s.FogStart, s.FogEnd > s.FogStart ? 1 / (s.FogEnd - s.FogStart) : 0, f.Time, L.Cy.Length() * h * .5f),
         };
-        *(FrameData*)frame.Open(dev, c, 1) = fd; frame.Close(c); Vector2 lo = new(9), hi = new(-9); FillKith(c, L, eye, f, ref lo, ref hi); var sun = new Vector3(fd.Sun.X, fd.Sun.Y, fd.Sun.Z); try { skin?.Fill(c, L, eye, f, sun, dusk, fd.FogD.W, ref lo, ref hi); } catch (Exception e) { skinTrouble = e.Message; skin?.Dispose(); skin = null; } FillPatches(c, L, eye, f); if (within) meadow?.Fill(c, L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi); else meadow?.Leave(); if (grow != null) { grow.Body = meadow?.Goes ?? 0; grow.Air = meadow == null ? null : meadow.Air; grow.Fill(c, L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi); }
+        given = fd; *(FrameData*)frame.Open(dev, c, 1) = fd; frame.Close(c); Vector2 lo = new(9), hi = new(-9); FillKith(c, L, eye, f, ref lo, ref hi); var sun = new Vector3(fd.Sun.X, fd.Sun.Y, fd.Sun.Z); try { skin?.Fill(c, L, eye, f, sun, dusk, fd.FogD.W, ref lo, ref hi); } catch (Exception e) { skinTrouble = e.Message; skin?.Dispose(); skin = null; } FillPatches(c, L, eye, f); if (within) meadow?.Fill(c, Exact is { Drift: > .004f } late ? L.Wider(1 + MathF.Min(.25f, late.Drift * 1.5f)) : L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi); else meadow?.Leave(); if (grow != null) { grow.Body = meadow?.Goes ?? 0; grow.Air = meadow == null ? null : meadow.Air; grow.Fill(c, L, eye, f, L.Cy.Length() * h * .5f, ref lo, ref hi); }
         int n = dotCount = f.Motes.Count; patchCount = f.Shadows.Count + f.Rings.Count; if (n > 0)
         {
             var to = (Dot*)dotF.Open(dev, c, n); float least = .8f / (L.Cy.Length() * h * .5f); foreach (ref var m in CollectionsMarshal.AsSpan(f.Motes)) { var at = m.Pos - eye; if (!float.IsFinite(at.LengthSquared() + m.Size + m.Turn + m.Alpha)) { *to++ = default; continue; } *to++ = new Dot { At = at, R = m.Size, C = new(m.Colour, Math.Clamp(m.Alpha, 0, 1)), Turn = m.Turn, Shape = m.Shape, Glows = m.Additive ? 1 : 0 }; L.Bound(at, MathF.Max(m.Size, least * MathF.Max(.1f, L.W(at))) * 1.6f, ref lo, ref hi); } dotF.Close(c);
         }
-        lo = Vector2.Max(lo, new(-1)); hi = Vector2.Min(hi, new(1)); rect = default; if (hi.X <= lo.X || hi.Y <= lo.Y) return; rect.left = Math.Max(0, (int)((lo.X * .5f + .5f) * w) - 3); rect.right = Math.Min((int)w, (int)((hi.X * .5f + .5f) * w) + 4); rect.top = Math.Max(0, (int)((.5f - hi.Y * .5f) * h) - 3); rect.bottom = Math.Min((int)h, (int)((.5f - lo.Y * .5f) * h) + 4);
+        if (within && Exact is not null) { lo -= new Vector2(.06f); hi += new Vector2(.06f); } /* the exact camera may look a little elsewhere */ lo = Vector2.Max(lo, new(-1)); hi = Vector2.Min(hi, new(1)); rect = default; if (hi.X <= lo.X || hi.Y <= lo.Y) return; rect.left = Math.Max(0, (int)((lo.X * .5f + .5f) * w) - 3); rect.right = Math.Min((int)w, (int)((hi.X * .5f + .5f) * w) + 4); rect.top = Math.Max(0, (int)((.5f - hi.Y * .5f) * h) - 3); rect.bottom = Math.Min((int)h, (int)((.5f - lo.Y * .5f) * h) + 4);
     }
     /// <summary>1 by day, down to a little over half at night. A zone darkens more than the light we are told of, and pale kith would shine in it as if lit from inside.</summary>
     static float Dusk(in SceneLight s) { var grey = new Vector3(.3f, .59f, .11f); float t = Math.Clamp((Vector3.Dot(s.Ambient + s.SunColour * .62f, grey) - .72f) / .42f, 0, 1); return .58f + .42f * t * t * (3 - 2 * t); }
@@ -169,14 +173,14 @@ public sealed unsafe class WorldRenderer : IDisposable
         if (depth == null || Watch is not { } w) return; try
         {
             var ask = w.Ask(c, f, viewProj, eye); if (ask.Length == 0) return; if (spotsR == null) { const DXGI_FORMAT F = DXGI_FORMAT.DXGI_FORMAT_R32G32B32A32_FLOAT; spots = Gpu.Texture(dev, Arrival.Points, 1, F, Gpu.Target); spotsR = Gpu.TargetView(dev, spots, F); }
-            var to = new Span<Vector4>(spotF.Open(dev, c, Arrival.Points), Arrival.Points); to.Clear(); ask.CopyTo(to); spotF.Close(c); var vp = new D3D11_VIEWPORT { Width = Arrival.Points, Height = 1, MaxDepth = 1 }; c->RSSetViewports(1, &vp); Scissor(c, new RECT { right = Arrival.Points, bottom = 1 }); var cb = frame.B; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb);
+            var to = new Span<Vector4>(spotF.Open(dev, c, Arrival.Points), Arrival.Points); to.Clear(); ask.CopyTo(to); spotF.Close(c); var vp = new D3D11_VIEWPORT { Width = Arrival.Points, Height = 1, MaxDepth = 1 }; c->RSSetViewports(1, &vp); Scissor(c, new RECT { right = Arrival.Points, bottom = 1 }); var cb = Constants; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb);
             var r = spotsR; c->OMSetRenderTargets(1, &r, null); Views(c, depth, spotF.V, null); Whole(c, spotPs, set); c->OMSetRenderTargets(0, null, null); w.Answered(c, spots);
         }
         catch { Watch = null; }
     }
     void Paint(ID3D11DeviceContext* c, ID3D11RenderTargetView* onto, ID3D11BlendState* mix, ID3D11ShaderResourceView* depth, uint w, uint h, RECT rect)
     {
-        var vp = new D3D11_VIEWPORT { Width = w, Height = h, MaxDepth = 1 }; c->RSSetViewports(1, &vp); var cb = frame.B; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb); if (meadow is { Shown: > 0 }) { meadow.Learn(c, mix == overColour ? onto : null, depth, flat, off, w, h); c->RSSetViewports(1, &vp); } bool any = rect.right > rect.left && rect.bottom > rect.top; if (skin != null) { skin.PaintSun(c, set); skin.PaintUnder(c, mix == overColour ? onto : null, depth, lens, lens.Cy.Length() * h * .5f, w, h); skin.PaintOpen(c, mix == overColour ? onto : null, depth, w, h); c->RSSetViewports(1, &vp); }
+        var vp = new D3D11_VIEWPORT { Width = w, Height = h, MaxDepth = 1 }; c->RSSetViewports(1, &vp); var cb = Constants; c->VSSetConstantBuffers(Saved.Slot, 1, &cb); c->PSSetConstantBuffers(Saved.Slot, 1, &cb); if (meadow is { Shown: > 0 }) { meadow.Learn(c, mix == overColour ? onto : null, depth, flat, off, w, h); c->RSSetViewports(1, &vp); } bool any = rect.right > rect.left && rect.bottom > rect.top; if (skin != null) { skin.PaintSun(c, set); skin.PaintUnder(c, mix == overColour ? onto : null, depth, lens, lens.Cy.Length() * h * .5f, w, h); skin.PaintOpen(c, mix == overColour ? onto : null, depth, w, h); c->RSSetViewports(1, &vp); }
         if (any)
         {
             var r = oursR; c->OMSetRenderTargets(1, &r, oursD); var clear = stackalloc float[4]; c->ClearRenderTargetView(oursR, clear); c->ClearDepthStencilView(oursD, 1, 0, 0); Scissor(c, rect); grow?.PaintPlants(c, depth, flat, write, set); meadow?.Paint(c, depth, flat, write, set); if (count > 0) PaintKith(c, depth); skin?.Paint(c, depth, flat, front, write, same, set, over, none); grow?.PaintGlow(c, depth, flat, test, over);
@@ -262,6 +266,8 @@ struct Lens
         double a = Vector3.Dot(cz, L.Cw) / (double)L.Cw.LengthSquared(), b = tz - a * tw; if (b > 0 != reversed) { double n, far; if (reversed) { n = -b / a; far = 1 - a > 1e-7 ? b / (1 - a) : 1e9; if (far <= 0) far = 1e9; a = -n / (far - n); b = n * far / (far - n); } else { n = b / (1 - a); far = a < -1e-12 ? -b / a : 1e9; a = far / (far - n); b = -n * far / (far - n); } }
         L.A = (float)a; L.InvB = (float)(1 / b); L.Fine = float.IsFinite(L.A) && float.IsFinite(L.InvB) && L.InvB != 0; return L;
     }
+    /// <summary>The same with a little more in sight all round, for choosing what to draw when the picture's own camera is another.</summary>
+    public readonly Lens Wider(float by) => this with { Cx = Cx / by, Cy = Cy / by, Tx = Tx / by, Ty = Ty / by };
     public readonly float W(Vector3 p) => Vector3.Dot(p, Cw) + Tw;
     /// <summary>Whether a ball can show on screen, by the four sides of what the camera sees: 0 no, 1 in part, 2 the whole of it. Sharper than Bound for what is large or beside the camera.</summary>
     public readonly int Sees(Vector3 p, float r)
