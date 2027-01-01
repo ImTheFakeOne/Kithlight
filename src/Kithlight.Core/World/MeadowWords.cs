@@ -35,4 +35,11 @@ public static class MeadowWords
         }
         return GroundWord.Unknown;
     }
+
+    static readonly HashSet<string> Plants = ["plt", "plnt", "tre", "tree", "bus", "bush", "flw", "flow", "lef", "leaf", "ivy", "hed", "kus", "wed"];
+    /// <summary>A model that is itself a plant: a bush, a hedge, a tree. Grass has no business on top of it, whatever its leaves sound like.</summary>
+    public static bool Plant(string path)
+    {
+        int cut = path.LastIndexOf('/') + 1, dot = path.LastIndexOf('.'); foreach (var p in (dot > cut ? path[cut..dot] : path[cut..]).ToLowerInvariant().Split('_')) { int n = 0; while (n < p.Length && p[n] is >= 'a' and <= 'z') n++; if (n >= 3 && Plants.Contains(p[..Math.Min(n, 4)])) return true; } return false;
+    }
 }

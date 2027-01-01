@@ -7,7 +7,7 @@ using System.Numerics; using System.Text; using Kithlight.Core;
 sealed class MadeUp : IGameFiles
 {
     public const string Root = "bg/made/up/fld/m1m1"; public readonly Dictionary<string, byte[]> Files = new(); public Func<string, byte[]?>? Instead;
-    public string? Zone(uint t) => t is 1 or 2 ? Root : t == 3 ? "bg/made/up/fld/none" : null;
+    public string? Zone(uint t) => t is 1 or 2 ? Root : t == 4 ? TownRoot : t == 3 ? "bg/made/up/fld/none" : null;
     public byte[]? File(string path) => Instead is { } f ? f(path) : Files.GetValueOrDefault(path);
 
     public static float Height(float x, float z) => 10 + 3 * MathF.Sin(x * .05f) + 2 * MathF.Cos(z * .04f) + (x < -90 ? (-90 - x) * 2.5f : 0);
@@ -29,6 +29,21 @@ sealed class MadeUp : IGameFiles
         Files[Root + "/bgparts/m1m1_a0_wat01.mdl"] = Model([(M("none"), [new(-8, 0, -8), new(-8, 0, 8), new(8, 0, 8), new(8, 0, -8)], null, [0, 1, 2, 0, 2, 3])]);
         if (plants) Grass();
     }
+    /// <summary>
+    /// A town square, flat at height 5: paving, a round lawn with a lamp on it and brown earth beside it, a flower bed of four by four yalms, and the same earth once more where no grass is near.
+    /// On the paving stand a raised bed of grass with a stone rim, built as a model, and a hedge; another bed hangs where there is no ground at all. Nobody planted anything.
+    /// </summary>
+    public static MadeUp Town()
+    {
+        const string root = "bg/made/up/twn/m1t1"; var t = new MadeUp(false); t.Files.Clear(); var f = t.Files; f[root + "/bgplate/terrain.tera"] = Bytes(w => { w.Write(0x01000003); w.Write(1); w.Write(128); w.Write(0); w.Write(1f); w.Write(7); w.Write(new byte[28]); w.Write((short)0); w.Write((short)0); });
+        string M(string m) => $"{root}/material/m1t1_t1_{m}.mtrl"; string T(string x) => $"{root}/texture/m1t1_t1_{x}_d.tex"; foreach (var (n, r, g, b) in new[] { ("grs01", 70, 90, 40), ("stn01", 140, 140, 140), ("soi01", 90, 60, 40) }) { f[M(n + "a")] = Material(T(n), null); f[T(n)] = Texture(r, g, b); }
+        var at = new Vector3[129 * 129]; var index = new[] { new List<ushort>(), new(), new() }; for (int z = 0; z < 129; z++) for (int x = 0; x < 129; x++) at[z * 129 + x] = new(x - 64, 5, z - 64);
+        for (int z = 0; z < 128; z++) for (int x = 0; x < 128; x++) { float px = x + .5f, pz = z + .5f; int k = Lawn(px, pz) || Bed(px, pz) ? 0 : Soil(px, pz) ? 2 : 1; ushort a = (ushort)(z * 129 + x), b = (ushort)(a + 1), c = (ushort)(a + 129), d = (ushort)(c + 1); index[k].AddRange([a, c, b, b, c, d]); }
+        f[root + "/bgplate/0000.mdl"] = Model([(M("grs01a"), at, null, index[0].ToArray()), (M("stn01a"), at, null, index[1].ToArray()), (M("soi01a"), at, null, index[2].ToArray())]);
+        string P(string n) => $"{root}/bgparts/m1t1_a0_{n}.mdl"; string C(string n) => $"{root}/collision/m1t1_a0_{n}.pcb"; f[P("lmp01")] = Model([(M("stn01a"), [new(-1, 0, -1), new(1, 1.5f, 1), new(1, 0, -1)], null, [0, 1, 2])]); f[P("ter01")] = Model([(M("stn01a"), [new(-6, 0, -5), new(6, 1, 5), new(6, 0, -5)], null, [0, 1, 2]), (M("grs01a"), [new(-5, 1, -4), new(5, 1, 4), new(5, 1, -4)], null, [0, 1, 2])]);
+        f[C("ter01")] = Body(Slab(5, 4, 1), 0x7002); f[C("rim01")] = Body(Slab(6, 5, .98f), 0x7004); f[C("plt01")] = Body(Slab(4, 3, 1.2f), 0x7002); f[root + "/level/bg.lgb"] = Placed(false, (P("lmp01"), "", 2, new(70, 5, 64), 0, 1), (P("ter01"), C("ter01"), 1, new(100, 5, 40), 0, 1), (P("rim01"), C("rim01"), 1, new(100, 5, 40), 0, 1), (P("plt01"), C("plt01"), 1, new(100, 5, 90), 0, 1), (P("ter01"), C("ter01"), 1, new(176, 20, 48), 0, 1)); return t;
+    }
+    public const string TownRoot = "bg/made/up/twn/m1t1"; public static bool Lawn(float x, float z) => (x - 64) * (x - 64) + (z - 64) * (z - 64) < 14 * 14; public static bool Bed(float x, float z) => x is > 30 and < 34 && z is > 30 and < 34; public static bool Soil(float x, float z) => !Lawn(x, z) && x is > 74 and < 86 && z is > 58 and < 70 || x is > 10 and < 22 && z is > 96 and < 110;
     void Grass()
     {
         var r = new Random(5); var cells = new List<(int X, int Z, Vector3 C)>(); for (int x = 0; x < 6; x++) for (int z = 0; z < 6; z++) cells.Add((x, z, new(-77.5f + 32 * x, 10, -77.5f + 32 * z)));
@@ -103,6 +118,34 @@ sealed class MadeUp : IGameFiles
         const int part = 92, list = 0x34; int first = 4 * parts.Length, names = first + part * parts.Length; if (shared) { w.Write("SGB1"u8); w.Write(0); w.Write(1); w.Write("SCN1"u8); w.Write(0x48); w.Write(0x40); w.Write(new byte[60]); } else { w.Write("LGB1"u8); w.Write(0); w.Write(1); w.Write("LGP1"u8); w.Write(0x18); }
         w.Write(0x100); w.Write(0); w.Write(16); w.Write(1); w.Write(4); w.Write(7); w.Write(0); w.Write(list); w.Write(parts.Length); w.Write(new byte[list - 16]); var all = new MemoryStream(); for (int i = 0; i < parts.Length; i++) w.Write(first + part * i);
         for (int i = 0; i < parts.Length; i++) { var p = parts[i]; int Say(string s) { int at = names + (int)all.Length - (first + part * i); all.Write(Encoding.ASCII.GetBytes(s + "\0")); return at; } w.Write(p.Way < 0 ? 6 : 1); w.Write(i); w.Write(0); foreach (float f in new[] { p.At.X, p.At.Y, p.At.Z, 0, p.Turn, 0, p.Scale, 1, p.Scale }) w.Write(f); w.Write(Say(p.Model)); w.Write(Say(p.Solid)); w.Write(Math.Max(0, p.Way)); w.Write(new byte[part - 60]); } w.Write(all.ToArray());
+    });
+    /// <summary>An archive with these files one behind the other, as FFXIV packs them: plain ones, models (with two more levels of rubbish that nobody should look at) and textures (with the largest levels in pieces of their own). Gives back where each begins.</summary>
+    public static byte[] Archive(List<(string Name, byte[] File)> files, out List<long> at)
+    {
+        var all = new MemoryStream(); all.Write(new byte[2048]); at = new(); foreach (var (name, f) in files)
+        {
+            at.Add(all.Length); var body = new MemoryStream(); var sizes = new List<ushort>(); byte[] head; List<(int At, int First, int Count, int Packed)> parts = new();
+            void Part(byte[] b) { int start = (int)body.Length, first = sizes.Count; for (int i = 0; i < b.Length; i += 16000) { var piece = b.AsSpan(i, Math.Min(16000, b.Length - i)); bool plain = (i / 16000 + parts.Count) % 3 == 1; var packed = new MemoryStream(); if (plain) packed.Write(piece); else using (var d = new System.IO.Compression.DeflateStream(packed, System.IO.Compression.CompressionLevel.Fastest, true)) d.Write(piece); int was = (int)body.Length; foreach (int v in new[] { 16, 0, plain ? 32000 : (int)packed.Length, piece.Length }) body.Write(BitConverter.GetBytes(v)); body.Write(packed.ToArray()); while (body.Length % 128 != 0) body.WriteByte(0); sizes.Add((ushort)(body.Length - was)); } parts.Add((start, first, sizes.Count - first, (int)body.Length - start)); }
+            if (name.EndsWith(".mdl"))
+            {
+                int I(int o) => BitConverter.ToInt32(f, o); int decls = BitConverter.ToUInt16(f, 12), stack = 0x44 + 136 * decls, v = I(16), ix = I(28); var junk = new byte[5000]; byte[][] eleven = [f[0x44..stack], f[stack..v], f[v..ix], junk, junk, [], [], [], f[ix..(ix + I(52))], junk, junk]; var order = new[] { 0, 1, 2, 5, 8, 3, 6, 9, 4, 7, 10 }; var place = new (int At, int First, int Count, int Packed)[11]; foreach (int k in order) { Part(eleven[k]); place[k] = parts[^1]; }
+                head = Bytes(w => { w.Write(0); w.Write(3); w.Write(f.Length); w.Write(0); w.Write(0); w.Write(I(0)); foreach (var e in eleven) w.Write(e.Length); foreach (var p in place) w.Write(p.Packed); foreach (var p in place) w.Write(p.At); foreach (var p in place) w.Write((ushort)p.First); foreach (var p in place) w.Write((ushort)p.Count); w.Write((ushort)decls); w.Write(BitConverter.ToUInt16(f, 14)); w.Write(3); foreach (ushort s in sizes) w.Write(s); });
+            }
+            else if (name.EndsWith(".tex"))
+            {
+                body.Write(f, 0, 80); var starts = new List<int>(); for (int i = 0; i < 13; i++) if (BitConverter.ToInt32(f, 28 + 4 * i) is > 0 and var o) starts.Add(o); starts.Add(f.Length); for (int i = 0; i + 1 < starts.Count; i++) Part(f[starts[i]..starts[i + 1]]);
+                head = Bytes(w => { w.Write(0); w.Write(4); w.Write(f.Length); w.Write(0); w.Write(0); w.Write(parts.Count); for (int i = 0; i < parts.Count; i++) { var p = parts[i]; w.Write(p.At); w.Write(p.Packed); w.Write(starts[i + 1] - starts[i]); w.Write(p.First); w.Write(p.Count); } foreach (ushort s in sizes) w.Write(s); });
+            }
+            else { Part(f); head = Bytes(w => { w.Write(0); w.Write(2); w.Write(f.Length); w.Write(0); w.Write(0); w.Write(sizes.Count); int o = 0; for (int i = 0; i < sizes.Count; i++) { w.Write(o); w.Write(sizes[i]); w.Write((ushort)Math.Min(16000, f.Length - 16000 * i)); o += sizes[i]; } }); }
+            while (head.Length % 128 != 0) head = [.. head, 0]; BitConverter.GetBytes(head.Length).CopyTo(head, 0); all.Write(head); all.Write(body.ToArray());
+        }
+        return all.ToArray();
+    }
+    /// <summary>A texture with all its levels, each of another colour, the largest so large that it takes several blocks.</summary>
+    public static byte[] Levels(int side) => Bytes(w =>
+    {
+        int levels = System.Numerics.BitOperations.Log2((uint)side) + 1; int Size(int l) { int n = Math.Max(1, (side >> l) + 3 >> 2); return n * n * 8; } w.Write(0x800000); w.Write(0x3420); foreach (int v in new[] { side, side, 1, levels }) w.Write((ushort)v); w.Write(new byte[12]); int o = 80; for (int i = 0; i < 13; i++) { w.Write(i < levels ? o : 0); if (i < levels) o += Size(i); }
+        for (int l = 0; l < levels; l++) for (int i = 0; i < Size(l) / 8; i++) { w.Write((ushort)(l * 1111 + 3)); w.Write((ushort)(l * 1111 + 3)); w.Write(0); }
     });
     static byte[] Name(string s, int n) { var b = new byte[n]; Encoding.ASCII.GetBytes(s, b); return b; }
     static byte[] Bytes(Action<BinaryWriter> f) { var m = new MemoryStream(); using var w = new BinaryWriter(m); f(w); w.Flush(); return m.ToArray(); }
