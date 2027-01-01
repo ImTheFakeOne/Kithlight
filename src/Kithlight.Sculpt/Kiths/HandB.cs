@@ -54,4 +54,15 @@ static class HandB
         var d = Vector3.Normalize(tip - root); var o = Vector3.Normalize(face - d * Vector3.Dot(face, d)); var side = Vector3.Cross(o, d); var mid = root + (tip - root) * .58f + o * bow * 2; Vector3 On(float u) { float q = 1 - u; return root * q * q + mid * 2 * u * q + tip * u * u; }
         return s.Sheet((u, v) => { float x = v * 2 - 1, k = w * MathF.Min(1, .55f + u * 1.6f) * MathF.Pow(MathF.Max(0, 1 - u * u * u), .8f) + .002f; return On(u) + side * x * k + o * MathF.Abs(x) * k * fold; }, n, 2, coat);
     }
+    /// <summary>Where along a curve a place lies, 0 to 1. Mirrored places count as their twin. For reliefs, which are told only the place.</summary>
+    public static Func<Vector3, float> Along(Vector3[] at, int n = 72)
+    {
+        var (S, _, _, _) = Shape.Frames(at, n, Vector3.UnitY); float sx = at.Sum(p => p.X) >= 0 ? 1 : -1; return p => { if (p.X * sx < 0) p.X = -p.X; float best = 1e9f, u = 0; for (int i = 0; i < n - 1; i++) { var d = S[i + 1] - S[i]; float t = Math.Clamp(Vector3.Dot(p - S[i], d) / MathF.Max(d.LengthSquared(), 1e-9f), 0, 1), q = Vector3.DistanceSquared(p, S[i] + d * t); if (q < best) { best = q; u = (i + t) / (n - 1); } } return u; };
+    }
+    /// <summary>A cloven hoof in the present skin. at: the middle of the fetlock's end, on the ground below it; r: half its width, h: how high it is.</summary>
+    public static void Hoof(Sculpt s, Vector3 at, float r, float h, Coat coat, string joint)
+    {
+        foreach (float k in new[] { -1f, 1 }) s.Loft([at + V(k * .40f * r, h, -.15f * r), at + V(k * .48f * r, h * .5f, .22f * r), at + V(k * .50f * r, h * .1f, .55f * r)], [.46f * r, .50f * r, .46f * r], [.74f * r, .95f * r, 1.08f * r], coat, V(0, 0, 1)).Ends(.22f).Blend(0).On(joint).Pair();
+        foreach (float k in new[] { -1f, 1 }) s.Ball(at + V(k * .5f * r, h * 1.15f, -1.05f * r), V(.25f, .34f, .28f) * r, coat).On(joint).Blend(0).Pair();
+    }
 }
