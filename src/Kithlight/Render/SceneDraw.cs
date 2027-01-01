@@ -8,7 +8,7 @@ public readonly record struct SceneHow(float Exposure, Vector2 Nudge, Matrix4x4 
 // Then the scene's depth, and where it can be written its movement, become ours wherever we cover half a pixel, and FFXIV's fog, glass, upscaler, bloom and tone mapping take ours for its own.
 public sealed unsafe partial class WorldRenderer
 {
-    SceneHow? inside; ID3D11PixelShader* deepPs; ID3D11DepthStencilState* deepNear, deepFar; ID3D11BlendState* two; ID3D11Texture2D* stir; ID3D11RenderTargetView* stirR; ID3D11ShaderResourceView* stirV; void* deepOf, motionOf; ID3D11DepthStencilView* deepV; ID3D11RenderTargetView* motionV; volatile bool sceneReady;
+    SceneHow? inside; ID3D11PixelShader* deepPs, stillPs; ID3D11DepthStencilState* deepNear, deepFar; ID3D11BlendState* two; ID3D11Texture2D* stir; ID3D11RenderTargetView* stirR; ID3D11ShaderResourceView* stirV; void* deepOf, motionOf; ID3D11DepthStencilView* deepV; ID3D11RenderTargetView* motionV; volatile bool sceneReady;
     /// <summary>MakeScene has been through.</summary>
     public bool SceneReady => sceneReady; /// <summary>Who measures the scene. May be null.</summary>
     internal SceneProof? Proof; /// <summary>The last DrawInside also wrote movement.</summary>
@@ -17,7 +17,7 @@ public sealed unsafe partial class WorldRenderer
     /// <summary>Compiles what only drawing inside the scene needs. Slow: for a worker thread, while others may draw the usual way. Throws on failure.</summary>
     public void MakeScene()
     {
-        if (sceneReady) return; meadow?.MakeStirs(); grow?.MakeStirs(); deepPs = Ps(SceneShaders.Deep); deepNear = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); deepFar = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS_EQUAL); two = Blend(false, 3);
+        if (sceneReady) return; meadow?.MakeStirs(); grow?.MakeStirs(); deepPs = Ps(SceneShaders.Deep); stillPs = Ps(SceneShaders.Deep, "STILL"); deepNear = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); deepFar = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS_EQUAL); two = Blend(false, 3);
         foreach (var m in typeof(SceneProof).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)) if (!m.ContainsGenericParameters && !m.IsAbstract) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle); sceneReady = true;
     }
     /// <summary>
@@ -33,7 +33,7 @@ public sealed unsafe partial class WorldRenderer
             bool any = rect.right > rect.left && rect.bottom > rect.top; if (any) { Room(tw, th); StirRoom(); } saved!.Take(c); taken = true; Aim(c); CopyDepth(c, depth); Proof?.Expect(c, Constants, z); Sound(c, z, f, viewProj, eye); Paint(c, lit, overColour, z, w, h, rect);
             if (any)
             {   // Ours becomes part of the scene's depth. Nothing of the game's may be bound for reading while it is written.
-                Views(c, null, null, null); c->OMSetRenderTargets(moves == null ? 0u : 1u, &moves, into); var v = stackalloc ID3D11ShaderResourceView*[3]; v[0] = oursV; v[1] = oursZV; v[2] = stirV; c->PSSetShaderResources(1, 3, v); Scissor(c, rect); c->IASetInputLayout(null); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(wholeVs, null, 0); c->PSSetShader(deepPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(two, null, ~0u); c->OMSetDepthStencilState(reversedZ ? deepNear : deepFar, 0); c->Draw(3, 0); v[0] = v[1] = v[2] = null; c->PSSetShaderResources(1, 3, v); c->OMSetRenderTargets(0, null, null); Moved = moves != null;
+                Views(c, null, null, null); c->OMSetRenderTargets(moves == null ? 0u : 1u, &moves, into); var v = stackalloc ID3D11ShaderResourceView*[3]; v[0] = oursV; v[1] = oursZV; v[2] = stirV; c->PSSetShaderResources(1, 3, v); Scissor(c, rect); c->IASetInputLayout(null); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(wholeVs, null, 0); c->PSSetShader(moves == null ? stillPs : deepPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(two, null, ~0u); c->OMSetDepthStencilState(reversedZ ? deepNear : deepFar, 0); c->Draw(3, 0); v[0] = v[1] = v[2] = null; c->PSSetShaderResources(1, 3, v); c->OMSetRenderTargets(0, null, null); Moved = moves != null;
             }
             return true;
         }
@@ -60,5 +60,5 @@ public sealed unsafe partial class WorldRenderer
         var f = d.Format switch { DXGI_FORMAT.DXGI_FORMAT_R16G16_TYPELESS => DXGI_FORMAT.DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_TYPELESS => DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_FLOAT, var x => x }; motionV = Gpu.TargetView(dev, t, f); motionOf = t; return motionV;
     }
     void FreeScene() { Gpu.Free(ref deepV); Gpu.Free(ref motionV); deepOf = motionOf = null; }
-    void FreeInside() { sceneReady = false; Gpu.Free(ref deepPs); Gpu.Free(ref deepNear); Gpu.Free(ref deepFar); Gpu.Free(ref two); }
+    void FreeInside() { sceneReady = false; Gpu.Free(ref deepPs); Gpu.Free(ref stillPs); Gpu.Free(ref deepNear); Gpu.Free(ref deepFar); Gpu.Free(ref two); }
 }

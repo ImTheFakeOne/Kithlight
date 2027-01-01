@@ -104,6 +104,34 @@ int bad = 0, good = 0; void Check(bool ok, string what) { if (ok) good++; else {
     }
 }
 
+// --- Inside the scene: which picture is lit, when, how bright, and how movement is written ---
+{
+    string file = Path.Combine(AppContext.BaseDirectory, "tapes", "ffxiv-3440x1440-dlaa.txt"); var t = new Tape(); var tape = t.Read(file); var w = new SceneWatch(); var ids = new Dictionary<string, nint>(); nint Id(string n) { if (n == "") return 0; if (!ids.TryGetValue(n, out var v)) ids[n] = v = 1000 + ids.Count; return v; }
+    List<(int Line, int Pass)> Play(List<Tape.Pass> f) { var o = new List<(int, int)>(); for (int i = 0; i < f.Count; i++) { var p = f[i]; int k = w.Leave(p.N, Id(p.Colour), Id(p.Depth)); if (k >= 0) o.Add((i, k)); w.Bind(p.N, Id(p.Colour), Id(p.Depth), Id(p.Colour), p.Depth == Tape.Scene, true, false, false); } w.End(); return o; }
+    Check(Play(tape).Count == 0, "nothing is known in the first frame"); var got = Play(tape); int last = tape.FindLastIndex(p => p.N >= 4 && p.Depth == Tape.Scene); Check(w.Lit == Id("T15") && got.Count == w.Passes && got.Count > 12 && got.All(g => tape[g.Line - 1].Colour == "T15" && tape[g.Line - 1].OnScene && g.Line > last) && got.Select(g => g.Pass).SequenceEqual(Enumerable.Range(0, got.Count)), $"the real frame: the lit picture is T15, with {got.Count} passes after the G-buffer, the first ends before line {got.FirstOrDefault().Line + 1}");
+    var again = tape.SelectMany(p => p.Colour == "T15" ? new[] { p, p } : [p]).ToList(); Play(again); Check(Play(again).Count == got.Count, "the same targets set twice are one pass");
+    // How bright: the finished picture is a curve of the lit one. Before the light it is something else.
+    for (int seed = 0; seed < 12; seed++)
+    {
+        var r = new Random(seed); float e = MathF.Exp(r.NextSingle() * 10 - 6); int lit = r.Next(4); var law = new SceneLaw(); for (int i = 0; i < 90; i++)
+        {
+            int pass = law.Next(7); var a = new Vector4[SceneLaw.Spots]; var b = new Vector4[SceneLaw.Spots]; for (int k = 0; k < a.Length; k++) { float x = MathF.Exp(r.NextSingle() * 3.5f - 3.5f), y = x * (1 + .25f * x) / (1 + .6f * x), seen = y * (1 + .1f * (r.NextSingle() - .5f)); float q = pass < lit ? r.NextSingle() * 3 : x * (pass > lit && k % 9 == 0 ? 1.8f : 1); float s = seen <= .0031f ? seen * 12.92f : 1.055f * MathF.Pow(seen, 1 / 2.4f) - .055f; a[k] = new(new Vector3(q / e), 0); b[k] = new(new Vector3(s), 1); } law.Light(pass, a, b, 7);
+        }
+        Check(law.Moment == lit && law.Exposure > e * .6f && law.Exposure < e * 1.2f, $"lit after pass {lit}, {e:0.####} bright: {law}");
+    }
+    { var law = new SceneLaw(); var r = new Random(1); for (int i = 0; i < 100; i++) { var a = new Vector4[SceneLaw.Spots]; var b = new Vector4[SceneLaw.Spots]; for (int k = 0; k < a.Length; k++) { a[k] = new(new Vector3(MathF.Exp(r.NextSingle() * 8)), 0); b[k] = new(new Vector3(r.NextSingle()), 1); } law.Light(law.Next(5), a, b, 5); } Check(law.Moment < 0, "when nothing looks like the finished picture there is no moment"); }
+    foreach (var (name, k, c, nudged) in new[] { ("then minus now, -1 to 1", new Vector2(1, 1), new Vector2(0, 0), false), ("now minus then, in parts of the screen", new Vector2(-.5f, .5f), default, false), ("the same with the nudge", new Vector2(-.5f, .5f), default, true), ("in pixels", new Vector2(1703, -713), default, false), ("packed round a half", new Vector2(.5f, .5f), new Vector2(.5f, .5f), true) })
+    {
+        var law = new SceneLaw(); var r = new Random(4); for (int i = 0; i < 20; i++)
+        {
+            var jitter = new Vector2(r.NextSingle() - .5f, r.NextSingle() - .5f) * new Vector2(2f / 3406, 2f / 1426); float turn = .004f + .02f * r.NextSingle(); var v = new Vector4[SceneLaw.Spots]; var e = new Vector4[SceneLaw.Spots]; for (int q = 0; q < v.Length; q++) { float x = (q % 16 + .5f) / 8 - 1, y = (q / 16 + .5f) / 4.5f - 1; var d = new Vector2(turn * (1 + .3f * x * x), turn * .3f * x * y + .002f * (1 - y)); e[q] = new(d, 20, 1); if (q % 11 == 0) d += new Vector2(.01f, .02f) * r.NextSingle(); /* somebody walks */ var s = (d + (nudged ? jitter : default)) * k + c; v[q] = c == default ? new((float)(Half)s.X, (float)(Half)s.Y, 0, 0) : new(MathF.Round(s.X * 65535) / 65535, MathF.Round(s.Y * 65535) / 65535, 0, 0); } law.Move(v, e, jitter);
+        }
+        Check(law.Motion is { } m && MathF.Abs(m.X / k.X - 1) < .02f && MathF.Abs(m.Y / k.Y - 1) < .03f && MathF.Abs(m.Z - c.X) < .002f * MathF.Abs(k.X) + 1e-4f && MathF.Abs(m.W - c.Y) < .002f * MathF.Abs(k.Y) + 1e-4f && law.Nudged == nudged, $"movement written {name}: {law.Said}");
+    }
+    foreach (var (name, f) in new (string, Func<Vector2, Random, Vector2>)[] { ("not for the ground", (d, r) => default), ("as its root", (d, r) => new(MathF.Sign(d.X) * MathF.Sqrt(MathF.Abs(d.X)), MathF.Sqrt(MathF.Abs(d.Y)))), ("as something else", (d, r) => new(r.NextSingle(), r.NextSingle())) })
+    { var law = new SceneLaw(); var r = new Random(4); for (int i = 0; i < 20; i++) { var v = new Vector4[SceneLaw.Spots]; var e = new Vector4[SceneLaw.Spots]; for (int q = 0; q < v.Length; q++) { float x = (q % 16 + .5f) / 8 - 1, y = (q / 16 + .5f) / 4.5f - 1; var d = new Vector2(.02f * x, .015f * y); e[q] = new(d, 20, 1); var s = f(d, r); v[q] = new(s, 0, 0); } law.Move(v, e, default); } Check(law.Motion is null, $"movement written {name} is left alone: {law.Said}"); }
+}
+
 // --- Painted over after the depth copy ---
 {
     // FFXIV with its gamma away from 50 or a colour filter: a correction pass over the whole picture stands between the depth copy and the interface. Whoever draws at the copy is painted over.

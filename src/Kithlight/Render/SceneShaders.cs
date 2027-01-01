@@ -27,12 +27,19 @@ static class SceneShaders
     /// <summary>Where ours covers half a pixel or more, the scene's own depth and movement become ours.</summary>
     public const string Deep = Shaders.Whole + """
     Texture2DMS<float4, 4> Ours : register(t1); Texture2DMS<float, 4> Near : register(t2); Texture2DMS<float2, 4> Stir : register(t3);
+    #ifdef STILL
+    struct Both { float Z : SV_Depth; };
+    #else
     struct Both { float4 V : SV_Target0; float Z : SV_Depth; };
+    #endif
     Both PS(float4 p : SV_Position)
     {
         float a = 0, z = 0; float2 s = float2(0, 0); for (int i = 0; i < 4; i++) { float k = Ours.Load(int2(p.xy), i).a, n = Near.Load(int2(p.xy), i); a += k; if (k > 0 && n > z) { z = n; s = Stir.Load(int2(p.xy), i); } } if (a < 2 || z <= 0) discard;
         Both o; float w = .05 / z; float2 e = p.xy * Size.zw * float2(2, -2) + float2(-1, 1); float4 b = mul(float4((Ray0.xyz + RayX.xyz * e.x + RayY.xyz * e.y) * w + RayO.xyz, 1), Was);
-        float2 d = b.w > .05 ? b.xy / b.w + s - (e - Then.zw * (1 - Then.y)) : float2(0, 0); o.V = float4(d * Motion.xy + Motion.zw, 0, 0); o.Z = saturate(Lin.x + 1 / (w * Lin.y)); return o;
+    #ifndef STILL
+        float2 d = b.w > .05 ? b.xy / b.w + s - (e - Then.zw * (1 - Then.y)) : float2(0, 0); o.V = float4(d * Motion.xy + Motion.zw, 0, 0);
+    #endif
+        o.Z = saturate(Lin.x + 1 / (w * Lin.y)); return o;
     }
     """;
 

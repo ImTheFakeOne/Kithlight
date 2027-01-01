@@ -34,30 +34,35 @@ public sealed class SceneLaw
     }
 
     // --- Movement ---
-    Vector4 fit; int held, tries; /// <summary>How movement is written: what it is from -1 to 1 across the screen (then minus now), times XY, plus ZW. Null while it isn't known, and then none of ours is written.</summary>
-    public Vector4? Motion => held >= 3 ? fit : null; /// <summary>Whether the nudge is in it.</summary>
+    Vector4 fit; int held, tries, seen; readonly double[] sn = new double[2], so = new double[2], snn = new double[2], sno = new double[2]; /* how the offset goes with the nudge, over many pictures */ bool sure; /// <summary>How movement is written: what it is from -1 to 1 across the screen (then minus now), times XY, plus ZW. Null while it isn't known, and then none of ours is written.</summary>
+    public Vector4? Motion => held >= 3 && sure ? fit : null; /// <summary>Whether the nudge is in it.</summary>
     public bool Nudged { get; private set; } public string Said { get; private set; } = "not measured yet";
-    /// <summary>What is written at some spots, and what standing ground has there: x, y, how far it is, 1 if it can be known. with: the nudges' difference (then minus now).</summary>
+    /// <summary>What is written at some spots, and what standing ground has there: x, y, how far it is, 1 if it can be known. nudges: how the nudge has changed (then minus now). It is in no expected value.</summary>
     public void Move(ReadOnlySpan<Vector4> written, ReadOnlySpan<Vector4> expected, Vector2 nudges)
     {
-        if (held >= 3 && tries++ % 16 != 0) return; var (fx, ox, ex, nx) = Line(written, expected, 0, 0); var (fy, oy, ey, ny) = Line(written, expected, 1, 0); if (nx < 40 || ny < 24) return; // it hardly turns
-        bool none = MathF.Abs(fx) < 1e-5f && MathF.Abs(fy) < 1e-5f; if (none || ex > .06f || ey > .10f) { held = Math.Max(0, held - 1); Said = none ? "standing ground is written as still" : $"it doesn't follow the camera (off by {ex:P0} and {ey:P0})"; return; }
-        // With the nudges in it, it is off by their difference: a tenth of a pixel tells, over some frames.
-        float with = MathF.Abs(ox - nudges.X * fx) + MathF.Abs(oy - nudges.Y * fy), without = MathF.Abs(ox) + MathF.Abs(oy); bool clear = nudges.Length() > 1e-4f && MathF.Min(with, without) < .35f * MathF.Max(with, without), nudged = clear ? with < without : Nudged; var now = new Vector4(fx, fy, nudged ? ox - nudges.X * fx : ox, nudged ? oy - nudges.Y * fy : oy); if (MathF.Abs(now.Z) < .02f * MathF.Abs(fx) * .1f) now.Z = 0; if (MathF.Abs(now.W) < .02f * MathF.Abs(fy) * .1f) now.W = 0;
-        bool same = held > 0 && MathF.Abs(now.X - fit.X) < .05f * MathF.Abs(fit.X) && MathF.Abs(now.Y - fit.Y) < .08f * MathF.Abs(fit.Y) && nudged == Nudged; fit = same ? Vector4.Lerp(fit, now, 1f / Math.Min(held + 1, 8)) : now; held = same ? Math.Min(held + 1, 100) : clear || held == 0 ? 1 : held; Nudged = nudged; Said = $"times {fit.X:0.####}, {fit.Y:0.####} plus {fit.Z:0.#####}, {fit.W:0.#####}, the nudge {(nudged ? "in" : "not in")} it, {held} looks agree";
+        if (held >= 3 && sure && tries++ % 16 != 0) return; var (fx, ex, nx) = Line(written, expected, 0); var (fy, ey, ny) = Line(written, expected, 1); if (nx < 40 || ny < 24) return; // it hardly turns
+        bool none = MathF.Abs(fx) < 1e-5f && MathF.Abs(fy) < 1e-5f; if (none || ex > .06f || ey > .10f) { if (--held <= 0) Again(); Said = none ? "standing ground is written as still" : $"it doesn't follow the camera (off by {ex:P0} and {ey:P0})"; return; }
+        bool same = held > 0 && MathF.Abs(fx - fit.X) < .05f * MathF.Abs(fit.X) && MathF.Abs(fy - fit.Y) < .08f * MathF.Abs(fit.Y); if (!same) { if (held > 3) { held -= 2; return; } Again(); } float part = 1f / Math.Min(held + 1, 24); fit.X = same ? float.Lerp(fit.X, fx, part) : fx; fit.Y = same ? float.Lerp(fit.Y, fy, part) : fy; held = Math.Min(held + 1, 100); if (held < 7) return; // first the slope, or its error looks like an offset
+        // With the nudge in it, all of it is off by as much as that has changed. One picture can't tell a part of a pixel, many can.
+        seen++; double top = 0, low = 0; for (int i = 0; i < 2; i++) { float k = i == 0 ? fit.X : fit.Y; double n = (i == 0 ? nudges.X : nudges.Y) * k, o = Rest(written, expected, i, k); sn[i] += n; so[i] += o; double dn = n - sn[i] / seen, d0 = o - so[i] / seen, was = seen / (seen - 1.0 + 1e-9); if (seen > 1) { snn[i] += dn * dn * was / (k * k); sno[i] += dn * d0 * was / (k * k); } low += snn[i]; top += sno[i]; } double share = low < 1e-12 ? 0 : top / low; if (seen < 6) return;
+        if (!sure && (low < 1e-9 || Math.Abs(share - .5) > .3)) { sure = true; Nudged = share > .5; fit.Z = Clean((float)((so[0] - (Nudged ? sn[0] : 0)) / seen), fit.X); fit.W = Clean((float)((so[1] - (Nudged ? sn[1] : 0)) / seen), fit.Y); } Said = $"times {fit.X:0.####}, {fit.Y:0.####} plus {fit.Z:0.#####}, {fit.W:0.#####}, the nudge {(sure ? Nudged ? "in" : "not in" : "perhaps in")} it ({share:0.00}), {held} looks agree";
     }
-    /// <summary>The line through most spots (people move by themselves and lie beside it): slope, offset, how far off three quarters of the spots are at most, as a part of the movement, and how many moved enough to tell.</summary>
-    (float K, float C, float Off, int N) Line(ReadOnlySpan<Vector4> v, ReadOnlySpan<Vector4> e, int axis, int _)
+    static float Clean(float v, float k) => MathF.Abs(v) < 6e-4f * MathF.Abs(k) ? 0 : v; // less than a pixel is no offset but what this can't tell
+    void Again() { held = seen = 0; Array.Clear(sn); Array.Clear(so); Array.Clear(snn); Array.Clear(sno); sure = false; fit = default; }
+    /// <summary>What is left of most spots when the movement is taken out.</summary>
+    float Rest(ReadOnlySpan<Vector4> v, ReadOnlySpan<Vector4> e, int axis, float k) { int n = 0; for (int i = 0; i < Math.Min(v.Length, e.Length) && n < Spots; i++) { float x = axis == 0 ? e[i].X : e[i].Y, y = axis == 0 ? v[i].X : v[i].Y; if (e[i].W > .5f && e[i].Z < 5000 && float.IsFinite(x + y) && MathF.Abs(x) < .5f) a[n++] = y - k * x; } if (n == 0) return 0; var s = a.AsSpan(0, n); s.Sort(); float sum = 0; int from = n * 3 / 8, to = Math.Max(from + 1, n * 5 / 8); for (int i = from; i < to; i++) sum += s[i]; return sum / (to - from); }
+    /// <summary>The line through most spots (people move by themselves and lie beside it): slope, how far off three quarters of the spots are at most, as a part of the movement, and how many moved enough to tell.</summary>
+    (float K, float Off, int N) Line(ReadOnlySpan<Vector4> v, ReadOnlySpan<Vector4> e, int axis)
     {
         static float Get(in Vector4 q, int i) => i == 0 ? q.X : q.Y; int n = 0; float lo = float.MaxValue, hi = float.MinValue; for (int i = 0; i < Math.Min(v.Length, e.Length) && n < Spots; i++) { float x = Get(e[i], axis), y = Get(v[i], axis); if (e[i].W < .5f || e[i].Z > 5000 || !float.IsFinite(x + y) || MathF.Abs(x) > .5f) continue; a[n] = x; b[n++] = y; lo = MathF.Min(lo, x); hi = MathF.Max(hi, x); }
-        if (n < 30 || MathF.Max(MathF.Abs(lo), MathF.Abs(hi)) < .0015f) return (0, 0, 1, 0); Span<bool> keep = stackalloc bool[Spots]; keep.Fill(true); float k = 0, c = 0; Span<float> off = stackalloc float[Spots]; for (int round = 0; round < 6; round++)
+        if (n < 30 || MathF.Max(MathF.Abs(lo), MathF.Abs(hi)) < .0015f) return (0, 1, 0); Span<bool> keep = stackalloc bool[Spots]; keep.Fill(true); float k = 0, c = 0; Span<float> off = stackalloc float[Spots]; for (int round = 0; round < 6; round++)
         {
             double sx = 0, sy = 0, sxx = 0, sxy = 0; int m = 0; for (int i = 0; i < n; i++) if (keep[i]) { sx += a[i]; sy += b[i]; sxx += (double)a[i] * a[i]; sxy += (double)a[i] * b[i]; m++; } double d = m * sxx - sx * sx; double spread = d / ((double)m * m); if (spread < 1e-9 || spread < 1e-4 * sxx / m) { k = (float)(sxy / sxx); c = 0; } /* all moves alike: only through nothing */ else { k = (float)((m * sxy - sx * sy) / d); c = (float)((sy - k * sx) / m); }
-            for (int i = 0; i < n; i++) off[i] = MathF.Abs(b[i] - k * a[i] - c); Span<float> sorted = stackalloc float[n]; off[..n].CopyTo(sorted); sorted.Sort(); float cut = MathF.Max(sorted[n * 3 / 4], 1e-9f) * 1.5f; for (int i = 0; i < n; i++) keep[i] = off[i] <= cut; if (round == 5) { float big = MathF.Max(MathF.Abs(lo), MathF.Abs(hi)) * MathF.Abs(k); return (k, c, big < 1e-9f ? sorted[n * 3 / 4] > 1e-6f ? 1 : 0 : sorted[n * 3 / 4] / big, n); }
+            for (int i = 0; i < n; i++) off[i] = MathF.Abs(b[i] - k * a[i] - c); Span<float> sorted = stackalloc float[n]; off[..n].CopyTo(sorted); sorted.Sort(); float cut = MathF.Max(sorted[n * 3 / 4], 1e-9f) * 1.5f; for (int i = 0; i < n; i++) keep[i] = off[i] <= cut; if (round == 5) { float big = MathF.Max(MathF.Abs(lo), MathF.Abs(hi)) * MathF.Abs(k); return (k, big < 1e-9f ? sorted[n * 3 / 4] > 1e-6f ? 1 : 0 : sorted[n * 3 / 4] / big, n); }
         }
-        return (k, c, 1, n);
+        return (k, 1, n);
     }
-    public void Forget() { Array.Clear(places); Moment = -1; held = tries = 0; Exposure = 1; Said = "not measured yet"; }
+    public void Forget() { Array.Clear(places); Moment = -1; Again(); tries = 0; Exposure = 1; Said = "not measured yet"; }
     public override string ToString() { string o = ""; for (int i = 0; i < Most && places[i].N > 0; i++) o += $"{(i == 0 ? "" : ", ")}{places[i].Spread:0.00}"; return $"lit after pass {(Use < 0 ? "?" : Use + 1)}{(Forced >= 0 ? " (by hand)" : "")} (unevenness of each: {(o == "" ? "none yet" : o)}), exposure {Exposure:0.###}, movement {Said}"; }
 }
 
