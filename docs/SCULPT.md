@@ -80,17 +80,18 @@ Cuts a socket into the present skin, sets a wet ball in it and adds lids (joints
 | --- | --- | --- |
 | ShortFur | stag, hare, bull | `Hair` is its length in your units: about .3 to .7 |
 | LongFur | lynx, ram, moth's collar | 1 to 2.5. Add locks at ruff, cheeks and tail |
-| Feather | small body feathers | large ones are `s.Feather` |
+| Feather | small body feathers | as large as suits the height of the kith, or `Hair` = the length of one in your units. Large ones are `s.Feather` |
 | Chitin | beetles, crickets, spiders | `Gloss` .1 to .4 |
 | Skin, WetSkin | noses, bellies; snails, rays, frogs | light shines a little through |
-| Scale, Stone, Bark, Moss, Clay | | relief of their own; big cracks are `Relief` with `Cells` |
+| Scale | reptiles, fish, pangolins | as large as suits the height, or `Hair` = the size of one in your units |
+| Stone, Bark, Moss, Clay | | relief of their own; big cracks are `Relief` with `Cells` |
 | Horn | horn, claw, beak, bone, tooth | |
 | Metal | | the colour is the colour of its shine |
 | Crystal | ice, glass, gems | goes well with a little `Glow` |
 | Cloth, Fungus, Leaf, Petal | | leaves and petals let light through |
 | Ember | fire, lamps, runes | `Glow` .6 to 1. Anything may glow; nothing but the accent should |
 
-`Hair` is never shown on stuffs other than the two furs. Where two stuffs meet, the edge is crisp.
+Keep `Hair` even over a skin of scales or small feathers. Where two stuffs meet, the edge is crisp.
 
 ## Joints
 `s.Joint("head", "neck1", x, y, z, Anim.Skull)`. A name ending in L makes its twin in R (+x is left; give the left one; the twin's Axis is mirrored for you). `s.Chain("tail", "root", Anim.Link, [places])` makes tail1, tail2... Every joint moves by itself from where it stands: the animator's rules work out sides, order of legs and gait. Amp 1 and Phase 0 are normal. Hang everything on something; `root` is there already.

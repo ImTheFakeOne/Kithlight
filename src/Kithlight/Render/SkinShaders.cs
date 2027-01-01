@@ -8,7 +8,7 @@ static partial class SkinShaders
 {
     public const string Surface = """
     // What a pixel of a body is. Places are in yalms. R, Nr and Tr are as the body was sculpted, the others as it stands now.
-    struct Surf { float3 N, T, V, R, Nr, Tr, C; float Glow, Gloss, Hair, Mix, Open, Lit, Foot, Time, Dim, High, Ex, Ey, Layer; uint A, B; }; // Layer: under 0 on the skin itself, else how far up the hair (0 to 1)
+    struct Surf { float3 N, T, V, R, Nr, Tr, C; float Glow, Gloss, Hair, Mix, Open, Lit, Foot, Time, Dim, High, Small, Ex, Ey, Layer; uint A, B; }; // Small: 1 through the kith's height. Layer: under 0 on the skin itself, else how far up the hair (0 to 1)
     struct Look { float3 Dif, Spec; };
 
     //                                  rough  shine  wrap  through
@@ -25,9 +25,9 @@ static partial class SkinShaders
     float Strands(float3 p, float3 t, float often, float foot, float reach) { float s = 0; for (int i = -2; i <= 2; i++) s += Noise(p + t * ((float)i * reach), often, foot).g; return saturate((s * .2 - .5) * 2.1 + .5); }
 
     // How high the surface stands here, 0 to 1. y: how deep in a crack. z: a slow change of tone.
-    float3 Height(uint s, float3 p, float3 t, float foot, float hair)
+    float3 Height(uint s, float3 p, float3 t, float foot, float o)
     {
-        float o = TabB[s].w; float slow = Noise(p, .9, foot).r;
+        float slow = Noise(p, .9, foot).r;
         if (s == 3u) { float a = Strands(p, t, o, foot, .0045); return float3(a * .75 + Noise(p + t * .01, 2.2, foot).r * .25, 0, slow); }
         if (s == 4u) { float a = Strands(p, t, o, foot, .009), b = Noise(p, 1.9, foot).r * .5 + Noise(p + t * .03, 1.9, foot).r * .5; return float3(a * .5 + b * .5, saturate(.42 - b) * 1.2, slow); }
         if (s == 5u) { float a = Strands(p, t, o * 1.5, foot, .006), b = Noise(p, o * .42, foot).b * .55 + Noise(p + t * .018, o * .42, foot).b * .45; return float3(saturate(1.25 - b * 1.4) * .7 + a * .3, saturate(b * 1.6 - .9), slow); }
@@ -53,8 +53,9 @@ static partial class SkinShaders
     {
         Look o; float4 a = TabA[s], b = TabB[s]; float3 N = x.N, T = x.T, V = x.V, C = x.C * x.C; bool fur = s == 3u || s == 4u; float rough = saturate(a.x - x.Gloss * .45), shine = a.y * (1.0 + saturate(x.Gloss) * .6), low = lerp(.80, 1.0, smoothstep(-.02, .40, x.High));
         // The fine shape of it, which dies away when it is smaller than a pixel.
-        float near = saturate(1.5 - x.Foot * b.w * 22.0); float3 h, B = cross(N, T); FORK if (fur && x.Layer >= 0) { float4 n = Noise(x.R + x.Tr * (x.Layer * .01), 1.9, x.Foot); h = float3(.12 + x.Layer * .55 + n.r * .38, saturate(.45 - n.r) * (1.0 - x.Layer), Noise(x.R, .9, x.Foot).r); near = 0; } else h = Height(s, x.R, x.Tr, x.Foot, x.Hair);
-        FORK if (near > 0 && b.x > 0) { float e = max(x.Foot * .8, .0012 + .004 / b.w); float3 Br = cross(x.Nr, x.Tr); float ht = Height(s, x.R + x.Tr * e, x.Tr, x.Foot, x.Hair).x - h.x, hb = Height(s, x.R + Br * e, x.Tr, x.Foot, x.Hair).x - h.x; float k = b.x * .0105 * near / e / (1.0 + b.w * .12); N = normalize(N - (T * ht * (fur ? .35 : 1.0) + B * hb) * k); }
+        float3 h, B = cross(N, T); float often = b.w; if (s == 5u || s == 7u) often = x.Hair > .002 ? 1.0 / (x.Hair * 2.0) : b.w * clamp(x.Small * 1.25, .7, 2.8); // scales and small feathers: as large as the sculptor says, or else as the kith is
+         float near = saturate(1.5 - x.Foot * often * 22.0); FORK if (fur && x.Layer >= 0) { float4 n = Noise(x.R + x.Tr * (x.Layer * .01), 1.9, x.Foot); h = float3(.12 + x.Layer * .55 + n.r * .38, saturate(.45 - n.r) * (1.0 - x.Layer), Noise(x.R, .9, x.Foot).r); near = 0; } else h = Height(s, x.R, x.Tr, x.Foot, often);
+        FORK if (near > 0 && b.x > 0) { float e = max(x.Foot * .8, .0012 + .004 / often); float3 Br = cross(x.Nr, x.Tr); float ht = Height(s, x.R + x.Tr * e, x.Tr, x.Foot, often).x - h.x, hb = Height(s, x.R + Br * e, x.Tr, x.Foot, often).x - h.x; float k = b.x * .0105 * near / e / (1.0 + often * .12); N = normalize(N - (T * ht * (fur ? .35 : 1.0) + B * hb) * k); }
         float tone = (h.x - .5) * b.y * (x.Layer >= 0 ? 1.0 : lerp(.45, 1.0, near)), drift = (h.z - .5) * .9; C *= max(.15, 1.0 + tone * 1.5 + drift * .55 * saturate(b.y * 3.0)); C = lerp(C, C * float3(1.10, .99, .86), saturate(drift) * .7); C = lerp(C, C * float3(.88, .98, 1.10), saturate(-drift) * .7); C *= 1.0 - saturate(h.y) * .62;
         float ao = saturate(x.Open * 1.04), nv = saturate(dot(N, V)), nl = dot(N, Sun.xyz); float3 ao3 = lerp(float3(ao, ao, ao), float3(1, 1, 1), C * ao * .55) * low; float cave = saturate(ao * 1.5 - .05) * x.Lit;
         float3 sun = SunC.rgb * SunC.rgb * 1.08; float wrap = a.z, dif = saturate((nl + wrap) / (1.0 + wrap)); dif *= lerp(1.0, dif, wrap); float3 edge = lerp(float3(1, 1, 1), float3(1.25, .92, .78), saturate(wrap * 1.6) * (1.0 - dif)); // light that has gone a little way through is warmer

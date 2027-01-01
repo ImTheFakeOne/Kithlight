@@ -16,6 +16,18 @@ void Sheet(string name, int cols, List<(int id, float yaw, KithPose pose, bool p
     r.Save(Path.Combine(outDir, name), SS);
 }
 var rest = new KithPose { Time = 1.1f };
+// paint 2 8 15: how the interface shows them, in the talk window's size and in a list's.
+if (args.Contains("paint"))
+{
+    outDir = args.FirstOrDefault(a => a.StartsWith("out="))?[4..] ?? "../out"; var ids = args.Where(a => int.TryParse(a, out _)).Select(int.Parse).ToList(); var sw = new Stopwatch(); var r = new Raster(ids.Count * 480 * SS, 480 * SS); r.Fill((_, _) => new Vector3(.12f, .13f, .20f)); var fr = new MeshFrame();
+    for (int i = 0; i < ids.Count; i++) foreach (var (x, y, w, big) in new[] { (0, 0, 360, true), (370, 10, 96, false), (370, 130, 60, false) })
+    {
+        var m = KithModels.Get(ids[i]); float h = m.Height + m.Hover; var (cam, aim) = big ? KithModels.Sitting(m) : (new Vector3(0, h * .72f, h * 2.6f), new Vector3(0, h * .47f, 0)); var v = new RenderView { CameraPos = cam, Origin = new Vector2(i * 480 + x, y) * SS, Size = new(w * SS, w * SS), ViewProj = Matrix4x4.CreateLookAt(cam, aim, Vector3.UnitY) * Matrix4x4.CreatePerspectiveFieldOfView(.60f, 1, .05f, 100) };
+        var st = new RenderStyle { LightDir = new(.5f, 1, .8f), LightColor = new(1.02f, .96f, .88f), Ambient = new(.60f, .60f, .70f), Alpha = 1 }; KithRenderer.Build(m, rest, Matrix4x4.CreateRotationY(.55f), v, st, fr); sw.Restart(); for (int q = 0; q < 20; q++) KithRenderer.Build(m, rest, Matrix4x4.CreateRotationY(.55f), v, st, fr); Console.WriteLine($"{ids[i]} at {w}: {sw.Elapsed.TotalMilliseconds / 20:0.00} ms, {fr.IndexCount / 3} triangles");
+        for (int k = 0; k < fr.IndexCount; k += 3) { int a = fr.Indices[k], b = fr.Indices[k + 1], c = fr.Indices[k + 2]; r.Tri(fr.Pos[a], fr.Pos[b], fr.Pos[c], fr.Color[a], fr.Color[b], fr.Color[c], clip: new(v.Origin.X, v.Origin.Y, v.Origin.X + w * SS, v.Origin.Y + w * SS)); }
+    }
+    r.Save(Path.Combine(outDir, "paint.png"), SS); return;
+}
 // The people of the story beside Tallow and a rival, all at one scale: front, turned, side, back, as a 60 pixel shape, and in the talk window.
 void People(string name, (float Yaw, float Time)[] rows, bool extras, int[]? who = null)
 {
