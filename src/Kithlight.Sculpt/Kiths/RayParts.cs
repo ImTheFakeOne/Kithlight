@@ -14,15 +14,15 @@ sealed class RayParts(Sculpt s, float k, float y)
 
     public void Joints(Vector3[] tail, float head = .3f)
     {
-        s.Joint("chest", "root", 0, y, 2 * k, Anim.Chest); var h = P(0, 2, 10); s.Joint("head", "chest", h.X, h.Y, h.Z, Anim.Skull, head); foreach (var (n, on, u, a) in new[] { ("wingAL", "chest", .13f, Anim.WingA), ("wingBL", "wingAL", .42f, Anim.WingB), ("wingCL", "wingBL", .72f, Anim.WingC) }) { var p = P(u * Span, At(Lift, u), (At(Lead, u) + At(Trail, u)) / 2); s.Joint(n, on, p.X, p.Y, p.Z, a, .62f); }
+        s.Joint("chest", "root", 0, y, 2 * k, Anim.Chest); var h = P(0, 2, 10); s.Joint("head", "chest", h.X, h.Y, h.Z, Anim.Skull, head); foreach (var (n, on, u, a) in new[] { ("wingAL", "chest", .17f, Anim.WingA), ("wingBL", "wingAL", .44f, Anim.WingB), ("wingCL", "wingBL", .74f, Anim.WingC) }) { var p = P(u * Span, At(Lift, u), (At(Lead, u) + At(Trail, u)) / 2); s.Joint(n, on, p.X, p.Y, p.Z, a, .62f); }
         s.Chain("tail", "root", Anim.Link, tail, .8f);
     }
     public void Disc(Coat back)
     {
-        int n = Lead.Length; var at = new Vector3[n + 1]; var w = new float[n + 1]; var h = new float[n + 1]; for (int i = 0; i < n; i++) { float u = i / (n - 1f); at[i + 1] = P(u * Span, Lift[i], (Lead[i] + Trail[i]) / 2); w[i + 1] = (Lead[i] - Trail[i]) / 2 * k; h[i + 1] = Thick[i] * k; } at[0] = at[1] with { X = -at[2].X * .999f }; w[0] = w[2]; h[0] = h[2]; at[0] = new(-at[2].X, at[2].Y, at[2].Z);
+        // A wing starts a little beyond the middle, in a straight line with itself: its slices must never cross one another, or the skin tears.
+        int n = Lead.Length; var at = new Vector3[n + 1]; var w = new float[n + 1]; var h = new float[n + 1]; for (int i = 0; i < n; i++) { float u = i / (n - 1f), lead = i == 0 ? Lead[1] + .8f : Lead[i], trail = i == 0 ? Trail[1] + 1.5f : Trail[i]; at[i + 1] = P(u * Span, Lift[i], (lead + trail) / 2); w[i + 1] = (lead - trail) / 2 * k; h[i + 1] = Thick[i] * k; } at[0] = at[1] - (at[2] - at[1]) * .36f; w[0] = w[1] * .55f; h[0] = h[1] * .7f;
         hemZ = Array.ConvertAll(Shape.Spline(at.Select(a => a.Z).ToList(), 61), a => a / k); hemW = Array.ConvertAll(Shape.Spline(w, 61), a => a / k);
-        // Even steps of the spline: middle, then out to the tip.
-        s.Loft(at, w, h, back, Vector3.UnitY, 2).Ends(.3f).On("chest", "wingAL", "wingBL", "wingCL").Blend(0).Pair();
+        s.Loft(at, w, h, back, Vector3.UnitY, 2).Ends(.8f).On("chest", "wingAL", "wingBL", "wingCL").Blend(1.6f * k).Bend(3 * k).Pair();
     }
     /// <summary>A thin fin that stands on a curve: rays of gristle, a torn hem.</summary>
     public Piece Fin(Vector3 a, Vector3 b, Vector3 tip, Coat c, string on, float torn = .1f, int nu = 4, int nv = 5) { var side = Vector3.Normalize(Vector3.Cross(b - a, tip - a)); return s.Sheet((u, v) => { var root = Vector3.Lerp(a, b, v); float len = (1 - .80f * MathF.Pow(1 - v, 1.3f)) * (1 - .30f * MathF.Pow(v, 5)); var end = root + (tip - b) * len; var p = Vector3.Lerp(root, end, u); float wave = MathF.Sin(v * 19) * torn * u * u; return p + (b - a) * wave * .25f + side * (u * u * .05f * (tip - b).Length() * MathF.Sin(v * 5)); }, nu, nv, c).On(on).Tint(Ribs); }

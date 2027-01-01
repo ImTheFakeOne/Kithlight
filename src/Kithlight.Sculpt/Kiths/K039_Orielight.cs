@@ -7,7 +7,7 @@ public static class Orielight
     static readonly uint[] Glass = [0x2A58B0, 0x3F8FD0, 0x2F9A62, 0xE9A52E, 0xC8372F, 0x2A58B0, 0xE9A52E, 0x3F8FD0, 0x6CBF86];
     [Kith(39)] public static void Make(Sculpt s)
     {
-        s.Hover = 11; s.Wear = 1.4f; var lead = new Coat(Stuff.Metal, 0x5E646E, 0x343842, Gloss: .1f); var silver = new Coat(Stuff.Metal, 0xA3A9AC, 0x565E6A, Gloss: .2f); var stone = new Coat(Stuff.Stone, 0x8C9094, 0x565C66); var came = new Coat(Stuff.Metal, 0x4A4E58, 0x363A44); var pit = new Coat(Stuff.Skin, 0x12141C); var lamp = new Coat(Stuff.Ember, 0xFFCE62, Glow: 1);
+        s.Hover = 11; s.Wear = 1.4f; var lead = new Coat(Stuff.Metal, 0x5A606C, 0x343842, Gloss: -.15f); var silver = new Coat(Stuff.Metal, 0x9298A0, 0x4E5662, Gloss: -.25f); var stone = new Coat(Stuff.Stone, 0x8C9094, 0x565C66); var came = new Coat(Stuff.Metal, 0x4A4E58, 0x363A44); var pit = new Coat(Stuff.Skin, 0x12141C); var lamp = new Coat(Stuff.Ember, 0xFFCE62, Glow: 1);
 
         s.Joint("chest", "root", 0, 21.5f, 0, Anim.Chest).Joint("head", "chest", 0, 25.3f, 2.8f, Anim.Skull).Joint("jawL", "head", 1.1f, 23.3f, 8, Anim.Jaw, .3f, 0, V(0, 1, 0)).Joint("hornL", "head", .9f, 28.1f, 6, Anim.Feeler).Joint("lampL", "hornL", 2.4f, 30.9f, 9, Anim.Feeler, .7f);
         s.Joint("wing1L", "chest", 2.6f, 24.2f, .2f, Anim.WingA, 1, .25f).Joint("wing2L", "chest", 2.6f, 20.4f, -2.2f, Anim.WingA, 1, .25f);
@@ -42,9 +42,9 @@ public static class Orielight
 
         // --- Head ---
         s.Use("head", melt: .7f, fine: .15f, keep: 1.6f); s.Loft([V(0, 26, 2), V(0, 26.6f, 4), V(0, 26.1f, 6), V(0, 25, 7.7f), V(0, 24.3f, 8.6f)], [1.7f, 2.9f, 2.8f, 2.1f, 1.5f], [1.8f, 2.5f, 2.6f, 2, 1.3f], silver, sq: 2.25f).On("head"); s.Ball(V(2.35f, 26, 5.9f), V(1.35f, 1.9f, 2), silver).On("head").Pair();
-        s.Ball(V(3, 25.9f, 6.9f), V(1.15f, 1.45f, 1.6f), pit).Carve(.3f).Pair(); s.Plate([V(.6f, 28.3f, 7.3f), V(2.3f, 28, 7.2f), V(3.8f, 26.9f, 5.7f)], [.9f, 1.15f, .7f], [.45f, .55f, .4f], silver, .02f, .98f, .5f).On("head").Blend(.35f).Pair(); s.Loft([V(0, 28.9f, 2.6f), V(0, 29.3f, 5), V(0, 27.7f, 7.7f), V(0, 25.5f, 9)], [.35f, .55f, .5f, .35f], [.5f, .6f, .45f, .3f], silver).On("head").Blend(.3f).Light(.08f);
+        s.Ball(V(3, 25.9f, 6.9f), V(1.15f, 1.45f, 1.6f), pit).Carve(.3f).Pair(); s.Loft([V(.9f, 27.1f, 8.4f), V(2.4f, 27.9f, 7.9f), V(3.9f, 28.3f, 6), V(4.3f, 28.1f, 4.4f)], [.4f, .75f, .7f, .3f], [.35f, .5f, .45f, .25f], silver).On("head").Blend(.35f).Pair(); s.Loft([V(0, 28.9f, 2.6f), V(0, 29.3f, 5), V(0, 27.7f, 7.7f), V(0, 25.5f, 9)], [.35f, .55f, .5f, .35f], [.5f, .6f, .45f, .3f], silver).On("head").Blend(.3f).Light(.08f);
         s.Ball(V(3.4f, 26, 6.6f), V(1.7f, 1.6f, 2.2f), pit).Paint(.8f, .7f).Pair(); s.Tint(Tarnish); s.Relief(.15f, p => .12f * (1 - Smooth(.04f, .22f, MathF.Abs(p.Y - 24.7f + (p.Z - 7) * .35f))) * Smooth(4, 5, p.Z));
-        s.Eye(V(2.5f, 25.95f, 6.75f), 1.35f, V(.72f, -.02f, .70f), 0xA9E4F2, Pupil.None, 1, upper: 24, lower: 26, tilt: 10, joint: "head", glow: .75f, pit: 0x12141C);
+        s.Eye(V(2.5f, 25.95f, 6.75f), 1.35f, V(.72f, -.02f, .70f), 0xA9E4F2, Pupil.None, 1, upper: 40, lower: 40, tilt: 16, joint: "head", glow: .75f, pit: 0x12141C);
         s.Horn([V(1.2f, 23.9f, 7.6f), V(1.8f, 22.7f, 8.6f), V(.4f, 21.7f, 9.1f)], .6f, lead).On("jawL").Pair(); s.Horn([V(.5f, 23.3f, 8), V(.6f, 22.4f, 8.6f)], .3f, lead).On("jawL").Pair();
         s.Alone(s.Loft([V(.9f, 27.9f, 6), V(1.5f, 30.2f, 7.4f), V(2.5f, 31, 9.3f), V(4.3f, 31.5f, 12)], [.36f, .26f, .2f, .18f], null, lead)).On("hornL", "lampL").Pair(); s.Alone(s.Ball(V(4.45f, 31.75f, 12.3f), V(.72f, .95f, .72f), lamp)).On("lampL").Pair(); s.Alone(s.Loft([V(4.35f, 31, 12.1f), V(4.4f, 31.3f, 12.2f)], [.6f, .5f], null, silver, V(0, 0, 1))).On("lampL").Ends(.3f).Pair();
 

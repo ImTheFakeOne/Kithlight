@@ -37,4 +37,18 @@ static class HandsC
     public static Shape Ring(this Sculpt s, Vector3 mid, Vector3 axis, float r, float across, float thick, Coat coat, float oval = 1) { axis = Vector3.Normalize(axis); var x = Vector3.Normalize(Vector3.Cross(MathF.Abs(axis.Y) > .9f ? Vector3.UnitZ : Vector3.UnitY, axis)); var y = Vector3.Cross(axis, x); return s.Loft(Enumerable.Range(0, 31).Select(i => { float a = i * MathF.Tau / 30; return mid + x * (MathF.Cos(a) * r) + y * (MathF.Sin(a) * r * oval); }).ToArray(), [across, across], [thick, thick], coat, axis); }
     /// <summary>A sucker: a small cup with a raised lip.</summary>
     public static Piece Cup(this Sculpt s, Vector3 at, Vector3 out_, float r, Coat coat, uint deep) { out_ = Vector3.Normalize(out_); var x = Vector3.Normalize(Vector3.Cross(MathF.Abs(out_.Y) > .8f ? Vector3.UnitX : Vector3.UnitY, out_)); var y = Vector3.Cross(out_, x); var d = Rgb(deep); return s.Sheet((u, v) => { float a = v * MathF.Tau, q = u < .25f ? .02f : u < .7f ? .72f : 1, h = u < .25f ? .05f : u < .7f ? .42f : -.1f; return at + (x * MathF.Cos(a) - y * MathF.Sin(a)) * r * q + out_ * (r * h); }, 2, 7, coat).Tint((ref Spot p) => p.C = Vector3.Lerp(d, p.C, Smooth(.1f, .5f, p.U))); }
+    /// <summary>Spares the eyes when a body is rich in other triangles: pupils stay round.</summary>
+    public static void KeepEyes(this Sculpt s) { foreach (var p in s.Pieces) if (p.Pupil >= 0) p.Keep = 9; }
+    /// <summary>Print on a page: `at` gives the place for x (0 to 1, left to right) and y (0 to 1, from the foot of the page), a hair above the paper. look: 0 text, 1 text with a round picture, 2 text with a rubric, 3 a ringed passage.</summary>
+    public static void Print(this Sculpt s, Func<float, float, Vector3> at, int seed, int look, string joint, float y0 = .1f, float y1 = .92f, int lines = 8, float thick = .32f, uint ink = 0x2E2440, uint red = 0xB03048)
+    {
+        void Bar(float xa, float xb, float y, float h, uint c) { var p = s.Sheet((u, v) => at(Lerp(xa, xb, u), y + (v - .5f) * h), 2, 1, new Coat(Stuff.Cloth, c)).On(joint); p.Keep = 5; } float step = (y1 - y0) / lines, tall = step * thick;
+        for (int i = 0; i < lines; i++)
+        {
+            float y = y1 - (i + .5f) * step, x = .12f + (i == 0 ? .08f : 0), end = .88f - (Noise(new(i * 3.7f, seed, 2)) > .6f ? .28f : .04f * Noise(new(i, seed, 5))); if (look == 1 && i < lines * .45f) continue; bool rubric = look == 2 && (i == 0 || i == lines - 1); int w = 0;
+            while (x < end - .05f) { float len = .10f + .22f * Noise(new(i * 5.1f, w * 3.3f, seed)); float to = MathF.Min(end, x + len); Bar(x, to, y, tall, rubric || i == lines - 1 && seed % 3 == 0 ? red : ink); x = to + .035f; if (++w > 7) break; }
+        }
+        if (look == 1) { var m = new Vector2(.5f, y1 - (y1 - y0) * .22f); float r = (y1 - y0) * .19f; var p = s.Sheet((u, v) => at(m.X + MathF.Sin(v * MathF.Tau) * u * r * 1.1f, m.Y + MathF.Cos(v * MathF.Tau) * u * r), 2, 14, new Coat(Stuff.Cloth, red)).On(joint).Tint((ref Spot q) => q.C *= .8f + .35f * Smooth(.3f, 1, q.U)); p.Keep = 4; Bar(.42f, .58f, m.Y - r * .1f, tall * .8f, ink); var t = s.Sheet((u, v) => at(m.X + .10f - .2f * u + (v - .5f) * .03f, m.Y + r * 1.2f - u * r * 2), 1, 1, new Coat(Stuff.Cloth, ink)).On(joint); t.Keep = 4; }
+        if (look == 3) { var m = new Vector2(.5f, (y0 + y1) * .5f); var p = s.Sheet((u, v) => at(m.X + MathF.Sin(u * 6.9f) * (.34f - .03f * u) * (v > .5f ? 1 : .92f), m.Y + MathF.Cos(u * 6.9f) * (y1 - y0) * (.25f - .02f * u) * (v > .5f ? 1 : .90f)), 18, 1, new Coat(Stuff.Cloth, red)).On(joint); p.Keep = 5; }
+    }
 }
