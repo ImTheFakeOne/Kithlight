@@ -8,7 +8,7 @@ sealed record Film(string Name, float Seconds, Func<float, Shot> At)
     /// <summary>FFXIV: six yalms a second at a run. A hand on a mouse turns half round in a third to half a second.</summary>
     public static readonly Film[] All =
     [
-        new("turn", 1, t => new(Start, 20 * D + 30 * D * t, 20 * D, 8)), new("flick", 1, t => new(Start, 20 * D + 180 * D * Ease((t - .1f) / .6f), 20 * D, 8)), new("tilt", 1, t => new(Start, 20 * D, (10 + 45 * Ease(t)) * D, 8)), new("zoom", 1, t => new(Start, 20 * D, 20 * D, 3 + 15 * Ease(t))),
+        new("turn", 1, t => new(Start, 20 * D + 30 * D * t, 20 * D, 8)), new("flick", 1, t => new(Start, 20 * D + 180 * D * Ease((t - .1f) / .6f), 20 * D, 8)), new("look", 1, t => new(Start, 20 * D + 180 * D * Ease((t - .1f) / .6f), 12 * D, .05f)), new("tilt", 1, t => new(Start, 20 * D, (10 + 45 * Ease(t)) * D, 8)), new("zoom", 1, t => new(Start, 20 * D, 20 * D, 3 + 15 * Ease(t))),
         new("walk", 1, t => new(Start + new Vector2(.3f, -1) * 2.3f * t, 17 * D, 20 * D, 8)), new("run", 1, t => new(Start + new Vector2(.3f, -1) * 5.75f * t, 17 * D, 20 * D, 8)), new("ride", 1, t => new(Start + new Vector2(.3f, -1) * 14 * t, 17 * D, 20 * D, 12)), new("turnrun", 1, t => new(Start + new Vector2(.3f, -1) * 5.75f * t, 17 * D + 100 * D * t, 20 * D, 8)),
     ];
     /// <summary>eye and the point it looks at.</summary>

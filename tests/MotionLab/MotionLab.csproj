@@ -1,10 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Tree: another worktree whose meadow is to be filmed, -p:Tree=/path. Nothing is written there. -->
   <PropertyGroup><Tree Condition="'$(Tree)' == ''">../..</Tree><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><LangVersion>latest</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks><PlatformTarget>x64</PlatformTarget><NoWarn>$(NoWarn);CA1416;CS0649</NoWarn></PropertyGroup>
+  <PropertyGroup Condition="Exists('$(Tree)/tests/MeadowTest/Still.cs')"><DefineConstants>$(DefineConstants);STEADY</DefineConstants></PropertyGroup>
+  <PropertyGroup Condition="$([System.IO.File]::ReadAllText('$(Tree)/src/Kithlight/Render/WorldFrame.cs').Contains('Vector3? Hub'))"><DefineConstants>$(DefineConstants);HUB</DefineConstants></PropertyGroup>
+  <PropertyGroup Condition="Exists('$(Tree)/src/Kithlight/Render/ExactCamera.cs')"><DefineConstants>$(DefineConstants);NATIVE</DefineConstants></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(Tree)/src/Kithlight.Core/Kithlight.Core.csproj" /><Compile Include="../common/Raster.cs;../common/Land.cs" />
     <Compile Include="$(Tree)/src/Kithlight/Render/WorldFrame.cs;$(Tree)/src/Kithlight/Render/WorldRenderer.cs;$(Tree)/src/Kithlight/Render/Thicket*.cs;$(Tree)/src/Kithlight/Render/Meadow*.cs;$(Tree)/src/Kithlight/Render/Gpu.cs;$(Tree)/src/Kithlight/Render/Shaders.cs;$(Tree)/src/Kithlight/Render/Skin*.cs;$(Tree)/src/Kithlight/Render/Arrival.cs;$(Tree)/src/Kithlight/Render/SceneCamera.cs;$(Tree)/src/Kithlight/Render/FrameWatch.cs;$(Tree)/src/Kithlight/Render/FrameSwap.cs;../FrameTest/Tape.cs" /><Content Include="../FrameTest/tapes/*.txt" Link="tapes/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <AssemblyMetadata Include="Tree" Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/$(Tree)'))" />
+    <!-- What newer trees have: a camera of its own on the card, plants that remember their footing. -->
+    <Compile Include="$(Tree)/src/Kithlight/Render/ExactCamera.cs;$(Tree)/src/Kithlight/Render/CameraProof.cs" Condition="Exists('$(Tree)/src/Kithlight/Render/ExactCamera.cs')" />
+    <AssemblyMetadata Include="Tree" Value="$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(Tree)'))))" />
     <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DALAMUD_HOME)/TerraFX.Interop.Windows.dll</HintPath></Reference>
   </ItemGroup>
 </Project>

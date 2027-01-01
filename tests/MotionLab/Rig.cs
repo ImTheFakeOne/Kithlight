@@ -15,18 +15,40 @@ sealed unsafe class Rig
 {
     [StructLayout(LayoutKind.Sequential)] struct SceneData { public Matrix4x4 VP; public Vector4 Size, Scene, Lin, RayX, RayY, Ray0, RayO, Sun, SunC, Amb, FogC, FogD; }
     [StructLayout(LayoutKind.Sequential)] struct Call { public int Base, First, Count, At, N; }
-    static delegate* unmanaged<SceneData*, Vector4*, MeadowStand*, uint*, Vector4*, float*, Vector3*, int, int, void> setup; static delegate* unmanaged<uint*, int, float, void> learn; static delegate* unmanaged<MeadowLeaf*, ushort*, Call*, int, uint*, Vector4*, float*, long> draw; static delegate* unmanaged<uint*, int, float*, int, void> probe;
+#if STEADY
+    #if HUB
+    const string Flags = "-DSTEADY -DHUB";
+#else
+    const string Flags = "-DSTEADY";
+#endif
+    static delegate* unmanaged<SceneData*, Vector4*, MeadowStand*, uint*, Vector4*, Vector4*, Vector4*, float*, Vector3*, int, int, void> setup; readonly Vector4[] foot = new Vector4[MeadowField.Plants], near = new Vector4[MeadowShaders.NearW * MeadowShaders.NearH];
+#else
+    const string Flags = ""; static delegate* unmanaged<SceneData*, Vector4*, MeadowStand*, uint*, Vector4*, float*, Vector3*, int, int, void> setup;
+#endif
+    static delegate* unmanaged<uint*, int, float, void> learn; static delegate* unmanaged<MeadowLeaf*, ushort*, Call*, int, uint*, Vector4*, float*, long> draw; static delegate* unmanaged<uint*, int, float*, int, void> probe;
     public static string Tree = typeof(Rig).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().First(a => a.Key == "Tree").Value!; static string Folder([System.Runtime.CompilerServices.CallerFilePath] string f = "") => Path.GetDirectoryName(f)!; public static readonly string Tmp = Path.Combine(Path.GetTempPath(), "kith-motion");
     static void Load()
     {
         if (draw != null) return; string soft = Path.Combine(Tree, "tests/MeadowTest/soft.cpp"), mine = Path.Combine(Folder(), "probe.cpp"), body = MeadowShaders.Shared + MeadowShaders.Body + MeadowShaders.Look + MeadowShaders.See, all = body + File.ReadAllText(soft) + File.ReadAllText(mine); Directory.CreateDirectory(Tmp); string key = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(all)))[..12], so = Path.Combine(Tmp, key + ".so");
-        if (!File.Exists(so)) { var h = Path.Combine(Tmp, key + ".h"); File.WriteAllText(h, body); var defs = Path.Combine(Tmp, key + "n.h"); File.WriteAllText(defs, MeadowShaders.Shared); var p = Process.Start(new ProcessStartInfo("clang++", $"-std=c++20 -O3 -march=native -ffast-math -fsingle-precision-constant -shared -fPIC -pthread -w -include {defs} -DBODY=\\\"{h}\\\" -DSOFT=\\\"{soft}\\\" -o {so} {mine}"))!; p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("clang said no"); }
-        var lib = NativeLibrary.Load(so); setup = (delegate* unmanaged<SceneData*, Vector4*, MeadowStand*, uint*, Vector4*, float*, Vector3*, int, int, void>)NativeLibrary.GetExport(lib, "setup"); learn = (delegate* unmanaged<uint*, int, float, void>)NativeLibrary.GetExport(lib, "learn"); draw = (delegate* unmanaged<MeadowLeaf*, ushort*, Call*, int, uint*, Vector4*, float*, long>)NativeLibrary.GetExport(lib, "draw"); probe = (delegate* unmanaged<uint*, int, float*, int, void>)NativeLibrary.GetExport(lib, "probe");
+        if (!File.Exists(so)) { var h = Path.Combine(Tmp, key + ".h"); File.WriteAllText(h, body); var defs = Path.Combine(Tmp, key + "n.h"); File.WriteAllText(defs, MeadowShaders.Shared); var p = Process.Start(new ProcessStartInfo("clang++", $"-std=c++20 -O3 -march=native -ffast-math -fsingle-precision-constant -shared -fPIC -pthread -w {Flags} -include {defs} -DBODY=\\\"{h}\\\" -DSOFT=\\\"{soft}\\\" -o {so} {mine}"))!; p.WaitForExit(); if (p.ExitCode != 0) throw new Exception("clang said no"); }
+        var lib = NativeLibrary.Load(so); nint set = NativeLibrary.GetExport(lib, "setup");
+#if STEADY
+        setup = (delegate* unmanaged<SceneData*, Vector4*, MeadowStand*, uint*, Vector4*, Vector4*, Vector4*, float*, Vector3*, int, int, void>)set;
+#else
+        setup = (delegate* unmanaged<SceneData*, Vector4*, MeadowStand*, uint*, Vector4*, float*, Vector3*, int, int, void>)set;
+#endif
+        learn = (delegate* unmanaged<uint*, int, float, void>)NativeLibrary.GetExport(lib, "learn"); draw = (delegate* unmanaged<MeadowLeaf*, ushort*, Call*, int, uint*, Vector4*, float*, long>)NativeLibrary.GetExport(lib, "draw"); probe = (delegate* unmanaged<uint*, int, float*, int, void>)NativeLibrary.GetExport(lib, "lab_probe");
     }
     public readonly MeadowShapes Shapes = new(); public readonly MeadowField Field; public readonly MeadowStand[] Stands = new MeadowStand[MeadowField.Plants]; readonly Vector4[] light = new Vector4[MeadowField.Plants]; public readonly MeadowTread Tread = new(); readonly Vector4[] notes = new Vector4[MeadowShaders.Rows]; public uint[] Ids = []; public int Bytes, Puts; public double Took, TookTend; public readonly uint[] Planted = new uint[MeadowField.Plants]; uint puts; public uint Planting => puts;
     public Rig() { Load(); Field = new(Shapes.Pieces); }
-    void Put(ReadOnlySpan<MeadowStand> p, int at) { p.CopyTo(Stands.AsSpan(at)); light.AsSpan(at, p.Length).Clear(); Planted.AsSpan(at, p.Length).Fill(++puts); Bytes += p.Length * 16; Puts++; }
+    void Put(ReadOnlySpan<MeadowStand> p, int at) { p.CopyTo(Stands.AsSpan(at)); light.AsSpan(at, p.Length).Clear();
+#if STEADY
+        foot.AsSpan(at, p.Length).Clear();
+#endif
+        Planted.AsSpan(at, p.Length).Fill(++puts); Bytes += p.Length * 16; Puts++; }
 
+    /// <summary>Where the one who plays stands. Trees that measure from there are told.</summary>
+    public Vector3? Hub;
     /// <summary>Everything arrives the moment it is wanted, fully grown.</summary>
     public bool AtOnce; /// <summary>0: nobody learns anything. Large: everybody knows at once. As in the game otherwise.</summary>
     public float? Learns; /// <summary>A share that stays as it is.</summary>
@@ -40,14 +62,34 @@ sealed unsafe class Rig
     /// <summary>Works out one frame: what to draw, the notes for the shader, and what each plant learns. px and z: the scene. full: how many of the real picture's pixels a yalm covers at a distance of one. look: what is chosen from, when that is more than the picture.</summary>
     public void Step(Land land, in View v, Vector3[] px, float[] z, float full, float time, float dt, IReadOnlyList<Vector4>? walkers, IReadOnlyList<Vector4>? small, View? look = null, int detail = 1)
     {
+#if HUB
+        Field.Hub = Hub;
+#endif
         var cam = look ?? v; var L = Lens.Of(cam.VP, v.Eye, true); var M = Lens.Of(v.VP, v.Eye, true); Bytes = Puts = 0; Vector2 lo = new(9), hi = new(-9); if (Ease is { } e0) easeF.SetValue(Field, e0); if (AtOnce) Field.Ready(land, v.Eye, full, detail, Put); else Settle();
-        long t0 = Stopwatch.GetTimestamp(); Field.Fill(land, L, v.Eye, full, time, detail, Put, ref lo, ref hi); if (walkers != null) foreach (var q in walkers) Tread.Step(new(q.X, q.Y, q.Z), q.W); if (small != null && Lanes) foreach (var q in small) Tread.Small(new(q.X, q.Y, q.Z), q.W); var press = Tread.Turn(v.Eye, time); if (Ids.Length < Field.Total) Ids = new uint[Field.Total * 2]; fixed (uint* q = Ids) Field.Write(q);
-        MeadowShaders.Looks(notes, press, Field.Reach, 1); Field.Notes(notes.AsSpan(MeadowShaders.TilesAt), v.Eye, default, notes.AsSpan(MeadowShaders.ListsAt, MeadowShaders.MostLists), MeadowShaders.ListsAt, out _); Took = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        long t0 = Stopwatch.GetTimestamp(); Field.Fill(land, L, v.Eye, full, time, detail, Put, ref lo, ref hi); if (AtOnce && Lanes && small != null) for (int k = 0; k < 60; k++) { foreach (var q in small) Tread.Small(new(q.X, q.Y, q.Z), q.W); Tread.Turn(v.Eye, time - 6 + k * .1f); } /* the kith have stood there for a while */ if (walkers != null) foreach (var q in walkers) Tread.Step(new(q.X, q.Y, q.Z), q.W); if (small != null && Lanes) foreach (var q in small) Tread.Small(new(q.X, q.Y, q.Z), q.W); var press = Tread.Turn(v.Eye, time); if (Ids.Length < Field.Total) Ids = new uint[Field.Total * 2]; fixed (uint* q = Ids) Field.Write(q);
+#if HUB
+        MeadowShaders.Looks(notes, press, Field.Reach, Field.From, Field.Flat);
+#elif STEADY
+        MeadowShaders.Looks(notes, press, Field.Reach);
+#else
+        MeadowShaders.Looks(notes, press, Field.Reach, 1);
+#endif
+        Field.Notes(notes.AsSpan(MeadowShaders.TilesAt), v.Eye, default, notes.AsSpan(MeadowShaders.ListsAt, MeadowShaders.MostLists), MeadowShaders.ListsAt, out _); Took = Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         int w = v.W, h = v.H; if (inv.Length != w * h) inv = new float[w * h]; for (int i = 0; i < inv.Length; i++) inv[i] = float.IsInfinity(z[i]) ? 1e-6f : 1 / z[i]; var l = land.Light; float dusk = land.Night ? .62f : 1; now = new SceneData { VP = M.VP, Size = new(w, h, 1f / w, 1f / h), Scene = new(w, h, 0, 0), Lin = new(0, 0, Hides ? 1 : 0, 0), RayX = new(M.RayX, 0), RayY = new(M.RayY, 0), Ray0 = new(M.Ray0, 0), RayO = new(M.RayO, 0), Sun = new(l.SunDir, 0), SunC = new(l.SunColour * dusk, 0), Amb = new(l.Ambient * dusk, dusk), FogC = new(l.FogColour, l.FogMost), FogD = new(l.FogStart, 1 / (l.FogEnd - l.FogStart), Wind ?? time, full) };
-        With(px, () => { float rate = Learns ?? 1 - MathF.Exp(-dt * 14); fixed (uint* ids = Ids) for (int i = 0; i < (rate > 1 ? 8 : 1); i++) learn(ids, Field.Total, rate > 1 ? .6f : rate); });
+        With(px, () => { fixed (uint* ids = Ids) for (int i = 0; i < (Learns > 1 ? 8 : 1); i++) learn(ids, Field.Total, Rate(dt)); });
     }
+#if STEADY
+    float Rate(float dt) => Learns > 1 ? .5f : dt;
+#else
+    float Rate(float dt) => Learns > 1 ? .6f : 1 - MathF.Exp(-dt * 14);
+#endif
     SceneData now; float[] inv = [];
-    void With(Vector3[] px, Action run) { fixed (SceneData* sd = &now) fixed (Vector4* no = notes, li = light) fixed (MeadowStand* st = Stands) fixed (uint* pr = Tread.Map) fixed (float* iv = inv) fixed (Vector3* pic = px) { setup(sd, no, st, pr, li, iv, pic, (int)now.Size.X, (int)now.Size.Y); run(); } }
+    void With(Vector3[] px, Action run) { fixed (SceneData* sd = &now) fixed (Vector4* no = notes, li = light) fixed (MeadowStand* st = Stands) fixed (uint* pr = Tread.Map) fixed (float* iv = inv) fixed (Vector3* pic = px)
+#if STEADY
+        fixed (Vector4* ne = near, fe = foot) { setup(sd, no, st, pr, li, ne, fe, iv, pic, (int)now.Size.X, (int)now.Size.Y); run(); } }
+#else
+        { setup(sd, no, st, pr, li, iv, pic, (int)now.Size.X, (int)now.Size.Y); run(); } }
+#endif
     /// <summary>Draws what Step worked out. ours: 1/distance of the grass. over: another camera to draw it with, as if ours and the scene's were not the same.</summary>
     public Vector3[] Draw(Vector3[] px, float[] ours, View? over = null, float[]? cover = null)
     {
@@ -56,6 +98,6 @@ sealed unsafe class Rig
         With(px, () => { fixed (Vector4* op = o) fixed (uint* ids = Ids) fixed (float* oz = ours) fixed (Call* cs = calls) fixed (MeadowLeaf* lv = CollectionsMarshal.AsSpan(Shapes.V)) fixed (ushort* ix = CollectionsMarshal.AsSpan(Shapes.I)) draw(lv, ix, cs, calls.Length, ids, op, oz); }); now = keep;
         var r = new Vector3[px.Length]; for (int i = 0; i < r.Length; i++) { var c = o[i]; r[i] = px[i] * (1 - c.W) + new Vector3(c.X, c.Y, c.Z); if (cover != null) cover[i] = c.W; } return r;
     }
-    public const int Each = 16; /// <summary>What every plant of this frame is like: see probe.cpp.</summary>
+    public const int Each = 17; /// <summary>What every plant of this frame is like: see probe.cpp.</summary>
     public void Probe(Vector3[] px, ref float[] to) { if (to.Length < Field.Total * Each) to = new float[Field.Total * Each * 3 / 2]; var t = to; With(px, () => { fixed (float* o = t) fixed (uint* ids = Ids) probe(ids, Field.Total, o, Each); }); }
 }
