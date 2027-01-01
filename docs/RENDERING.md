@@ -67,6 +67,17 @@ public sealed unsafe class WorldRenderer : IDisposable
 - `Wilds` looks for ground from 254 yalms. What it settled from beyond 112 is shown, and asked again from the same points when you come near, because walls may not have been loaded before.
 - `ThicketShapes` grows the plants, `ThicketShaders` lights them. `ThicketSketch` gives the old painter a few strokes.
 
+## How the meadow is drawn
+- `MeadowGarden` plants squares on workers, `MeadowField` keeps them and chooses what to draw, `MeadowShapes` holds the plants, `MeadowShaders` moves and lights them, `MeadowStyle` is the one table of looks, `MeadowPainter` talks to Direct3D.
+- A square of 32 yalms comes in three sets: Base (2 tufts to a square yalm, as far as tufts go), Fine (up to 16) and Thick (up to 32, for the ground round the eye). Beyond 400 yalms stand broad clumps, one for 16 square yalms, planted from the wide squares of `IMeadowSource.Broad` and seen to 1500 yalms. Without wide squares the tufts sink into the land at 400.
+- Keep, WideKeep and Level stand in the shader and in `MeadowField`: change both. Keep goes to 2 and a little more: 1 is the grid of Base and Fine.
+- How high grass grows hangs on the share of meadow within three yalms (`MeadowGarden.Edges`), so paths stay free. For that a square needs its eight neighbours, and waits until they are there.
+- Each plant learns how bright its ground is in FFXIV's own picture, against what we would have made of it: that holds the zone's exposure, its real fog, shade and lamps. Plants whose ground can't be seen take the mean of those at their distance (twelve rings). Far clumps take on the colour of their ground with distance, so they need to know nothing of FFXIV's fog.
+- Grass is never darker than its ground: at the foot .9 of it in the dark and .56 by day, at the tips a little brighter. By night the whole meadow is a tenth to a fifth brighter than the ground beside it, by day about a third.
+- Where FFXIV draws far land lower than it is in its files, clumps sink with it, and go where no land is drawn at all.
+- Detail: low is at most 250,000 triangles, normal 3 million, high 6 million; `ease` coarsens everything together when a view would take more. Distance: short ends at 150 yalms, normal goes to the horizon, far is thicker on the way there.
+- Checks: `tests/MeadowTest` (no card; `only=` runs one of stand, change, budget, travel, tread, steady, road, cover, horizon, dark; `look <name>` draws), `tests/RenderTest` with real Direct3D.
+
 ## The meadow in the live game
 - `Game/Greens.cs` decides when: Kithlight on, the setting on, kith drawn inside the frame, an open field or a town (`MeadowRules.Land`, TerritoryIntendedUse 0 and 1), no duty, PvP, cutscene, loading screen or group pose (`DalamudHost.MeadowLand`). It stays while FFXIV has the player fight, talk or gather: then `Stage.DrawLand` hands over a frame with nothing but the land.
 - Housing wards stay without one. Yards and greens lie on the same terrain, so it would take the borders of every plot, from the ward's own files or from FFXIV's housing manager, and a way to bare a whole plot.

@@ -270,7 +270,7 @@ public sealed class Satchel(KithGame g)
     void HowGreen()
     {
         ui.Text("Meadow", P(830, 236), 18, Ui.Cream, A); int now = g.Cfg.Meadow ? g.Cfg.MeadowFar + 1 : 0; for (int i = 0; i < 4; i++) if (ui.Button(R(830 + i * 78, 266, 72, 38), green[i], true, Ui.Gold, 16, now == i, "", "", A) && now != i) { g.Cfg.Meadow = i > 0; if (i > 0) g.Cfg.MeadowFar = i - 1; g.SaveSettings(); g.Host.Play(Sfx.Click); }
-        ui.Para(!g.Cfg.InWorld ? "Needs kith in the world, below." : "Grass over the land, as far as you like. Try short if the game slows down.", P(830, 314), 15, 306 * ui.S, !g.Cfg.InWorld && g.Cfg.Meadow ? Ui.Amber : Ui.Dim, A, 4);
+        ui.Para(!g.Cfg.InWorld ? "Needs kith in the world, below." : "Grass over the land, as far as you can see. Far is thicker on the way there. Try short if the game slows down.", P(830, 314), 15, 306 * ui.S, !g.Cfg.InWorld && g.Cfg.Meadow ? Ui.Amber : Ui.Dim, A, 4);
     }
     static readonly string[] many = ["Few", "Normal", "Many"];
     /// <summary>How many wild kith are shown at once. Who is out there stays the same for everybody.</summary>

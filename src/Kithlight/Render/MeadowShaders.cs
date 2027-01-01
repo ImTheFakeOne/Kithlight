@@ -7,23 +7,24 @@ namespace Kithlight.Render;
 /// </summary>
 static class MeadowShaders
 {
-    /// <summary>Rows at the start of Notes: eight for each kind of ground, then four about everything.</summary>
-    public const int LookRows = 8, Common = 8 * LookRows, TilesAt = Common + 4, SpotsAt = TilesAt + MeadowField.Slots * 3, MostSpots = 128, SpotRows = 3, ListsAt = SpotsAt + MostSpots * SpotRows, MostLists = 1024, Rows = ListsAt + MostLists;
+    /// <summary>Rows at the start of Notes: eight for each kind of ground, then six about everything.</summary>
+    public const int LookRows = 8, Common = 8 * LookRows, TilesAt = Common + 6, SpotsAt = TilesAt + MeadowField.Slots * 3, MostSpots = 128, SpotRows = 3, ListsAt = SpotsAt + MostSpots * SpotRows, MostLists = 1024, Rows = ListsAt + MostLists;
     /// <summary>The map of who walks where: so many places to a side, and how large one is.</summary>
     public const int PressSide = 160; public const float PressCell = .4f;
     /// <summary>The picture in which every plant has a spot of its own, where it remembers how bright the ground below it is.</summary>
-    public const int LightW = 2048, LightH = MeadowField.Plants / LightW;
-    static string Numbers => FormattableString.Invariant($"#define COMMON {Common}\n#define TILES {TilesAt}\n#define SPOTS {SpotsAt}\n#define FIRSTFINE {MeadowField.FirstFine}\n#define BASE {MeadowGarden.Base}\n#define FINE {MeadowGarden.Fine}\n#define BASESLOTS {MeadowField.BaseSlots}\n#define PSIDE {PressSide}\n#define PCELL {PressCell}\n#define DENSE {MeadowField.Dense}\n#define THINS {MeadowField.Thins}\n#define LIGHTW {LightW}\n#define LIGHTH {LightH}\n");
+    public const int LightW = 1024, LightH = MeadowField.Plants / LightW; /// <summary>The same for all together, at so many distances.</summary>
+    public const int Means = 12;
+    static string Numbers => FormattableString.Invariant($"#define COMMON {Common}\n#define TILES {TilesAt}\n#define SPOTS {SpotsAt}\n#define FIRSTFINE {MeadowField.First(1)}\n#define FIRSTTHICK {MeadowField.First(2)}\n#define FIRSTWIDE {MeadowField.First(3)}\n#define BASE {MeadowGarden.Base}\n#define FINE {MeadowGarden.Fine}\n#define THICK {MeadowGarden.Thick}\n#define WIDE {MeadowGarden.Wide}\n#define FINESLOT {MeadowField.FirstSlot(1)}\n#define THICKSLOT {MeadowField.FirstSlot(2)}\n#define WIDESLOT {MeadowField.FirstSlot(3)}\n#define PTOP {MeadowTread.Top}\n#define PSIDE {PressSide}\n#define PCELL {PressCell}\n#define MEANS {Means}\n#define SPECKS {MeadowField.Specks}\n#define DENSE {MeadowField.Dense}\n#define FINEST {MeadowField.Finest}\n#define LIGHTW {LightW}\n#define LIGHTH {LightH}\n");
     const string Ask = """
     #define OUT(t) out t
     #define EARLY [earlydepthstencil]
     #define TARGET : SV_Target
     struct MeadowStand { uint X, Y, Z, W; };
     StructuredBuffer<float4> NotesB : register(t1); StructuredBuffer<MeadowStand> StandsB : register(t2); StructuredBuffer<uint> PressB : register(t3); Texture2D<float4> LightB : register(t4); Texture2D<float4> MeanB : register(t5); Texture2D<float4> PictureB : register(t5);
-    float4 Note(uint i) { return NotesB[i]; } MeadowStand Stand(uint i) { return StandsB[i]; } uint Press(uint i) { return PressB[i]; } float4 Light(uint x, uint y) { return LightB.Load(int3(x, y, 0)); } float4 Mean() { return MeanB.Load(int3(0, 0, 0)); } float4 Picture(int2 p) { return PictureB.Load(int3(p, 0)); }
+    float4 Note(uint i) { return NotesB[i]; } MeadowStand Stand(uint i) { return StandsB[i]; } uint Press(uint i) { return PressB[i]; } float4 Light(uint x, uint y) { return LightB.Load(int3(x, y, 0)); } float4 Mean(uint i) { return MeanB.Load(int3(i, 0, 0)); } float4 Picture(int2 p) { return PictureB.Load(int3(p, 0)); }
     float4 Screen(float3 p) { return mul(float4(p, 1), VP); }
     struct In { float3 P : P; float4 N : N; float4 C : C; float4 U : U; float4 W : W; float4 D : D; float4 R : R; uint A : A; };
-    struct Mid { float4 Pos : SV_Position; centroid float4 P : P; centroid float3 N : N; centroid float3 C : C; centroid float4 U : U; nointerpolation float3 R : R; };
+    struct Mid { float4 Pos : SV_Position; centroid float4 P : P; centroid float3 N : N; centroid float3 C : C; centroid float4 U : U; nointerpolation float4 R : R; };
     """;
     public static string Plant => Numbers + Ask + Body + Look; public static string Learn => Numbers + Ask + Body + Learning + See + Dots;
     public static string Shared => Numbers; public const string Body = """
@@ -36,29 +37,39 @@ static class MeadowShaders
         float t = FogD.z, a = w.x * .82 + w.y * .57, b = w.y * .82 - w.x * .57; float big = .5 + .5 * sin(a * .40 - t * Beat(2.0) + 1.6 * sin(b * .19 + t * Beat(.17)) + .8 * sin(a * .09 - t * Beat(.37))), small = .5 + .5 * sin(a * 1.25 - t * Beat(4.9) + 1.4 * sin(b * .62 - t * Beat(.5)));
         float swell = .62 + .38 * sin(t * Beat(.21) + a * .012 + sin(t * Beat(.083) + b * .02)); return saturate((big * big * (.70 + .40 * small) + .14 * small) * swell);
     }
-    // MeadowField.Keep and MeadowField.Level say the same.
-    float Keep(float px) { return min(1.3, pow(px / DENSE, THINS)); }
-    float Level(float px) { return clamp(log2(470 / px) * .74, 0, 3.99); }
+    // MeadowField.Keep, WideKeep and Level say the same.
+    float Keep(float px) { return min(2.7, pow(px / DENSE, Note(uint(COMMON) + 4u).x)); }
+    float WideKeep(float px) { float a = px / Note(uint(COMMON) + 4u).y; return min(1.35, a * a); }
+    float Level(float px) { return clamp(log2(FINEST / px) * .74, 0, 3.99); }
 
     struct Plant { float3 At; float2 World; float High, Yaw, Dry, Rank, Room, Seed; float2 Tilt; float3 Tint; float Up, Most; uint SpotAt, SpotN, Id; };
     float Byte(uint v, uint at) { return float((v >> at) & 255u) / 255.0; }
     float Sbyte(uint v, uint at) { int q = int((v >> at) & 255u); return float(q > 127 ? q - 256 : q) / 127.0; }
     Plant Read(uint id)
     {
-        Plant o; MeadowStand s = Stand(id); uint slot = id < uint(FIRSTFINE) ? id / uint(BASE) : uint(BASESLOTS) + (id - uint(FIRSTFINE)) / uint(FINE); float4 a = Note(uint(TILES) + slot * 3u), b = Note(uint(TILES) + slot * 3u + 1u), c = Note(uint(TILES) + slot * 3u + 2u);
-        float x = float(s.X & 65535u) / 2048.0, z = float(s.X >> 16) / 2048.0; o.At = float3(a.x + x, a.y + float(s.Y & 65535u) / 65535.0 * a.w, a.z + z); o.World = float2(b.x + x, b.y + z); o.High = Byte(s.Y, 16u); o.Yaw = Byte(s.Y, 24u) * 6.28318; o.Tint = float3(Byte(s.Z, 0u), Byte(s.Z, 8u), Byte(s.Z, 16u)); o.Dry = Byte(s.Z, 24u) * 2 - 1;
-        o.Tilt = float2(Sbyte(s.W, 0u), Sbyte(s.W, 8u)) * 2; o.Rank = float((s.W >> 16) & 4095u) / 4095.0; o.Room = float(s.W >> 28) / 15.0; o.Up = b.z; o.Most = b.w; o.SpotAt = uint(c.x); o.SpotN = uint(c.y); o.Id = id; o.Seed = Rnd(x * 1.7 + z * 3.1 + .11); return o;
+        Plant o; MeadowStand s = Stand(id); uint slot = id < uint(FIRSTFINE) ? id / uint(BASE) : id < uint(FIRSTTHICK) ? uint(FINESLOT) + (id - uint(FIRSTFINE)) / uint(FINE) : id < uint(FIRSTWIDE) ? uint(THICKSLOT) + (id - uint(FIRSTTHICK)) / uint(THICK) : uint(WIDESLOT) + (id - uint(FIRSTWIDE)) / uint(WIDE); float4 a = Note(uint(TILES) + slot * 3u), b = Note(uint(TILES) + slot * 3u + 1u), c = Note(uint(TILES) + slot * 3u + 2u);
+        float unit = id < uint(FIRSTWIDE) ? 2048.0 : 512.0, x = float(s.X & 65535u) / unit, z = float(s.X >> 16) / unit; o.At = float3(a.x + x, a.y + float(s.Y & 65535u) / 65535.0 * a.w, a.z + z); o.World = float2(b.x + x, b.y + z); o.High = Byte(s.Y, 16u); o.Yaw = Byte(s.Y, 24u) * 6.28318; o.Tint = float3(Byte(s.Z, 0u), Byte(s.Z, 8u), Byte(s.Z, 16u)); o.Dry = Byte(s.Z, 24u) * 2 - 1;
+        o.Tilt = float2(Sbyte(s.W, 0u), Sbyte(s.W, 8u)) * 2; o.Rank = float((s.W >> 16) & 4095u) / 4095.0 + (id >= uint(FIRSTTHICK) && id < uint(FIRSTWIDE) ? 1.0 : 0.0); o.Room = float(s.W >> 28) / 15.0; o.Up = b.z; o.Most = b.w; o.SpotAt = uint(c.x); o.SpotN = uint(c.y); o.Id = id; o.Seed = Rnd(x * 1.7 + z * 3.1 + .11); return o;
     }
 
     // Light on something that faces n, as a share of what open level ground gets. The same for the ground (Learn) and for what grows there.
     float3 Lit(float3 n) { return Amb.rgb * (.68 + .24 * n.y) + SunC.rgb * .62 * saturate(dot(n, Sun.xyz) * .55 + .45); }
-    // 1: something stands here to grow from. 0: the scene shows lower land behind the root, and just below it as well, so the plant would hang in the air.
-    float Footing(float3 root)
+    // Which of the means speaks for a distance: they lie closer together near the eye.
+    float Ring(float far) { return clamp(log2(max(far, 1)) * 1.1 - 1.5, 0, float(MEANS) - 1); }
+    // How high a root hangs over the land the scene shows there. 0 where it stands, where something is in front of it, or where nobody can tell. Very high where there is no land behind it at all.
+    float Above(float3 root, float slack)
     {
-        float4 r = Screen(root); if (Lin.z == 0 || r.w < .2) return 1; float2 s = r.xy / r.w; if (max(abs(s.x), abs(s.y)) >= .995) return 1; float2 t = (s * float2(.5, -.5) + .5) * Scene.xy; float up = -1e6;
-        for (int i = 0; i < 2; i++) { int2 q = int2(int(t.x), int(t.y) + i * 2); float at = Inv(q); if (at > .985 / r.w) return 1; float2 e = (float2(float(q.x), float(q.y)) + .5) / Scene.xy * float2(2, -2) + float2(-1, 1); up = max(up, ((Ray0.xyz + RayX.xyz * e.x + RayY.xyz * e.y) / at + RayO.xyz).y); }
-        float slack = length(root) * .006; return 1 - smoothstep(.35 + slack, .65 + slack * 2, root.y - up);
+        float4 r = Screen(root), l = Screen(root - float3(0, slack, 0)); if (Lin.z == 0 || r.w < .2) return 0; float2 s = r.xy / r.w; float2 t = (s * float2(.5, -.5) + .5) * Scene.xy; if (max(abs(s.x), abs(s.y)) >= .995) return s.y >= .995 && abs(s.x) < .995 && Inv(int2(int(t.x), 0)) * (r.w * 1.5 + 30) < 1 ? 1000.0 : 0.0; float up = -1e6, near = .985 / r.w; bool below = l.w > .2 && Inv(int2(int(t.x), int((.5 - l.y / l.w * .5) * Scene.y))) > near; /* there is land, but lower */
+        for (int i = 0; i < 2; i++) { int2 q = int2(int(t.x), int(t.y) + i * 2); float at = Inv(q); if (at > near) return 0; if (at * (r.w * 1.5 + 30) < 1) continue; float2 e = (float2(float(q.x), float(q.y)) + .5) / Scene.xy * float2(2, -2) + float2(-1, 1); up = max(up, ((Ray0.xyz + RayX.xyz * e.x + RayY.xyz * e.y) / at + RayO.xyz).y); }
+        return below ? min(max(0, root.y - up), slack * .7) : max(0, root.y - up);
     }
+    // Its root is behind something and its tip before the open sky: nobody knows whether there is any land, so better nothing than a bush in the air.
+    bool Loose(float3 root, float high)
+    {
+        float4 a = Screen(root), b = Screen(root + float3(0, high, 0)); if (Lin.z == 0 || a.w < 1 || b.w < 1) return false; float2 p = (a.xy / a.w * float2(.5, -.5) + .5) * Scene.xy, q = (b.xy / b.w * float2(.5, -.5) + .5) * Scene.xy; return Inv(int2(int(p.x), int(p.y))) * a.w > 1.05 && Inv(int2(int(q.x), int(q.y))) * (b.w * 1.5 + 30) < 1;
+    }
+    // 1: something stands here to grow from. 0: the scene shows lower land behind the root, and just below it as well, so the plant would hang in the air.
+    float Footing(float3 root) { float slack = length(root) * .004; return 1 - smoothstep(.35 + slack, .65 + slack * 2, Above(root, .35 + slack)); }
     // 1 when this whole plant stands behind something, so that no corner of it has to be worked out further.
     bool Hidden(float3 root, float high, float wide)
     {
@@ -72,7 +83,7 @@ static class MeadowShaders
         {
             uint k = uint(SPOTS) + uint(Note(p.SpotAt + i).x) * 3u; float4 a = Note(k), b = Note(k + 1u), c = Note(k + 2u); float2 d = p.At.xz - a.xy; float r = length(d), level = saturate(2.5 - abs(p.At.y - c.w) * .4);
             if (b.z > 0) { float edge = a.z + .7; if (c.z < .5) { float turn = atan2(d.y, d.x); edge = a.z * (.85 + .09 * sin(turn * 3 + b.x) + .06 * sin(turn * 5 + b.y)); } thin = min(thin, 1 - b.z * level * (1 - smoothstep(-.45, a.w * .7, r - edge + (Rnd(p.Seed * 3.3) - .5) * .5))); }
-            if (b.w < 1) { float k2 = (1 - smoothstep(a.z + .5, a.z + 5, r)) * level, h = lerp(1, b.w, k2); if (h < low) { low = h; float2 o = p.At.xz - c.xy; away = o / max(length(o), .8) * (1 - h); } }
+            if (b.w < 1) { float k2 = (1 - smoothstep(a.z + (c.z < .5 ? .5 : 0.0), a.z + (c.z < .5 ? 5.0 : 4.0), r)) * level, h = lerp(1, b.w, k2); if (h < low) { low = h; float2 o = p.At.xz - c.xy; away = o / max(length(o), .8) * (1 - h); } }
         }
     }
     float4 Pressed(uint v) { return float4(Sbyte(v, 0u), Sbyte(v, 8u), Byte(v, 16u), Byte(v, 24u)); }
@@ -96,36 +107,54 @@ static class MeadowShaders
 
     /// <summary>The plants themselves.</summary>
     public const string Look = """
+    // What is usual at that distance, out of all the ground that can be seen: with the zone's own fog in it.
+    float3 Usual(float far)
+    {
+        float b = Ring(far); float4 sum = float4(1, 1, 1, 1) * .00001; for (uint i = 0u; i < uint(MEANS); i++) { float4 m = Mean(i); if (m.a < .0005) continue; float w = pow(2.0, -2.5 * abs(b - float(i))); sum = sum + float4(m.rgb / m.a * w, w); } return sum.rgb / sum.a;
+    }
+    // What the ground there looks like in the scene's own picture: how much brighter than we would have made it, and how bright all in all. Nothing that grows on it is darker.
+    float4 Learned(Plant p, uint id, float far)
+    {
+        float4 seen = Light(id % uint(LIGHTW), id / uint(LIGHTW)); float3 usual = seen.a < .97 ? Usual(far) : float3(1, 1, 1), by = seen.rgb + usual * (1 - seen.a), would = Fogged((p.Tint + .01) * Lit(normalize(float3(-p.Tilt.x, 1, -p.Tilt.y))), far) * by; return float4(by, dot(would, float3(.30, .59, .11)) * step(.001, p.Tint.g));
+    }
+    // Far off a clump stands for all the meadow on sixteen square yalms and more. It is never lower than a pixel and a half, and the further away, the more it has the colour of its ground and nothing else.
+    Mid Clump(In i, Plant p, float far, float px)
+    {
+        Mid o = (Mid)0; float4 reach = Note(uint(COMMON) + 4u), all = Note(uint(COMMON) + 5u); float keep = WideKeep(px), g = saturate((keep * 1.10 - p.Rank) / (keep * .36)) * p.Up * smoothstep(all.x, all.y, far) * (1 - smoothstep(reach.w * .80, reach.w, far)); if (g <= 0) return o; float thin, low; float2 away; Around_(p, thin, low, away); g *= thin; if (g <= 0) return o;
+        uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float few = rsqrt(clamp(keep, .03, 1)), one = far / FogD.w, known = Light(i.A % uint(LIGHTW), i.A / uint(LIGHTW)).a, high = max(p.High * more.x * .92, 2.1 * one) * g * lerp(.5, 1, known), /* lower where the scene does not show its ground, as on a ridge against the sky */ wide = 5.6 * min(few, 3.4) * lerp(.75, 1, p.Room), slack = .8 + far * .002, off = Above(p.At, slack); g *= 1 - smoothstep(slack * 1.5, slack * 3, off); if (g <= 0) return o; if (Hidden(p.At, high, wide * .6) || Loose(p.At, high)) return o;
+        float s, c; sincos(p.Yaw, s, c); float2 a = (i.R.xy + i.W.xz) * wide + i.P.xz * high; a = float2(a.x * c - a.y * s, a.x * s + a.y * c); float gust = Gust(p.World), y = i.P.y * high * g; if (i.U.y <= 0) y = y - .3 - far * .0012; a = a + float2(.82, .57) * (gust * .35 * max(i.P.y, 0) * high); float3 v = p.At + float3(a.x, y - min(off, slack) + dot(a, p.Tilt), a.y);
+        o.Pos = Screen(v); o.P = float4(v, o.Pos.w); o.Pos.z = .05; float away1 = smoothstep(all.y, reach.w * .8, far), along = i.U.y; o.N = normalize(float3(-p.Tilt.x, 1, -p.Tilt.y)); float3 tint = p.Tint.g > .001 ? p.Tint : own.rgb, b = Colour(tint, own, foot, mid, tip, along, 0, 0) * (1 + Note(uint(COMMON) + 2u).w * p.Dry); b = lerp(b, tint * lerp(.97, lerp(1.30, 1.06, away1), along), lerp(.74, .97, away1)); o.C = min(b, float3(more.w, more.w, more.w));
+        o.U = float4(along * (1 - away1), 1, gust * (1 - away1) * .6, 0); o.R = Learned(p, i.A, far); return o;
+    }
     Mid VS(In i)
     {
-        Mid o = (Mid)0; Plant p = Read(i.A); float far = length(p.At), px = FogD.w * Note(uint(COMMON)).z / max(far, .1), shape = i.R.w, tuft = shape < 8 ? 1.0 : 0.0;
+        Mid o = (Mid)0; Plant p = Read(i.A); float far = length(p.At), px = FogD.w * Note(uint(COMMON)).z / max(far, .1), shape = i.R.w, tuft = shape < 8 ? 1.0 : 0.0, stalk = shape >= 24 ? 1.0 : 0.0; if (shape >= 32) return Clump(i, p, far, px);
         // Is this the level of detail this plant has right now? If not, another call draws it. By the time it changes over, both look alike.
         float lv = clamp(Level(px) + (p.Seed - .5) * .16, 0, 3.99), turn; if (tuft < .5) { lv = lv / 1.5; if ((lv < 1 ? 0.0 : 1.0) != i.W.w) return o; turn = i.W.w > .5 ? 0.0 : smoothstep(.55, 1, lv); } else { if (floor(lv) != i.W.w) return o; turn = lv >= 3 ? 0.0 : smoothstep(.35, 1, frac(lv)); }
         // Whoever is next to be thinned out is already smaller than the rest, so nobody vanishes. Nothing grows into the camera, and the last stretch sinks into the land.
-        float4 all = Note(uint(COMMON) + 1u); float keep = min(Keep(px), p.Most), g = saturate((keep * 1.10 - p.Rank) / (keep * .36)) * p.Up * smoothstep(.5, 1.5, far) * (1 - smoothstep(all.z * .70, all.z, far)); if (tuft < .5) g *= smoothstep(19, 34, px); if (g <= 0) return o;
-        float thin, low; float2 away; Around_(p, thin, low, away); g *= saturate(thin * 1.4 - p.Rank * .4); if (g <= 0) return o;
-        uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float high = (tuft > .5 ? p.High * more.x * lerp(.60, 1, smoothstep(6, 42, px)) : p.High * 2) * g; high *= lerp(1, .55, smoothstep(24, 48, length(p.At))); /* further off it stands lower, so that small kith are seen in it */ float4 trod = Trodden(p.At.xz); if (trod.w > .01) high = min(high, max(.05, 1 - trod.w) * (tuft > .5 ? .86 : 2.4)); // round a small kith it is low. A herb is made in its real size
-        float few = rsqrt(max(min(keep, 1), .02)); if (Hidden(p.At, high * .8, .12 + .05 * few)) return o; g = Footing(p.At); if (g < .999) { high *= g; if (high < .01) return o; }
+        float4 all = Note(uint(COMMON) + 1u); float keep = min(Keep(px), p.Most), g = saturate((keep * 1.10 - p.Rank) / (keep * .36)) * p.Up * smoothstep(.6, 1.9, far) * (1 - smoothstep(all.z * .74, all.z, far)); if (tuft < .5) g *= smoothstep(SPECKS, SPECKS * 1.8, px); if (g <= 0) return o;
+        float thin, low; float2 away; Around_(p, thin, low, away); g *= saturate(thin * 1.4 - frac(p.Rank) * .4); if (g <= 0) return o;
+        uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float high = (tuft > .5 ? p.High * more.x * lerp(.86, 1, smoothstep(6, 60, px)) : stalk > .5 ? p.High * more.x * 1.4 : p.High * 2) * g; float4 trod = Trodden(p.At.xz); if (trod.w > .01) high = min(high, max(.05, (1 - trod.w) * PTOP) * (tuft > .5 ? .86 : stalk > .5 ? .9 : 1.4)); // round a small kith it is low. A herb is made in its real size
+        float few = rsqrt(clamp(keep * .5, .008, 1)); if (Hidden(p.At, high * .8, .14 + .05 * few)) return o; g = Footing(p.At); if (g < .999) { high *= g; if (high < .01) return o; }
         float mat = floor(i.U.z), var = i.U.z - mat, along = lerp(i.U.y, i.R.z, turn), s, c; sincos(p.Yaw, s, c); float leaf = Rnd(p.Seed * 17 + var * 31), t = FogD.z;
         // The fewer there are, the wider apart their blades stand and the broader they are. Nothing is thinner than a pixel: it gives up its contrast instead.
-        float3 q = (i.P + i.D.xyz * turn) * high; float2 root = i.R.xy * (tuft > .5 ? lerp(1, min(few, 4), p.Room) * lerp(.8, 1, g) : 1.0); float w0 = length(i.W.xyz), w1 = w0 * lerp(1, i.D.w, turn) * (mat == 2 ? .01 * min(1.8, few) : more.y * (tuft > .5 ? pow(few, 1.25) * (1.9 - .9 * low) : min(2.0, few))) * lerp(.55, 1, saturate(g * 1.5)), thin1 = 1, least = .56 * far / FogD.w * lerp(1, saturate(i.D.w * 4), turn);
+        float3 q = (i.P + i.D.xyz * turn) * high; float2 root = i.R.xy * (tuft > .5 ? lerp(1, min(few, 5), p.Room) * lerp(.8, 1, g) : 1.0); float top = saturate(-p.At.y / max(far, .1)); top = top * top * smoothstep(4, 16, far) * (1.9 + 2.2 * saturate(.85 / max(high, .1) - 1)); /* seen from above it spreads, low plants the most, so that no soil shows */ float w0 = length(i.W.xyz), w1 = w0 * (1 + top * tuft) * lerp(1, i.D.w, turn) * (mat == 2 ? .01 * min(1.8, few) : more.y * (tuft > .5 ? pow(few, 1.15) * (1.9 - .9 * low) : min(2.2, few))) * lerp(.55, 1, saturate(g * 1.5)), thin1 = 1, least = .56 * far / FogD.w * lerp(1, saturate(i.D.w * 4), turn);
         if (w0 > 1e-6 && w1 < least) { thin1 = w1 / least; w1 = least; } float3 w = w0 > 1e-6 ? i.W.xyz / w0 * w1 : float3(0, 0, 0);
         float2 r2 = float2(root.x * c - root.y * s, root.x * s + root.y * c); float3 v = float3(q.x * c - q.z * s, q.y, q.x * s + q.z * c), n = float3(i.N.x * c - i.N.z * s, i.N.y, i.N.x * s + i.N.z * c); w = float3(w.x * c - w.z * s, w.y, w.x * s + w.z * c);
         // A blade seen edge on turns a little towards the eye, or it would come and go.
         if (w0 > 1e-6 && mat < 2) { float2 e = p.At.xz / max(length(p.At.xz), .01), across = float2(-e.y, e.x); float on = dot(w.xz, across); float2 m = across * ((on < 0 ? -1.0 : 1.0) * w1 * .70 * saturate(1 - abs(on) / max(w1, 1e-6))); w = w + float3(m.x, 0, m.y); }
         // Wind: whole fronts run over the land, each plant and each blade a little in its own way. Then whoever walks there, and a battle.
-        float gust = Gust(p.World), stiff = more.z * (.75 + .5 * leaf); float a0 = .05 + .50 * gust + .035 * sin(t * Beat(3.1) + p.Seed * 40), b0 = .05 * sin(t * Beat(1.7) + p.Seed * 23); float2 l = float2(.82 * a0 - .57 * b0, .57 * a0 + .82 * b0) * stiff; l = l * (1 - .5 * (1 - low)) + away * .9;  l = l * (1 - .8 * trod.z) + trod.xy * 1.25;
-        if (tuft > .5) l = l + (float2(Rnd(p.Seed * 7 + var * 13), Rnd(p.Seed * 5 + var * 23 + 3)) - .5) * .34; float flit = sin(t * Beat(6 + 5 * leaf) + p.Seed * 50 + var * 30) * along * along * (.004 + .014 * gust) * more.z; v = v + w + float3(-.57 * flit, 0, .82 * flit); v = Bent(v, l); v.y *= (1 - .72 * trod.z) * (low * (1.25 - .25 * low)); if (mat == 1) v.y *= .96;
+        float gust = Gust(p.World), stiff = more.z * (.75 + .5 * leaf); float a0 = .04 + .52 * gust + .035 * sin(t * Beat(3.1) + p.Seed * 40), b0 = .05 * sin(t * Beat(1.7) + p.Seed * 23); float2 l = float2(.82 * a0 - .57 * b0, .57 * a0 + .82 * b0) * stiff; l = l * (1 - .5 * (1 - low)) + away * .9;  l = l * (1 - .8 * trod.z) + trod.xy * 1.25;
+        if (tuft > .5) l = l + (float2(Rnd(p.Seed * 7 + var * 13), Rnd(p.Seed * 5 + var * 23 + 3)) - .5) * .34; float flit = sin(t * Beat(6 + 5 * leaf) + p.Seed * 50 + var * 30) * along * along * (.004 + .018 * gust) * more.z; v = v + w + float3(-.57 * flit, 0, .82 * flit); v = Bent(v, l); v.y *= (1 - .78 * trod.z) * (low * (1.25 - .25 * low)); if (mat == 1) v.y *= .96;
         v = v + float3(r2.x, dot(r2 + v.xz * .85, p.Tilt), r2.y); if (i.U.y <= .0001) v.y -= .03 + .05 * saturate(length(p.Tilt)); v = v + p.At; o.Pos = Screen(v); o.P = float4(v, o.Pos.w); o.Pos.z = .05; // our own depth, as kith have it
         // Most of the direction is the ground's and the bow of the wind: light belongs to the field and not to the blade.
-        float3 land = normalize(float3(-p.Tilt.x, 1, -p.Tilt.y)); float4 light = Note(uint(COMMON) + 3u); float calm = thin1 * smoothstep(5, 70, px); o.N = lerp(normalize(land + float3(l.x, 0, l.y) * .35), n, light.z * (tuft > .5 ? calm : .8));
+        float3 land = normalize(float3(-p.Tilt.x, 1, -p.Tilt.y)); float4 light = Note(uint(COMMON) + 3u); float calm = thin1 * smoothstep(4, 50, px); o.N = lerp(normalize(land + float3(l.x, 0, l.y) * .45), n, light.z * (tuft > .5 ? calm : .8));
         float3 b; if (mat == 2) { b = i.C.rgb; if (i.U.w > 6.5) b = min(Ground_(p.Tint) * (i.C.r * 3.05), float3(.72, .72, .72)); b = lerp(Colour(p.Tint, own, foot, mid, tip, .7, 0, 0), b, saturate(px / 45)); }
-        else { b = Colour(p.Tint, own, foot, mid, tip, along, mat, saturate(p.Dry * 2.2 - .5 + Note(k + 5u).x * 3.6)); float tone = 1 + (Note(uint(COMMON) + 2u).w * p.Dry + tip.a * (leaf * 2 - 1) * calm); float hue = p.Dry * mid.a; b = b * float3(1 + hue * .5, 1, 1 - hue * .8) * tone * (mat >= 3 ? i.C.r * 2 : 1); }
-        float cap = more.w, melt = tuft * (1 - smoothstep(6, 40, px)); b = min(b, float3(cap, cap, cap)); if (mat != 2) b = lerp(b, p.Tint * lerp(.96, 1.33, along), .74 * melt * step(.001, p.Tint.g)); float foot1 = saturate((Note(uint(COMMON) + 1u).w - along) / Note(uint(COMMON) + 1u).w); if (mat != 2) b = lerp(b, p.Tint, foot1 * step(.001, p.Tint.g));
+        else { b = Colour(p.Tint, own, foot, mid, tip, along, mat == 5 ? 1.0 : mat, mat == 5 ? .72 : saturate(p.Dry * 2.2 - .5 + Note(k + 5u).x * 3.6)); float tone = 1 + (Note(uint(COMMON) + 2u).w * p.Dry + tip.a * (leaf * 2 - 1) * calm); float hue = p.Dry * mid.a; b = b * float3(1 + hue * .5, 1, 1 - hue * .8) * tone * (mat >= 3 ? i.C.r * 2 : 1); }
+        float cap = more.w, melt = tuft * (1 - smoothstep(5, 30, px)); b = min(b, float3(cap, cap, cap)); if (mat != 2) b = lerp(b, p.Tint * lerp(.96, 1.33, along), .74 * melt * step(.001, p.Tint.g)); float foot1 = saturate((Note(uint(COMMON) + 1u).w - along) / Note(uint(COMMON) + 1u).w); if (mat != 2) b = lerp(b, p.Tint, foot1 * step(.001, p.Tint.g));
         // Little light comes down among the stems. Where the blade leaves the soil it is as bright as that, or there would be a dark line round every plant.
-        float deep = lerp(light.w, lerp(light.w, Note(uint(COMMON) + 3u).x, .8), p.Room) * lerp(1, .84, trod.z), up = smoothstep(.0, .62, along); deep = lerp(lerp(deep, 1, .45 * (1 - low)), 1, .70 * melt); o.C = b; /* high patches catch the light, low ones lie between them */ float stand = tuft > .5 ? lerp(1, lerp(.84, 1.14, smoothstep(.45, 1, p.High)), up * (1 - melt)) : 1.06; o.U = float4(along, lerp(lerp(deep, 1, foot1 * .55), 1, up) * stand, gust * calm, i.U.x * calm);
-        float4 seen = Light(i.A % uint(LIGHTW), i.A / uint(LIGHTW)), mean = Mean(); float3 usual = mean.a > .001 ? mean.rgb / mean.a : float3(1, 1, 1); o.R = seen.rgb * 2 + usual * (1 - seen.a); // what it has learned so far, and what is usual for the rest
-        return o;
+        float deep = lerp(light.w, lerp(light.w, Note(uint(COMMON) + 3u).x, .9), p.Room) * lerp(1, .84, trod.z), up = smoothstep(.0, .66, along); deep = lerp(lerp(deep, 1, .45 * (1 - low)), 1, .70 * melt); o.C = b; /* high patches catch the light, low ones lie between them */ float stand = tuft > .5 ? lerp(1, lerp(.76, 1.14, smoothstep(.40, 1, p.High)), up * (1 - melt)) : 1.06; o.U = float4(along, lerp(lerp(deep, 1, foot1 * .55 * (1 - p.Room * .8)), 1, up) * stand, gust * thin1 * smoothstep(2, 12, px), i.U.x * calm);
+        o.R = Learned(p, i.A, far); return o;
     }
     // Asks only the four texels around: there are many more leaves than kith.
     float Clear(float2 px, float w) { if (Lin.z == 0) return 1; float near = 1 / max(w - .02 - .0015 * w, .01); float4 k; float2 f; float4 s = Around(px, k, f); float a = dot(k, float4(s.x < near ? 1.0 : 0.0, s.y < near ? 1.0 : 0.0, s.z < near ? 1.0 : 0.0, s.w < near ? 1.0 : 0.0)); return a > .999 ? 1.0 : a < .001 ? 0.0 : a; }
@@ -135,7 +164,9 @@ static class MeadowShaders
         float4 light = Note(uint(COMMON) + 3u), straw = Note(uint(COMMON) + 2u); float3 d = normalize(i.P.xyz), N = normalize(i.N); float along = i.U.x; float3 b = i.C * (1 + .10 * i.U.w * i.U.w - .03);
         // Against the sun light comes through the leaves, most of all towards their tips. A gust bows the grass and shows the sky in it.
         float against = pow(saturate(dot(d, Sun.xyz) * .5 + .5), 2.5) * (.1 + .9 * along); float3 c = b * Lit(N) * i.U.y; c = c * (1 + light.y * Note(7u).rgb * against) * (1 + Note(15u).x * i.U.z * (.3 + .7 * along));
-        float most = max(c.r, max(c.g, c.b)), least = Note(15u).y * Amb.w * Amb.w; c = c * max(1, least / max(most, .004)); float3 r = i.R; c = Fogged(c, i.P.w) * r; c = saturate(c); return float4(c * seen, seen);
+        float most = max(c.r, max(c.g, c.b)), least = Note(15u).y * Amb.w * Amb.w; c = c * max(1, least / max(most, .004)); c = Fogged(c, i.P.w) * i.R.rgb;
+        // In the dark a meadow is as dark as its ground: its foot is not black, and its tips only a little brighter than that. By day the depths may be deep.
+        float floor1 = max(i.R.a, .022) * lerp(lerp(.90, .56, smoothstep(.05, .24, i.R.a)), lerp(1.12, 1.30, smoothstep(.05, .24, i.R.a)), along); c = c * lerp(.84, 1, smoothstep(.06, .22, i.R.a)); float grey = dot(c, float3(.30, .59, .11)); c = saturate(c * max(1, floor1 / max(grey, .002))); return float4(c * seen, seen);
     }
     """;
 
@@ -154,9 +185,9 @@ static class MeadowShaders
         for (int i = 0; i < 5; i++)
         {
             float a = float(i) * 1.5708 + p.Yaw; float2 o = i == 4 ? float2(0, 0) : float2(cos(a), sin(a)) * reach; float3 at = p.At + float3(o.x, dot(o, p.Tilt), o.y); float4 r = Screen(at); if (r.w < .3) continue; float2 s = r.xy / r.w; if (max(abs(s.x), abs(s.y)) >= .998) continue; float2 uv = s * float2(.5, -.5) + .5; int2 q = int2(int(uv.x * Scene.x), int(uv.y * Scene.y)); float w = 1 / Inv(q);
-            float slack = .22 + .006 * far + 1.6 * far * far / (FogD.w * Scene.y * Size.w * max(.4, -p.At.y)), k = saturate(2 - 2 * abs(w - r.w) / slack); if (k <= 0) continue; sum = sum + Plain(Picture(int2(int(uv.x * Size.x), int(uv.y * Size.y))).rgb) * k; sure = sure + k;
+            float slack = .22 + .006 * far + min(1.6 * far * far / (FogD.w * Scene.y * Size.w * max(.4, -p.At.y)), .05 * far), k = saturate(2 - 2 * abs(w - r.w) / slack); if (k <= 0) continue; sum = sum + Plain(Picture(int2(int(uv.x * Size.x), int(uv.y * Size.y))).rgb) * k; sure = sure + k;
         }
-        if (sure < .2) return float4(0, 0, 0, 0); float3 tint = p.Tint.g > .001 ? p.Tint : Ground_(Note(8u).rgb); float3 would = Fogged((tint + .01) * Lit(normalize(float3(-p.Tilt.x, 1, -p.Tilt.y))), far); return float4(clamp(sum / sure / (would + .004), .25, 1.95) * .5, saturate(sure * .6));
+        if (sure < .2) return float4(0, 0, 0, 0); float3 tint = p.Tint.g > .001 ? p.Tint : Ground_(Note(8u).rgb); float3 would = Fogged((tint + .01) * Lit(normalize(float3(-p.Tilt.x, 1, -p.Tilt.y))), far); return float4(clamp(sum / sure / (would + .004), .15, 8), saturate(sure * .6));
     }
     """;
     const string Dots = """
@@ -166,7 +197,7 @@ static class MeadowShaders
     {
         Dot o = (Dot)0; Plant p = Read(a); float4 s = Seen_(p); if (s.a <= 0) { o.Pos = float4(2, 2, 2, 1); return o; }
     #ifdef MEAN
-        o.Pos = float4(0, 0, .5, 1); o.C = float4(s.rgb * 2 * s.a, s.a) * .01;
+        o.Pos = float4((floor(Ring(length(p.At)) + .5) + .5) / float(MEANS) * 2 - 1, 0, .5, 1); o.C = float4(s.rgb * s.a, s.a) * .01;
     #else
         o.Pos = float4((float(a % uint(LIGHTW)) + .5) / float(LIGHTW) * 2 - 1, 1 - (float(a / uint(LIGHTW)) + .5) / float(LIGHTH) * 2, .5, 1); o.C = float4(s.rgb, s.a * Note(7u).w);
     #endif
@@ -176,10 +207,10 @@ static class MeadowShaders
     """;
 
     /// <summary>The numbers of MeadowStyle, as the shader reads them.</summary>
-    public static void Looks(Span<Vector4> to, Vector4 press, float fine, float far, float learn)
+    public static void Looks(Span<Vector4> to, Vector4 press, in MeadowReach how, float learn)
     {
         for (int k = 0; k < 8; k++) { ref var l = ref MeadowStyle.Of[k]; var r = to.Slice(k * LookRows, LookRows); r[0] = new(l.Own, l.Mix); r[1] = new(l.Foot, l.Sat); r[2] = new(l.Mid, MeadowStyle.Hue); r[3] = new(l.Tip, MeadowStyle.BladeTone); r[4] = new(l.High, l.Width, l.Stiff, l.Cap); r[5] = new(l.Dead, 0, 0, 0); r[6] = r[7] = default; }
-        to[7] = new(MeadowStyle.ThroughColour, learn); to[15] = new(MeadowStyle.Sheen, MeadowStyle.Blackest, 0, 0); to[Common] = new(press.X, press.Y, fine, press.W); to[Common + 1] = new(MeadowStyle.Darkest, MeadowStyle.Palest, far, MeadowStyle.Root); to[Common + 2] = new(MeadowStyle.Straw, MeadowStyle.ClumpTone); to[Common + 3] = new(MeadowStyle.Deep, MeadowStyle.Through, MeadowStyle.Single, MeadowStyle.Open);
+        to[7] = new(MeadowStyle.ThroughColour, learn); to[15] = new(MeadowStyle.Sheen, MeadowStyle.Blackest, 0, 0); to[Common] = new(press.X, press.Y, how.Fine, press.W); to[Common + 4] = new(how.Thins, how.Spread, how.Far, how.Horizon); to[Common + 5] = new(how.Far * .62f, how.Far * .92f, 0, 0); to[Common + 1] = new(MeadowStyle.Darkest, MeadowStyle.Palest, how.Far, MeadowStyle.Root); to[Common + 2] = new(MeadowStyle.Straw, MeadowStyle.ClumpTone); to[Common + 3] = new(MeadowStyle.Deep, MeadowStyle.Through, MeadowStyle.Single, MeadowStyle.Open);
     }
     /// <summary>A spot, as the shader reads it.</summary>
     public static void Spot(Span<Vector4> to, in MeadowSpot s) { to[0] = new(s.At.X, s.At.Z, s.R, s.Round ? .5f : MeadowStyle.FromThicket); to[1] = new(s.EdgeA, s.EdgeB, s.Thin, s.Height); to[2] = new(s.From.X, s.From.Z, s.Round ? 1 : 0, s.At.Y); }

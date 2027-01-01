@@ -4,18 +4,18 @@ namespace Kithlight.Render;
 /// <summary>Who stands and walks where: a small map round the eye, a dot every .4 yalms. Grass is pushed aside by everybody who stands in it, and stands up again slowly once they have gone. Round small kith it is low as well, in a shallow bowl: their feet may hide in it, their faces not. Any number of them cost the card the same.</summary>
 sealed class MeadowTread
 {
-    const int Side = MeadowShaders.PressSide, All = Side * Side; const float Cell = MeadowShaders.PressCell, Lasts = .90f;
+    static readonly float[] Count = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]; const int Side = MeadowShaders.PressSide, All = Side * Side; const float Cell = MeadowShaders.PressCell, Lasts = .90f, Side1 = .27f;
     /// <summary>Four maps: push along x and z, how flat it lies, how much is missing of Top in height.</summary>
     float[] push = new float[All], side = new float[All], flat = new float[All], low = new float[All], spare = new float[All]; readonly float[] wanted = new float[All];
     /// <summary>For the card: push along x and z as signed bytes, how flat, how low.</summary>
-    public readonly uint[] Map = new uint[All]; int ox = int.MinValue, oz; float clock = float.NaN; bool any, bowls; readonly List<Vector4> steps = new(256); readonly List<Vector3> small = new(256);
+    public readonly uint[] Map = new uint[All]; int ox = int.MinValue, oz; float clock = float.NaN; bool any, bowls; readonly List<Vector4> steps = new(256); readonly List<Vector4> small = new(256);
     /// <summary>Grass is never higher than this, so a bowl starts here.</summary>
-    public const float Top = 1.5f;
+    public const float Top = 1.6f;
     /// <summary>Set when the map is different from the last time.</summary>
     public bool Changed { get; private set; }
     public void Step(Vector3 at, float r) { if (float.IsFinite(at.X + at.Y + at.Z + r) && r > 0 && steps.Count < 1024) steps.Add(new(at, MathF.Min(r, 4))); }
-    /// <summary>A kith so and so tall. The smaller it is, the lower the grass round it: a third of its height close by, and higher by .3 with every yalm, which is how steeply one usually looks down.</summary>
-    public void Small(Vector3 at, float tall) { if (float.IsFinite(at.X + at.Z + tall) && tall is > .05f and < 2.4f && small.Count < 1024) small.Add(new(at.X, at.Z, tall)); }
+    /// <summary>A kith so and so tall. The smaller it is, the lower the grass round it: a quarter of its height close by, and higher with every yalm. Towards the eye it rises no steeper than one looks down there, so that the kith shows over the grass in front of it.</summary>
+    public void Small(Vector3 at, float tall) { if (float.IsFinite(at.X + at.Z + tall) && tall is > .05f and < 2.4f && small.Count < 1024) small.Add(new(at, tall)); }
 
     void Move(ref float[] map, int dx, int dz) { Array.Clear(spare); if (Math.Abs(dx) < Side && Math.Abs(dz) < Side) for (int z = Math.Max(0, -dz); z < Math.Min(Side, Side - dz); z++) { int x0 = Math.Max(0, -dx), x1 = Math.Min(Side, Side - dx); map.AsSpan((z + dz) * Side + x0 + dx, x1 - x0).CopyTo(spare.AsSpan(z * Side + x0)); } (map, spare) = (spare, map); }
     /// <summary>Moves the map to where the eye is and a moment on. X and Y: what to add to a place relative to the eye, counted in dots. W: 1 when anything is there.</summary>
@@ -27,8 +27,17 @@ sealed class MeadowTread
         if (!Changed) return default; if (bowls || small.Count > 0) Array.Clear(wanted); bowls = small.Count > 0;
         foreach (var s in small)
         {
-            float px = s.X / Cell - ox, pz = s.Y / Cell - oz, body = .15f + .35f * s.Z, floor = MathF.Max(.07f, .34f * s.Z), reach = MathF.Min(3.8f, body + (1.05f - floor) / .30f), n = reach / Cell; if (reach <= body) continue; int x0 = Math.Max(0, (int)(px - n)), x1 = Math.Min(Side - 1, (int)(px + n) + 1), z0 = Math.Max(0, (int)(pz - n)), z1 = Math.Min(Side - 1, (int)(pz + n) + 1);
-            for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { float dx = (x - px) * Cell, dz = (z - pz) * Cell, d = MathF.Sqrt(dx * dx + dz * dz), w = (Top - floor - MathF.Max(0, d - body) * .30f) / Top * Math.Clamp((reach - d) * 2, 0, 1); ref float q = ref wanted[z * Side + x]; if (w > q) q = w; }
+            float px = s.X / Cell - ox, pz = s.Z / Cell - oz, tall = s.W, body = .25f + .45f * tall, floor = MathF.Max(.06f, .25f * tall), ex = eye.X - s.X, ez = eye.Z - s.Z, away = MathF.Max(.5f, MathF.Sqrt(ex * ex + ez * ez)), look = Math.Clamp((eye.Y - s.Y - tall * .4f) / away * .62f, .11f, Side1), deep = Top - .2f - floor, reach = MathF.Min(4.6f, body + deep / Side1), lane = MathF.Min(MathF.Min(8, away), body + deep / look); if (reach <= body) continue; ex /= away; ez /= away;
+            float ax = px + ex * lane / Cell, az = pz + ez * lane / Cell, n = reach / Cell, m = (body + 1) / Cell; int x0 = Math.Max(0, (int)MathF.Min(px - n, ax - m)), x1 = Math.Min(Side - 1, (int)MathF.Max(px + n, ax + m) + 1), z0 = Math.Max(0, (int)MathF.Min(pz - n, az - m)), z1 = Math.Min(Side - 1, (int)MathF.Max(pz + n, az + m) + 1);
+            int wide = Vector<float>.Count; var zero = Vector<float>.Zero; for (int z = z0; z <= z1; z++)
+            {   // Eight dots at a time: a bowl round it, and a lane that opens towards the eye.
+                float dz = (z - pz) * Cell; var vz = new Vector<float>(dz); var row = wanted.AsSpan(z * Side, Side); for (int i = x0; i <= x1; i += wide)
+                {
+                    int x = Math.Min(i, Side - wide); var dx = (new Vector<float>(Count) + new Vector<float>(x - px)) * Cell; var d = Vector.SquareRoot(dx * dx + vz * vz); var on = dx * ex + vz * ez; var off = Vector.Abs(dx * ez - vz * ex);
+                    var w = (new Vector<float>(Top - floor) - Vector.Max(zero, d - new Vector<float>(body)) * Side1) * (1 / Top) * Vector.Min(Vector<float>.One, Vector.Max(zero, (new Vector<float>(reach) - d) * 2)); var w2 = (new Vector<float>(Top - floor) - Vector.Max(zero, on - new Vector<float>(body)) * look - Vector.Max(zero, off - new Vector<float>(body)) * .9f) * (1 / Top) * Vector.Min(Vector<float>.One, Vector.Max(zero, (new Vector<float>(lane) - on) * .7f));
+                    w = Vector.Max(w, Vector.ConditionalSelect(Vector.GreaterThan(on, zero), w2, zero)); var q = row.Slice(x, wide); Vector.Max(w, new Vector<float>(q)).CopyTo(q);
+                }
+            }
         }
         {   // Everything fades at once, eight dots at a time; the bowls go to where they are wanted, quickly but not in a jump.
             var keep = new Vector<float>(MathF.Exp(-dt * Lasts)); var go = new Vector<float>(1 - MathF.Exp(-dt * 7)); var least = new Vector<float>(.012f); var on = Vector<float>.Zero; int n = Vector<float>.Count; var p = MemoryMarshal.Cast<float, Vector<float>>(push.AsSpan()); var s = MemoryMarshal.Cast<float, Vector<float>>(side.AsSpan()); var f = MemoryMarshal.Cast<float, Vector<float>>(flat.AsSpan()); var l = MemoryMarshal.Cast<float, Vector<float>>(low.AsSpan()); var w = MemoryMarshal.Cast<float, Vector<float>>(wanted.AsSpan());
