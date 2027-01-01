@@ -126,7 +126,7 @@ static class MeadowShaders
         Mid o = (Mid)0; float4 reach = Note(uint(COMMON) + 4u), all = Note(uint(COMMON) + 5u); float keep = WideKeep(px), g = saturate((keep * 1.10 - p.Rank) / (keep * .36)) * p.Up * smoothstep(all.x, all.y, far) * (1 - smoothstep(reach.w * .80, reach.w, far)); if (g <= 0) return o; float thin, low; float2 away, wild; Around_(p, thin, low, away, wild); g *= thin; if (g <= 0) return o;
         uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float few = rsqrt(clamp(keep, .03, 1)), one = far / FogD.w, known = Light(i.A % uint(LIGHTW), i.A / uint(LIGHTW)).a, high = max(p.High * more.x * .92 * (1 + .8 * wild.x * low), 2.1 * one) * g * lerp(.5, 1, known), /* lower where the scene does not show its ground, as on a ridge against the sky */ wide = 5.6 * min(few, 3.4) * lerp(.75, 1, p.Room), slack = .8 + far * .002, off = Above(p.At, slack); g *= 1 - smoothstep(slack * 1.5, slack * 3, off); if (g <= 0) return o; if (Hidden(p.At, high, wide * .6) || Loose(p.At, high)) return o;
         float s, c; sincos(p.Yaw, s, c); float2 a = (i.R.xy + i.W.xz) * wide + i.P.xz * high; a = float2(a.x * c - a.y * s, a.x * s + a.y * c); float gust = Gust(p.World), y = i.P.y * high * g; if (i.U.y <= 0) y = y - .3 - far * .0012; a = a + float2(.82, .57) * (gust * .35 * max(i.P.y, 0) * high); float3 v = p.At + float3(a.x, y - min(off, slack) + dot(a, p.Tilt), a.y);
-        o.Pos = Screen(v); o.P = float4(v, o.Pos.w); o.Pos.z = .05; float away1 = smoothstep(all.y, reach.w * .8, far), along = i.U.y; o.N = normalize(float3(-p.Tilt.x, 1, -p.Tilt.y)); float3 tint = p.Tint.g > .001 ? p.Tint : own.rgb, b = Colour(tint, own, foot, mid, tip, along, 0, 0) * (1 + Note(uint(COMMON) + 2u).w * p.Dry); b = lerp(b, tint * lerp(.97, lerp(1.30, 1.06, away1), along), lerp(.74, .97, away1)); o.C = min(b, float3(more.w, more.w, more.w));
+        o.Pos = Screen(v); o.P = float4(v, o.Pos.w); o.Pos.z = .05; float away1 = smoothstep(all.y, reach.w * .8, far), along = i.U.y; o.N = normalize(float3(-p.Tilt.x, 1, -p.Tilt.y)); float3 tint = p.Tint.g > .001 ? p.Tint : own.rgb, b = Colour(tint, own, foot, mid, tip, along, 0, 0) * (1 + Note(uint(COMMON) + 2u).w * p.Dry); b = lerp(b, tint * lerp(.97, lerp(1.20, 1.05, away1), along), lerp(.80, .97, away1)); o.C = min(b, float3(more.w, more.w, more.w));
         o.U = float4(along * (1 - away1), 1, gust * (1 - away1) * .6, 0); o.R = Learned(p, i.A, far); return o;
     }
     Mid VS(In i)
@@ -169,7 +169,7 @@ static class MeadowShaders
         float against = pow(saturate(dot(d, Sun.xyz) * .5 + .5), 2.5) * (.1 + .9 * along); float3 c = b * Lit(N) * i.U.y; c = c * (1 + light.y * Note(7u).rgb * against) * (1 + Note(15u).x * i.U.z * (.3 + .7 * along));
         float most = max(c.r, max(c.g, c.b)), least = Note(15u).y * Amb.w * Amb.w; c = c * max(1, least / max(most, .004)); c = Fogged(c, i.P.w) * i.R.rgb;
         // In the dark a meadow is as dark as its ground: its foot is not black, and its tips only a little brighter than that. By day the depths may be deep.
-        float floor1 = max(i.R.a, .022) * lerp(lerp(.90, .56, smoothstep(.05, .24, i.R.a)), lerp(1.12, 1.30, smoothstep(.05, .24, i.R.a)), along); c = c * lerp(.84, 1, smoothstep(.06, .22, i.R.a)); float grey = dot(c, float3(.30, .59, .11)); c = saturate(c * max(1, floor1 / max(grey, .002))); return float4(c * seen, seen);
+        float floor1 = max(i.R.a, .022) * lerp(lerp(.90, .56, smoothstep(.05, .24, i.R.a)), lerp(1.12, 1.30, smoothstep(.05, .24, i.R.a)) * lerp(1, .78, smoothstep(50, 300, i.P.w)), along); c = c * lerp(.84, 1, smoothstep(.06, .22, i.R.a)); float grey = dot(c, float3(.30, .59, .11)); c = saturate(c * max(1, floor1 / max(grey, .002))); return float4(c * seen, seen);
     }
     """;
 
@@ -189,6 +189,10 @@ static class MeadowShaders
         {
             float a = float(i) * 1.5708 + p.Yaw; float2 o = i == 4 ? float2(0, 0) : float2(cos(a), sin(a)) * reach; float3 at = p.At + float3(o.x, dot(o, p.Tilt), o.y); float4 r = Screen(at); if (r.w < .3) continue; float2 s = r.xy / r.w; if (max(abs(s.x), abs(s.y)) >= .998) continue; float2 uv = s * float2(.5, -.5) + .5; int2 q = int2(int(uv.x * Scene.x), int(uv.y * Scene.y)); float w = 1 / Inv(q);
             float slack = .22 + .006 * far + min(1.6 * far * far / (FogD.w * Scene.y * Size.w * max(.4, -p.At.y)), .05 * far), k = saturate(2 - 2 * abs(w - r.w) / slack); if (k <= 0) continue; sum = sum + Plain(Picture(int2(int(uv.x * Size.x), int(uv.y * Size.y))).rgb) * k; sure = sure + k;
+        }
+        if (sure < .2 && far < 14)
+        {   // Its foot is just outside the picture: then the nearest ground inside it has to do.
+            float4 r = Screen(p.At); if (r.w > .3) { float2 s = r.xy / r.w; if (max(abs(s.x), abs(s.y)) >= .998 && max(abs(s.x), abs(s.y)) < 2.5) { s = float2(clamp(s.x, -.99, .99), clamp(s.y, -.99, .99)); float2 uv = s * float2(.5, -.5) + .5; float w = 1 / Inv(int2(int(uv.x * Scene.x), int(uv.y * Scene.y))); if (abs(w - r.w) < 1 + r.w * .8) { sum = Plain(Picture(int2(int(uv.x * Size.x), int(uv.y * Size.y))).rgb) * .35; sure = .35; } } }
         }
         if (sure < .2) return float4(0, 0, 0, 0); float3 tint = p.Tint.g > .001 ? p.Tint : Ground_(Note(8u).rgb); float3 would = Fogged((tint + .01) * Lit(normalize(float3(-p.Tilt.x, 1, -p.Tilt.y))), far); return float4(clamp(sum / sure / (would + .004), .15, 8), saturate(sure * .6));
     }
