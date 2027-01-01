@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AllowUnsafeBlocks>true</AllowUnsafeBlocks><NoWarn>MSB3270</NoWarn><DalamudLibPath>$(DALAMUD_HOME)/</DalamudLibPath></PropertyGroup>
+<ItemGroup><ProjectReference Include="../../src/Kithlight/Kithlight.csproj"/><Compile Include="../PlayTest/FakeHost.cs"/><Compile Include="../MapTest/MadeUp.cs"/><None Include="saves/*.json" CopyToOutputDirectory="PreserveNewest"/>
+<Reference Include="Dalamud.Bindings.ImGui;HexaGen.Runtime;Lumina;Lumina.Excel;Newtonsoft.Json"><HintPath>$(DalamudLibPath)%(Identity).dll</HintPath></Reference></ItemGroup></Project>
