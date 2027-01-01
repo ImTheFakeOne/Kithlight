@@ -132,8 +132,8 @@ sealed class MeadowThings
         Array.Fill(free, 1, 0, side * side); var near = Around(x0, z0, side); if (near.Count == 0) return; int net = Net(side), nx = x0 * Per - 1, nz = z0 * Per - 1; Array.Clear(under, 0, net * net);
         for (int k = 0; k < net; k++)
         {
-            // The height between four whole yalms; where one is missing, that of the nearest.
-            int row = at + ((k + Per - 1) / Per - 1) * wide - 1; float fz = (k + Per - 1) % Per / (float)Per; for (int i = 0, o = k * net; i < net; i++, o++) { int g = row + (i + Per - 1) / Per; float fx = (i + Per - 1) % Per / (float)Per, a = ground[g], b = ground[g + 1], c = ground[g + wide], d = ground[g + wide + 1], m = (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz; floor[o] = float.IsNaN(m) ? ground[g + (fx > .5f ? 1 : 0) + (fz > .5f ? wide : 0)] : m; }
+            // The height between four whole yalms; where one is missing, that of the nearest. There are only three places between two yalms.
+            int row = at + ((k + Per - 1) / Per - 1) * wide - 1; float fz = (k + Per - 1) % Per / (float)Per; int o = k * net; for (int i = 0, g = row + (Per - 1) / Per, part = Per - 1; i < net; i++) { float fx = part / (float)Per, a = ground[g], b = ground[g + 1], c = ground[g + wide], d = ground[g + wide + 1], m = (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz; floor[o + i] = float.IsNaN(m) ? ground[g + (fx > .5f ? 1 : 0) + (fz > .5f ? wide : 0)] : m; if (++part == Per) { part = 0; g++; } }
         }
         long work = 0, most = 400L * net * net; var v = new Covering(under, floor); foreach (int n in near)
         {

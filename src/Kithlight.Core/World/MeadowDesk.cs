@@ -30,7 +30,7 @@ public sealed class MeadowDesk
 {
     internal readonly GameBytes File = new(); internal readonly GroundShape Shape = new(); internal readonly SolidReader Solids = new(); internal readonly GrassBins Bins = new();
     internal readonly Shelf<int> Ints = new(); internal readonly Shelf<GroundSpot> Spots = new(); internal readonly Shelf<Vector3> Corners = new(); internal readonly Shelf<byte> Bytes = new(); internal readonly Shelf<GrassBin> Plants = new();
-    internal readonly Heap<GroundSpot> Flat = new(24000); internal readonly Heap<Vector3> Water = new(256); internal readonly Heap<PlacedModels.Part> Parts = new(1024); internal readonly Heap<Thing> Things = new(1024); internal readonly Heap<(int Thing, int Next)> Links = new(4096); internal readonly List<int> Near = new();
+    internal readonly Heap<GroundSpot> Flat = new(24000); internal readonly Heap<Vector3> Water = new(256); internal readonly Heap<PlacedModels.Part> Parts = new(8192); internal readonly Heap<Thing> Things = new(4096); internal readonly Heap<(int Thing, int Next)> Links = new(16384); internal readonly List<int> Near = new();
     internal readonly Learning Learn = new(); MeadowSheet? fine, broad; internal MeadowSheet Fine => fine ??= new(MeadowTile.Side, 1, 0); internal MeadowSheet Broad => broad ??= new((MeadowBroad.Side - 1) * 4 + 1, 4, 2);
     internal MeadowLand? Owner;
 }

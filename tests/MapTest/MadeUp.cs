@@ -119,6 +119,34 @@ sealed class MadeUp : IGameFiles
         w.Write(0x100); w.Write(0); w.Write(16); w.Write(1); w.Write(4); w.Write(7); w.Write(0); w.Write(list); w.Write(parts.Length); w.Write(new byte[list - 16]); var all = new MemoryStream(); for (int i = 0; i < parts.Length; i++) w.Write(first + part * i);
         for (int i = 0; i < parts.Length; i++) { var p = parts[i]; int Say(string s) { int at = names + (int)all.Length - (first + part * i); all.Write(Encoding.ASCII.GetBytes(s + "\0")); return at; } w.Write(p.Way < 0 ? 6 : 1); w.Write(i); w.Write(0); foreach (float f in new[] { p.At.X, p.At.Y, p.At.Z, 0, p.Turn, 0, p.Scale, 1, p.Scale }) w.Write(f); w.Write(Say(p.Model)); w.Write(Say(p.Solid)); w.Write(Math.Max(0, p.Way)); w.Write(new byte[part - 60]); } w.Write(all.ToArray());
     });
+    /// <summary>An archive with these files one behind the other, as FFXIV packs them: plain ones, models (with two more levels of rubbish that nobody should look at) and textures (with the largest levels in pieces of their own). Gives back where each begins.</summary>
+    public static byte[] Archive(List<(string Name, byte[] File)> files, out List<long> at)
+    {
+        var all = new MemoryStream(); all.Write(new byte[2048]); at = new(); foreach (var (name, f) in files)
+        {
+            at.Add(all.Length); var body = new MemoryStream(); var sizes = new List<ushort>(); byte[] head; List<(int At, int First, int Count, int Packed)> parts = new();
+            void Part(byte[] b) { int start = (int)body.Length, first = sizes.Count; for (int i = 0; i < b.Length; i += 16000) { var piece = b.AsSpan(i, Math.Min(16000, b.Length - i)); bool plain = (i / 16000 + parts.Count) % 3 == 1; var packed = new MemoryStream(); if (plain) packed.Write(piece); else using (var d = new System.IO.Compression.DeflateStream(packed, System.IO.Compression.CompressionLevel.Fastest, true)) d.Write(piece); int was = (int)body.Length; foreach (int v in new[] { 16, 0, plain ? 32000 : (int)packed.Length, piece.Length }) body.Write(BitConverter.GetBytes(v)); body.Write(packed.ToArray()); while (body.Length % 128 != 0) body.WriteByte(0); sizes.Add((ushort)(body.Length - was)); } parts.Add((start, first, sizes.Count - first, (int)body.Length - start)); }
+            if (name.EndsWith(".mdl"))
+            {
+                int I(int o) => BitConverter.ToInt32(f, o); int decls = BitConverter.ToUInt16(f, 12), stack = 0x44 + 136 * decls, v = I(16), ix = I(28); var junk = new byte[5000]; byte[][] eleven = [f[0x44..stack], f[stack..v], f[v..ix], junk, junk, [], [], [], f[ix..(ix + I(52))], junk, junk]; var order = new[] { 0, 1, 2, 5, 8, 3, 6, 9, 4, 7, 10 }; var place = new (int At, int First, int Count, int Packed)[11]; foreach (int k in order) { Part(eleven[k]); place[k] = parts[^1]; }
+                head = Bytes(w => { w.Write(0); w.Write(3); w.Write(f.Length); w.Write(0); w.Write(0); w.Write(I(0)); foreach (var e in eleven) w.Write(e.Length); foreach (var p in place) w.Write(p.Packed); foreach (var p in place) w.Write(p.At); foreach (var p in place) w.Write((ushort)p.First); foreach (var p in place) w.Write((ushort)p.Count); w.Write((ushort)decls); w.Write(BitConverter.ToUInt16(f, 14)); w.Write(3); foreach (ushort s in sizes) w.Write(s); });
+            }
+            else if (name.EndsWith(".tex"))
+            {
+                body.Write(f, 0, 80); var starts = new List<int>(); for (int i = 0; i < 13; i++) if (BitConverter.ToInt32(f, 28 + 4 * i) is > 0 and var o) starts.Add(o); starts.Add(f.Length); for (int i = 0; i + 1 < starts.Count; i++) Part(f[starts[i]..starts[i + 1]]);
+                head = Bytes(w => { w.Write(0); w.Write(4); w.Write(f.Length); w.Write(0); w.Write(0); w.Write(parts.Count); for (int i = 0; i < parts.Count; i++) { var p = parts[i]; w.Write(p.At); w.Write(p.Packed); w.Write(starts[i + 1] - starts[i]); w.Write(p.First); w.Write(p.Count); } foreach (ushort s in sizes) w.Write(s); });
+            }
+            else { Part(f); head = Bytes(w => { w.Write(0); w.Write(2); w.Write(f.Length); w.Write(0); w.Write(0); w.Write(sizes.Count); int o = 0; for (int i = 0; i < sizes.Count; i++) { w.Write(o); w.Write(sizes[i]); w.Write((ushort)Math.Min(16000, f.Length - 16000 * i)); o += sizes[i]; } }); }
+            while (head.Length % 128 != 0) head = [.. head, 0]; BitConverter.GetBytes(head.Length).CopyTo(head, 0); all.Write(head); all.Write(body.ToArray());
+        }
+        return all.ToArray();
+    }
+    /// <summary>A texture with all its levels, each of another colour, the largest so large that it takes several blocks.</summary>
+    public static byte[] Levels(int side) => Bytes(w =>
+    {
+        int levels = System.Numerics.BitOperations.Log2((uint)side) + 1; int Size(int l) { int n = Math.Max(1, (side >> l) + 3 >> 2); return n * n * 8; } w.Write(0x800000); w.Write(0x3420); foreach (int v in new[] { side, side, 1, levels }) w.Write((ushort)v); w.Write(new byte[12]); int o = 80; for (int i = 0; i < 13; i++) { w.Write(i < levels ? o : 0); if (i < levels) o += Size(i); }
+        for (int l = 0; l < levels; l++) for (int i = 0; i < Size(l) / 8; i++) { w.Write((ushort)(l * 1111 + 3)); w.Write((ushort)(l * 1111 + 3)); w.Write(0); }
+    });
     static byte[] Name(string s, int n) { var b = new byte[n]; Encoding.ASCII.GetBytes(s, b); return b; }
     static byte[] Bytes(Action<BinaryWriter> f) { var m = new MemoryStream(); using var w = new BinaryWriter(m); f(w); w.Flush(); return m.ToArray(); }
 }

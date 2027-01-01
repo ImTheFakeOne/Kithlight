@@ -62,6 +62,25 @@ string gzd = MadeUp.Root + "/grass/grass_zone_data.gzd", tera = MadeUp.Root + "/
 { var d = (byte[])whole[tera].Clone(); d[4] = d[5] = d[6] = d[7] = 255; Try("huge count", tera, d); d = (byte[])whole[tera].Clone(); d[8] = 0; d[9] = 16; Try("huge plates", tera, d); var at = new Vector3[60000]; for (int i = 0; i < at.Length; i++) at[i] = (i % 3) switch { 0 => new(-64, i, -64), 1 => new(-64, i, 64), _ => new(64, i, 64) }; Try("a tower of ground", MadeUp.Root + "/bgplate/0003.mdl", MadeUp.Model([("x", at, null, [.. Enumerable.Range(0, 60000).Select(i => (ushort)i)])])); }
 Check("damaged files never throw", odd == 0, $"{runs} tries"); Check("nor take long", slow < 3000, $"{slow:F0} ms at most, {worst}");
 
+// unpacking FFXIV's archives, with one that is made up of the same files
+{
+    var packed = made.Files.Where(f => !f.Key.EndsWith(".ggd") || f.Key.Contains("002_00")).Select(f => (f.Key, f.Value)).Append(("a/large_d.tex", MadeUp.Levels(512))).ToList(); var dat = MadeUp.Archive(packed, out var at); string disk = System.IO.Path.GetTempFileName(); File.WriteAllBytes(disk, dat); var into = new GameBytes(); int off = 0; string first = ""; using (var files = new PackedFiles())
+    {
+        for (int i = 0; i < packed.Count; i++)
+        {
+            var (name, f) = packed[i]; bool ok = files.Unpack(disk, at[i], into), same = name.EndsWith(".mdl") ? into.All.Length >= f.Length && into.All[0x44..f.Length].SequenceEqual(f.AsSpan(0x44)) && new[] { 0, 12, 16, 28, 40, 52 }.All(o => into.U32(o) == BitConverter.ToUInt32(f, o)) : into.All.SequenceEqual(f); if (!ok || !same) { off++; if (first == "") first = name; }
+            if (name.EndsWith(".tex")) { var c = GroundColour.Read(new GameBytes(f)); if (!files.Unpack(disk, at[i], into, true) || GroundColour.Read(into) != c || c is null || name.Contains("large") && into.Length > 300) { off++; if (first == "") first = "small " + name; } }
+        }
+        Check("every file comes out of an archive as it went in", off == 0, $"{packed.Count} files, {off} wrong {first}"); files.Unpack(disk, at[0], into); long had = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < packed.Count; i++) files.Unpack(disk, at[i], into); Check("and allocates next to nothing", GC.GetAllocatedBytesForCurrentThread() - had < 1000 * dat.Length / 16000 + 1000 * packed.Count, $"{(GC.GetAllocatedBytesForCurrentThread() - had) / 1e3:F0} KB for {packed.Sum(p => p.Item2.Length) / 1e6:F1} MB");
+        Check("no file there is no harm", !files.Unpack(disk, dat.Length, into) && into.Length == 0 && !files.Unpack(disk, -5, into) && !files.Unpack(disk, 0, into) && !files.Unpack(disk + ".gone", 0, into));
+    }
+    int thrown = 0, got = 0; string what = ""; var luck = new Random(3); for (int n = 0; n < 60; n++)
+    {
+        var d = (byte[])dat.Clone(); for (int i = 0; i < at.Count; i++) for (int k = 0; k <= n % 3; k++) { int q = (int)at[i] + luck.Next(n % 2 == 0 ? 260 : 3000); if (q < d.Length) { if (n % 5 == 0) for (int j = q; j < Math.Min(d.Length, q + 4); j++) d[j] = 0xFF; else d[q] = (byte)luck.Next(256); } } if (n % 10 == 9) Array.Resize(ref d, d.Length / 2); File.WriteAllBytes(disk, d); using var files = new PackedFiles(); for (int i = 0; i < at.Count; i++) try { if (files.Unpack(disk, at[i], into, n % 2 == 1)) got++; } catch (Exception e) { thrown++; what = e.GetType().Name + " " + e.Message; }
+    }
+    File.Delete(disk); Check("a damaged archive never throws", thrown == 0 && got > 0, $"{60 * at.Count} tries, {got} still gave something {what}");
+}
+
 // the map
 bool Wait(Func<bool> f, int ms = 8000) { var w = Stopwatch.StartNew(); while (!f()) { if (w.ElapsedMilliseconds > ms) return false; Thread.Sleep(2); } return true; }
 using (var map = new MeadowMap(made)) { Check("no zone, nothing comes", map.Tile(0, 0) is null && !map.Coming(0, 0)); map.Territory = 1; Check("first asking waits for nobody", map.Tile(0, 0) is null && map.Coming(0, 0)); Check("it comes", Wait(() => map.Tile(0, 0) is not null)); var one = map.Tile(0, 0); Check("always the same tile", ReferenceEquals(one, map.Tile(0, 0))); Check("no ground there", !map.Coming(50, 50) && map.Tile(50, 50) is null); map.Territory = 9; Check("another zone forgets it", map.Tile(0, 0) is null && Wait(() => !map.Coming(0, 0)) && map.Count == 0); map.Territory = 1; Check("and back", Wait(() => map.Tile(0, 0) is not null)); map.Territory = 0; Check("nowhere", map.Tile(0, 0) is null && !map.Coming(0, 0) && map.Idle); map.Territory = 3; Check("a zone without files", Wait(() => { map.Tile(0, 0); return !map.Coming(0, 0); }) && map.Trouble is null); }
