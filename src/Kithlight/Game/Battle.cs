@@ -154,11 +154,11 @@ public sealed class Battle
         {
             case EventKind.Use:
                 {
-                    See(e); var m = GameData.GetMove(e.MoveKey); used = e.Text; bool join = Queue.TryPeek(out var n) && n.Kind == EventKind.TeamUp;
+                    See(e); var m = GameData.GetMove(e.MoveKey); used = e.Text; bool join = Queue.TryPeek(out var n) && n.Kind == EventKind.TeamUp; Actor? pal = null;
                     // The kith beside it joins in: both light up together, before the move goes off.
-                    if (join) { Queue.Dequeue(); See(n!); var p = At(n!.Side, n.Slot); p.ActAge = 0; p.A.Attack = 0; used += " " + n.Text; }
-                    Say(used); a.Attack = 0; s.ActAge = 0; var to = Reach(e, m); s.Toward = to.FirstOrDefault(t => t != a); x = MathF.Max(.12f, g.Fx.Cast(m, a, to, join)); if (e.Side == 0) Fought.Add(s.V.TeamIndex);
-                    if (m.Kind == MoveKind.Physical && to.Where(t => t != a).ToList() is { Count: > 0 } far) { Vector3 mid = default; float r = 0; foreach (var t in far) { mid += t.Pos / far.Count; r = MathF.Max(r, t.Radius); } var d = mid - a.Pos; float len = MathF.Sqrt(d.X * d.X + d.Z * d.Z), go = MathF.Min(6, len - (far.Count > 1 ? a.Radius * .5f + .3f : a.Radius + r - .1f)); if (go > .1f) { s.Leap = d * (go / len); s.Lands = x; s.Dash = 0; } } break;
+                    if (join) { Queue.Dequeue(); See(n!); var p = At(n!.Side, n.Slot); p.ActAge = 0; p.A.Attack = 0; pal = p.A; used += " " + n.Text; }
+                    Say(used); a.Attack = 0; s.ActAge = 0; var to = Reach(e, m); s.Toward = to.FirstOrDefault(t => t != a); x = MathF.Max(.12f, g.Fx.Cast(m, a, to, join)); /* a rush arrives with the blow; anything thrown leaves with it */ a.Strikes = m.Kind == MoveKind.Physical ? x : Math.Clamp(g.Fx.Leaves, .14f, x); if (pal is not null) pal.Strikes = a.Strikes; if (e.Side == 0) Fought.Add(s.V.TeamIndex);
+                    if (m.Kind == MoveKind.Physical && to.Where(t => t != a).ToList() is { Count: > 0 } far) { Vector3 mid = default; float r = 0; foreach (var t in far) { mid += t.Pos / far.Count; r = MathF.Max(r, t.Radius); } var d = mid - a.Pos; float len = MathF.Sqrt(d.X * d.X + d.Z * d.Z), go = MathF.Min(6, len - (far.Count > 1 ? a.Radius * .5f + .3f : a.Radius + r - .1f) - /* it throws itself the last bit */ (a.Body is null ? 0 : Joints.Reaches(KithModels.Get(a.Model).Height) * a.Scale * .6f)); if (go > .1f) { s.Leap = d * (go / len); s.Lands = x; s.Dash = 0; } } break;
                 }
             case EventKind.Damage or EventKind.Heal or EventKind.StaminaChange or EventKind.Blocked or EventKind.Status or EventKind.StatusEnd or EventKind.StatChange or EventKind.Faint:
                 {

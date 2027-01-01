@@ -9,7 +9,7 @@ namespace Kithlight.Render;
 sealed unsafe class ThicketPainter : IDisposable
 {
     /// <summary>0 low, 1 normal, 2 high: how dense thickets are, how fine, and from how far they are seen. May be changed at any time.</summary>
-    public static int Detail = 1;
+    public static int Detail { get => Lavish.Level; set => Lavish.Level = value; }
     /// <summary>From how far plants are seen at the normal and the highest detail. They sink into the haze over the last stretch.</summary>
     public const float Seen = 222, SeenMost = 240;
     static readonly (float Dense, float Fine, float Far)[] details = [(.42f, .72f, 150), (.72f, 1, Seen), (1, 1.3f, SeenMost)];
