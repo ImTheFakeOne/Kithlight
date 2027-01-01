@@ -23,7 +23,7 @@ public sealed class Greens(KithGame g)
         Standing = true; if (ground is null || !ReferenceEquals(of, from)) { of = from; ground = new(from); given = false; } if (!given || zone != Host.Territory) { if (zone != Host.Territory) { entered = g.Clock; told = false; down = 0; } zone = ground.Territory = Host.Territory; }
         bool fight = g.Battle is not null; if (g.Battle is { } b) centre = b.Centre; float was = down; down = Math.Clamp(down + (fight ? 1 : -1) * dt / LieTime, 0, 1);
         if (!given || was != down) { given = true; float e = down * down * (3 - 2 * down); Host.Grow(ground, down > 0 ? (centre, Ring, 1 - (1 - Lowest) * e, centre) : null); }
-        ground.Look(Host.PlayerPos, g.Clock, RaysPerFrame, g.Stage.Ground);
+        ground.Look(Host.PlayerPos, g.Clock, RaysPerFrame, Host.Ground); // not through Stage: those rays are for feet and eyes, and are counted
     }
     /// <summary>Zone stays as it is, so that coming out of a cutscene is no new arrival.</summary>
     public void Stop() { Standing = false; if (!given) return; given = false; down = 0; Host.Grow(null, null); }
