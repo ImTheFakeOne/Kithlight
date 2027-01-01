@@ -75,17 +75,32 @@ static partial class SkinShaders
     }
     """;
 
-    /// <summary>That shadow on the ground.</summary>
+    /// <summary>How bright the ground round somebody is where the sun does reach it: the brighter part of a hundred places. 0 where too few can be seen.</summary>
+    public const string Open = Shaders.Whole + Shaders.Bright + """
+    StructuredBuffer<float4> Spots : register(t1);
+    float4 PS(float4 p : SV_Position) : SV_Target
+    {
+        float4 s = Spots[(uint)p.x]; if (s.w <= 0 || Lin.z == 0) return 0; float v[100]; float sum = 0, n = 0;
+        [loop] for (int i = 0; i < 100; i++)
+        {
+            v[i] = -1; float2 g = ((float2((uint)i % 10, (uint)i / 10) + .5) / 5 - 1) * s.w; float4 c = mul(float4(s.xyz + float3(g.x, 0, g.y), 1), VP); if (c.w < .3) continue; float2 px = (c.xy / c.w * float2(.5, -.5) + .5) * Size.xy; if (any(px < 3) || any(px > Size.xy - 3)) continue;
+            if (abs(1 / Inv(int2(px * Size.zw * Scene.xy)) - c.w) > .30 + .05 * c.w) continue; float b = 0; [loop] for (int j = 0; j < 4; j++) b += Look(Ground.Load(int3(px + float2((uint)j % 2, (uint)j / 2) * 3 - 1.5, 0)).rgb) * .25; v[i] = b; sum += b; n++;
+        }
+        if (n < 8) return 0; float mean = sum / n, most = 0, m = 0; [loop] for (int q = 0; q < 100; q++) if (v[q] >= mean) { most += v[q]; m++; } return most / max(m, 1);
+    }
+    """;
+
+    /// <summary>That shadow on the ground, into the mask.</summary>
     public const string Ground = Shade + """
-    struct Fall { float4 Rect, Ball; float3 At; float Alpha; float Reach, Tall; int Tile; float Pad; }; Texture2D<float> UnderT : register(t5); StructuredBuffer<Fall> Falls : register(t1);
-    struct Mid { float4 Pos : SV_Position; nointerpolation uint K : K; nointerpolation float Sunny : S; };
-    Mid VS(uint v : SV_VertexID, uint k : SV_InstanceID) { float4 r = Falls[k].Rect; Mid o; o.Sunny = UnderT.Load(int3(Falls[k].Tile, 0, 0)); o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); o.K = k; return o; }
+    struct Fall { float4 Rect, Ball; float3 At; float Alpha; float Reach, Tall; int Tile; float Pad; }; Texture2D<float> UnderT : register(t5); Texture2D<float> OpenT : register(t6); StructuredBuffer<Fall> Falls : register(t1);
+    struct Mid { float4 Pos : SV_Position; nointerpolation uint K : K; nointerpolation float2 Sunny : S; };
+    Mid VS(uint v : SV_VertexID, uint k : SV_InstanceID) { float4 r = Falls[k].Rect; Mid o; int3 t = int3(Falls[k].Tile, 0, 0); o.Sunny = float2(UnderT.Load(t), sqrt(saturate(OpenT.Load(t) * .5))); o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); o.K = k; return o; }
     """ + Shaders.Place + """
     float4 PS(Mid i) : SV_Target
     {
         Fall q = Falls[i.K]; float2 px = i.Pos.xy; float3 p = Place(px, q.At.y); float h = abs(p.y - q.At.y); if (h > q.Tall) discard; float3 d = p - q.Ball.xyz; if (length(d - Sun.xyz * dot(d, Sun.xyz)) > q.Ball.w * 1.02) discard; float up = Upright(px, p, q.At.y); if (up <= 0) discard;
         // Crisp by the feet and softer further off, as shadows are.
-        float off = saturate(length(p.xz - q.At.xz) / max(q.Reach, .01)); float s = 1 - Shaded(p, q.Tile, q.Ball, 2.0 + 7.0 * off, q.Ball.w * .01); float k = s * up * q.Alpha * lerp(.25, 1, i.Sunny) * (1 - .45 * off) * (1 - smoothstep(.5, 1, h / q.Tall)); if (k < .003) discard; if (Lin.w != 0) k = 1 - pow(1 - k, 2.2); return Out(0, k);
+        float off = saturate(length(p.xz - q.At.xz) / max(q.Reach, .01)); float s = 1 - Shaded(p, q.Tile, q.Ball, 2.0 + 7.0 * off, q.Ball.w * .01); float k = s * up * q.Alpha * lerp(.10, 1, i.Sunny.x) * (1 - .45 * off) * (1 - smoothstep(.5, 1, h / q.Tall)); if (k < .003) discard; return float4(k, 0, i.Sunny.y, 0);
     }
     """;
 }

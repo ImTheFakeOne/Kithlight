@@ -98,12 +98,21 @@ static class Shaders
     }
     """;
 
-    /// <summary>Shadows and rings: laid onto whatever the scene's depth says is there.</summary>
+    /// <summary>Shadows and rings: laid onto whatever the scene's depth says is there. Rings go straight onto the picture, shadows (DARK) into the mask that Lay puts onto it.</summary>
     public const string Decal = """
     struct Patch { float4 Rect; float3 At; float R; float4 C; float Inner, Height, Ring, Pad; };
     StructuredBuffer<Patch> Patches : register(t1);
     struct Mid { float4 Pos : SV_Position; nointerpolation uint K : K; };
-    Mid VS(uint v : SV_VertexID, uint k : SV_InstanceID) { float4 r = Patches[k].Rect; Mid o; o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); o.K = k; return o; }
+    Mid VS(uint v : SV_VertexID, uint k : SV_InstanceID)
+    {
+        float4 r = Patches[k].Rect; Mid o; o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); o.K = k;
+    #ifdef DARK
+        if (Patches[k].Ring > 0) o.Pos = float4(2, 2, 2, 1);
+    #else
+        if (Patches[k].Ring == 0) o.Pos = float4(2, 2, 2, 1);
+    #endif
+        return o;
+    }
     """ + Place + """
     float4 PS(Mid i) : SV_Target
     {
@@ -119,8 +128,34 @@ static class Shaders
             k = saturate((min(r + f * .5, q.R) - max(r - f * .5, q.Inner)) / f) * smoothstep(0, soft, r - q.Inner + f * .5) * smoothstep(0, soft, q.R - r + f * .5) * (1 - smoothstep(.7, 1, h / q.Height));
         }
         else k = (1 - smoothstep(.28, 1, r / q.R)) * (1 - smoothstep(.25, 1, h / q.Height));
-        k *= up * q.C.a; if (k < .002) discard; if (Lin.w != 0 && q.Ring == 0) k = 1 - pow(1 - k, 2.2); // a picture blended as light needs a stronger shadow to look the same
+        k *= up * q.C.a; if (k < .002) discard;
+    #ifdef DARK
+        return float4(0, k, 0, 0);
+    #else
         return Out(q.C.rgb * k, k);
+    #endif
+    }
+    """;
+
+    /// <summary>How bright the scene's own picture is, as it looks on screen.</summary>
+    public const string Bright = "Texture2D<float4> Ground : register(t2);\nfloat Lum(float3 c) { return dot(c, float3(.3, .55, .15)); }\nfloat Look(float3 c) { c = clamp(c, 0, 4); return Lin.w == 0 ? Lum(c) : sqrt(Lum(c)); }\n";
+    /// <summary>
+    /// All shadows at once, out of the mask: x the darkest sun shadow here, y the darkest soft patch under somebody, z how bright the ground hereabouts is in the sun (the root of half of it; 0 when nobody knows).
+    /// Two shadows over each other are one shadow. And where the scene is dark already, ours only makes it as dark as a shadow on the sunny ground would be, never darker: nothing is left to take in a tree's shade.
+    /// </summary>
+    public const string Lay = Whole + Bright + """
+    Texture2D<float4> Dark : register(t1);
+    static const float2 Near[12] = { float2(1, 0), float2(.5, .87), float2(-.5, .87), float2(-1, 0), float2(-.5, -.87), float2(.5, -.87), float2(.43, .25), float2(0, .5), float2(-.43, .25), float2(-.43, -.25), float2(0, -.5), float2(.43, -.25) };
+    float4 PS(float4 p : SV_Position) : SV_Target
+    {
+        float4 m = Dark.Load(int3(p.xy, 0)); if (max(m.x, m.y) < .002) discard; float k = m.x, open = m.z * m.z * 2;
+        if (k > 0 && open > .004)
+        {   // A little way around, so that a dark pebble is no shade.
+            float w = 1 / Inv(int2(p.xy * Size.zw * Scene.xy)), r = clamp(FogD.w / w * .09, 1.5, 20), sum = Look(Ground.Load(int3(p.xy, 0)).rgb), n = 1;
+            [loop] for (int i = 0; i < 12; i++) { float2 px = clamp(p.xy + Near[i] * r, .5, Size.xy - .5); if (abs(1 / Inv(int2(px * Size.zw * Scene.xy)) - w) > .15 + .04 * w) continue; sum += Look(Ground.Load(int3(px, 0)).rgb); n++; }
+            float lit = saturate(sum / n / open); lit = lerp(lit, 1, smoothstep(.68, .88, lit)); k = 1 - min(1, (1 - k) / max(lit, .01)); // a little darker than its surroundings is only the colour of the soil, and that stays to be seen in a shadow
+        }
+        float a = 1 - (1 - k) * (1 - m.y); if (a < .002) discard; if (Lin.w != 0) a = 1 - pow(1 - a, 2.2); return Out(0, a); // a picture blended as light needs a stronger shadow to look the same
     }
     """;
 
