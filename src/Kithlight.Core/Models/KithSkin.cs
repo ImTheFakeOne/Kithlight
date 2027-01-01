@@ -70,12 +70,12 @@ public sealed class KithSkin
     public static KithMesh Read(byte[] file)
     {
         if (file.Length < 12 || BitConverter.ToInt32(file) != Magic) throw new InvalidDataException("not a kith, or baked before files had a version"); if (BitConverter.ToInt32(file, 4) is var v0 && v0 != Version) throw new InvalidDataException($"baked as version {v0}, this is version {Version}"); int big = BitConverter.ToInt32(file, 8); if (big is < 16 or > 64 << 20) throw new InvalidDataException("its file is damaged"); var raw = new byte[big]; using (var z = new BrotliStream(new MemoryStream(file, 12, file.Length - 12), CompressionMode.Decompress)) z.ReadExactly(raw);
-        using var ms = new MemoryStream(raw); using var r = new BinaryReader(ms, Encoding.UTF8); Vector3 V3() => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float height = r.ReadSingle(), hover = r.ReadSingle(), face = r.ReadSingle(); int np = r.ReadByte(); var parts = new Part[np]; var names = new string[np];
-        for (int i = 0; i < np; i++) { names[i] = r.ReadString(); parts[i].Parent = r.ReadSByte(); parts[i].Pivot = V3(); parts[i].Anim = Enum.TryParse<Anim>(r.ReadString(), out var a) ? a : Anim.None; parts[i].Amp = r.ReadSingle(); parts[i].Phase = r.ReadSingle(); parts[i].Axis = V3(); }
-        var balls = new Vector4[np]; for (int i = 0; i < np; i++) balls[i] = new(V3(), r.ReadSingle()); var levels = new SkinLevel[r.ReadByte()];
+        using var ms = new MemoryStream(raw); using var r = new BinaryReader(ms, Encoding.UTF8); Vector3 V3() => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float height = r.ReadSingle(), hover = r.ReadSingle(), face = r.ReadSingle(); int np = r.ReadByte(); if (np == 0) throw new InvalidDataException("its file is damaged"); var parts = new Part[np]; var names = new string[np];
+        for (int i = 0; i < np; i++) { names[i] = r.ReadString(); parts[i].Parent = r.ReadSByte(); parts[i].Pivot = V3(); parts[i].Anim = Enum.TryParse<Anim>(r.ReadString(), out var a) ? a : Anim.None; parts[i].Amp = r.ReadSingle(); parts[i].Phase = r.ReadSingle(); parts[i].Axis = V3(); if (i == 0 ? parts[i].Parent != -1 : parts[i].Parent < 0 || parts[i].Parent >= i) throw new InvalidDataException($"joint {i} hangs on {parts[i].Parent}"); if (!float.IsFinite(parts[i].Pivot.LengthSquared() + parts[i].Axis.LengthSquared() + parts[i].Amp + parts[i].Phase)) throw new InvalidDataException($"joint {i} is nowhere"); }
+        if (!(height > 0 && height < 1000) || !float.IsFinite(hover + face)) throw new InvalidDataException("its size is damaged"); var balls = new Vector4[np]; for (int i = 0; i < np; i++) balls[i] = new(V3(), r.ReadSingle()); var levels = new SkinLevel[r.ReadByte()]; if (levels.Length == 0) throw new InvalidDataException("its file is damaged");
         for (int q = 0; q < levels.Length; q++)
         {
-            int n = r.ReadInt32(), ni = r.ReadInt32(); var lo = V3(); var size = V3(); var v = new SkinVertex[n]; int at = (int)ms.Position; ushort[] Und() { var a = new ushort[n]; ushort was = 0; for (int i = 0; i < n; i++) { int x = raw[at + i] | raw[at + n + i] << 8; was = a[i] = (ushort)(was + (short)(x >> 1 ^ -(x & 1))); } at += n * 2; return a; }
+            int n = r.ReadInt32(), ni = r.ReadInt32(); if (n is < 3 or > 65535 || ni < 3 || ni % 3 != 0 || ni > raw.Length) throw new InvalidDataException("its file is damaged"); var lo = V3(); var size = V3(); var v = new SkinVertex[n]; int at = (int)ms.Position; ushort[] Und() { var a = new ushort[n]; ushort was = 0; for (int i = 0; i < n; i++) { int x = raw[at + i] | raw[at + n + i] << 8; was = a[i] = (ushort)(was + (short)(x >> 1 ^ -(x & 1))); } at += n * 2; return a; }
             byte[] Run() { var a = new byte[n]; byte was = 0; for (int i = 0; i < n; i++) a[i] = was += raw[at + i]; at += n; return a; }
             var px = Und(); var py = Und(); var pz = Und(); var nx = Und(); var ny = Und(); var tx = Run(); var ty = Run(); var nw = Run(); for (int i = 0; i < n; i++) { v[i].P = lo + new Vector3(px[i], py[i], pz[i]) / 8191f * size; v[i].N = new Short4(Unfold(nx[i] / 511f, ny[i] / 511f), (sbyte)nw[i] / 127f); }
             uint[] Four() { var a = new uint[n]; for (int b = 0; b < 32; b += 8) { byte was = 0; for (int i = 0; i < n; i++) { was += raw[at + i]; a[i] |= (uint)was << b; } at += n; } return a; } var t = Four(); var c = Four(); var m = Four(); var j = Four(); var w = Four(); for (int i = 0; i < n; i++) { v[i].T = PackS(Unfold(tx[i] / 47f, ty[i] / 47f), (sbyte)t[i] / 127f); v[i].C = c[i]; v[i].M = m[i]; v[i].J = j[i]; v[i].W = w[i]; }
@@ -84,11 +84,16 @@ public sealed class KithSkin
         }
         return Of(levels, balls, parts, names, height, hover, face);
     }
-    /// <summary>Makes a model of it. Whoever only knows stiff parts (shadows, walls, the old painter's sorting) gets its furthest level.</summary>
+    /// <summary>One level as corners that hang on one joint each, for whoever only knows stiff parts.</summary>
+    public static Vtx[] Stiff(SkinLevel l)
+    {
+        var v = new Vtx[l.V.Length];
+        for (int i = 0; i < v.Length; i++) { ref var s = ref l.V[i]; var c = Unpack(s.C); int k = 0; for (int j = 1; j < 4; j++) if ((s.W >> j * 8 & 255) > (s.W >> k * 8 & 255)) k = j; v[i] = new Vtx { P = s.P, N = s.N.V, C = new Vector3(c.X, c.Y, c.Z) * (.55f + .45f * (s.M >> 24) / 255f), Glow = c.W, Part = (int)(s.J >> k * 8 & 255) }; }
+        return v;
+    }
+    /// <summary>Makes a model of it. What is measured (where the feet are, how wide it is, what its jaw reaches) is measured on the nearest level, which has all of it.</summary>
     public static KithMesh Of(SkinLevel[] levels, Vector4[] balls, Part[] parts, string[] names, float height, float hover, float face = 0)
     {
-        var l = levels[^1]; var v = new Vtx[l.V.Length];
-        for (int i = 0; i < v.Length; i++) { ref var s = ref l.V[i]; var c = Unpack(s.C); int k = 0; for (int j = 1; j < 4; j++) if ((s.W >> j * 8 & 255) > (s.W >> k * 8 & 255)) k = j; v[i] = new Vtx { P = s.P, N = s.N.V, C = new Vector3(c.X, c.Y, c.Z) * (.55f + .45f * (s.M >> 24) / 255f), Glow = c.W, Part = (int)(s.J >> k * 8 & 255) }; }
-        return new KithMesh { V = v, I = l.I, Parts = parts, Names = names, Height = height, Hover = hover, Face = face, Skin = new KithSkin { Levels = levels, Balls = balls } };
+        return new KithMesh { V = Stiff(levels[0]), I = levels[0].I, Parts = parts, Names = names, Height = height, Hover = hover, Face = face, Skin = new KithSkin { Levels = levels, Balls = balls } };
     }
 }
