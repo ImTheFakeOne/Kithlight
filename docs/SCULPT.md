@@ -93,7 +93,7 @@ Cuts a socket into the present skin, sets a wet ball in it and adds lids (joints
 `Hair` is never shown on stuffs other than the two furs. Where two stuffs meet, the edge is crisp.
 
 ## Joints
-`s.Joint("head", "neck1", x, y, z, Anim.Skull)`. A name ending in L makes its twin in R (+x is left; give the left one). `s.Chain("tail", "root", Anim.Link, [places])` makes tail1, tail2... Every joint moves by itself from where it stands: the animator's rules work out sides, order of legs and gait. Amp 1 and Phase 0 are normal. Hang everything on something; `root` is there already.
+`s.Joint("head", "neck1", x, y, z, Anim.Skull)`. A name ending in L makes its twin in R (+x is left; give the left one; the twin's Axis is mirrored for you). `s.Chain("tail", "root", Anim.Link, [places])` makes tail1, tail2... Every joint moves by itself from where it stands: the animator's rules work out sides, order of legs and gait. Amp 1 and Phase 0 are normal. Hang everything on something; `root` is there already.
 
 | Anim | Hangs on | Does | Amp, Phase |
 | --- | --- | --- | --- |
@@ -107,9 +107,10 @@ Cuts a socket into the present skin, sets a wet ball in it and adds lids (joints
 | Arm, Elbow, Hand | Chest | arms of two-legged ones | |
 | WingA, WingB, WingC | Chest, then each other | flap, glide, fold | Phase: how far it folds at rest, 0 (moths) to 1 |
 | Case | Chest, root | wing covers | radians about Axis |
-| Link | root, Link; 2 to 8 | tail | looseness; resting droop |
+| Link | root, Link; 2 to 8 | tail | looseness; Phase raises it at rest, under 0 it hangs (radians) |
 | Hang | anything, links | moss, cloth, barbels | looseness |
-| Coil | root, Coil; 4 to 12 | snake body, head end first | wave size |
+| Coil | root, Coil; 4 to 12 | snake body, head end first; `root` itself is the piece behind the neck | wave size |
+| Lid | Skull | made by `s.Eye` | radians to shut: over 0 for the upper lid, under 0 for the lower |
 | Fin | anything | slow fanning | size, offset |
 
 Four legs: root is the pelvis; Spine1 > Spine2 > Chest > Neck1 > Neck2 > Skull; fore Hip > Knee > Foot on Chest, hind ones on root; tail Links on root. Bird: root > Chest > Neck1 > Neck2 > Skull; two legs on root; WingA > B > C on Chest; one to three Links for the tail. Two-legged, snakes and floaters likewise.
