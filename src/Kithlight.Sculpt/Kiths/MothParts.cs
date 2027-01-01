@@ -22,7 +22,7 @@ sealed class MothParts(Sculpt s, float k)
         Vector3 J(float u) => w.Place(u, .55f); var a = J(0); var b = J(.40f); var c = J(.72f); s.Joint(name + "AL", "chest", a.X, a.Y, a.Z, Anim.WingA).Joint(name + "BL", name + "AL", b.X, b.Y, b.Z, Anim.WingB).Joint(name + "CL", name + "BL", c.X, c.Y, c.Z, Anim.WingC);
         foreach (float side in new[] { 1f, -1 })
         {
-            string z = side > 0 ? "L" : "R"; var p = s.Sheet((u, v) => { var q = w.Place(U(u), W(v)); return q with { X = q.X * side }; }, nu, nv, coat).On(name + "A" + z, name + "B" + z, name + "C" + z); p.Keep = 2.5f;
+            string z = side > 0 ? "L" : "R"; var p = s.Sheet((u, v) => { var q = w.Place(U(u), W(v)); return q with { X = q.X * side }; }, nu, nv, coat).On(name + "A" + z, name + "B" + z, name + "C" + z); p.Keep = 1.2f;
             p.Tint((ref Spot q) =>
             {
                 float u = U(q.U), v = W(q.V); var at = (w.At(u, v) - mid) / (w.Len * r); float dust = Noise(q.P * (1.1f / k)) * .5f + Noise(q.P * (3f / k)) * .5f; q.C *= .80f + .36f * dust; float vein = MathF.Abs(MathF.IEEERemainder(v * 8 + .25f * MathF.Sin(u * 5), 1)) * 2; q.C *= 1 + .24f * (1 - Smooth(0, .30f, vein)) * Smooth(.05f, .2f, u) - .10f * Smooth(.5f, 1, vein); q.C = paint(at, u, v, side, q.C); q.Gloss = -.2f + .3f * dust;

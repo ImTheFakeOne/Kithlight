@@ -14,7 +14,7 @@ public static class Kilnit
         s.Use("belly", melt: 1); s.Loft([V(0, 7.6f, -12.4f), V(0, 7, -7.4f), V(0, 7.3f, 1.4f), V(0, 9, 6.3f)], [2.4f, 7.9f, 8.3f, 4.9f], [1.9f, 4.9f, 5, 3.4f], dark).On("root"); s.Ball(V(0, 8.5f, 4.4f), V(6.4f, 4.7f, 4.2f), dark).On("chest");
         foreach (float q in new[] { -7.6f, -2.6f }) s.Loft([V(0, 7.3f, q), V(0, 7.3f, q + .95f)], [10, 10], [7, 7], fire).Ends(.05f).Paint(.4f, 1, true);
         s.Relief(.5f, p => p.Z is > -11 and < 0 ? .42f * (1 - Smooth(.35f, .9f, MathF.Min(MathF.Abs(p.Z + 7.1f), MathF.Abs(p.Z + 2.1f)))) : 0); s.Tint((ref Spot p) => { float side = MathF.Abs(p.P.X) / 7.5f; if (p.P.Y > 9 || side < .3f) { p.Glow *= .15f; p.C = Vector3.Lerp(p.C, Rgb(0x2B161B), .8f); } p.C *= .8f + .4f * Noise(p.P * 1.2f); });
-        s.Use("core").Loft([V(0, 11.3f, -11.8f), V(0, 11.4f, -8.4f), V(0, 11.5f, -3.4f), V(0, 11.7f, 1.2f)], [1.6f, 7.4f, 8.8f, 7], [1.2f, 5.9f, 7.4f, 5.9f], KilnParts.Core).On("root"); s.Tint((ref Spot p) => KilnParts.Crust(ref p, z));
+        s.Use("core").Loft([V(0, 11.3f, -11.8f), V(0, 11.4f, -8.4f), V(0, 11.5f, -3.4f), V(0, 11.7f, 1.2f)], [1.2f, 6.5f, 7.9f, 6.2f], [.9f, 5.1f, 6.6f, 5.1f], KilnParts.Core).On("root"); s.Tint((ref Spot p) => KilnParts.Crust(ref p, z));
 
         // Wing covers: one pair, with faint furrows, lifted along the seam, open where the chimney draws.
         var vent = V(0, 20.6f, -6.9f);
