@@ -1,0 +1,150 @@
+using System.Diagnostics; using System.Numerics; using System.Runtime.InteropServices; using Kithlight.Core.Models; using TerraFX.Interop.DirectX; using TerraFX.Interop.Windows; using static TerraFX.Interop.DirectX.DXGI_FORMAT;
+namespace Kithlight.Render;
+
+/// <summary>
+/// Draws sculpted kith for WorldRenderer: bodies in one piece that bend on the graphics card, in three levels of detail that melt into one another, with layers of hair on those near by and a shadow of their own, thrown on themselves and on the ground.
+/// Should it fail to start, WorldRenderer draws these kith the old way, from stiff parts.
+/// </summary>
+sealed unsafe class SkinPainter : IDisposable
+{
+    [StructLayout(LayoutKind.Sequential)] struct Beast { public float Alpha, Flash, Dim, Time; public Vector3 FlashC; public float InvH, Prismatic, Elder, From, To; public uint Parts; public int Tile; public float Fur, Layers; public Vector4 Ball; public float Small, P0, P1, P2; }
+    [StructLayout(LayoutKind.Sequential)] struct Square { public Vector4 Ball; public uint Parts, P0, P1, P2; }
+    [StructLayout(LayoutKind.Sequential)] struct Fall { public Vector4 Rect, Ball; public Vector3 At; public float Alpha, Reach, Tall; public int Tile; public float Pad; }
+    struct Level { public ID3D11Buffer* V, I; public uint Count; }
+    sealed class Shape { public readonly Level[] L = new Level[3]; public int Levels; public ID3D11Buffer* HairI; public uint HairCount; public float Hair; public int Id; public long Used; public void Free() { for (int i = 0; i < 3; i++) { Gpu.Free(ref L[i].V); Gpu.Free(ref L[i].I); } Gpu.Free(ref HairI); } }
+    /// <summary>One call to draw: a level of somebody, or two of them while one gives way to the other.</summary>
+    struct Job { public Shape S; public int Level; public Beast B; public float Key; public bool Solid; }
+    const int Tiles = 16, Sheet = 2048, Most = 1024; const float NearSize = 230, FarSize = 68, ShadowReach = 42;
+
+    ID3D11Device* dev; ID3D11VertexShader* bodyVs, hairVs, sunVs, groundVs; ID3D11PixelShader* bodyPs, hairPs, groundPs; ID3D11InputLayout* bodyL, hairL, sunL; ID3D11Buffer* numbers; ID3D11Texture3D* grain; ID3D11ShaderResourceView* grainV, castV; ID3D11Texture2D* cast; ID3D11DepthStencilView* castD; ID3D11SamplerState* wrap, compare; ID3D11DepthStencilState* sunZ; ID3D11RasterizerState* sunR;
+    Feed beastF = new((uint)sizeof(Beast)), partF = new(48), squareF = new((uint)sizeof(Square)), fallF = new((uint)sizeof(Fall)); readonly Dictionary<KithSkin, Shape> shapes = new(ReferenceEqualityComparer.Instance); long ticks; int nextId;
+    Job[] jobs = new Job[128]; int[] order = new int[128]; float[] keys = new float[128]; int count, solid, squares, falls; readonly (int Kith, float Away)[] closest = new (int, float)[Tiles]; readonly Shape[] sunShape = new Shape[Tiles]; Seen[] seen = new Seen[128]; readonly Dictionary<int, float> patch = new();
+    struct Seen { public int Kith; public Shape S; public Vector3 Mid; public float R, Away, Size, Scale; public uint Parts; public int Tile; }
+
+    /// <summary>Kith drawn the last time, how many were left for the next frames because their shapes were not ready, and how many triangles it took.</summary>
+    public int Shown { get; private set; } public int Waiting { get; private set; } public long Triangles { get; private set; }
+    /// <summary>1 is normal. Over it, kith keep their finer levels further away.</summary>
+    public float Detail = 1;
+    /// <summary>Shadows they throw can be left out.</summary>
+    public bool Shadows = true;
+
+    /// <summary>Slow, safe on a worker thread, throws on failure.</summary>
+    public SkinPainter(ID3D11Device* device)
+    {
+        dev = device; dev->AddRef(); try
+        {
+            (bodyVs, bodyL) = Vs(SkinShaders.Body, null, 1); (hairVs, hairL) = Vs(SkinShaders.Body, "HAIR", 64); (sunVs, sunL) = Vs(SkinShaders.Sunward, null, 1); var g = Gpu.Compile(SkinShaders.Ground, "VS", "vs_5_0"); try { ID3D11VertexShader* x = null; Gpu.Check(dev->CreateVertexShader(g->GetBufferPointer(), g->GetBufferSize(), null, &x), "CreateVertexShader"); groundVs = x; } finally { Gpu.Free(ref g); }
+            bodyPs = Ps(SkinShaders.Body); hairPs = Ps(SkinShaders.Body, "HAIR"); groundPs = Ps(SkinShaders.Ground); var n = new uint[Most]; for (int i = 0; i < n.Length; i++) n[i] = (uint)i; fixed (uint* p = n) numbers = Gpu.Buffer(dev, Most * 4, Gpu.Vertex, p); Noise();
+            cast = Gpu.Texture(dev, Sheet, Sheet, DXGI_FORMAT_R32_TYPELESS, Gpu.Depth | Gpu.Shader); castV = Gpu.View(dev, cast, DXGI_FORMAT_R32_FLOAT); var dv = new D3D11_DEPTH_STENCIL_VIEW_DESC { Format = DXGI_FORMAT_D32_FLOAT, ViewDimension = D3D11_DSV_DIMENSION.D3D11_DSV_DIMENSION_TEXTURE2D }; ID3D11DepthStencilView* d = null; Gpu.Check(dev->CreateDepthStencilView((ID3D11Resource*)cast, &dv, &d), "CreateDepthStencilView"); castD = d;
+            wrap = Sampler(D3D11_FILTER.D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_WRAP, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_NEVER); compare = Sampler(D3D11_FILTER.D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS_EQUAL);
+            var zd = new D3D11_DEPTH_STENCIL_DESC { DepthEnable = true, DepthWriteMask = D3D11_DEPTH_WRITE_MASK.D3D11_DEPTH_WRITE_MASK_ALL, DepthFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS }; zd.FrontFace = zd.BackFace = new() { StencilFailOp = D3D11_STENCIL_OP.D3D11_STENCIL_OP_KEEP, StencilDepthFailOp = D3D11_STENCIL_OP.D3D11_STENCIL_OP_KEEP, StencilPassOp = D3D11_STENCIL_OP.D3D11_STENCIL_OP_KEEP, StencilFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_ALWAYS }; ID3D11DepthStencilState* zs = null; Gpu.Check(dev->CreateDepthStencilState(&zd, &zs), "CreateDepthStencilState"); sunZ = zs;
+            var rd = new D3D11_RASTERIZER_DESC { FillMode = D3D11_FILL_MODE.D3D11_FILL_SOLID, CullMode = D3D11_CULL_MODE.D3D11_CULL_NONE, DepthClipEnable = true, SlopeScaledDepthBias = 1.5f }; ID3D11RasterizerState* rs = null; Gpu.Check(dev->CreateRasterizerState(&rd, &rs), "CreateRasterizerState"); sunR = rs;
+            foreach (var m in typeof(SkinPainter).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)) if (!m.ContainsGenericParameters) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle);
+        }
+        catch { Dispose(); throw; }
+    }
+    ID3D11PixelShader* Ps(string code, string? def = null) { var b = Gpu.Compile(code, "PS", "ps_5_0", def); try { ID3D11PixelShader* s = null; Gpu.Check(dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreatePixelShader"); return s; } finally { Gpu.Free(ref b); } }
+    struct Pair { public ID3D11VertexShader* S; public ID3D11InputLayout* L; public readonly void Deconstruct(out ID3D11VertexShader* s, out ID3D11InputLayout* l) { s = S; l = L; } }
+    Pair Vs(string code, string? def, uint step)
+    {
+        var b = Gpu.Compile(code, "VS", "vs_5_0", def); ID3D11VertexShader* s = null; try
+        {
+            Gpu.Check(dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreateVertexShader"); ReadOnlySpan<byte> names = "P\0N\0T\0C\0M\0J\0W\0K\0"u8; fixed (byte* at = names)
+            {
+                var e = stackalloc D3D11_INPUT_ELEMENT_DESC[8]; var n = (sbyte*)at; void Add(int i, DXGI_FORMAT f, uint o) => e[i] = new() { SemanticName = n + i * 2, Format = f, AlignedByteOffset = o }; Add(0, DXGI_FORMAT_R32G32B32_FLOAT, 0); Add(1, DXGI_FORMAT_R16G16B16A16_SNORM, 12); Add(2, DXGI_FORMAT_R8G8B8A8_SNORM, 20); Add(3, DXGI_FORMAT_R8G8B8A8_UNORM, 24); Add(4, DXGI_FORMAT_R8G8B8A8_UINT, 28); Add(5, DXGI_FORMAT_R8G8B8A8_UINT, 32); Add(6, DXGI_FORMAT_R8G8B8A8_UNORM, 36);
+                e[7] = new() { SemanticName = n + 14, Format = DXGI_FORMAT_R32_UINT, InputSlot = 1, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_INSTANCE_DATA, InstanceDataStepRate = step }; ID3D11InputLayout* l = null; Gpu.Check(dev->CreateInputLayout(e, 8, b->GetBufferPointer(), b->GetBufferSize(), &l), "CreateInputLayout"); return new Pair { S = s, L = l };
+            }
+        }
+        catch { Gpu.Free(ref s); throw; } finally { Gpu.Free(ref b); }
+    }
+    ID3D11SamplerState* Sampler(D3D11_FILTER f, D3D11_TEXTURE_ADDRESS_MODE a, D3D11_COMPARISON_FUNC c) { var d = new D3D11_SAMPLER_DESC { Filter = f, AddressU = a, AddressV = a, AddressW = a, ComparisonFunc = c, MaxLOD = float.MaxValue, MaxAnisotropy = 1 }; ID3D11SamplerState* s = null; Gpu.Check(dev->CreateSamplerState(&d, &s), "CreateSamplerState"); return s; }
+    void Noise()
+    {
+        var all = SkinGrain.Make(); var pins = new GCHandle[all.Length]; try
+        {
+            var init = stackalloc D3D11_SUBRESOURCE_DATA[all.Length]; for (int i = 0; i < all.Length; i++) { pins[i] = GCHandle.Alloc(all[i], GCHandleType.Pinned); uint s = (uint)(SkinGrain.Side >> i); init[i] = new() { pSysMem = (void*)pins[i].AddrOfPinnedObject(), SysMemPitch = s * 4, SysMemSlicePitch = s * s * 4 }; }
+            var d = new D3D11_TEXTURE3D_DESC { Width = SkinGrain.Side, Height = SkinGrain.Side, Depth = SkinGrain.Side, MipLevels = (uint)all.Length, Format = DXGI_FORMAT_R8G8B8A8_UNORM, Usage = D3D11_USAGE.D3D11_USAGE_IMMUTABLE, BindFlags = Gpu.Shader }; ID3D11Texture3D* t = null; Gpu.Check(dev->CreateTexture3D(&d, init, &t), "CreateTexture3D"); grain = t; ID3D11ShaderResourceView* v = null; Gpu.Check(dev->CreateShaderResourceView((ID3D11Resource*)t, null, &v), "CreateShaderResourceView"); grainV = v;
+        }
+        finally { foreach (var p in pins) if (p.IsAllocated) p.Free(); }
+    }
+    /// <summary>Has every shape of a frame made right away, for when there is time to spare.</summary>
+    public void Ready(WorldFrame f) { long late = long.MaxValue; foreach (var k in f.Kith) if (k.Mesh?.Skin is { } s) Find(s, ref late); }
+    Shape? Find(KithSkin m, ref long late)
+    {
+        if (shapes.TryGetValue(m, out var s)) { s.Used = ticks; return s; } if (late == 0 || m.Levels.Length == 0) return null; if (shapes.Count >= 72) foreach (var (k, old) in shapes) if (ticks - old.Used > 1800) { old.Free(); shapes.Remove(k); }
+        s = new Shape { Id = ++nextId, Used = ticks, Levels = Math.Min(3, m.Levels.Length) }; try
+        {
+            for (int i = 0; i < s.Levels; i++) { var l = m.Levels[i]; if (l.V.Length == 0 || l.I.Length == 0) throw new InvalidOperationException("A level of a kith is empty"); fixed (SkinVertex* p = l.V) s.L[i].V = Gpu.Buffer(dev, (uint)(l.V.Length * sizeof(SkinVertex)), Gpu.Vertex, p); fixed (ushort* p = l.I) s.L[i].I = Gpu.Buffer(dev, (uint)l.I.Length * 2, Gpu.Index, p); s.L[i].Count = (uint)l.I.Length; }
+            // The triangles hair grows on, for its layers.
+            var v = m.Levels[0].V; var ix = m.Levels[0].I; var hair = new List<ushort>(); static bool Furry(uint a) => (a & 127) is (uint)Stuff.ShortFur or (uint)Stuff.LongFur; for (int t = 0; t < ix.Length; t += 3) { ref var q = ref v[ix[t]]; if ((q.M & 128) != 0 || !Furry(q.M) && !Furry(q.M >> 8)) continue; float most = 0; for (int j = 0; j < 3; j++) most = MathF.Max(most, KithSkin.UnpackS(v[ix[t + j]].T).W * .25f); if (most < .0015f) continue; s.Hair = MathF.Max(s.Hair, most); hair.Add(ix[t]); hair.Add(ix[t + 1]); hair.Add(ix[t + 2]); }
+            if (hair.Count > 0) { fixed (ushort* p = CollectionsMarshal.AsSpan(hair)) s.HairI = Gpu.Buffer(dev, (uint)hair.Count * 2, Gpu.Index, p); s.HairCount = (uint)hair.Count; }
+        }
+        catch { s.Free(); throw; } if (Stopwatch.GetTimestamp() > late) late = 0; return shapes[m] = s;
+    }
+    static float Ease(float a, float b, float x) { x = Math.Clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
+
+    /// <summary>Works out what to draw. Nothing on the context changes here except our own buffers. lo and hi grow to hold what is on screen.</summary>
+    public void Fill(ID3D11DeviceContext* c, in Lens L, Vector3 eye, WorldFrame f, Vector3 sun, float dusk, float pixels, ref Vector2 lo, ref Vector2 hi)
+    {
+        ticks++; count = solid = squares = falls = 0; Shown = Waiting = 0; Triangles = 0; patch.Clear(); var all = CollectionsMarshal.AsSpan(f.Kith); long late = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 3 / 1000; int n = 0, parts = 0; if (seen.Length < all.Length) Array.Resize(ref seen, all.Length * 2); int close = 0;
+        for (int i = 0; i < all.Length; i++)
+        {
+            ref var k = ref all[i]; if (k.Mesh?.Skin is not { } skin || !float.IsFinite(k.Centre.LengthSquared() + k.Radius) || !(k.Alpha > .004f) || k.PartsAt < 0 || k.PartsAt + k.Mesh.Parts.Length > f.PartCount) continue; var s = Find(skin, ref late); if (s is null) { Waiting++; continue; }
+            Vector2 a = new(9), b = new(-9); var mn = new Vector3(1e9f); var mx = -mn; for (int p = 0; p < skin.Balls.Length && p < k.Mesh.Parts.Length; p++) { var v = skin.Balls[p]; if (v.W <= 0) continue; ref var m = ref f.Parts[k.PartsAt + p]; float big = v.W * MathF.Sqrt(MathF.Max(m.M11 * m.M11 + m.M12 * m.M12 + m.M13 * m.M13, MathF.Max(m.M21 * m.M21 + m.M22 * m.M22 + m.M23 * m.M23, m.M31 * m.M31 + m.M32 * m.M32 + m.M33 * m.M33))) + s.Hair; var at = Vector3.Transform(new Vector3(v.X, v.Y, v.Z), m) - eye; L.Bound(at, big + .03f, ref a, ref b); mn = Vector3.Min(mn, at - new Vector3(big)); mx = Vector3.Max(mx, at + new Vector3(big)); }
+            if (!(mx.X >= mn.X)) continue; ref var r0 = ref f.Parts[k.PartsAt]; var mid = (mn + mx) / 2; float R = Vector3.Distance(mn, mx) / 2 * .86f, away = MathF.Max(.1f, mid.Length()), scale = MathF.Max(.01f, MathF.Sqrt(r0.M31 * r0.M31 + r0.M32 * r0.M32 + r0.M33 * r0.M33)); bool on = b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1;
+            // Its shadow may be in the picture while it is not itself, but only just.
+            if (!on && away > 12) continue; if (on) { lo = Vector2.Min(lo, a); hi = Vector2.Max(hi, b); Shown++; }
+            seen[n] = new Seen { Kith = i, S = s, Mid = mid, R = R, Away = away, Size = on ? (mx.Y - mn.Y) * pixels / away * Detail : 0, Scale = scale, Tile = -1 }; if (Shadows && k.Alpha > .25f && away < ShadowReach) { int q = close < Tiles ? close++ : Tiles; while (q > 0 && closest[q - 1].Away > away) { if (q < Tiles) closest[q] = closest[q - 1]; q--; } if (q < Tiles) closest[q] = (n, away); } parts += k.Mesh.Parts.Length; n++;
+        }
+        if (n == 0) return; if (sun.Y > .12f) for (int q = 0; q < close; q++) seen[closest[q].Kith].Tile = q; else close = 0;
+        uint at0 = 0; var room = (Vector4*)partF.Open(dev, c, parts); for (int j = 0; j < n; j++) { ref var s = ref seen[j]; ref var k = ref all[s.Kith]; s.Parts = at0; for (int p = 0; p < k.Mesh.Parts.Length; p++, at0++) { ref var m = ref f.Parts[k.PartsAt + p]; *room++ = new(m.M11, m.M21, m.M31, m.M41 - eye.X); *room++ = new(m.M12, m.M22, m.M32, m.M42 - eye.Y); *room++ = new(m.M13, m.M23, m.M33, m.M43 - eye.Z); } } partF.Close(c);
+        for (int j = 0; j < n; j++)
+        {
+            ref var s = ref seen[j]; if (s.Size <= 0) continue; ref var k = ref all[s.Kith]; bool whole = k.Alpha > .996f; float hairPx = s.S.Hair * s.Scale * pixels / s.Away, fur = Ease(1, 2.6f, hairPx) * Ease(NearSize * 1.1f, NearSize * 1.5f, s.Size);
+            var b = new Beast { Alpha = whole ? 1 : k.Alpha, Flash = k.Flash, Dim = k.Dim, Time = (k.Time + k.Seed * 7.3f) % 3600, FlashC = k.FlashColor == default ? Vector3.One : k.FlashColor, InvH = 1 / MathF.Max(.05f, k.Mesh.Height), Prismatic = k.Prismatic ? 1 : 0, Elder = k.Elder ? 1 : 0, From = 0, To = 1.1f, Parts = s.Parts, Tile = s.Tile, Fur = s.S.HairCount > 0 ? fur : 0, Layers = Math.Clamp(MathF.Ceiling(hairPx * 1.1f), 5, 16), Ball = new(s.Mid, s.R), Small = 1 / s.Scale }; float away = 1e7f - s.Away;
+            void Put(int level, float from, float to, ref Seen s, ref Beast b) { level = Math.Min(level, s.S.Levels - 1); if (count == jobs.Length) { Array.Resize(ref jobs, count * 2); Array.Resize(ref order, count * 2); Array.Resize(ref keys, count * 2); } b.From = from; b.To = to; jobs[count++] = new Job { S = s.S, Level = level, B = b, Solid = whole, Key = whole ? s.S.Id * 4 + level : away }; }
+            // Round the border between two levels both are drawn, each in the pixels the other leaves out.
+            float t0 = Ease(NearSize * .90f, NearSize * 1.10f, s.Size), t1 = Ease(FarSize * .88f, FarSize * 1.12f, s.Size); if (t0 >= 1) Put(0, 0, 1.1f, ref s, ref b); else if (t0 > 0) { Put(0, 0, t0, ref s, ref b); Put(1, t0, 1.1f, ref s, ref b); } else if (t1 >= 1) Put(1, 0, 1.1f, ref s, ref b); else if (t1 > 0) { Put(1, 0, t1, ref s, ref b); Put(2, t1, 1.1f, ref s, ref b); } else Put(2, 0, 1.1f, ref s, ref b);
+        }
+        if (count > 0) { count = Math.Min(count, Most); for (int i = 0; i < count; i++) { order[i] = i; keys[i] = jobs[i].Key; if (jobs[i].Solid) solid++; } Array.Sort(keys, order, 0, count); var to = (Beast*)beastF.Open(dev, c, count); for (int i = 0; i < count; i++) to[i] = jobs[order[i]].B; beastF.Close(c); }
+        // The sun's view of the nearest, and where their shadows fall. The patch they used to stand on stays as the dark of their feet, but lighter.
+        if (close == 0) return; var sq = (Square*)squareF.Open(dev, c, close); for (int q = 0; q < close; q++) { ref var s = ref seen[closest[q].Kith]; sq[q] = new Square { Ball = new(s.Mid, s.R), Parts = s.Parts }; sunShape[q] = s.S; } squareF.Close(c); squares = close; var light = f.Light; static float Lum(Vector3 v) => Vector3.Dot(v * v, new(.3f, .55f, .15f)); float so = Lum(light.SunColour) * 1.08f, share = so / MathF.Max(so + Lum(light.Ambient) * .9f, 1e-4f) * .74f * (.45f + .55f * dusk * dusk) * Ease(.12f, .36f, sun.Y); var sh = CollectionsMarshal.AsSpan(f.Shadows); var fl = (Fall*)fallF.Open(dev, c, close);
+        for (int q = 0; q < close; q++)
+        {
+            ref var s = ref seen[closest[q].Kith]; ref var k = ref all[s.Kith]; var foot = k.Centre - eye; int hit = -1; float best = MathF.Max(.3f, s.R * .6f); for (int i = 0; i < sh.Length; i++) { var d = sh[i].Centre - eye - foot; float a = MathF.Sqrt(d.X * d.X + d.Z * d.Z); if (a < best && !patch.ContainsKey(i) && MathF.Abs(d.Y) < s.R * 3 + 9) { best = a; hit = i; } } if (hit < 0) continue;
+            var on = sh[hit].Centre - eye; float high = MathF.Max(0, s.Mid.Y - on.Y), fade = (1 - Ease(ShadowReach * .7f, ShadowReach, s.Away)) * (1 - Ease(3, 9, high - s.R)); if (fade <= 0) continue; var under = s.Mid - sun * (high / sun.Y); under.Y = on.Y; float wide = s.R / MathF.Max(sun.Y, .3f) * 1.03f, tall = MathF.Max(.5f, s.R * .8f); patch[hit] = 1 - .52f * fade;
+            fl[falls++] = new Fall { Rect = L.Box(under, wide, tall), Ball = new(s.Mid, s.R), At = on, Alpha = share * fade * Math.Min(1, k.Alpha), Reach = Vector2.Distance(new(under.X, under.Z), new(on.X, on.Z)) + wide, Tall = tall, Tile = q };
+        }
+        fallF.Close(c);
+    }
+    /// <summary>How strong the round patch under somebody should still be.</summary>
+    public float Patch(int shadow) => patch.TryGetValue(shadow, out float k) ? k : 1;
+    public bool Any => count > 0; public bool Falls => falls > 0;
+
+    /// <summary>The sun's view, before anything else is drawn. Leaves no target bound.</summary>
+    public void PaintSun(ID3D11DeviceContext* c, ID3D11BlendState* set)
+    {
+        if (squares == 0) return; ID3D11ShaderResourceView* none = null; c->PSSetShaderResources(4, 1, &none); c->OMSetRenderTargets(0, null, castD); c->ClearDepthStencilView(castD, 1, 1, 0); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(sunZ, 0); c->RSSetState(sunR); c->IASetInputLayout(sunL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(sunVs, null, 0); c->PSSetShader(null, null, 0); var v = stackalloc ID3D11ShaderResourceView*[2]; v[0] = squareF.V; v[1] = partF.V; c->VSSetShaderResources(1, 2, v);
+        for (int q = 0; q < squares; q++) { var vp = new D3D11_VIEWPORT { TopLeftX = q % 4 * (Sheet / 4), TopLeftY = q / 4 * (Sheet / 4), Width = Sheet / 4, Height = Sheet / 4, MaxDepth = 1 }; c->RSSetViewports(1, &vp); var s = sunShape[q]; ref var l = ref s.L[Math.Min(1, s.Levels - 1)]; Bind(c, l.V, l.I); c->DrawIndexedInstanced(l.Count, 1, 0, 0, (uint)q); Triangles += l.Count / 3; } c->OMSetRenderTargets(0, null, null);
+    }
+    void Bind(ID3D11DeviceContext* c, ID3D11Buffer* vb, ID3D11Buffer* ib) { var v = stackalloc ID3D11Buffer*[2]; v[0] = vb; v[1] = numbers; var a = stackalloc uint[4]; a[0] = (uint)sizeof(SkinVertex); a[1] = 4; a[2] = a[3] = 0; c->IASetVertexBuffers(0, 2, v, a, a + 2); c->IASetIndexBuffer(ib, DXGI_FORMAT_R16_UINT, 0); }
+    void Views(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11ShaderResourceView* list) { var v = stackalloc ID3D11ShaderResourceView*[5]; v[0] = depth; v[1] = list; v[2] = partF.V; v[3] = grainV; v[4] = castV; c->VSSetShaderResources(0, 3, v); c->PSSetShaderResources(0, 5, v); var s = stackalloc ID3D11SamplerState*[2]; s[0] = wrap; s[1] = compare; c->PSSetSamplers(Saved.Samplers, 2, s); }
+    /// <summary>The bodies, into our own picture: solid ones first, then those that fade, the furthest first.</summary>
+    public void Paint(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11RasterizerState* flat, ID3D11DepthStencilState* write, ID3D11DepthStencilState* same, ID3D11BlendState* set, ID3D11BlendState* over, ID3D11BlendState* none)
+    {
+        if (count == 0) return; Views(c, depth, beastF.V); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0);
+        for (int i = 0; i < solid;) { ref var j = ref jobs[order[i]]; int n = i + 1; while (n < solid && jobs[order[n]].S == j.S && jobs[order[n]].Level == j.Level) n++; Body(c, j, i, n - i); i = n; } for (int i = 0; i < solid; i++) Hair(c, jobs[order[i]], i);
+        for (int i = solid; i < count; i++) { ref var j = ref jobs[order[i]]; c->OMSetBlendState(none, null, ~0u); c->OMSetDepthStencilState(write, 0); Body(c, j, i, 1); Hair(c, j, i); c->OMSetBlendState(over, null, ~0u); c->OMSetDepthStencilState(same, 0); Body(c, j, i, 1); Hair(c, j, i); }
+    }
+    void Body(ID3D11DeviceContext* c, in Job j, int first, int n) { c->IASetInputLayout(bodyL); c->VSSetShader(bodyVs, null, 0); c->PSSetShader(bodyPs, null, 0); ref var l = ref j.S.L[j.Level]; Bind(c, l.V, l.I); c->DrawIndexedInstanced(l.Count, (uint)n, 0, 0, (uint)first); Triangles += l.Count / 3 * n; }
+    void Hair(ID3D11DeviceContext* c, in Job j, int at) { if (j.Level != 0 || j.B.Fur <= .02f || j.S.HairCount == 0) return; c->IASetInputLayout(hairL); c->VSSetShader(hairVs, null, 0); c->PSSetShader(hairPs, null, 0); Bind(c, j.S.L[0].V, j.S.HairI); c->DrawIndexedInstanced(j.S.HairCount, (uint)j.B.Layers, 0, 0, (uint)at); Triangles += j.S.HairCount / 3 * (int)j.B.Layers; }
+    /// <summary>Their shadows, straight onto the scene.</summary>
+    public void PaintGround(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11RasterizerState* flat, ID3D11DepthStencilState* off, ID3D11BlendState* mix)
+    {
+        if (falls == 0) return; Views(c, depth, fallF.V); c->IASetInputLayout(null); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP); c->VSSetShader(groundVs, null, 0); c->PSSetShader(groundPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(mix, null, ~0u); c->OMSetDepthStencilState(off, 0); c->DrawInstanced(4, (uint)falls, 0, 0);
+    }
+    public void Dispose()
+    {
+        foreach (var s in shapes.Values) s.Free(); shapes.Clear(); beastF.Free(); partF.Free(); squareF.Free(); fallF.Free(); Gpu.Free(ref bodyVs); Gpu.Free(ref hairVs); Gpu.Free(ref sunVs); Gpu.Free(ref groundVs); Gpu.Free(ref bodyPs); Gpu.Free(ref hairPs); Gpu.Free(ref groundPs); Gpu.Free(ref bodyL); Gpu.Free(ref hairL); Gpu.Free(ref sunL); Gpu.Free(ref numbers); Gpu.Free(ref grainV); Gpu.Free(ref grain); Gpu.Free(ref castV); Gpu.Free(ref castD); Gpu.Free(ref cast); Gpu.Free(ref wrap); Gpu.Free(ref compare); Gpu.Free(ref sunZ); Gpu.Free(ref sunR); Gpu.Free(ref dev);
+    }
+}
