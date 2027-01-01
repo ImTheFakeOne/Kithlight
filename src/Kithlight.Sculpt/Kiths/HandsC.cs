@@ -51,4 +51,10 @@ static class HandsC
         if (look == 1) { var m = new Vector2(.5f, y1 - (y1 - y0) * .22f); float r = (y1 - y0) * .19f; var p = s.Sheet((u, v) => at(m.X + MathF.Sin(v * MathF.Tau) * u * r * 1.1f, m.Y + MathF.Cos(v * MathF.Tau) * u * r), 2, 14, new Coat(Stuff.Cloth, red)).On(joint).Tint((ref Spot q) => q.C *= .8f + .35f * Smooth(.3f, 1, q.U)); p.Keep = 4; Bar(.42f, .58f, m.Y - r * .1f, tall * .8f, ink); var t = s.Sheet((u, v) => at(m.X + .10f - .2f * u + (v - .5f) * .03f, m.Y + r * 1.2f - u * r * 2), 1, 1, new Coat(Stuff.Cloth, ink)).On(joint); t.Keep = 4; }
         if (look == 3) { var m = new Vector2(.5f, (y0 + y1) * .5f); var p = s.Sheet((u, v) => at(m.X + MathF.Sin(u * 6.9f) * (.34f - .03f * u) * (v > .5f ? 1 : .92f), m.Y + MathF.Cos(u * 6.9f) * (y1 - y0) * (.25f - .02f * u) * (v > .5f ? 1 : .90f)), 18, 1, new Coat(Stuff.Cloth, red)).On(joint); p.Keep = 5; }
     }
+    /// <summary>Craters: how far a place is from the middle of the nearest bowl (0 in it, 1 at its rim, more outside) and that bowl's chance. One place for a bowl to a unit; `many` of them are there.</summary>
+    public static (float D, float Chance) Bowls(Vector3 p, float many = .6f)
+    {
+        static float H(int x, int y, int z, int s) { uint h = (uint)x * 374761393u + (uint)y * 668265263u + (uint)z * 2246822519u + (uint)s * 3266489917u; h = (h ^ h >> 13) * 1274126177u; h = (h ^ h >> 15) * 2246822519u; return ((h ^ h >> 16) & 0xFFFF) / 65535f; }
+        int x = (int)MathF.Floor(p.X), y = (int)MathF.Floor(p.Y), z = (int)MathF.Floor(p.Z); float best = 9, who = 0; for (int i = x - 1; i <= x + 1; i++) for (int j = y - 1; j <= y + 1; j++) for (int k = z - 1; k <= z + 1; k++) { float h = H(i, j, k, 1); if (h > many) continue; var at = new Vector3(i + H(i, j, k, 2), j + H(i, j, k, 3), k + H(i, j, k, 4)); float d = Vector3.Distance(p, at) / (.16f + .30f * H(i, j, k, 5)); if (d < best) { best = d; who = h; } } return (best, who);
+    }
 }
