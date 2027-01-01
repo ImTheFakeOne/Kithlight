@@ -28,9 +28,6 @@ public sealed class WorldFrame
     public void Clear() { Kith.Clear(); Shadows.Clear(); Rings.Clear(); Motes.Clear(); Thickets.Clear(); Walkers.Clear(); PartCount = 0; }
 }
 
-/// <summary>How much detail is drawn: 0 low, 1 normal, 2 high. Kept apart from the painters, so that the game can set it without Direct3D being there.</summary>
-public static class Lavish { public static int Level = 1; }
-
 /// <summary>Where a finished WorldFrame goes.</summary>
 public interface IWorldLayer
 {

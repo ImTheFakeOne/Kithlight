@@ -25,6 +25,8 @@ static class StagParts
     public static void Pelt(ref Spot p, float z, Vector3 spine, Vector3 warm, float back)
     {
         float n = Noise(p.P * (.22f / z)) * .6f + Noise(p.P * (.6f / z)) * .4f; p.C *= .84f + .32f * n; p.C = Vector3.Lerp(p.C, warm, .30f * Smooth(.5f, .75f, Noise(p.P * (.16f / z) + V(7, 2, 5)))); float top = Smooth(.35f, .95f, p.N.Y) * Smooth(back - 7 * z, back - 1 * z, p.P.Y) * (1 - Smooth(1.2f * z, 4.2f * z, MathF.Abs(p.P.X))); p.C = Vector3.Lerp(p.C, spine, top * .8f);
+        // Hair runs to the tail along the body and to the hoof down the legs, with no seam where haunch and flank meet.
+        if (back < 900) { float leg = Smooth(back * .78f, back * .52f, p.P.Y); p.Flow = Vector3.Normalize(Vector3.Lerp(new(p.N.X * .15f, -.40f, -1), new(0, -1, -.12f), leg)); }
     }
     /// <summary>A burr: a seed head with hooks all over. Grows them on the present skin.</summary>
     public static void Burr(Sculpt s, Vector3 at, float r, Coat coat, string on) => s.Ball(at, V(r, r * .95f, r), coat).On(on).Blend(0);
