@@ -58,6 +58,9 @@ public sealed unsafe class WorldRenderer : IDisposable
 - Nothing may be seen to change with distance. Four levels of detail follow the same lines, and every corner knows where it lies in the next level (`Leaf.D`), so the shader turns one shape into the other before they change over, each plant at its own distance. The fewer plants are left, the wider their leaves, and none gets thinner than a pixel: it gives up contrast instead. RenderTest's `Steady` measures this.
 - `Keep` and `Level` stand in the shader and in C#: change both. The larger the number in `Level`, the sooner it gets coarser.
 - `ThicketPainter.Detail` (0, 1, 2) sets density, fineness and distance, from the next frame on. Nothing is planted anew.
+- `ThicketDraw.Height` presses a whole field low for a battle in it, leaning away from `From`: every plant, the ground cover and the soil stay. `Wilds.Lie` eases it to .3 and back, a second each way. Never use Alpha for that: it takes plants away.
+- Soil lies only on what faces upwards, so that it never gets onto feet or the sides of steps.
+- The clock starts again every hour. Every speed in the shaders goes through `Beat`, and spores live a whole number of lives in that time.
 - Alpha makes plants come up out of the ground, not turn see-through. Over the last quarter of the way to `Seen` (222 yalms) they sink into the haze.
 - Where part of the ground is unknown, beside walls and drops, growth gets low, and the shader leaves out plants with no land below them in the scene's depth.
 - Walkers leave prints that the painter remembers for 4.5 seconds: what was trodden down lies flat for a moment, then stands up again.
@@ -67,7 +70,7 @@ public sealed unsafe class WorldRenderer : IDisposable
 ## Sculpted kith
 - Made in `src/Kithlight.Sculpt`, baked to `Models/Kith/NNN.kith` (docs/SCULPT.md), read by `KithModels` on a worker thread. A file that is missing, damaged or of another version leaves the kith as it was before it was sculpted, with a line in the log.
 - `SkinPainter` belongs to `WorldRenderer` and draws every `KithDraw` whose mesh has a `Skin`. The matrices are the same as ever, one for each part. If it can't start, these kith are drawn from stiff parts, and `SkinTrouble` says why.
-- Three levels of detail, chosen by height on screen; round a border both are drawn, each in the pixels the other leaves out. Hair is up to fourteen layers of the near level, tips first, so that what they hide costs nothing. It goes to the nearest until the frame's share is used up.
+- Three levels of detail, chosen by height on screen; round a border both are drawn, each in the pixels the other leaves out. Hair is up to ten layers of the near level (fourteen at high detail, none at low), no closer together than a pixel and only where it is longer than one, tips first, so that what they hide costs nothing. It goes to the nearest until the frame's share is used up.
 - The nearest kith are drawn once more as the sun sees them, into a sheet of sixteen squares. Their own shading and their shadow on the ground both come from it. The round patch of `ShadowDraw` stays under them, lighter, as the dark between their feet; a kith without one throws no shadow on the ground.
 - The scene's shade: for the same kith the finished picture is asked how bright the ground round their feet is, only where its depth fits. Much darker than such a sun would make it means shade, and then the sun's part goes, and the shadow with it. It can't tell dark soil from shade, so it is careful. Where there is no picture to ask (drawing on top, simple) nobody is in shade.
 - `SkinPainter.Quality` (0 to 2, the player's "Detail") sets how far fine levels reach, how many throw shadows and how much hair grows.

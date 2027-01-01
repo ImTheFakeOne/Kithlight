@@ -19,6 +19,8 @@ dotnet bin/Release/net10.0/ModelSheet.dll look 8 out=/tmp/me          five sides
                                           look 8 moves out=/tmp/me    walking, striking, fainted        moves_008.png
                                           look 8 lods out=/tmp/me     the three levels, large and at the size they are used
 ```
+`everybody level=0 [night] cell=240 out=/tmp/me` puts all kith as they ship into one picture.
+
 Add `big` (larger), `evening`, `night`, `fine` (as it ships; slower) or `baked` (through the file and back). Several numbers may be given. A look takes 4 to 8 seconds. It runs the very shader that runs in the game, compiled for the processor; what it can't show is four-sample edges, distance and FFXIV's own light. Use your own `out=` folder.
 
 Judge like the director would: does it live, does it stand in FFXIV, is it *better* than the concept? Look at the face first. Improve it at least three times.
@@ -34,7 +36,7 @@ Rest pose: standing calmly, limbs slightly bent, never dead straight (the animat
 - `fine` size of the smallest detail. 0 lets the size of the kith decide (1/190 of its longest side). Give heads and paws a skin of their own with about half of that.
 - `keep` over 1 keeps more triangles there (faces 1.5 to 2), under 1 fewer.
 
-The three levels have 12000, 4000 and 1000 triangles (`s.Near`, `s.Middle`, `s.Far`). Lower `s.Near` for simple bodies; don't raise it without asking.
+The three levels have 12000, 4000 and 1000 triangles (`s.Near`, `s.Middle`, `s.Far`). The coarser two may take more: each is tried with ever less freedom until its outline is that of the near level (Outline.cs), so that no limb gets lost. Bake prints how much of the outline differs and how much is gone; `ONLY=bodies` of tests/RulesTests fails above 18% and 0.5%. If something hidden shines through from afar, give what covers it a `keep` of 2 or 3. Lower `s.Near` for simple bodies; don't raise it without asking.
 
 ## Shapes
 | | |

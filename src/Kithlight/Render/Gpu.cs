@@ -7,13 +7,18 @@ static unsafe class Gpu
     public const uint Constant = 0x4, Vertex = 0x1, Index = 0x2, Shader = 0x8, Target = 0x20, Depth = 0x40; // D3D11_BIND_FLAG
     public static void Check(HRESULT hr, string what) { if (hr.FAILED) throw new InvalidOperationException($"{what} failed (0x{hr.Value:X8})"); }
     public static void Free<T>(ref T* p) where T : unmanaged { if (p != null) ((IUnknown*)p)->Release(); p = null; }
+    /// <summary>What has been compiled already, so that a second renderer, after a change of device or way of drawing, is there at once.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, string, string, string?), byte[]> done = new();
+    /// <summary>Compiles several at a time. Slow: for a worker thread. What fails here fails again, and says why, when it is asked for.</summary>
+    public static void Warm(params (string Code, string Entry, string? Define)[] all) => Parallel.ForEach(all, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount - 1, 1, 4) }, x => { try { var b = Compile(x.Code, x.Entry, x.Entry == "VS" ? "vs_5_0" : "ps_5_0", x.Define); Free(ref b); } catch { } });
     public static ID3DBlob* Compile(string code, string entry, string profile, string? define = null)
     {
+        if (done.TryGetValue((code, entry, profile, define), out var have)) { ID3DBlob* b = null; Check(DirectX.D3DCreateBlob((nuint)have.Length, &b), "D3DCreateBlob"); have.CopyTo(new Span<byte>(b->GetBufferPointer(), have.Length)); return b; }
         var src = Encoding.ASCII.GetBytes((define is null ? "" : $"#define {define}\n") + Shaders.Common + "\n" + code); var e = Encoding.ASCII.GetBytes(entry + "\0"); var t = Encoding.ASCII.GetBytes(profile + "\0"); ID3DBlob* blob = null, err = null;
         fixed (byte* s = src, en = e, pr = t)
         {
             var hr = DirectX.D3DCompile(s, (nuint)src.Length, null, null, null, (sbyte*)en, (sbyte*)pr, /*strict, best*/ 1u << 11 | 1u << 15, 0, &blob, &err); string? said = err == null ? null : Marshal.PtrToStringAnsi((nint)err->GetBufferPointer()); Free(ref err);
-            if (hr.FAILED || blob == null) { Free(ref blob); throw new InvalidOperationException($"Shader {entry} {define}: 0x{hr.Value:X8} {said}"); } return blob;
+            if (hr.FAILED || blob == null) { Free(ref blob); throw new InvalidOperationException($"Shader {entry} {define}: 0x{hr.Value:X8} {said}"); } done[(code, entry, profile, define)] = new ReadOnlySpan<byte>(blob->GetBufferPointer(), (int)blob->GetBufferSize()).ToArray(); return blob;
         }
     }
     public static ID3D11Buffer* Buffer(ID3D11Device* d, uint bytes, uint bind, void* data = null, uint stride = 0, bool dynamic = false)

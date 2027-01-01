@@ -10,7 +10,7 @@ public static class Bitterush
         var stem = new Coat(Stuff.Leaf, 0x566F35, 0x3D5229); var blade = new Coat(Stuff.Leaf, 0x4F6C32, 0x38502A); var mace = new Coat(Stuff.ShortFur, 0x6F3B20, 0x4A2617, Hair: .22f); var spike = new Coat(Stuff.Leaf, 0xB79A62); var fluff = new Coat(Stuff.LongFur, 0xC8B48C, 0xA8946E, Hair: .6f); var moss = new Coat(Stuff.Moss, 0x4C5A2A, 0x36401F);
 
         s.Face = 34.5f; s.Joint("chest", "root", 0, 16.5f, .5f, Anim.Chest).Joint("neck1", "chest", 0, 21.5f, 6, Anim.Neck).Joint("neck2", "neck1", 0, 28, 7, Anim.Neck).Joint("head", "neck2", 0, 33.6f, 5.2f, Anim.Skull).Joint("jaw", "head", 0, 34.1f, 7.2f, Anim.Jaw, .3f);
-        s.Joint("leg1L", "root", 2.4f, 12.6f, -2.2f, Anim.Hip).Joint("leg2L", "leg1L", 2.5f, 6.5f, -3.9f, Anim.Knee).Joint("leg3L", "leg2L", 2.4f, 1, -1.2f, Anim.Foot); s.Joint("wing1L", "chest", 4.2f, 18.6f, 2.6f, Anim.WingA, .5f); s.Joint("wing2L", "wing1L", 4.8f, 15.5f, -5, Anim.WingB, .4f); s.Chain("tail", "root", Anim.Link, [V(0, 13.2f, -8.6f)], .6f);
+        s.Joint("leg1L", "root", 2.4f, 12.6f, -2.2f, Anim.Hip).Joint("leg2L", "leg1L", 2.5f, 6.5f, -3.9f, Anim.Knee).Joint("leg3L", "leg2L", 2.4f, 1, -1.2f, Anim.Foot); s.Joint("wing1L", "chest", 4.2f, 18.6f, 2.6f, Anim.WingA, 1.7f, .06f); s.Joint("wing2L", "wing1L", 4.8f, 15.5f, -5, Anim.WingB, 1, .06f); s.Chain("tail", "root", Anim.Link, [V(0, 13.2f, -8.6f)], .6f);
 
         // --- Body and neck: a keel low in front, the neck carried in a curve ---
         s.Use("trunk", melt: 2, fine: .2f);

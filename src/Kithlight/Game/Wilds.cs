@@ -172,17 +172,21 @@ public sealed class Wilds
 
     // --- Seeing them ---
     /// <summary>Somebody battles in there: the growth lies low, so that it hides nobody.</summary>
-    float Low(Thicket t) => g.Battle is { } b && Flat(b.Centre, t.X, t.Z) < t.Radius + 9 ? .2f : 1; readonly Dictionary<Patch, float> low = new();
+    const float Lowest = .3f, LieTime = 1; readonly Dictionary<Patch, (float Down, Vector3 From)> low = new();
+    /// <summary>How far it has lain down by now, 0 to 1, gently at both ends, and what it leans away from. Down and up again take a second each.</summary>
+    (float Down, Vector3 From) Lie(Patch p, bool on)
+    {
+        var (now, from) = low.GetValueOrDefault(p); if (on) { var t = p.Site.Thicket; bool lie = false; if (g.Battle is { } b && Flat(b.Centre, t.X, t.Z) < t.Radius + 9) { lie = true; from = b.Centre; } now = Math.Clamp(now + (lie ? 1 : -1) * g.Dt / LieTime, 0, 1); if (now <= 0) low.Remove(p); else low[p] = (now, from); } return (now * now * (3 - 2 * now), from);
+    }
     void Paint(ImDrawListPtr dl, bool front)
     {
         if (g.Zone is null || !g.Active) return; if (stage.Filling is { } f) { if (!front) Fill(f); return; } Ink(dl, front);
     }
     void Fill(WorldFrame f)
     {
-        var eye = Host.View.CameraPos; int from = f.Thickets.Count; foreach (var p in near) { if (p.Show <= 0 || p.Ground.Length == 0) continue; var t = p.Site.Thicket; /* how they sink into the distance is for ThicketPainter to say */ float alpha = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)) > ThicketPainter.SeenMost + t.Radius ? 0 : p.Show * Dim(p); if (alpha > .01f) f.Thickets.Add(new ThicketDraw { Shape = t, Ground = p.Ground, Side = p.Side, Alpha = alpha, Stir = p.Stir, At = p.At }); } if (f.Thickets.Count == from) return;
+        var eye = Host.View.CameraPos; int from = f.Thickets.Count; foreach (var p in near) { if (p.Show <= 0 || p.Ground.Length == 0) continue; var t = p.Site.Thicket; /* how they sink into the distance is for ThicketPainter to say */ float alpha = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)) > ThicketPainter.SeenMost + t.Radius ? 0 : p.Show; var (down, from0) = Lie(p, true); if (alpha > .01f) f.Thickets.Add(new ThicketDraw { Height = 1 - (1 - Lowest) * down, From = from0, Shape = t, Ground = p.Ground, Side = p.Side, Alpha = alpha, Stir = p.Stir, At = p.At }); } if (f.Thickets.Count == from) return;
         foreach (var w in Walkers()) f.Walkers.Add(w);
     }
-    float Dim(Patch p) { float to = Low(p.Site.Thicket), now = low.GetValueOrDefault(p, 1); now += Math.Clamp(to - now, -g.Dt * 2, g.Dt * 1.2f); if (now >= 1) low.Remove(p); else low[p] = now; return now; }
     readonly List<Vector4> walkers = new();
     /// <summary>Everybody whose legs push the growth aside: you, whoever walks with you, other people and their kith, wild kith. Only those near a thicket.</summary>
     List<Vector4> Walkers()
@@ -211,16 +215,18 @@ public sealed class Wilds
     {
         if (Rays >= RaysPerFrame) return; var eye = Host.View.CameraPos; Patch? pick = null; int cell = 0; double oldest = Clock - .6; foreach (var p in near) { if (p.State != Is.Standing || Flat(eye, p.Site.Thicket.X, p.Site.Thicket.Z) > 48) continue; for (int k = 0; k < 5; k++) if (p.Looked[k] < oldest) { oldest = p.Looked[k]; pick = p; cell = k; } } if (pick is null) return; var t = pick.Site.Thicket; pick.Looked[cell] = Clock; float x = t.X + spots[cell].X * t.Radius, z = t.Z + spots[cell].Y * t.Radius, y = Height(pick, x, z); pick.Seen[cell] = !float.IsNaN(y) && stage.Clear(eye, new(x, y + .7f, z)); Rays++; peek++;
     }
+    /// <summary>Speeds that come round exactly when the clock starts again after an hour.</summary>
+    static readonly float B13 = Kithlight.Core.Models.KithRenderer.Beat(1.3f), B11 = Kithlight.Core.Models.KithRenderer.Beat(1.1f), B19 = Kithlight.Core.Models.KithRenderer.Beat(19), B17 = Kithlight.Core.Models.KithRenderer.Beat(17);
     readonly List<(Vector2 Lo, Vector2 Hi, float Far)> people = new();
     void Ink(ImDrawListPtr dl, bool front)
     {
         var v = Host.View; var eye = v.CameraPos; float time = (float)(stage.Time % 3600), mine = Vector3.Distance(eye, Host.PlayerPos); people.Clear(); if (!front) { void Person(Vector3 q) { if (stage.Project(q, out var a) && stage.Project(q + new Vector3(0, 1.8f, 0), out var b)) { float w = MathF.Abs(a.Y - b.Y) * .2f; people.Add((new(b.X - w, b.Y), new(b.X + w, a.Y + w * .4f), Vector3.Distance(q, eye))); } } Person(Host.PlayerPos); foreach (var o in Host.Others) if (Vector3.DistanceSquared(o.Pos, eye) < 900) Person(o.Pos); }
         var hole = Host.ChatRect; var by = Walkers(); int drawn = 0; foreach (var p in near)
         {
-            if (p.State != Is.Standing || drawn >= 5) continue; var t = p.Site.Thicket; float far = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)); if (far > 46) continue; drawn++; float alpha = p.Show * Math.Clamp((46 - far) / 8, 0, 1) * (front ? low.GetValueOrDefault(p, 1) : Dim(p)); var (root, tip, light) = Tones(t.Kind); p.Blades ??= Sow(p);
+            if (p.State != Is.Standing || drawn >= 5) continue; var t = p.Site.Thicket; float far = Vector3.Distance(eye, new(t.X, p.Floor, t.Z)); if (far > 46) continue; drawn++; float alpha = p.Show * Math.Clamp((46 - far) / 8, 0, 1) * (1 - .8f * Lie(p, !front).Down); /* nothing hides anything in the painted picture, so there it fades */ var (root, tip, light) = Tones(t.Kind); p.Blades ??= Sow(p);
             foreach (ref readonly var b in p.Blades.AsSpan())
             {
-                float d = Vector3.Distance(b.At, eye); if (!p.Seen[b.Cell] || (d < mine - .4f) != front || d < 1.2f) continue; var lean = new Vector3(MathF.Sin(time * 1.3f + b.Phase + b.At.X * .3f), 0, MathF.Cos(time * 1.1f + b.Phase)) * .09f; float bow = 1; if (p.Stir > 0) { float s = MathF.Max(0, 1 - Vector3.Distance(b.At, p.At) / 3.2f) * p.Stir; lean += new Vector3(MathF.Sin(time * 19 + b.Phase), 0, MathF.Cos(time * 17 + b.Phase)) * (.42f * s); }
+                float d = Vector3.Distance(b.At, eye); if (!p.Seen[b.Cell] || (d < mine - .4f) != front || d < 1.2f) continue; var lean = new Vector3(MathF.Sin(time * B13 + b.Phase + b.At.X * .3f), 0, MathF.Cos(time * B11 + b.Phase)) * .09f; float bow = 1; if (p.Stir > 0) { float s = MathF.Max(0, 1 - Vector3.Distance(b.At, p.At) / 3.2f) * p.Stir; lean += new Vector3(MathF.Sin(time * B19 + b.Phase), 0, MathF.Cos(time * B17 + b.Phase)) * (.42f * s); }
                 foreach (var w in by) { var off = new Vector2(b.At.X - w.X, b.At.Z - w.Z); float l = off.Length(), reach = w.W + .45f; if (l < reach && l > .01f) { float k = 1 - l / reach; lean += new Vector3(off.X, 0, off.Y) / l * (.8f * k); bow -= .45f * k; } }
                 var head = b.At + lean * b.Tall + new Vector3(0, b.Tall * MathF.Max(.3f, bow), 0); if (!stage.Project(b.At, out var a0) || !stage.Project(head, out var a1)) continue; float wide = MathF.Min(16, MathF.Abs(a0.Y - a1.Y) * .085f + .6f); if (a1.X < hole.Z && a1.X > hole.X && a1.Y < hole.W && a0.Y > hole.Y) continue; bool behind = false; foreach (var (lo, hi, at) in people) behind |= d > at && a1.X > lo.X && a0.X < hi.X && a1.Y < hi.Y && a0.Y > lo.Y; if (behind) continue;
                 dl.AddTriangleFilled(a0 - new Vector2(wide, 0), a1, a0 + new Vector2(wide, 0), Ui.C(Ui.Mix(root, tip, .25f + b.Tone * .14f), alpha * .92f)); if (b.Tone == 0) { dl.AddCircleFilled(a1, wide * 1.9f, Ui.C(light, alpha * .25f), 8); dl.AddCircleFilled(a1, wide * .95f, Ui.C(light, alpha), 8); }

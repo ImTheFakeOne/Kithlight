@@ -21,6 +21,16 @@ static unsafe class Look
         var r = new Vector3[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { var c = Vector3.Zero; for (int j = 0; j < ss; j++) for (int i = 0; i < ss; i++) c += px[(y * ss + j) * W + x * ss + i]; r[y * w + x] = c / (ss * ss); } return r;
     }
     static void Lay(Raster r, Vector3[] px, int w, int x0, int y0) { for (int i = 0; i < px.Length; i++) { int x = x0 + i % w, y = y0 + i / w; if (x < r.W && y < r.H) r.Px[y * r.W + x] = px[i]; } }
+    /// <summary>everybody [level=0..2] [night|evening] [cell=240] [1 2 3...] [out=folder]: all kith as they ship, each once.</summary>
+    public static void Everybody(string[] a)
+    {
+        string Of(string k, string d) => a.FirstOrDefault(x => x.StartsWith(k + "="))?[(k.Length + 1)..] ?? d; int level = int.Parse(Of("level", "0")), C = int.Parse(Of("cell", "240")); var dir = Of("out", "../out"); Directory.CreateDirectory(dir); var nos = a.Where(x => int.TryParse(x, out _)).Select(int.Parse).ToList(); if (nos.Count == 0) nos = Enumerable.Range(1, GameData.AllSpecies.Count).ToList(); int cols = Math.Min(9, nos.Count); var r = new Raster(cols * C, (nos.Count + cols - 1) / cols * C); var light = a.Contains("night") ? Night : a.Contains("evening") ? Evening : Day;
+        for (int i = 0; i < nos.Count; i++)
+        {
+            var m = KithModels.Get(nos[i]); if (m.Skin is null) { Console.WriteLine($"{nos[i]} has no sculpt"); continue; } var q = m.Skin.Levels[Math.Min(level, 2)]; var l = new RawLevel { V = q.V, I = Array.ConvertAll(q.I, x => (int)x) }; var lo = new Vector3(1e9f); var hi = -lo; foreach (var v in l.V) { lo = Vector3.Min(lo, v.P); hi = Vector3.Max(hi, v.P); } float span = MathF.Max(hi.Y - MathF.Min(0, lo.Y), MathF.Max(hi.X - lo.X, hi.Z - lo.Z) * .86f); var mid = new Vector3(0, (lo.Y + hi.Y) * .5f, 0); const float fov = .42f; float far = span * .60f / MathF.Tan(fov / 2); Lay(r, Shoot(l, m, new KithPose { Time = 1.1f }, 40, light, C, C, mid + new Vector3(0, .26f, .966f) * far, mid, fov, 2, level == 0 ? 10 : 0), C, i % cols * C, i / cols * C);
+        }
+        r.Save(Path.Combine(dir, $"everybody_{level}{(a.Contains("night") ? "_night" : a.Contains("evening") ? "_evening" : "")}.png"));
+    }
     /// <summary>look 2 [fine] [moves] [night] [lods] [face] [big] [out=folder]</summary>
     public static void Run(string[] a)
     {

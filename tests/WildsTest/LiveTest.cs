@@ -1,4 +1,4 @@
-using System.Numerics; using System.Reflection; using Kithlight.Core; using Kithlight.Game;
+using System.Numerics; using System.Reflection; using Kithlight.Core; using Kithlight.Game; using Kithlight.Render;
 /// <summary>The live half, on a pretend FFXIV: ground, meetings, areas, hubs and checkpoints.</summary>
 static class LiveTest
 {
@@ -43,6 +43,13 @@ static class LiveTest
                 FakeHost.Solids.RemoveRange(own, FakeHost.Solids.Count - own);
             }
             Check("what was seen from afar is asked again near by", kept == first.Count && gone == first.Count && same == first.Count && first.Count > 0, $"{kept} of {first.Count} stood from afar, {gone} gone once their walls were there, {same} times the same as for somebody already there, {turned} times with a spare in its place{who}"); FakeHost.Course = FakeHost.Bumps = false;
+        }
+        // A battle in a thicket: the field lies low for it, whole, and gets up again
+        if (Environment.GetEnvironmentVariable("LAYER") != "0")
+        {
+            var w = new Walker(148, a.X, a.Z); w.Wait(8); var t = w.G.Wilds.Standing.OrderBy(q => Flat(w.H.PlayerPos, q.X, q.Z)).First(); var l = (SoftLayer)w.H.World!; using var _ = Fonts.Begin(); ThicketDraw Now() { w.Frame(); w.G.Stage.Draw([]); return l.Last!.Thickets.First(q => q.Shape == t); } w.Jump(t.X, t.Z); for (int i = 0; i < 60; i++) Now(); var before = Now(); var r = new Random(4); for (int i = 0; i < 400 && w.G.Battle is null; i++) { double ang = r.NextDouble() * 6.28; w.Go(t.X + (float)Math.Cos(ang) * 4, t.Z + (float)Math.Sin(ang) * 4); }
+            float last = 1, jump = 0, thin = 1; int down = 0, up = 0; ThicketDraw q = default; for (int i = 0; i < 90; i++) { q = Now(); thin = MathF.Min(thin, q.Alpha); jump = MathF.Max(jump, MathF.Abs(q.Height - last)); if (q.Height > .301f) down++; last = q.Height; } float low = last; bool round = w.G.Battle is { } b && q.From == b.Centre; w.End(2); w.H.Suspended = false; for (int i = 0; i < 90; i++) { q = Now(); thin = MathF.Min(thin, q.Alpha); jump = MathF.Max(jump, MathF.Abs(q.Height - last)); if (q.Height < .999f) up++; last = q.Height; }
+            Check("a field lies low for a battle and gets up again", before.Height == 1 && MathF.Abs(low - .3f) < .001f && last == 1 && thin == 1 && round && jump < .06f && down is > 20 and < 40 && up is > 20 and < 40, $"{before.Height:0.00} -> {low:0.00} in {down / 30f:0.0} s -> {last:0.00} in {up / 30f:0.0} s, never more than {jump:0.000} in a frame, alpha never under {thin:0.00}, away from the fighters: {round}");
         }
         // Meetings
         {

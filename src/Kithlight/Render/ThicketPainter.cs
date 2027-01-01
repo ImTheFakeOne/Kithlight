@@ -9,7 +9,7 @@ namespace Kithlight.Render;
 sealed unsafe class ThicketPainter : IDisposable
 {
     /// <summary>0 low, 1 normal, 2 high: how dense thickets are, how fine, and from how far they are seen. May be changed at any time.</summary>
-    public static int Detail = 1;
+    public static int Detail { get => Lavish.Level; set => Lavish.Level = value; }
     /// <summary>From how far plants are seen at the normal and the highest detail. They sink into the haze over the last stretch.</summary>
     public const float Seen = 222, SeenMost = 240;
     static readonly (float Dense, float Fine, float Far)[] details = [(.42f, .72f, 150), (.72f, 1, Seen), (1, 1.3f, SeenMost)];
@@ -17,7 +17,7 @@ sealed unsafe class ThicketPainter : IDisposable
     [StructLayout(LayoutKind.Sequential)] struct Clump
     {
         public Vector3 At; public float Alpha; public Vector3 StirAt; public float Stir; public uint WalkAt, WalkN; public float Sway, Fine; public Vector4 Halo; public float HaloY, HaloK, Rise, Drift; public Vector4 Spore; public float SporeA, SporeChance, SporeAdds, Phase; public Vector4 Rect;
-        public Vector3 Soil; public float SoilA; public Vector3 Mean; public float Dense; public Vector2 World; public float Far, Tall; public float R, EdgeA, EdgeB, Side; public Vector3 Dry; public float Rime;
+        public Vector3 Soil; public float SoilA; public Vector3 Mean; public float Dense; public Vector2 World; public float Far, Tall; public float R, EdgeA, EdgeB, Side; public Vector3 Dry; public float Rime; public Vector3 From; public float Height;
     }
     [StructLayout(LayoutKind.Sequential)] struct Foot { public Vector3 At; public float R, Push, Dark, Press, P1; }
     struct Print { public Vector3 At; public float R, Last; }
@@ -30,7 +30,7 @@ sealed unsafe class ThicketPainter : IDisposable
     [
         new(.62f, 1.00f, new(.115f, .125f, .060f), new(.52f, .44f, .24f), 0, new(1, .60f, .22f, .30f), .84f, .17f, new(1, .80f, .44f, .016f), .8f, .14f, true, .9f, .30f), // lantern grass: seeds that drift up like sparks
         new(.78f, .70f, new(.110f, .120f, .085f), new(.56f, .50f, .34f), 0, new(.46f, .86f, .78f, .20f), .50f, .09f, new(.94f, .90f, .82f, .018f), .6f, .10f, false, .7f, .60f), // reeds: silk off the plumes
-        new(.56f, .60f, new(.060f, .085f, .060f), new(.36f, .31f, .17f), 0, new(.38f, .88f, .70f, .34f), .50f, .12f, new(.56f, 1, .80f, .014f), .8f, .20f, true, .55f, .35f), // glowing fern: spores
+        new(.56f, .60f, new(.085f, .115f, .062f), new(.36f, .31f, .17f), 0, new(.38f, .88f, .70f, .34f), .50f, .12f, new(.56f, 1, .80f, .014f), .8f, .20f, true, .55f, .35f), // glowing fern: spores
         new(.56f, .45f, new(.115f, .080f, .060f), new(.46f, .33f, .20f), .25f, new(1, .42f, .14f, .26f), .62f, .10f, new(1, .56f, .20f, .013f), .9f, .24f, true, 1.1f, .25f), // ember brush: sparks
         new(.44f, .60f, new(.310f, .350f, .350f), new(.58f, .57f, .50f), 1, new(.62f, .82f, 1, .28f), .50f, .10f, new(.90f, .95f, 1, .014f), .8f, .20f, false, .5f, .45f), // frost bloom: rime
         new(.50f, .40f, new(.130f, .110f, .125f), new(.48f, .42f, .36f), .2f, new(.66f, .50f, .94f, .32f), .36f, .13f, new(.84f, .76f, 1, .013f), .8f, .14f, true, .4f, .20f), // crystal scrub: glints
@@ -49,6 +49,8 @@ sealed unsafe class ThicketPainter : IDisposable
     public int Shown => shown; public long Triangles { get; private set; } public int Plants { get; private set; }
     /// <summary>How long working it all out took the last time, in milliseconds, and how many calls the plants need.</summary>
     public double Took { get; private set; } public int Calls => drawn;
+    /// <summary>For tests: only the soil, no plants.</summary>
+    public bool Bare;
     /// <summary>Thickets in the frame that are still being planted.</summary>
     public int Waiting { get; private set; }
     /// <summary>Thickets whose plants lie on the card, and how many can.</summary>
@@ -129,7 +131,7 @@ sealed unsafe class ThicketPainter : IDisposable
     /// <summary>Everybody leaves a track that stands up again after a while.</summary>
     void Tread(WorldFrame f)
     {
-        float now = f.Time; if (now < printTime - .5f || now > printTime + 20) printed = 0; printTime = now; for (int i = 0; i < printed;) if (now - prints[i].Last > Spring) prints[i] = prints[--printed]; else i++;
+        float now = f.Time; if (now < printTime - 3590) { /* the clock has started again */ for (int i = 0; i < printed; i++) prints[i].Last -= 3600; printTime -= 3600; } if (now < printTime - .5f || now > printTime + 20) printed = 0; printTime = now; for (int i = 0; i < printed;) if (now - prints[i].Last > Spring) prints[i] = prints[--printed]; else i++;
         foreach (ref var w in CollectionsMarshal.AsSpan(f.Walkers))
         {
             if (!float.IsFinite(w.X + w.Y + w.Z + w.W) || w.W <= 0) continue; var at = new Vector3(w.X, w.Y, w.Z); float r = Math.Min(w.W, 4), apart = MathF.Max(.5f, r * 1.1f); int near = -1, old = 0; for (int i = 0; i < printed; i++) { if (Vector3.DistanceSquared(prints[i].At, at) < apart * apart) { near = i; break; } if (prints[i].Last < prints[old].Last) old = i; }
@@ -150,15 +152,15 @@ sealed unsafe class ThicketPainter : IDisposable
             foreach (ref var t in all)
             {
                 if (shown >= Room || !Sound(t) || !(t.Alpha > .004f)) continue; int slot = Have(t); if (slot < 0) continue; var p = kept[slot]!; if (p.Tiles.Length == 0) continue; bool twice = false; for (int i = 0; i < shown; i++) twice |= slots[i] == slot; if (twice) continue; // the same one handed over two times
-                var shape = p.Shape; var at = p.Mid - eye; float half = (p.High - p.Low) / 2 + .8f; Vector2 a = new(9), b = new(-9); L.Bound(at + new Vector3(0, .5f, 0), MathF.Sqrt(shape.Radius * shape.Radius + half * half) + .5f, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue;
+                float high = float.IsFinite(t.Height) ? Math.Clamp(t.Height, .1f, 1) : 1, lie = 1 - high; var shape = p.Shape; var at = p.Mid - eye; float half = (p.High - p.Low) / 2 + .8f; Vector2 a = new(9), b = new(-9); L.Bound(at + new Vector3(0, .5f, 0), MathF.Sqrt(shape.Radius * shape.Radius + half * half) + .5f + lie, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue;
                 var look = looks[(int)shape.Kind]; float reach0 = MathF.Sqrt(shape.Radius * shape.Radius + half * half), near = MathF.Max(.5f, at.Length() - reach0); if (near > how.Far || scale / near < 3) continue; int from = walkers;
                 void Step(Vector3 w, float r, float push, float dark, float press = 0) { float dx = w.X - shape.X, dz = w.Z - shape.Z, reach = shape.Radius + 1.5f; if (walkers - from < WalkMost && dx * dx + dz * dz < reach * reach) feet[walkers++] = new() { At = w - eye, R = r, Push = push, Dark = dark, Press = press }; }
-                foreach (ref var w in walk) if (float.IsFinite(w.X + w.Y + w.Z + w.W)) Step(new(w.X, w.Y, w.Z), Math.Clamp(w.W, 0, 4), 1, 1); // What somebody has trodden down lies flat for a moment and then rises, the oldest part of the track first. When there is no room for all, the oldest go.
+                foreach (ref var w in walk) if (float.IsFinite(w.X + w.Y + w.Z + w.W)) Step(new(w.X, w.Y, w.Z), Math.Clamp(w.W, 0, 4), 1, 1, lie); // What somebody has trodden down lies flat for a moment and then rises, the oldest part of the track first. When there is no room for all, the oldest go.
                 for (int pass = 0; pass < 2; pass++) for (int i = 0; i < printed; i++) { float age = f.Time - prints[i].Last, x = Math.Clamp((age / Spring - .12f) / .88f, 0, 1), flat = Math.Clamp(age / .3f, 0, 1) * (1 - x * x * (3 - 2 * x)); if (age < Spring / 2 == (pass == 0) && flat > .003f) Step(prints[i].At, prints[i].R, flat * 1.25f, flat * .5f, flat); }
                 // Far enough away the whole thicket is one or two calls: fewer plants, already sorted by who stays longest.
                 bool wide = Keep(scale / near) * how.Dense * 1.16f < ThicketGarden.WideShare; float share = wide ? 1 / ThicketGarden.WideShare : 1; var tiles = wide ? p.Wide : p.Tiles; for (int i = 0; i < tiles.Length; i++)
                 {
-                    ref var q = ref tiles[i]; var mid = at + q.Mid; Vector2 ta = new(9), tb = new(-9); L.Bound(mid, q.R, ref ta, ref tb); if (!(tb.X > -1 && tb.Y > -1 && ta.X < 1 && ta.Y < 1)) continue; float d = (mid - new Vector3(0, ThicketTile.High, 0)).Length(), d0 = MathF.Max(.1f, d - q.Roots), px = scale / d0; if (d0 > how.Far || q.Layer == 0 && px < 34) continue;
+                    ref var q = ref tiles[i]; var mid = at + q.Mid; Vector2 ta = new(9), tb = new(-9); L.Bound(mid, q.R + lie, ref ta, ref tb); if (!(tb.X > -1 && tb.Y > -1 && ta.X < 1 && ta.Y < 1)) continue; float d = (mid - new Vector3(0, ThicketTile.High, 0)).Length(), d0 = MathF.Max(.1f, d - q.Roots), px = scale / d0; if (d0 > how.Far || q.Layer == 0 && px < 34) continue;
                     int Many(float px, in ThicketTile q, float alpha) => Math.Min(q.N, (int)(q.N * MathF.Min(1, MathF.Min(Keep(px) * how.Dense * 1.16f, alpha * 1.3f) * share)) + 1 + (wide ? q.N / 24 : 0)); int n = Many(px, q, t.Alpha); lo = Vector2.Min(lo, ta); hi = Vector2.Max(hi, tb); int l0 = (int)MathF.Max(0, Level(px) - .13f), l1 = (int)MathF.Min(3, Level(scale / (d + q.Roots)) + .13f); Plants += n;
                     for (int l = l0; l <= l1; l++)
                     {
@@ -168,7 +170,7 @@ sealed unsafe class ThicketPainter : IDisposable
                     }
                 }
                 uint ea = shape.Seed % 628, eb = shape.Seed / 628 % 628; slots[shown++] = slot; bool stirs = t.Stir > 0 && float.IsFinite(t.Stir + t.At.X + t.At.Z);
-                to[slot] = new Clump { At = at, Alpha = Math.Min(1, t.Alpha), StirAt = stirs ? t.At - eye : default, Stir = stirs ? Math.Min(1, t.Stir) : 0, WalkAt = (uint)from, WalkN = (uint)(walkers - from), Sway = look.Sway, Fine = how.Fine, Halo = look.Halo, HaloY = look.HaloY, HaloK = look.HaloK, Rise = look.Rise, Drift = look.Drift, Spore = look.Spore, SporeA = look.SporeA, SporeChance = look.SporeChance, SporeAdds = look.Adds ? 1 : 0, Phase = ea * .01f, Rect = L.Box(at, shape.Radius, half), Soil = look.Soil, SoilA = .96f, Mean = means[(int)shape.Kind], Dense = how.Dense, World = new(p.Mid.X, p.Mid.Z), Far = how.Far, Tall = look.Tall, R = shape.Radius, EdgeA = ea / 100f, EdgeB = eb / 100f, Side = t.Side, Dry = look.Dry, Rime = look.Rime };
+                to[slot] = new Clump { At = at, Alpha = Math.Min(1, t.Alpha), StirAt = stirs ? t.At - eye : default, Stir = stirs ? Math.Min(1, t.Stir) : 0, WalkAt = (uint)from, WalkN = (uint)(walkers - from), Sway = look.Sway, Fine = how.Fine, Halo = look.Halo, HaloY = look.HaloY, HaloK = look.HaloK, Rise = look.Rise, Drift = look.Drift, Spore = look.Spore, SporeA = look.SporeA, SporeChance = look.SporeChance, SporeAdds = look.Adds ? 1 : 0, Phase = ea * .01f, Rect = L.Box(at, shape.Radius, half), Soil = look.Soil, SoilA = .96f, Mean = means[(int)shape.Kind], Dense = how.Dense, World = new(p.Mid.X, p.Mid.Z), Far = how.Far, Tall = look.Tall, R = shape.Radius, EdgeA = ea / 100f, EdgeB = eb / 100f, Side = t.Side, Dry = look.Dry, Rime = look.Rime, From = float.IsFinite(t.From.X + t.From.Y + t.From.Z) ? t.From - eye : at, Height = high };
             }
         }
         finally { clumpF.Close(c); walkF.Close(c); }
@@ -183,13 +185,13 @@ sealed unsafe class ThicketPainter : IDisposable
     /// <summary>The plants, into our own picture and its depth, the nearest tiles first.</summary>
     public void PaintPlants(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11RasterizerState* flat, ID3D11DepthStencilState* write, ID3D11BlendState* set)
     {
-        if (drawn == 0) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(plantL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(plantVs, null, 0); c->PSSetShader(plantPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0); c->IASetIndexBuffer(corners, DXGI_FORMAT.DXGI_FORMAT_R16_UINT, 0);
+        if (drawn == 0 || Bare) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(plantL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(plantVs, null, 0); c->PSSetShader(plantPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0); c->IASetIndexBuffer(corners, DXGI_FORMAT.DXGI_FORMAT_R16_UINT, 0);
         int bound = -1; for (int i = 0; i < drawn; i++) { ref var q = ref calls[order[i]]; if (bound != q.Slot) { Bind(c, kept[q.Slot]!); bound = q.Slot; } ref var m = ref pieces[q.Piece]; c->DrawIndexedInstanced((uint)m.Count, (uint)q.N, (uint)m.First, m.Base, (uint)q.At); }
     }
     /// <summary>Light around seed heads and what drifts off them, after everything solid. Every other plant is enough.</summary>
     public void PaintGlow(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11RasterizerState* flat, ID3D11DepthStencilState* test, ID3D11BlendState* over)
     {
-        if (!anyGlow) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(glowL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(glowVs, null, 0); c->PSSetShader(glowPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(over, null, ~0u); c->OMSetDepthStencilState(test, 0);
+        if (!anyGlow || Bare) return; Views(c, depth, clumpF.V, walkF.V); c->IASetInputLayout(glowL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(glowVs, null, 0); c->PSSetShader(glowPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(over, null, ~0u); c->OMSetDepthStencilState(test, 0);
         int bound = -1; for (int i = drawn - 1; i >= 0; i--) { ref var q = ref calls[order[i]]; if (!q.Glows) continue; if (bound != q.Slot) { Bind(c, kept[q.Slot]!); bound = q.Slot; } c->DrawInstanced(12, (uint)(q.N + 1) / 2, 0, (uint)q.At); }
     }
     void Bind(ID3D11DeviceContext* c, Patch p) { var v = stackalloc ID3D11Buffer*[2]; v[0] = leaves; v[1] = p.Stands; var a = stackalloc uint[4]; a[0] = (uint)sizeof(Leaf); a[1] = (uint)sizeof(ThicketStand); a[2] = a[3] = 0; c->IASetVertexBuffers(0, 2, v, a, a + 2); }

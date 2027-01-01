@@ -62,6 +62,7 @@ How a body with real joints is built, so that it moves by itself. `Anim` and `Ki
 | `Hang` | anything, Hang | Cloth, moss, barbels: hangs straight down and swings. 1 to 4 | looseness | |
 | `Coil` | part 0, Coil | A snake's body, from behind its head backwards: it lies where the head has been. 6 to 12. Part 0 is the piece behind the neck | size of the wave | |
 | `Fin` | anything | Fans slowly | size | offset, radians |
+| `Orbit` | anything | A ring that turns about Axis (upright if zero) round its Pivot, slower asleep; lies down flat when its kith faints | radians a second | not used on a jointed body |
 
 **Chains.** Four legs: part 0 > Spine > Chest > Neck > Neck > Skull > Jaw, Lid, Ear. Fore legs Hip > Knee > Foot > Toe on Chest, hind legs on part 0, tail on part 0. Bird: the same with wings on Chest and legs on part 0. Insect: six or eight Hip > Knee > Foot on part 0 or Chest, Skull on Chest, Case and wings on part 0. Snake: Neck > Neck > Skull forward from part 0, Coil backward. Flyer without feet: wings on Chest, `Hover` set. A leg without a Foot ends at the lowest point of its Knee part.
 
@@ -70,7 +71,9 @@ How a body with real joints is built, so that it moves by itself. `Anim` and `Ki
 **How it lives, by its body.**
 - Sleep: curled (four legs, two or more Spines with the Chest, a tail of three links, a neck, under 1.8 yalms), on its belly (other four-legged ones, insects), hunched (two legs), sitting (two legs and Arms), head drawn in (no legs: snails), in its rings (a snake sculpted that way).
 - Where others graze, those that sleep curled sniff about, stretch or wash. For the rest the rules try out how far neck and body must bow until the mouth is in the grass, so a short neck needs no help.
-- Two legs hop when the foot is as long as .42 of the leg and there are no wings.
+- Two legs hop when the foot is as long as .42 of the leg, there are no wings, and the arms are no longer than the legs.
+- Fallen, most lie on their side. Arms without a tail: on the back. Two `Link`s that stand straight up on part 0 are a load (a book, a fan of pages), not a tail: they stay up, and their owner falls on its belly.
+- Arms, tails and the wings of hoverers never lie in the ground. The mouth is on the `Jaw` under the `Skull`, or a single `Feeler` in front of it, or the skull.
 - A snake sculpted in rings keeps them, because rings that touch melt into each other. If its body is one clean tube with a gap between the rings, give its first Coil a Phase of 1: then it unrolls to go somewhere and rolls up again.
 - A blow is there at the moment the battle hands out the harm (`Actor.Strikes`, `Joints.Lands`). What is thrown leaves with it.
 

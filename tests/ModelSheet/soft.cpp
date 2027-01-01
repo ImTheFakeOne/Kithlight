@@ -13,6 +13,7 @@ I float2 mk2(float a, float b) { return (float2){a, b}; } I float3 mk3(float a, 
 #define float3(...) mk3(__VA_ARGS__)
 #define float4(...) mk4(__VA_ARGS__)
 #define FORK
+#define LOOP
 I float saturate(float x) { return x < 0 ? 0 : x > 1 ? 1 : x; } I float3 saturate(float3 v) { return mk3(saturate(v.x), saturate(v.y), saturate(v.z)); }
 I float dot(float3 a, float3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; } I float length(float3 a) { return sqrtf(dot(a, a)); } I float length(float2 a) { return sqrtf(a.x * a.x + a.y * a.y); } I float3 normalize(float3 a) { return a / std::max(length(a), 1e-12f); } I float3 cross(float3 a, float3 b) { return a.yzx * b.zxy - a.zxy * b.yzx; }
 I float lerp(float a, float b, float t) { return a + (b - a) * t; } I float3 lerp(float3 a, float3 b, float t) { return a + (b - a) * t; } I float3 lerp(float3 a, float3 b, float3 t) { return a + (b - a) * t; }
