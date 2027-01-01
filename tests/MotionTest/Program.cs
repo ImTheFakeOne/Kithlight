@@ -10,6 +10,7 @@ if (only is "" or "one")
     foreach (int fps in rates) Check($"stand, walk, turn, run, attack, hurt and faint at {fps}", worst[fps].Turn < MostTurn && worst[fps].Way < MostWay && worst[fps].Same == 0, worst[fps].ToString());
     var wrap = new Gauge(); for (int no = 1; no <= GameData.AllSpecies.Count; no++) Play(no, 144, 3597.5, wrap, 5); Check("the clock starting again after an hour", wrap.Turn < MostTurn && wrap.Way < MostWay, wrap.ToString());
 }
+if (only is "" or "joints") JointTest.Smooth(Check); if (only == "look") JointTest.Look(args[0], float.Parse(args[1]), float.Parse(args[2]), int.Parse(args[3])); if (only == "strips") { Directory.CreateDirectory("../out"); JointTest.Strips("../out"); }
 if (only is "" or "herd") foreach (int fps in rates)
 {
     var e = new Herd(fps); e.Run(6); e.G0 = new(); e.Run(fps == 144 ? 10 : 16); var still = e.G0; e.G0 = new(); e.Run(fps == 144 ? 8 : 14, 6); var run = e.G0;
@@ -18,6 +19,14 @@ if (only is "" or "herd") foreach (int fps in rates)
 if (only is "" or "cost")
 {
     var e = new Herd(60); e.Run(10); e.All = true; var t = new List<double>(); for (int i = 0; i < 600; i++) { e.Run(1 / 60f); t.Add(e.Took); } t.Sort(); int kith = e.Layer.Last!.Kith.Count; double mid = t[300], each = mid / kith; Check("cost of posing and filling 64 kith", each * 64 < .5, $"{each * 64:0.000} ms ({kith} drawn in {mid:0.000} ms, {t[570]:0.000} at the 95th percentile, {e.Layer.Last.PartCount} parts)");
+}
+if (only is "" or "crew")
+{
+    // The same meadow once more, with every kith a puppet with joints
+    var cache = (Dictionary<int, KithMesh>)typeof(KithModels).GetField("cache", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!; for (int i = 1; i <= GameData.AllSpecies.Count; i++) { KithModels.Get(i); cache[i] = Puppets.All[i % Puppets.All.Length].M; }
+    foreach (int fps in rates) { var e = new Herd(fps); e.Run(6); e.G0 = new(); e.Run(10); e.Run(6, 6); var g = e.G0; Check($"a herd with joints at {fps}", g.Turn < 55 && g.Way < 18 && g.Same < 4 /* a small one at the top of its breath */ && g.Stalls == 0, g.ToString()); }
+    { var e = new Herd(60); e.Run(10); e.All = true; var t = new List<double>(); for (int i = 0; i < 600; i++) { e.Run(1 / 60f); t.Add(e.Took); } t.Sort(); int kith = e.Layer.Last!.Kith.Count; double draw = t[300] / kith * 64; var m = Puppets.All[0].M; var rig = Rig.Of_(m); var b = new Motion[64]; var d = new Doings { Scale = 1, At = new(1, 0, 1) }; for (int i = 0; i < 64; i++) { b[i] = new(); b[i].Wear(m); } t.Clear(); var at = new Matrix4x4[m.Parts.Length]; double pose = 0; for (int f = 0; f < 800; f++) { d.At.Z += .05f; long a = Stopwatch.GetTimestamp(); for (int i = 0; i < 64; i++) b[i].Step(rig, d, 1 / 60f, i); long c = Stopwatch.GetTimestamp(); for (int i = 0; i < 64; i++) KithRenderer.Pose(m, new KithPose { Time = f / 60f, Seed = i, Body = b[i] }, Matrix4x4.CreateTranslation(d.At), at); t.Add(Stopwatch.GetElapsedTime(a).TotalMilliseconds); if (f == 799) pose = Stopwatch.GetElapsedTime(c).TotalMilliseconds; } t.Sort();
+        Check("cost of 64 with joints", t[400] < .7, $"{t[400]:0.000} ms to move and pose 64 running four-legged ones of {m.Parts.Length} parts ({pose:0.000} of it posing); posing and filling a mixed herd {draw:0.000} ms for 64 ({e.Layer.Last.PartCount / kith} parts each)"); }
 }
 if (only is "" or "fellow") Fellow();
 if (only is "" or "land")
@@ -64,7 +73,7 @@ sealed class Gauge
             if (k.Mesh.Still || twice.Contains((k.Mesh, k.Seed))) continue; int n = k.Mesh.Parts.Length; if (!was.TryGetValue((k.Mesh, k.Seed), out var w)) was[(k.Mesh, k.Seed)] = w = new(); if (w.M.Length < n) w.M = new Matrix4x4[n]; var now = f.Parts.AsSpan(k.PartsAt, n);
             if (w.Frame == frame - 1 && Vector3.Distance(w.M[0].Translation, now[0].Translation) < 3)
             {
-                Seen++; bool same = true; for (int i = 0; i < n; i++) { ref var a = ref w.M[i]; ref var b = ref now[i]; if (a == b) continue; same = false; float d = 0; for (int r = 0; r < 3; r++) { Vector3 p = new(a[r, 0], a[r, 1], a[r, 2]), q = new(b[r, 0], b[r, 1], b[r, 2]); d += (Vector3.Normalize(p) - Vector3.Normalize(q)).LengthSquared(); } float v = 2 * MathF.Asin(MathF.Min(1, MathF.Sqrt(d / 8))) / dt, m = Vector3.Distance(Vector3.Transform(k.Mesh.Parts[i].Pivot, a), Vector3.Transform(k.Mesh.Parts[i].Pivot, b)) / dt / MathF.Max(1, k.Mesh.Height); if (v > Turn) { Turn = v; turn = $"{k.Mesh.Parts[i].Anim} of {what}"; } if (m > Way) { Way = m; way = $"{k.Mesh.Parts[i].Anim} of {what}"; } }
+                Seen++; bool same = true; for (int i = 0; i < n; i++) { ref var a = ref w.M[i]; ref var b = ref now[i]; if (a == b) continue; same = false; float d = 0; for (int r = 0; r < 3; r++) { Vector3 p = new(a[r, 0], a[r, 1], a[r, 2]), q = new(b[r, 0], b[r, 1], b[r, 2]); d += (Vector3.Normalize(p) - Vector3.Normalize(q)).LengthSquared(); } float v = 2 * MathF.Asin(MathF.Min(1, MathF.Sqrt(d / 8))) / dt, m = Vector3.Distance(Vector3.Transform(k.Mesh.Parts[i].Pivot, a), Vector3.Transform(k.Mesh.Parts[i].Pivot, b)) / dt / MathF.Max(1, k.Mesh.Height); if (v > Turn) { Turn = v; turn = $"{k.Mesh.Parts[i].Anim} of {what} {Puppets.All.FirstOrDefault(q => q.M == k.Mesh).Name}"; } if (m > Way) { Way = m; way = $"{k.Mesh.Parts[i].Anim} of {what} {Puppets.All.FirstOrDefault(q => q.M == k.Mesh).Name}"; } }
                 if (same && Same++ == 0) same_(what, k);
             }
             now.CopyTo(w.M); w.Frame = frame;
