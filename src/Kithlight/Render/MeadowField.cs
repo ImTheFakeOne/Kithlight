@@ -81,7 +81,7 @@ sealed unsafe class MeadowField : IDisposable
     void Stand(Vector3 eye, float dt)
     {
         if (Hub is not { } h || !float.IsFinite(h.X + h.Y + h.Z) || Vector3.DistanceSquared(h, eye) > 30 * 30) { hub = eye; seen = default; closer = 0; flat = 1; held = false; return; }
-        float up = MathF.Max(.5f, eye.Y - h.Y), near = Vector3.Distance(eye, h) * -.35f, go = held ? 1 - MathF.Exp(-dt * 1.6f) : 1; rise += (up - rise) * go; closer += (near - closer) * go; zooming = MathF.Abs(near - closer) > .1f; held = true; flat = .6f; hub = h + new Vector3(0, rise, 0); seen = hub - eye;
+        float up = MathF.Max(.5f, eye.Y - h.Y), near = Vector3.Distance(eye, h) * -.6f, go = held ? 1 - MathF.Exp(-dt * 1.6f) : 1; rise += (up - rise) * go; closer += (near - closer) * go; zooming = MathF.Abs(near - closer) > .1f; held = true; flat = .6f; hub = h + new Vector3(0, rise, 0); seen = hub - eye;
     }
     /// <summary>How far off something counts that is seen there from the eye. The shader has the same.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)] float Away(Vector3 at) => MathF.Max(.1f, MathF.Min(at.Length(), Round(at)));
@@ -207,14 +207,14 @@ sealed unsafe class MeadowField : IDisposable
         {
             var mid = at + c.Mid; float d = Away(mid), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > end) continue; ref var far = ref About(px); float keep = (set == OfWide ? WideKeep(px) : MathF.Min(far.Keep, most)) * Shrink; if (set == OfFine && keep <= MeadowGarden.BaseShare || set == OfThick && keep <= 1) continue; if (!inside && L.Sees(mid, c.R + .2f) == 0) continue;
             int e0 = Step(keep, set); if (set == OfWide) { if (d + c.R < how.Far * .62f) continue; for (int i = c.At; i < c.At + c.N; i++) { ref var r = ref runs[i]; int n = r.Most(e0); if (n > 0) Span(MeadowShapes.At(r.Shape, 0), slot + r.At, n); } continue; }
-            float l0 = far.From, l1 = About(scale / (d + c.R)).To; bool each = d0 < 8 || mid.Length() - c.R < 8; for (int i = c.At; i < c.At + c.N; i++)
+            float l0 = far.From, l1 = About(scale / (d + c.R)).To; float off = mid.Length(); bool each = off - c.R < 8, both = Round(mid) < off + 2 * c.R; /* whether the distance from the player can matter for any plant here */ for (int i = c.At; i < c.At + c.N; i++)
             {
                 ref var r = ref runs[i]; bool small = r.Shape >= MeadowShapes.Herb; if (small && px < Specks) continue; int n = r.Most(e0); if (n == 0) continue; if (each)
                 {   // Close by every plant is looked at by itself: only those in view, each at the one level of detail it has.
                     int shape0 = MeadowShapes.At(r.Shape, 0); for (int k = r.At; k < r.At + n; k++)
                     {
                         ref var q = ref where[k]; var v = at + new Vector3(q.X / 2048f, middle + (float)q.Y, q.Z / 2048f); float w = L.W(v) + middleW; if (w < -edge) continue; float sx = Vector3.Dot(v, L.Cx) + L.Tx, sy = Vector3.Dot(v, L.Cy) + L.Ty; w += .35f; if (MathF.Abs(sx) > w + wideX || sy > w + wideY || sy < -w - wideY * 1.6f) continue;
-                        float away = scale / Away(v); ref var h = ref About(away); if (q.Rank + less >= MathF.Min(h.Keep * (Shrink * 4095), top) || small && away < Specks) continue; int from = small ? h.From < 1.6f ? 0 : 1 : (int)h.From, to = small ? h.To < 1.6f ? 0 : 1 : (int)MathF.Min(3, h.To); for (int j = from; j <= to; j++) Span(shape0 + j, slot + k, 1);
+                        float away = scale / (both ? Away(v) : MathF.Max(.1f, v.Length())); ref var h = ref About(away); if (q.Rank + less >= MathF.Min(h.Keep * (Shrink * 4095), top) || small && away < Specks) continue; int from = small ? h.From < 1.6f ? 0 : 1 : (int)h.From, to = small ? h.To < 1.6f ? 0 : 1 : (int)MathF.Min(3, h.To); for (int j = from; j <= to; j++) Span(shape0 + j, slot + k, 1);
                     }
                     continue;
                 }

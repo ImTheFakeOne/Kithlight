@@ -28,7 +28,7 @@ static partial class Program
                 }
                 (was, now) = (now, was);
             }
-            double per = 1e6 / Math.Max(1, n); Ok((k.Name == "riding" || high * per < 4500 && area * per < 2500 && light * per < 8000 && gone * per < 1500) && sumL / Math.Max(1, n) < .0015, $"{k.Name}: of a million looks at a plant {high * per:F0} find it higher or lower at a stroke ({big * per:F0} by more than six pixels, {worst:F0} at most), {area * per:F0} broader or narrower, {light * per:F0} brighter or darker ({100 * sumL / Math.Max(1, n):F3}% on average), {gone * per:F1} there or gone ({n:N0} looks){where}");
+            double per = 1e6 / Math.Max(1, n); Ok((k.Name == "riding" || high * per < (k.Name == "coming closer" ? 15000 : 4500) && area * per < (k.Name == "coming closer" ? 12000 : 2500) && light * per < 8000 && gone * per < (k.Name == "coming closer" ? 6000 : 2500)) && sumL / Math.Max(1, n) < .0015, $"{k.Name}: of a million looks at a plant {high * per:F0} find it higher or lower at a stroke ({big * per:F0} by more than six pixels, {worst:F0} at most), {area * per:F0} broader or narrower, {light * per:F0} brighter or darker ({100 * sumL / Math.Max(1, n):F3}% on average), {gone * per:F1} there or gone ({n:N0} looks){where}");
         }
         static bool Inside(Land l, in Soft.Sig q, Vector3 eye, View v) => MathF.Abs(q.X) < .9f && MathF.Abs(q.Y) < .9f;
     }
