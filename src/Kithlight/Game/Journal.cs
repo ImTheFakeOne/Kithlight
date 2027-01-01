@@ -5,7 +5,7 @@ namespace Kithlight.Game;
 /// It only reads Tale and Wilds. Its mark is a small lantern, everywhere, so that nobody takes it for one of FFXIV's own quest marks.</summary>
 public sealed class Journal(KithGame g)
 {
-    public const uint Amber = 0xF0B942, Sky = 0x9BD3F0; Ui ui = null!;
+    public const uint Amber = Theme.Amber, Sky = Theme.Mine; Ui ui = null!;
     public static string Title(int chapter) => chapter <= 0 ? "Prologue" : $"Chapter {chapter}";
     static string Until(int chapter) => chapter <= 0 ? "the prologue" : $"chapter {chapter}";
     static float Ease(float t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
@@ -22,7 +22,7 @@ public sealed class Journal(KithGame g)
         if (glow > 0) for (int i = 3; i > 0; i--) d.AddCircleFilled(c, r * (.95f + i * .27f), Ui.C(col, a * glow * .13f), 28);
         d.AddCircle(c + new Vector2(0, -r * .86f), r * .24f, Ui.C(Ui.Ink, a * .8f), 12, line * 2.2f); Body(w + line * .9f, r + line * .9f); d.PathFillConvex(Ui.C(Ui.Ink, a * .92f));
         d.AddCircle(c + new Vector2(0, -r * .86f), r * .24f, Ui.C(col, a), 12, line); Body(w, r); d.PathStroke(Ui.C(col, a), ImDrawFlags.Closed, line); if (!lit) return;
-        var f = c + new Vector2(0, r * .22f); d.AddTriangleFilled(f + new Vector2(-r * .27f, -r * .03f), f + new Vector2(0, -r * .62f), f + new Vector2(r * .27f, -r * .03f), Ui.C(col, a)); d.AddCircleFilled(f + new Vector2(0, r * .07f), r * .29f, Ui.C(col, a), 14); d.AddCircleFilled(f + new Vector2(0, r * .13f), r * .14f, Ui.C(0xFFF4D0, a), 10);
+        var f = c + new Vector2(0, r * .22f); d.AddTriangleFilled(f + new Vector2(-r * .27f, -r * .03f), f + new Vector2(0, -r * .62f), f + new Vector2(r * .27f, -r * .03f), Ui.C(col, a)); d.AddCircleFilled(f + new Vector2(0, r * .07f), r * .29f, Ui.C(col, a), 14); d.AddCircleFilled(f + new Vector2(0, r * .13f), r * .14f, Ui.C(Theme.FlameHeart, a), 10);
         void Body(float x, float y) { d.PathLineTo(c + new Vector2(-x * .5f, -y * .62f)); d.PathLineTo(c + new Vector2(x * .5f, -y * .62f)); d.PathLineTo(c + new Vector2(x, -y * .22f)); d.PathLineTo(c + new Vector2(x * .74f, y * .74f)); d.PathLineTo(c + new Vector2(-x * .74f, y * .74f)); d.PathLineTo(c + new Vector2(-x, -y * .22f)); }
     }
     void Flame(Vector2 c, float r, uint col, float a, bool lit)
@@ -32,7 +32,7 @@ public sealed class Journal(KithGame g)
     }
     void Tick(Vector2 c, float r, uint col, float a) { r *= ui.S; float t = r * .34f; ui.D.AddLine(c + new Vector2(-r * .8f, 0), c + new Vector2(-r * .2f, r * .6f), Ui.C(col, a), t); ui.D.AddLine(c + new Vector2(-r * .2f, r * .6f), c + new Vector2(r * .85f, -r * .6f), Ui.C(col, a), t); }
     /// <summary>A breath of dusk behind loose words: an oval that fades evenly from the middle out, so that it has no edge anywhere.</summary>
-    public static void Haze(Ui ui, Box b, float soft, float a, uint col = 0x10172C)
+    public static void Haze(Ui ui, Box b, float soft, float a, uint col = Theme.Haze)
     {
         const int rings = 14, turns = 56; if (a <= .01f) return; soft *= ui.S; var d = ui.D; var uv = ImGui.GetFontTexUvWhitePixel(); var c = b.Mid + new Vector2(.37f, .41f); var r = new Vector2(b.W / 2 + soft, b.H / 2 + soft * .5f); d.PushTextureID(ImGui.GetFontTexIdWhitePixel()); d.PrimReserve((rings * 2 - 1) * turns * 3, rings * turns + 1); uint at = d.VtxCurrentIdx; d.PrimWriteVtx(c, uv, Ui.C(col, a));
         for (int k = 1; k <= rings; k++) { float q = k / (float)rings; uint shade = Ui.C(col, a * (.5f + .5f * MathF.Cos(MathF.PI * MathF.Pow(q, 1.5f)))); for (int i = 0; i < turns; i++) { float t = (i + .5f) * MathF.Tau / turns; d.PrimWriteVtx(c + new Vector2(MathF.Cos(t), MathF.Sin(t)) * r * q, uv, shade); } }
@@ -42,7 +42,7 @@ public sealed class Journal(KithGame g)
     /// <summary>Words with a soft dark edge of their own, for the open sky.</summary>
     public static void Bold(Ui ui, string t, Vector2 p, float size, float room, uint col, float a, float align)
     {
-        var note = ui.Trace; ui.Trace = null; float o = MathF.Max(1.6f, size * ui.S * .05f); for (int ring = 2; ring > 0; ring--) for (int i = 0; i < 8; i++) { float k = (i + ring * .5f) * MathF.PI / 4; ui.TextFit(t, p + new Vector2(MathF.Cos(k), MathF.Sin(k)) * o * (ring == 1 ? 1 : 2.1f), size, room, 0x0C1222, a * a * (ring == 1 ? .34f : .13f), align); }
+        var note = ui.Trace; ui.Trace = null; float o = MathF.Max(1.6f, size * ui.S * .05f); for (int ring = 2; ring > 0; ring--) for (int i = 0; i < 8; i++) { float k = (i + ring * .5f) * MathF.PI / 4; ui.TextFit(t, p + new Vector2(MathF.Cos(k), MathF.Sin(k)) * o * (ring == 1 ? 1 : 2.1f), size, room, Theme.Shade, a * a * (ring == 1 ? .34f : .13f), align); }
         ui.Trace = note; ui.TextFit(t, p, size, room, col, a, align);
     }
 
@@ -103,7 +103,7 @@ public sealed class Journal(KithGame g)
         float top = n is null ? 0 : 19 * name; var lines = ui.Wrap(t, 18, inner * s); int cut = d.IndexOf('\n'); string place = cut < 0 ? "" : d[(cut + 1)..]; if (cut >= 0) d = d[..cut]; /* a place in another land has a line of its own */ int one = d == "" ? 0 : Math.Min(g.Tale.OtherWay ? 3 : 2, ui.Wrap(d, 15, (inner - fw - aw) * s).Count), its = place == "" ? 0 : Math.Min(2, ui.Wrap(place, 15, inner * s).Count), two = one + its; int adv = advice == "" ? 0 : ui.Wrap(advice, 15, inner * s).Count, more = go == "" ? 0 : ui.Wrap(go, 15, inner * s).Count; float h = 20 + top + lines.Count * 23 + (need > 1 ? 23 : 0) + two * 19 + (adv + more > 0 ? 8 + (adv + more) * 19 : 0); if (top > 0 && y + h > ui.Tall - 88) { h -= top; top = 0; } /* little room down here: leave some for the news */ var b = ui.At(x, y, w, h);
         if (chat.W > 0 && Meet(b, chat)) { float left = (chat.X - ui.Origin.X) / s - w - 12; if (left < ui.Wide * .55f) return 0; b = b with { X = ui.Origin.X + left * s }; }
         if (b.Max.Y > ui.Origin.Y + ui.Screen.Y - 12 * s) return 0;
-        bool click = n is not null && g.Free && a > .5f; if (click) ui.Solid(b, "tracker"); bool h0 = click && ui.Hover(b); float flash = n is null ? 0 : Ease(1 - stepAge / 1.8f); if (a > .5f) ui.Keep(b); ui.Mark(b, "goal", a); ui.Backing(b, a); if (flash > 0 || h0) ui.Frame(b, Ui.Gold, a * MathF.Max(flash, h0 ? .8f : 0), 10);
+        bool click = n is not null && g.Free && a > .5f; if (click) ui.Solid(b, "tracker"); bool h0 = click && ui.Hover(b); float flash = n is null ? 0 : Ease(1 - stepAge / 1.8f); if (a > .5f) ui.Keep(b); ui.Mark(b, "goal", a); ui.Backing(b, a); if (flash > 0 || h0) ui.Lit(b, a * MathF.Max(flash, h0 ? .8f : 0), Ui.Gold, Theme.Round);
         float lx = b.X + 38 * s, ty = b.Y + 9 * s; Lamp(ui, new(b.X + 20 * s, b.Y + (20 + top * .5f) * s), 11, n is null && g.Save.Started && g.Tale.Tired ? Ui.Red : Ui.Gold, a, true, .5f + flash);
         if (top > 2) { ui.TextFit(n!.Quest.Name, new(lx, ty), 15, inner, Ui.Gold, a * Math.Clamp(name * 2 - 1, 0, 1)); ty += top * s; } ty = ui.Para(t, new(lx, ty), 18, inner * s, Ui.Cream, a, 9, 0, 23 / 18f);
         if (need > 1)
@@ -154,10 +154,10 @@ public sealed class Journal(KithGame g)
     public void Ending(Ui u, Box chat)
     {
         ui = u; if (ended is not { } c || moment is not { } m) return; since += g.Dt; if (m.Age > 60 && since < 5) since = 5; if (since > 20) { m.Age = 99; g.NextPage(); return; }
-        float was = ui.Fit(1060, 760), s = ui.S, a = Ease(since / .9f) * Ease((20 - since) / 1.2f); var o = ui.Origin; var full = ui.Screen; void Veil(float l, float t, float r, float b2, float k) { if (r > l && b2 > t) ui.D.AddRectFilled(new(l, t), new(r, b2), Ui.C(0x0A0D18, a * k)); }
+        float was = ui.Fit(1060, 760), s = ui.S, a = Ease(since / .9f) * Ease((20 - since) / 1.2f); var o = ui.Origin; var full = ui.Screen; void Veil(float l, float t, float r, float b2, float k) { if (r > l && b2 > t) ui.D.AddRectFilled(new(l, t), new(r, b2), Ui.C(Theme.Curtain, a * k)); }
         // The chat stays readable through it.
         if (chat.W > 0) { Veil(o.X, o.Y, o.X + full.X, chat.Y, .9f); Veil(o.X, chat.Max.Y, o.X + full.X, o.Y + full.Y, .9f); Veil(o.X, chat.Y, chat.X, chat.Max.Y, .9f); Veil(chat.Max.X, chat.Y, o.X + full.X, chat.Max.Y, .9f); Veil(chat.X, chat.Y, chat.Max.X, chat.Max.Y, .4f); } else Veil(o.X, o.Y, o.X + full.X, o.Y + full.Y, .9f);
-        float mid = o.X + full.X / 2, top = o.Y + full.Y / 2 - 345 * s; var body = new Box(mid - 500 * s, top - 10 * s, 1000 * s, 710 * s); Haze(ui, new Box(mid - 520 * s, top + 40 * s, 1040 * s, 610 * s), 420, a * .93f, 0x0A0D18); ui.Solid(body, "chapter end"); ui.Mark(body, "chapter end", a); float V(float from) => Ease((since - from) / .9f) * a; Vector2 At(float y, float from) => new(mid, top + (y + (1 - Ease((since - from) / .9f)) * 9) * s);
+        float mid = o.X + full.X / 2, top = o.Y + full.Y / 2 - 345 * s; var body = new Box(mid - 500 * s, top - 10 * s, 1000 * s, 710 * s); Haze(ui, new Box(mid - 520 * s, top + 40 * s, 1040 * s, 610 * s), 420, a * .93f, Theme.Curtain); ui.Solid(body, "chapter end"); ui.Mark(body, "chapter end", a); float V(float from) => Ease((since - from) / .9f) * a; Vector2 At(float y, float from) => new(mid, top + (y + (1 - Ease((since - from) / .9f)) * 9) * s);
         ui.Text($"{(c.Number <= 0 ? "The prologue" : Title(c.Number))} is finished", At(0, .3f), 22, Ui.Gold, V(.3f), .5f); ui.TextFit(c.Name, At(30, .5f), 64, 960, Ui.Cream, V(.5f), .5f);
         // What the Elder gave you, or your own lantern for the prologue
         var em = At(212, 1.1f); float v = V(1.1f), beat = .9f + .1f * MathF.Sin(since * 1.7f); uint tint = c.Elder is { } el ? KithModels.ElementColor(GameData.GetSpecies(el.Species).Primary) : Ui.Gold; for (int i = 7; i > 0; i--) ui.D.AddCircleFilled(em, (50 + i * 9) * s * beat, Ui.C(Ui.Mix(tint, Ui.Gold, .4f), v * .035f), 48);
@@ -182,33 +182,33 @@ public sealed class Journal(KithGame g)
     /// <summary>For the satchel: draws the page whose corner is at ox, oy.</summary>
     public void Draw(Ui u, float a, float ox, float oy)
     {
-        ui = u; float s = ui.S; var all = g.Tale.Journal; Box R(float x, float y, float w, float h) => ui.At(ox + x, oy + y, w, h); Vector2 P(float x, float y) => R(x, y, 0, 0).Min; ui.Text("Journal", P(264, 20), 26, Ui.Gold, a); if (all.Count == 0) { ui.Text("Nothing is written here yet.", P(264, 60), 17, Ui.Cream, a); return; }
-        var open = all.FirstOrDefault(c => c.Number == pick && c.State != TaleState.Ahead) ?? all.FirstOrDefault(c => c.State == TaleState.Now) ?? all[^1]; string limit = $"Your kith can grow to level {g.Save.LevelCap}{(Why == "" ? "" : ", " + Why)}"; ui.TextFit(limit, P(1476, 27), 17, 760, Ui.Cream, a, 1);
+        ui = u; float s = ui.S; var all = g.Tale.Journal; Box R(float x, float y, float w, float h) => ui.At(ox + x, oy + y, w, h); Vector2 P(float x, float y) => R(x, y, 0, 0).Min; ui.TitleBar(R(240, 0, 1260, 856), a); ui.Text("Journal", P(264, 12), 26, Ui.Gold, a); if (all.Count == 0) { ui.Text("Nothing is written here yet.", P(264, 60), 17, Ui.Cream, a); return; }
+        var open = all.FirstOrDefault(c => c.Number == pick && c.State != TaleState.Ahead) ?? all.FirstOrDefault(c => c.State == TaleState.Now) ?? all[^1]; string limit = $"Your kith can grow to level {g.Save.LevelCap}{(Why == "" ? "" : ", " + Why)}"; ui.TextFit(limit, P(1476, 18), 17, 760, Ui.Cream, a, 1);
         // The road, a lamp for each chapter
         float each = 1212f / all.Count; for (int i = 0; i < all.Count; i++)
         {
             var c = all[i]; float cx = 264 + each * (i + .5f); var q = P(cx, 94); bool lit = c.State == TaleState.Done, now = c.State == TaleState.Now, ahead = c.State == TaleState.Ahead; if (i + 1 < all.Count) ui.D.AddLine(q + new Vector2(26 * s, 0), q + new Vector2((each - 26) * s, 0), Ui.C(lit ? Ui.Gold : Ui.Dim, a * (lit ? .75f : .22f)), 2 * s);
-            if (!ahead) { var b = R(264 + each * i + 3, 66, each - 6, 118); ui.Solid(b, $"chapter {c.Number}"); bool h = ui.Hover(b); if (c == open || h) ui.Rect(b, Ui.Mix(Ui.Ink2, Ui.Gold, c == open ? .16f : .08f), a * .9f, 12); if (ui.Press(b)) { pick = c.Number; quest = ""; g.Host.Play(Sfx.Click); } }
+            if (!ahead) { var b = R(264 + each * i + 3, 66, each - 6, 118); ui.Solid(b, $"chapter {c.Number}"); bool h = ui.Hover(b); if (c == open || h) ui.Tile(b, a * (c == open ? 1 : .7f), h, c == open); if (ui.Press(b)) { pick = c.Number; quest = ""; g.Host.Play(Sfx.Click); } }
             Lamp(ui, q, ahead ? 15 : 19, ahead ? Ui.Dim : Ui.Gold, a * (ahead ? .5f : 1), !ahead, now ? .7f + .3f * MathF.Sin((float)g.Clock * 2) : 0);
             if (!ahead) ui.Para(c.Name, P(cx, 126), 16, (each - 14) * s, c == open ? Ui.Gold : Ui.Cream, a, 2, .5f, 1.2f); else { ui.Text(Title(c.Number), P(cx, 126), 15, Ui.Dim, a * .8f, .5f); foreach (var w in ways) if ((c.Opens & w) != 0) ui.TextFit(Way(w), P(cx, 146), 15, each - 12, Sky, a, .5f); }
         }
-        ui.Rect(R(264, 198, 1212, 1), Ui.Gold, a * .3f);
+        ui.Line(P(264, 0).X, P(1476, 0).X, P(0, 198).Y, Theme.Rule, a * .6f);
         // The chapter and its quests
         ui.Text(open.State == TaleState.Done ? $"{Title(open.Number)}, finished" : Title(open.Number), P(264, 212), 16, Ui.Gold, a); ui.TextFit(open.Name, P(264, 232), 30, 400, Ui.Cream, a); var mains = open.Quests.Where(x => !x.Side).ToList(); var sides = open.Quests.Where(x => x.Side).ToList(); var next = g.Tale.Next; string on = next is null ? "" : Journey.Id(next.Quest);
         var sel = open.Quests.FirstOrDefault(x => x.Id == quest) ?? open.Quests.FirstOrDefault(x => x.Id == on) ?? open.Quests.FirstOrDefault(x => x.State == TaleState.Now) ?? open.Quests.LastOrDefault(x => !x.Side); float rowH = MathF.Min(58, (838 - 284 - (open.More > 0 ? 34 : 0) - (sides.Count > 0 ? 44 : 0)) / MathF.Max(1, open.Quests.Count)), y = 284;
-        void Row(JournalQuest x)
+        int line = 0; void Row(JournalQuest x)
         {
-            var b = R(264, y, 400, rowH - 8); y += rowH; ui.Solid(b, $"quest {x.Id}"); bool h = ui.Hover(b), over = x.State == TaleState.Done; ui.Rect(b, x == sel ? Ui.Mix(Ui.Ink2, Ui.Gold, .24f) : h ? Ui.Mix(Ui.Ink2, Ui.Gold, .12f) : Ui.Ink2, a * .95f, 10); if (x == sel || h) ui.Frame(b, Ui.Gold, a * (x == sel ? .9f : .5f), 10); var m = new Vector2(b.X + 24 * s, b.Mid.Y);
+            var b = R(264, y, 400, rowH - 8); y += rowH; ui.Solid(b, $"quest {x.Id}"); bool h = ui.Hover(b), over = x.State == TaleState.Done; if (x == sel || h) ui.Tile(b, a, h, x == sel); else ui.Row(b, line, a); line++; var m = new Vector2(b.X + 24 * s, b.Mid.Y);
             if (over) Tick(m, 9, Ui.Green, a); else Lamp(ui, m, 12, x.Side ? Ui.Cream : Ui.Gold, a); string note = over ? "" : x.Id == on ? "Following" : ""; float nw = note == "" ? 0 : ui.Measure(note, 15).X / s + 14; ui.TextFit(x.Name, new(b.X + 48 * s, b.Mid.Y - 10 * s), 18, 336 - nw, over ? Ui.Dim : Ui.Cream, a); if (note != "") ui.Text(note, new(b.Max.X - 14 * s, b.Mid.Y - 8 * s), 15, Ui.Gold, a, 1); if (ui.Press(b)) { quest = x.Id; g.Host.Play(Sfx.Click); }
         }
         foreach (var x in mains) Row(x); if (open.More > 0) { ui.Text(open.More == 1 ? "One more to come" : $"{open.More} more to come", P(312, y + 2), 16, Ui.Dim, a); y += 34; } if (sides.Count > 0) { ui.Text("Side quests", P(264, y + 10), 18, Ui.Gold, a); y += 44; foreach (var x in sides) Row(x); }
         // The quest you picked
-        var card = R(688, 214, 788, 440); ui.Rect(card, Ui.Ink2, a * .95f, 14); if (sel is null) ui.Text("Nothing is asked of you just now.", new(card.Mid.X, card.Mid.Y - 10 * s), 18, Ui.Dim, a, .5f); else Quest(sel, sel.Id == on, card);
+        var card = R(688, 214, 788, 440); ui.Well(card, a); if (sel is null) ui.Text("Nothing is asked of you just now.", new(card.Mid.X, card.Mid.Y - 10 * s), 18, Ui.Dim, a, .5f); else Quest(sel, sel.Id == on, card);
         // What the chapter gives
         bool past = open.State == TaleState.Done; ui.Text(past ? "What it opened" : "When this chapter ends", P(688, 668), 18, Ui.Gold, a); var gifts = new List<(string Name, string Text, int Icon)>(); if (open.NextCap > open.LevelCap) gifts.Add(($"Kith to level {open.NextCap}", open.NextCap >= BattleRules.MaxLevel ? "Kith can grow all the way" : "Your light widens, and kith grow to fit it", 0)); if (gifts.Count == 0 && open.Elder is null) gifts.Add(("Your lantern is lit", "And it has somebody to shine for", 0)); if (open.Elder is { } e) gifts.Add((e.SigilName, $"{e.Name} vouches for you", 1)); foreach (var w in ways) if ((open.Opens & w) != 0) gifts.Add((Way(w), WayWord(w), 2));
         float gw = (788 - (gifts.Count - 1) * 12f) / gifts.Count; for (int i = 0; i < gifts.Count; i++)
         {
-            var (name, text, icon) = gifts[i]; var b = R(688 + i * (gw + 12), 698, gw, 140); ui.Rect(b, Ui.Ink2, a * .95f, 12); ui.Frame(b, Ui.Gold, a * (past ? .5f : .2f), 12); var m = new Vector2(b.X + 34 * s, b.Y + 36 * s); if (icon == 0) Lamp(ui, m, 17, Ui.Gold, a, true, .6f); else if (icon == 1) ui.Element(GameData.GetSpecies(open.Elder!.Species).Primary, m, 17, a); else Road(m, 17, a);
+            var (name, text, icon) = gifts[i]; var b = R(688 + i * (gw + 12), 698, gw, 140); ui.Tile(b, a, false, false, past ? Ui.Gold : 0, .14f); var m = new Vector2(b.X + 34 * s, b.Y + 36 * s); if (icon == 0) Lamp(ui, m, 17, Ui.Gold, a, true, .6f); else if (icon == 1) ui.Element(GameData.GetSpecies(open.Elder!.Species).Primary, m, 17, a); else Road(m, 17, a);
             ui.TextFit(name, new(b.X + 64 * s, b.Y + 24 * s), 20, gw - 76, Ui.Cream, a); ui.Para(text, new(b.X + 18 * s, b.Y + 70 * s), 16, b.W - 34 * s, Ui.Dim, a, 3, 0, 1.25f);
         }
         void Quest(JournalQuest x, bool followed, Box c)
@@ -229,5 +229,5 @@ public sealed class Journal(KithGame g)
         var l = new List<string>(); if (q.Glimmer > 0) l.Add($"{q.Glimmer} glimmer"); foreach (var (item, n) in q.Gifts) { string name = Lanterns.Is(item) ? Lanterns.Get(item).Name : Shop.Items.FirstOrDefault(i => i.Key == item)?.Name ?? item; l.Add($"{n} {name.ToLowerInvariant()}{(n == 1 ? "" : "s")}"); } return l.Count switch { 0 => "", 1 => l[0], _ => string.Join(", ", l.SkipLast(1)) + " and " + l[^1] };
     }
     /// <summary>A road running off to the horizon.</summary>
-    void Road(Vector2 c, float r, float a) { r *= ui.S; ui.D.AddCircleFilled(c, r, Ui.C(0x1C3A4C, a), 28); ui.D.AddCircle(c, r, Ui.C(Sky, a), 28, 1.6f * ui.S); uint k = Ui.C(Sky, a); ui.D.AddLine(c + new Vector2(-.62f, .6f) * r, c + new Vector2(-.12f, -.4f) * r, k, r * .13f); ui.D.AddLine(c + new Vector2(.62f, .6f) * r, c + new Vector2(.12f, -.4f) * r, k, r * .13f); ui.D.AddLine(c + new Vector2(0, .62f) * r, c + new Vector2(0, .22f) * r, k, r * .12f); ui.D.AddLine(c + new Vector2(0, .02f) * r, c + new Vector2(0, -.22f) * r, k, r * .1f); }
+    void Road(Vector2 c, float r, float a) { r *= ui.S; ui.D.AddCircleFilled(c, r, Ui.C(Theme.WellTop, a), 28); ui.D.AddCircle(c, r, Ui.C(Sky, a), 28, 1.6f * ui.S); uint k = Ui.C(Sky, a); ui.D.AddLine(c + new Vector2(-.62f, .6f) * r, c + new Vector2(-.12f, -.4f) * r, k, r * .13f); ui.D.AddLine(c + new Vector2(.62f, .6f) * r, c + new Vector2(.12f, -.4f) * r, k, r * .13f); ui.D.AddLine(c + new Vector2(0, .62f) * r, c + new Vector2(0, .22f) * r, k, r * .12f); ui.D.AddLine(c + new Vector2(0, .02f) * r, c + new Vector2(0, -.22f) * r, k, r * .1f); }
 }

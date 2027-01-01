@@ -5,13 +5,20 @@ using Spot = Kithlight.Game.Spot;
 //   SHOT='battle.*3440.*1.0' dotnet run ...    saves the matching pictures to tests/out/ui_*.png  (names look like battle_3440x1440_1.0)
 //   ONLY=press, ONLY=cost or ONLY='battle|duel' runs just that part
 //   FONT=/path/to.ttf                          tries another typeface (the default is a wide one, so it is the hard case)
+// Every screen is checked in two kinds of lettering: the plain one, and stand-ins with the build of FFXIV's own (see Made). FACE=plain or FACE=made runs just one.
 unsafe
 {
     string outDir = Path.GetFullPath("../out"); Directory.CreateDirectory(outDir); int fail = 0, checks = 0; string shotEnv = Environment.GetEnvironmentVariable("SHOT") ?? "^$", only = Environment.GetEnvironmentVariable("ONLY") ?? ""; var shot = new Regex(shotEnv); var seen = new HashSet<string>();
     void Fail(string where, string what) { fail++; if (seen.Add(where.Split('_')[0] + what) && seen.Count < 90) Console.WriteLine($"FAIL {where}: {what}"); }
     void Check(string where, bool ok, string what) { checks++; if (!ok) Fail(where, what); }
     ImGui.CreateContext(); var io = ImGui.GetIO(); io.IniFilename = null; io.DisplaySize = new(1920, 1080); io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset; string ttf = Environment.GetEnvironmentVariable("FONT") ?? "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-    var fonts = new[] { io.Fonts.AddFontFromFileTTF(ttf, 20), io.Fonts.AddFontFromFileTTF(ttf, 32), io.Fonts.AddFontFromFileTTF(ttf, 54) }; io.Fonts.Build(); byte* p0 = null; int tw0 = 0, th0 = 0; io.Fonts.GetTexDataAsRGBA32(0, &p0, &tw0, &th0); int tw = tw0, th = th0; var px = new Span<byte>(p0, tw * th * 4).ToArray();
+    var fonts = new[] { io.Fonts.AddFontFromFileTTF(ttf, 20), io.Fonts.AddFontFromFileTTF(ttf, 32), io.Fonts.AddFontFromFileTTF(ttf, 54) };
+    // FFXIV's own fonts can't be here. These free ones are as large for their size, as narrow or as wide as such fonts are, and know only plain letters where those do.
+    // The widths are our guess: text a little narrower than the plain one, figures very wide, titles narrow, grand names with serifs.
+    string[] standIns = ["truetype/fira/FiraSans-Medium.ttf", "truetype/dejavu/DejaVuSans.ttf", "opentype/liberation/LiberationSansNarrow-Bold.ttf", "truetype/cardo/Cardo-Regular.ttf"]; var ascii = new ushort[] { 32, 126, 0 }; var made = new List<ImFontPtr[]>(); var held = System.Runtime.InteropServices.GCHandle.Alloc(ascii, System.Runtime.InteropServices.GCHandleType.Pinned);
+    for (int l = 0; l < 4; l++) { string file = Found(standIns[l]) ?? ttf; float line = l switch { 0 => 1.2f, 1 => 1.164f, 2 => 1.15f, _ => 1.35f }; made.Add([.. Theme.Cuts[l].Select(px => l == 0 ? io.Fonts.AddFontFromFileTTF(file, px * line) : io.Fonts.AddFontFromFileTTF(file, px * line, null, (ushort*)held.AddrOfPinnedObject()))]); }
+    static string? Found(string tail) { string name = Path.GetFileName(tail); return Directory.Exists("/usr/share/fonts") ? Directory.EnumerateFiles("/usr/share/fonts", name, SearchOption.AllDirectories).FirstOrDefault() : null; }
+    io.Fonts.Build(); for (int l = 0; l < 4; l++) for (int i = 0; i < made[l].Length; i++) { made[l][i].Handle->FontSize = Theme.Cuts[l][i]; /* their size is that of the letters, not of the line */ if (l == 1) { var f = made[l][i].Handle; for (int k = 0; k < f->Glyphs.Size; k++) { f->Glyphs.Data[k].AdvanceX *= 1.12f; f->Glyphs.Data[k].X1 *= 1.12f; f->Glyphs.Data[k].X0 *= 1.12f; } made[l][i].BuildLookupTable(); } } bool madeUp = false; byte* p0 = null; int tw0 = 0, th0 = 0; io.Fonts.GetTexDataAsRGBA32(0, &p0, &tw0, &th0); int tw = tw0, th = th0; var px = new Span<byte>(p0, tw * th * 4).ToArray();
     Vector4 Tex(Vector2 u) { float x = Math.Clamp(u.X * tw - .5f, 0, tw - 1.01f), y = Math.Clamp(u.Y * th - .5f, 0, th - 1.01f); int x0 = (int)x, y0 = (int)y; float fx = x - x0, fy = y - y0; float A(int i, int j) => px[((y0 + j) * tw + x0 + i) * 4 + 3] / 255f; return new(1, 1, 1, (A(0, 0) * (1 - fx) + A(1, 0) * fx) * (1 - fy) + (A(0, 1) * (1 - fx) + A(1, 1) * fx) * fy); }
 
     FakeHost h = null!; KithGame g = null!; long now = 1790000000; string name = ""; UiTrace trace = null!;
@@ -23,7 +30,7 @@ unsafe
 
     void Fresh(Vector2 size, float scale)
     {
-        g?.Dispose(); io.DisplaySize = size; Point(new(-9, -9)); h = new FakeHost { Size = size, Fonts = fonts, Territory = 148, PlayerPos = new(10, FakeHost.H(10, 10), 10) }; g = new KithGame(h, new Settings { AutoJoin = false, UiScale = scale, BoldKith = false }, Directory.CreateTempSubdirectory().FullName, 1) { TimeSource = () => now }; g.Hud.Ui.Trace = trace = new UiTrace(); g.Enter();
+        g?.Dispose(); io.DisplaySize = size; Point(new(-9, -9)); h = new FakeHost { Size = size, Fonts = fonts, Cut = madeUp ? (l, px) => { var c = Theme.Cuts[(int)l]; int i = Array.IndexOf(c, px); return made[(int)l][i < 0 ? Theme.Cut(l, px) : i]; } : null, Territory = 148, PlayerPos = new(10, FakeHost.H(10, 10), 10) }; g = new KithGame(h, new Settings { AutoJoin = false, UiScale = scale, BoldKith = false }, Directory.CreateTempSubdirectory().FullName, 1) { TimeSource = () => now }; g.Hud.Ui.Trace = trace = new UiTrace(); g.Enter();
     }
     string[] longNames = ["Wigglesworth III", "Mmmmmmmmwmwmwmwm", "Grand Old Thimble", "Snowdrop of Dawn", "Bartholomew Jnr.", "Quartermaster Po"];
     void Travel(int team = 6, bool longName = false, int level = 12)
@@ -201,11 +208,12 @@ unsafe
         r.Save(Path.Combine(outDir, $"ui_{name}.png"));
     }
 
-    foreach (var size in new Vector2[] { new(3440, 1440), new(1920, 1080), new(2560, 1440), new(1280, 800) }) foreach (float scale in new[] { 1f, .8f, 1.3f }) foreach (var (n, set) in states)
+    foreach (var size in new Vector2[] { new(3440, 1440), new(1920, 1080), new(2560, 1440), new(1280, 800) }) foreach (float scale in new[] { 1f, .8f, 1.3f }) foreach (bool second in new[] { false, true }) foreach (var (n, set) in states)
     {
-        if (only != "" && !Regex.IsMatch(n, only)) continue; name = $"{n}_{size.X:0}x{size.Y:0}_{scale:0.0}"; try { Fresh(size, scale); set(); Inspect(); if (Regex.IsMatch(n, "^(battle|battlehover|battlesecond|battleaim|battleteam|battleteamup|duel)$")) Owned(); if (shot.IsMatch(name)) Picture(); } catch (Exception e) { Fail(name, e.GetType().Name + " " + e.Message + e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("Kithlight") || l.Contains("Program"))); } io.AddMouseButtonEvent(0, false); if (ImGui.GetCurrentContext().IsNull) return 1;
+        if (only != "" && !Regex.IsMatch(n, only) || Environment.GetEnvironmentVariable("FACE") is { Length: > 0 } face && face != (second ? "made" : "plain")) continue; madeUp = second; name = $"{n}_{size.X:0}x{size.Y:0}_{scale:0.0}{(second ? "_made" : "")}"; try { Fresh(size, scale); set(); Inspect(); if (Regex.IsMatch(n, "^(battle|battlehover|battlesecond|battleaim|battleteam|battleteamup|duel)$")) Owned(); if (shot.IsMatch(name)) Picture(); } catch (Exception e) { Fail(name, e.GetType().Name + " " + e.Message + e.StackTrace?.Split('\n').FirstOrDefault(l => l.Contains("Kithlight") || l.Contains("Program"))); } io.AddMouseButtonEvent(0, false); if (ImGui.GetCurrentContext().IsNull) return 1;
     }
 
+    madeUp = false;
     // --- What happens when you press things ---
     bool Whole(Box b, string what, Action reset, Func<bool> did)
     {

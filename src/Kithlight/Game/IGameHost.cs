@@ -41,5 +41,7 @@ public interface IGameHost
     IReadOnlyList<Passerby> Others { get; }
     bool Pressed(GameKey k); /// <summary>Which extra keys Kithlight wants right now; the rest stay with FFXIV.</summary>
     void WantKeys(bool numbers, bool back); IDisposable Font(int size); void ShowNativeHud(bool show);
+    /// <summary>FFXIV's own lettering at one of Theme's cuts, for as long as the answer is kept. The plain font stands in wherever there is none.</summary>
+    IDisposable Font(Letter l, float px) => Font(px > 36 ? 54 : px > 22 ? 32 : 20);
     void Play(Sfx s); void Music(Track t); void Volume(float sfx, float music, bool muteGameMusic);
 }
