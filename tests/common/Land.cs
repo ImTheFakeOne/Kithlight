@@ -24,7 +24,7 @@ sealed class Land(MeadowKind? only = null, float hour = 12) : IMeadowSource
     static float Steep(float x, float z) { float dx = Height(x + .5f, z) - Height(x - .5f, z), dz = Height(x, z + .5f) - Height(x, z - .5f); return MathF.Sqrt(dx * dx + dz * dz); }
     static float Rock(float x, float z) => Soft(.62f, .78f, Steep(x, z) + (Noise(x * .3f, z * .3f) - .5f) * .2f);
     static bool InPond(float x, float z) => Vector2.DistanceSquared(new(x, z), Pond) < 30 * 30 && Height(x, z) < Water + .15f;
-    public MeadowKind KindAt(float x, float z) { if (only is { } k) return k; float n = Noise(x * .013f + 7, z * .013f); return n < .30f ? MeadowKind.Dry : n < .72f ? MeadowKind.Lush : MeadowKind.Forest; }
+    public MeadowKind KindAt(float x, float z) { if (only is { } k) return k; float n = Noise(x * .013f + 9.3f, z * .013f + 2.2f) + .35f * MathF.Exp(-(x * x + z * z) / 1800); return n < .30f ? MeadowKind.Dry : n < .72f ? MeadowKind.Lush : MeadowKind.Forest; }
     /// <summary>What a plain grassy ground of this kind looks like, as the picture on it is painted.</summary>
     static Vector3 Soil(MeadowKind k) => k switch { MeadowKind.Dry => new(.345f, .295f, .175f), MeadowKind.Moor => new(.265f, .235f, .165f), MeadowKind.Forest => new(.205f, .215f, .115f), MeadowKind.Shore => new(.355f, .335f, .235f), MeadowKind.Snow => new(.62f, .64f, .66f), MeadowKind.Strange => new(.265f, .225f, .335f), _ => new(.255f, .270f, .130f) };
     Vector3 Grassy(float x, float z) { var a = Soil(KindAt(x - 4, z)); var b = Soil(KindAt(x + 4, z)); var c = Soil(KindAt(x, z + 4)); return (a + b + c) / 3 * (.86f + .28f * Noise(x * .12f, z * .12f)); }

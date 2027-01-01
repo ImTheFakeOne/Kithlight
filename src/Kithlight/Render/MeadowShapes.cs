@@ -37,12 +37,12 @@ sealed class MeadowShapes
     /// <summary>A line with one soft bend: angles are from upright.</summary>
     readonly struct Bow(Vector3 from, float yaw, float lean, float bend, float len)
     {
-        public Vector3 Out => new(MathF.Cos(yaw), 0, MathF.Sin(yaw)); public Vector3 Side => new(-MathF.Sin(yaw), 0, MathF.Cos(yaw)); float A(float t) => lean + bend * t * t;
+        public Vector3 Out => new(MathF.Cos(yaw), 0, MathF.Sin(yaw)); public Vector3 Side => new(-MathF.Sin(yaw), 0, MathF.Cos(yaw)); float A(float t) => lean + bend * t * MathF.Sqrt(t);
         public Vector3 Face(float t) => Vector3.UnitY * MathF.Sin(A(t)) - Out * MathF.Cos(A(t)); public Vector3 Along(float t) => Vector3.UnitY * MathF.Cos(A(t)) + Out * MathF.Sin(A(t));
         public Vector3 Place(float t) { var p = from; const int n = 8; float dt = t / n; for (int i = 0; i < n; i++) p += Along((i + .5f) * dt) * (len * dt); return p; }
     }
     /// <summary>Where a leaf is broken into straight pieces at each level, and how wide it is there. Widest at a third of its length.</summary>
-    static readonly (float T, float W)[][] knots = [[(0, .55f), (.30f, 1), (.68f, .66f), (1, 0)], [(0, .78f), (.48f, .98f), (1, 0)], [(0, 1.18f), (1, 0)], [(0, 1.18f), (1, 0)]], broad = [[(0, .25f), (.45f, 1), (.78f, .72f), (1, 0)], [(0, .6f), (.55f, 1.05f), (1, 0)]], stick = [[(0, 1), (.5f, .9f), (1, .7f)], [(0, 1), (1, .8f)]];
+    static readonly (float T, float W)[][] knots = [[(0, .55f), (.28f, 1), (.55f, .84f), (.80f, .50f), (1, 0)], [(0, .78f), (.50f, .96f), (1, 0)], [(0, 1.18f), (1, 0)], [(0, 1.18f), (1, 0)]], broad = [[(0, .25f), (.45f, 1), (.78f, .72f), (1, 0)], [(0, .6f), (.55f, 1.05f), (1, 0)]], stick = [[(0, 1), (.5f, .9f), (1, .7f)], [(0, 1), (1, .8f)]];
     /// <summary>What a corner tells the light about how high up it is. A lone triangle has most of its area low down, so its foot counts as standing a little higher, or coarse blades would be darker than fine ones.</summary>
     static float Up(float t, int level) => level >= 2 ? .15f + .85f * t : t;
     void Blade(in Bow p, float now, float then, int mat, Vector3 c, Vector2 root, (float T, float W)[][]? of = null, float up = .5f, Vector3? end = null, float rootT = 0)
@@ -59,7 +59,8 @@ sealed class MeadowShapes
     {
         var look = MeadowStyle.Of[kind]; int n = look.Blades; float turn = R(0, 6); for (int i = 0; i < n; i++)
         {
-            Next(); float yaw = turn + i * 2.4f + R(-.4f, .4f), off = MathF.Sqrt((i + .5f) / n) * .155f, len = i == 0 ? 1 : i % 5 == 1 ? R(.9f, 1.05f) : .48f + .47f * R(0, 1), lean = R(.09f, .52f), bend = R(.25f, .95f), face = float.Lerp(yaw, R(-.9f, .9f), .35f); bool dead = R(0, 1) < look.Dead && i > 0; if (dead) { len *= R(.65f, .95f); bend += .5f; } float w = R(.8f, 1.2f);
+            // Of all lengths: a few long ones that arch over the neighbours, many of middling height, and short ones that close the foot.
+            Next(); float yaw = (turn + i * 2.4f + R(-.4f, .4f)) % MathF.Tau, off = MathF.Sqrt((i + .5f) / n) * .165f, luck = R(0, 1), len = i == 0 ? 1.30f : i % 4 == 1 ? R(1.10f, 1.42f) : i % 4 == 3 ? R(.50f, .78f) : R(.78f, 1.12f), lean = R(.06f, .40f), bend = R(.45f, 1.15f) * (.55f + .55f * len), face = (yaw > MathF.PI ? yaw - MathF.Tau : yaw) * .62f + R(-.3f, .3f); bool dead = luck < look.Dead && i > 0; if (dead) { len = R(.42f, .74f); lean += .25f; } float w = R(.78f, 1.22f);
             float W(int l) { int m = l == 0 ? n : Math.Min(n, left[l]); return i < m ? w * MathF.Pow(n / (float)m, .80f) : 0; } Blade(new(new(0, 0, 0), face, lean, bend, len), W(lod), lod < 3 ? W(lod + 1) : W(3), dead ? 1 : 0, new(.5f), new(MathF.Cos(yaw) * off, MathF.Sin(yaw) * off));
         }
     }

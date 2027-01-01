@@ -3,6 +3,8 @@ namespace Kithlight.Render;
 
 /// <summary>Plants that are drawn in one call: a shape at a level of detail, and which places of the list they take.</summary>
 struct MeadowCall { public int Piece, At, N; }
+/// <summary>Where a plant stands in its square and its rank (0 to 4095), for choosing close by, where it pays to look at every one.</summary>
+struct MeadowPlace { public ushort X, Z, Rank; public Half Y; }
 /// <summary>Something that changes the meadow round itself: a thicket, in which it ends, or a battle, where it lies low. Relative to the eye.</summary>
 struct MeadowSpot { public Vector3 At; public float R, EdgeA, EdgeB, Thin, Height, Reach; public Vector3 From; }
 
@@ -17,10 +19,10 @@ sealed class MeadowField
     public static readonly (float Far, float Fine, int Most)[] Details = [(92, .62f, 150_000), (205, 1, 600_000), (240, 1.55f, 1_200_000)];
     sealed class Patch
     {
-        public int X, Z, Slot, Close = -1; public bool Bare; public float Low, Span, Up, Full, Near; public long Used; public MeadowRun[] Runs = [], CloseRuns = []; public MeadowCell[] Cells = [], CloseCells = []; public Vector3 Mid; public float R;
+        public int X, Z, Slot, Close = -1; public bool Bare; public float Low, Span, Up, Full, Near; public MeadowPlace[] Places = [], ClosePlaces = []; public MeadowRun[] Runs = [], CloseRuns = []; public MeadowCell[] Cells = [], CloseCells = []; public Vector3 Mid; public float R;
     }
-    readonly Patch?[] grid = new Patch?[Around * Around]; readonly Patch?[] sorted = new Patch?[Around * Around]; readonly float[] far = new float[Around * Around]; int inSight; readonly Stack<int> freeBase = new(), freeFine = new(); readonly MeadowGarden?[] hands = new MeadowGarden?[Hands]; uint land = uint.MaxValue; IMeadowSource? from; long ticks; float ease = 1, clock = float.NaN; (float Far, float Fine, int Most) how;
-    (int At, int N)[] spans = new (int, int)[4096]; int spanned; readonly int[] last = new int[Buckets], first = new int[Buckets], counts = new int[Buckets]; int[] chain = new int[4096]; readonly Piece[] pieces;
+    readonly Patch?[] grid = new Patch?[Around * Around]; readonly Patch?[] sorted = new Patch?[Around * Around]; readonly float[] far = new float[Around * Around]; int inSight; readonly Stack<int> freeBase = new(), freeFine = new(); readonly MeadowGarden?[] hands = new MeadowGarden?[Hands]; uint land = uint.MaxValue; IMeadowSource? from; long ticks; readonly MeadowPlace[]?[] places = new MeadowPlace[]?[Slots]; float ease = 1, clock = float.NaN; (float Far, float Fine, int Most) how;
+    (int At, int N)[] spans = new (int, int)[32768]; int spanned; readonly int[] last = new int[Buckets], first = new int[Buckets], counts = new int[Buckets]; int[] chain = new int[32768]; readonly Piece[] pieces;
 
     /// <summary>What to draw this frame, the grass first.</summary>
     public readonly MeadowCall[] Calls = new MeadowCall[Buckets]; public int CallCount { get; private set; } public int Total { get; private set; } public long Triangles { get; private set; }
@@ -34,8 +36,9 @@ sealed class MeadowField
     public void Clear() { for (int i = 0; i < grid.Length; i++) Drop(i); inSight = CallCount = Total = 0; Triangles = 0; }
 
     // --- The same numbers stand in MeadowShaders, under the same names: change both ---
+    public const float Dense = 125, Thins = 1.22f;
     /// <summary>The share of plants left where a yalm covers this many pixels.</summary>
-    public static float Keep(float px) => MathF.Min(1.3f, MathF.Pow(px / 165, .93f));
+    public static float Keep(float px) => MathF.Min(1.3f, MathF.Pow(px / Dense, Thins));
     /// <summary>The level of detail there, and behind the point how far it has turned into the next.</summary>
     public static float Level(float px) => Math.Clamp(MathF.Log2(470 / px) * .74f, 0, 3.99f);
     static float Start(int level) => 470 * MathF.Pow(2, -(level - .10f) / .74f);
@@ -48,7 +51,7 @@ sealed class MeadowField
     {
         if (!ReferenceEquals(source, from) || source.Territory != land) { Clear(); from = source; land = source.Territory; foreach (var h in hands) if (h is { State: MeadowGarden.Is.Busy }) h.Fault = "old"; }
         // Fine plants are needed as far as more than the base is left, and a little further, so that they are there in time.
-        float close = MathF.Min(how.Far, scale * how.Fine / (165 * MathF.Pow(MeadowGarden.BaseShare, 1 / .93f)) + 6); for (int i = 0; i < grid.Length; i++) if (grid[i] is { } p) { float dx = Gap(eye.X, p.X * MeadowTile.Size), dz = Gap(eye.Z, p.Z * MeadowTile.Size), d = MathF.Sqrt(dx * dx + dz * dz); p.Near = d; if (d > how.Far + 40) Drop(i); else if (p.Close >= 0 && d > close + 24) { freeFine.Push(p.Close); p.Close = -1; p.CloseRuns = []; p.Full = 0; KeptClose--; } }
+        float close = MathF.Min(how.Far, scale * how.Fine / (Dense * MathF.Pow(MeadowGarden.BaseShare, 1 / Thins)) + 6); for (int i = 0; i < grid.Length; i++) if (grid[i] is { } p) { float dx = Gap(eye.X, p.X * MeadowTile.Size), dz = Gap(eye.Z, p.Z * MeadowTile.Size), d = MathF.Sqrt(dx * dx + dz * dz); p.Near = d; if (d > how.Far + 40) Drop(i); else if (p.Close >= 0 && d > close + 24) { freeFine.Push(p.Close); p.Close = -1; p.CloseRuns = []; p.Full = 0; KeptClose--; } }
         int put0 = 0; for (int k = 0; k < Hands; k++)
         {
             var h = hands[k]; if (h is not { State: MeadowGarden.Is.Done }) continue; if (put0 > 0 && Stopwatch.GetTimestamp() > late) break; if (h.Fault is { } why && why != "old") { h.State = MeadowGarden.Is.Idle; throw new InvalidOperationException(why); }
@@ -72,14 +75,16 @@ sealed class MeadowField
     {
         var t = g.Tile; int i = At(t.X, t.Z); var p = grid[i]; if (g.Close)
         {
-            if (p is null || p.X != t.X || p.Z != t.Z || p.Close >= 0) return; if (g.Count == 0) { p.Bare = true; return; } if (!freeFine.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), FirstFine + slot * MeadowGarden.Fine); } catch { freeFine.Push(slot); throw; } p.Close = slot; p.CloseRuns = g.Runs; p.CloseCells = g.Cells; p.Full = 0; KeptClose++; return;
+            if (p is null || p.X != t.X || p.Z != t.Z || p.Close >= 0) return; if (g.Count == 0) { p.Bare = true; return; } if (!freeFine.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), FirstFine + slot * MeadowGarden.Fine); } catch { freeFine.Push(slot); throw; } p.Close = slot; p.ClosePlaces = Copy(g, BaseSlots + slot, p.Low, p.Span, p.Mid.Y); p.CloseRuns = g.Runs; p.CloseCells = g.Cells; p.Full = 0; KeptClose++; return;
         }
         if (p != null) { if (p.X == t.X && p.Z == t.Z) return; Drop(i); } p = new Patch { X = t.X, Z = t.Z, Slot = -1, Low = t.Low - .01f, Span = MathF.Max(.01f, t.High - t.Low + .02f), Bare = g.Count == 0 }; if (!p.Bare)
         {
-            if (!freeBase.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), slot * MeadowGarden.Base); } catch { freeBase.Push(slot); throw; } p.Slot = slot; p.Runs = g.Runs; p.Cells = g.Cells; Vector3 lo = new(1e9f), hi = -lo; foreach (ref var c in g.Cells.AsSpan()) { lo = Vector3.Min(lo, c.Mid - new Vector3(c.R)); hi = Vector3.Max(hi, c.Mid + new Vector3(c.R)); } p.Mid = (lo + hi) / 2; p.R = MathF.Min(Vector3.Distance(lo, hi) / 2, 24 + (hi.Y - lo.Y) / 2);
+            if (!freeBase.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), slot * MeadowGarden.Base); } catch { freeBase.Push(slot); throw; } p.Slot = slot; p.Runs = g.Runs; p.Cells = g.Cells; Vector3 lo = new(1e9f), hi = -lo; foreach (ref var c in g.Cells.AsSpan()) { lo = Vector3.Min(lo, c.Mid - new Vector3(c.R)); hi = Vector3.Max(hi, c.Mid + new Vector3(c.R)); } p.Mid = (lo + hi) / 2; p.R = MathF.Min(Vector3.Distance(lo, hi) / 2, 24 + (hi.Y - lo.Y) / 2); p.Places = Copy(g, slot, p.Low, p.Span, p.Mid.Y);
         }
         grid[i] = p; Kept++;
     }
+    /// <summary>Y is measured from the middle of the square. The same memory is used again for the next square in this place.</summary>
+    MeadowPlace[] Copy(MeadowGarden g, int slot, float low, float span, float mid) { var o = places[slot] ??= new MeadowPlace[g.Close ? MeadowGarden.Fine : MeadowGarden.Base]; for (int i = 0; i < g.Count; i++) { ref var q = ref g.Stands[i]; o[i] = new() { X = (ushort)q.X, Z = (ushort)(q.X >> 16), Rank = (ushort)(q.W >> 16 & 4095), Y = (Half)(low + (q.Y & 0xFFFF) / 65535f * span - mid) }; } return o; }
     /// <summary>Plants everything in reach right away, for when there is time to spare.</summary>
     public void Ready(IMeadowSource source, Vector3 eye, float scale, int detail, Put put) { how = Details[Math.Clamp(detail, 0, 2)]; long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 20; while (true) { Tend(source, eye, scale, put, long.MaxValue); if (Waiting == 0 || Stopwatch.GetTimestamp() > end) break; Thread.Sleep(0); } foreach (var p in grid) if (p != null) p.Up = p.Full = 1; }
 
@@ -101,24 +106,34 @@ sealed class MeadowField
     {
         Array.Fill(last, -1); Array.Fill(first, -1); Array.Clear(counts); spanned = 0; Triangles = 0; float s = scale * how.Fine * ease; for (int i = 0; i < inSight; i++)
         {
-            var p = sorted[i]!; var at = new Vector3((float)(p.X * (double)MeadowTile.Size - eye.X), -eye.Y, (float)(p.Z * (double)MeadowTile.Size - eye.Z)); Piece(L, at, s, p.Runs, p.Cells, p.Slot * MeadowGarden.Base, false, 9); if (p.Close >= 0 && p.Full > 0) Piece(L, at, s, p.CloseRuns, p.CloseCells, FirstFine + p.Close * MeadowGarden.Fine, true, MeadowGarden.BaseShare + p.Full * 1.2f);
+            var p = sorted[i]!; var at = new Vector3((float)(p.X * (double)MeadowTile.Size - eye.X), -eye.Y, (float)(p.Z * (double)MeadowTile.Size - eye.Z)); Piece(L, at, s, p.Runs, p.Cells, p.Places, p.Mid.Y, p.Slot * MeadowGarden.Base, false, MeadowGarden.BaseShare + p.Full * 1.2f); if (p.Close >= 0 && p.Full > 0) Piece(L, at, s, p.CloseRuns, p.CloseCells, p.ClosePlaces, p.Mid.Y, FirstFine + p.Close * MeadowGarden.Fine, true, MeadowGarden.BaseShare + p.Full * 1.2f);
         }
         return Triangles;
     }
-    void Piece(in Lens L, Vector3 at, float scale, MeadowRun[] runs, MeadowCell[] cells, int slot, bool close, float most)
+    void Piece(in Lens L, Vector3 at, float scale, MeadowRun[] runs, MeadowCell[] cells, MeadowPlace[] where, float middle, int slot, bool close, float most)
     {
-        foreach (ref var c in cells.AsSpan())
+        float wideX = .9f * L.Cx.Length(), wideY = .9f * L.Cy.Length(); foreach (ref var c in cells.AsSpan())
         {
             var mid = at + c.Mid; float d = mid.Length(), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > how.Far) continue; float keep = MathF.Min(Keep(px), most) * Shrink; if (close && keep <= MeadowGarden.BaseShare) continue; Vector2 a = new(9), b = new(-9); L.Bound(mid, c.R + .2f, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue;
-            float pxFar = scale / (d + c.R), l0 = MathF.Max(0, Level(px) - .10f), l1 = Level(pxFar) + .10f; int e0 = MeadowGarden.Eighth(keep, close); for (int i = c.At; i < c.At + c.N; i++)
+            float pxFar = scale / (d + c.R), l0 = MathF.Max(0, Level(px) - .10f), l1 = Level(pxFar) + .10f; int e0 = MeadowGarden.Eighth(keep, close); bool each = (int)l0 != (int)MathF.Min(3, l1) && l0 < 2.9f || d0 < 9; for (int i = c.At; i < c.At + c.N; i++)
             {
-                ref var r = ref runs[i]; bool small = r.Shape >= MeadowShapes.Herb; if (small && px < Specks) continue; int from = small ? l0 >= 1.6f ? 1 : 0 : (int)l0, to = small ? l1 < 1.4f ? 0 : 1 : Math.Min(3, (int)l1); for (int l = from; l <= to; l++)
-                {
-                    int e = l == from || small ? e0 : MeadowGarden.Eighth(MathF.Min(Keep(Start(l)), most) * Shrink, close); int n = r.Most(Math.Min(e, e0)); if (n == 0) break; int k = MeadowShapes.At(r.Shape, l); if (pieces[k].Count == 0) continue;
-                    if (spanned == spans.Length) { Array.Resize(ref spans, spanned * 2); Array.Resize(ref chain, spanned * 2); } spans[spanned] = (slot + r.At, n); chain[spanned] = -1; if (last[k] >= 0) chain[last[k]] = spanned; else first[k] = spanned; last[k] = spanned++; counts[k] += n; Triangles += pieces[k].Count / 3 * (long)n;
+                ref var r = ref runs[i]; bool small = r.Shape >= MeadowShapes.Herb; if (small && px < Specks) continue; int n = r.Most(e0); if (n == 0) continue; if (each)
+                {   // Close by every plant is looked at by itself: only those in view, each at the one level of detail it has.
+                    for (int k = r.At; k < r.At + n; k++)
+                    {
+                        ref var q = ref where[k]; var v = at + new Vector3(q.X / 2048f, middle + (float)q.Y, q.Z / 2048f); float w = L.W(v + new Vector3(0, .3f, 0)), m = .9f * L.Lw; if (w < -m) continue; float sx = Vector3.Dot(v, L.Cx) + L.Tx, sy = Vector3.Dot(v, L.Cy) + L.Ty; w += .25f; if (MathF.Abs(sx) > w + wideX || sy > w + wideY || sy < -w - wideY * 1.6f) continue;
+                        float p = scale / MathF.Max(.1f, v.Length()); if (MathF.Min(Keep(p), most) * Shrink * 4095 <= q.Rank) continue; float l = Level(p); int from = (int)MathF.Max(0, l - .10f), to = (int)MathF.Min(3, l + .10f); if (small) { if (p < Specks) continue; from = l < 1.6f ? 0 : 1; to = l < 1.4f ? 0 : 1; } for (int j = from; j <= to; j++) Span(MeadowShapes.At(r.Shape, j), slot + k, 1);
+                    }
+                    continue;
                 }
+                { int from = small ? l0 >= 1.6f ? 1 : 0 : (int)l0, to = small ? l1 < 1.4f ? 0 : 1 : Math.Min(3, (int)l1); for (int l = from; l <= to; l++) { int m = l == from || small ? n : r.Most(Math.Min(e0, MeadowGarden.Eighth(MathF.Min(Keep(Start(l)), most) * Shrink, close))); if (m == 0) break; Span(MeadowShapes.At(r.Shape, l), slot + r.At, m); } }
             }
         }
+    }
+    void Span(int k, int at, int n)
+    {
+        if (pieces[k].Count == 0) return; counts[k] += n; Triangles += pieces[k].Count / 3 * (long)n; int was = last[k]; if (was >= 0 && spans[was].At + spans[was].N == at) { spans[was].N += n; return; }
+        if (spanned == spans.Length) { Array.Resize(ref spans, spanned * 2); Array.Resize(ref chain, spanned * 2); } spans[spanned] = (at, n); chain[spanned] = -1; if (was >= 0) chain[was] = spanned; else first[k] = spanned; last[k] = spanned++;
     }
     void Lay() { int at = CallCount = 0; for (int k = 0; k < Buckets; k++) if (counts[k] > 0) { Calls[CallCount++] = new() { Piece = k, At = at, N = counts[k] }; at += counts[k]; } Total = at; }
     /// <summary>Writes the numbers of all the plants to draw, call after call, the nearest first. Total of them.</summary>

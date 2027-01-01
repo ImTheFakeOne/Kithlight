@@ -13,7 +13,7 @@ static class MeadowShaders
     public const int PressSide = 160; public const float PressCell = .4f;
     /// <summary>The picture in which every plant has a spot of its own, where it remembers how bright the ground below it is.</summary>
     public const int LightW = 2048, LightH = MeadowField.Plants / LightW;
-    static string Numbers => FormattableString.Invariant($"#define COMMON {Common}\n#define TILES {TilesAt}\n#define SPOTS {SpotsAt}\n#define FIRSTFINE {MeadowField.FirstFine}\n#define BASE {MeadowGarden.Base}\n#define FINE {MeadowGarden.Fine}\n#define BASESLOTS {MeadowField.BaseSlots}\n#define PSIDE {PressSide}\n#define PCELL {PressCell}\n#define LIGHTW {LightW}\n#define LIGHTH {LightH}\n");
+    static string Numbers => FormattableString.Invariant($"#define COMMON {Common}\n#define TILES {TilesAt}\n#define SPOTS {SpotsAt}\n#define FIRSTFINE {MeadowField.FirstFine}\n#define BASE {MeadowGarden.Base}\n#define FINE {MeadowGarden.Fine}\n#define BASESLOTS {MeadowField.BaseSlots}\n#define PSIDE {PressSide}\n#define PCELL {PressCell}\n#define DENSE {MeadowField.Dense}\n#define THINS {MeadowField.Thins}\n#define LIGHTW {LightW}\n#define LIGHTH {LightH}\n");
     const string Ask = """
     #define OUT(t) out t
     #define EARLY [earlydepthstencil]
@@ -37,7 +37,7 @@ static class MeadowShaders
         float swell = .62 + .38 * sin(t * Beat(.21) + a * .012 + sin(t * Beat(.083) + b * .02)); return saturate((big * big * (.70 + .40 * small) + .14 * small) * swell);
     }
     // MeadowField.Keep and MeadowField.Level say the same.
-    float Keep(float px) { return min(1.3, pow(px / 165, .93)); }
+    float Keep(float px) { return min(1.3, pow(px / DENSE, THINS)); }
     float Level(float px) { return clamp(log2(470 / px) * .74, 0, 3.99); }
 
     struct Plant { float3 At; float2 World; float High, Yaw, Dry, Rank, Room, Seed; float2 Tilt; float3 Tint; float Up, Most; uint SpotAt, SpotN, Id; };
@@ -86,9 +86,9 @@ static class MeadowShaders
 
     // The colours of a plant: MeadowStyle says how they come about.
     float3 Ground_(float3 tint) { float v = max(max(tint.r, tint.g), max(tint.b, .002)); return tint * (clamp(v, Note(uint(COMMON) + 1u).x, Note(uint(COMMON) + 1u).y) / v); }
-    float3 Colour(float3 tint, float4 own, float4 foot, float4 mid, float4 tip, float along, float mat)
+    float3 Colour(float3 tint, float4 own, float4 foot, float4 mid, float4 tip, float along, float mat, float straw)
     {
-        float3 b = Ground_(lerp(tint, own.rgb, own.a)); float grey = dot(b, float3(.30, .59, .11)); b = lerp(float3(grey, grey, grey), b, foot.a); if (mat == 1) { b = Note(uint(COMMON) + 2u).rgb * grey; b = b * min(1, .50 / max(b.r, .01)); }
+        float3 b = Ground_(lerp(tint, own.rgb, own.a)); float grey = dot(b, float3(.30, .59, .11)); b = lerp(float3(grey, grey, grey), b, foot.a); if (mat == 1) { float3 d = Note(uint(COMMON) + 2u).rgb * grey; b = lerp(b, d * min(1, .50 / max(d.r, .01)), straw); }
         return b * (along < .5 ? lerp(foot.rgb, mid.rgb, along * 2) : lerp(mid.rgb, tip.rgb, along * 2 - 1));
     }
     """;
@@ -103,11 +103,11 @@ static class MeadowShaders
         // Whoever is next to be thinned out is already smaller than the rest, so nobody vanishes. Nothing grows into the camera, and the last stretch sinks into the land.
         float4 all = Note(uint(COMMON) + 1u); float keep = min(Keep(px), p.Most), g = saturate((keep * 1.10 - p.Rank) / (keep * .36)) * p.Up * smoothstep(.5, 1.5, far) * (1 - smoothstep(all.z * .70, all.z, far)); if (tuft < .5) g *= smoothstep(19, 34, px); if (g <= 0) return o;
         float thin, low; float2 away; Around_(p, thin, low, away); g *= saturate(thin * 1.4 - p.Rank * .4); if (g <= 0) return o;
-        uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float high = (tuft > .5 ? p.High * more.x : p.High) * g; // a herb is made in its real size
+        uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float high = (tuft > .5 ? p.High * more.x * lerp(.60, 1, smoothstep(6, 42, px)) : p.High * 2) * g; // a herb is made in its real size
         float few = rsqrt(max(min(keep, 1), .02)); if (Hidden(p.At, high * .8, .12 + .05 * few)) return o; g = Footing(p.At); if (g < .999) { high *= g; if (high < .01) return o; }
         float mat = floor(i.U.z), var = i.U.z - mat, along = lerp(i.U.y, i.R.z, turn), s, c; sincos(p.Yaw, s, c); float leaf = Rnd(p.Seed * 17 + var * 31), t = FogD.z;
         // The fewer there are, the wider apart their blades stand and the broader they are. Nothing is thinner than a pixel: it gives up its contrast instead.
-        float3 q = (i.P + i.D.xyz * turn) * high; float2 root = i.R.xy * (tuft > .5 ? lerp(1, min(few, 4), p.Room) * lerp(.8, 1, g) : 1.0); float w0 = length(i.W.xyz), w1 = w0 * lerp(1, i.D.w, turn) * (mat == 2 ? .01 * min(1.8, few) : more.y * (tuft > .5 ? pow(few, 1.12) * (1.9 - .9 * low) : min(2.0, few))) * lerp(.55, 1, saturate(g * 1.5)), thin1 = 1, least = .56 * far / FogD.w * lerp(1, saturate(i.D.w * 4), turn);
+        float3 q = (i.P + i.D.xyz * turn) * high; float2 root = i.R.xy * (tuft > .5 ? lerp(1, min(few, 4), p.Room) * lerp(.8, 1, g) : 1.0); float w0 = length(i.W.xyz), w1 = w0 * lerp(1, i.D.w, turn) * (mat == 2 ? .01 * min(1.8, few) : more.y * (tuft > .5 ? pow(few, 1.25) * (1.9 - .9 * low) : min(2.0, few))) * lerp(.55, 1, saturate(g * 1.5)), thin1 = 1, least = .56 * far / FogD.w * lerp(1, saturate(i.D.w * 4), turn);
         if (w0 > 1e-6 && w1 < least) { thin1 = w1 / least; w1 = least; } float3 w = w0 > 1e-6 ? i.W.xyz / w0 * w1 : float3(0, 0, 0);
         float2 r2 = float2(root.x * c - root.y * s, root.x * s + root.y * c); float3 v = float3(q.x * c - q.z * s, q.y, q.x * s + q.z * c), n = float3(i.N.x * c - i.N.z * s, i.N.y, i.N.x * s + i.N.z * c); w = float3(w.x * c - w.z * s, w.y, w.x * s + w.z * c);
         // A blade seen edge on turns a little towards the eye, or it would come and go.
@@ -118,12 +118,13 @@ static class MeadowShaders
         v = v + float3(r2.x, dot(r2 + v.xz * .85, p.Tilt), r2.y); if (i.U.y <= .0001) v.y -= .03 + .05 * saturate(length(p.Tilt)); v = v + p.At; o.Pos = Screen(v); o.P = float4(v, o.Pos.w); o.Pos.z = .05; // our own depth, as kith have it
         // Most of the direction is the ground's and the bow of the wind: light belongs to the field and not to the blade.
         float3 land = normalize(float3(-p.Tilt.x, 1, -p.Tilt.y)); float4 light = Note(uint(COMMON) + 3u); float calm = thin1 * smoothstep(5, 70, px); o.N = lerp(normalize(land + float3(l.x, 0, l.y) * .35), n, light.z * (tuft > .5 ? calm : .8));
-        float3 b; if (mat == 2) { b = i.C.rgb; if (i.U.w > 6.5) b = min(Ground_(p.Tint) * (i.C.r * 3.05), float3(.72, .72, .72)); b = lerp(Colour(p.Tint, own, foot, mid, tip, .7, 0), b, saturate(px / 45)); }
-        else { b = Colour(p.Tint, own, foot, mid, tip, along, mat); float tone = 1 + (Note(uint(COMMON) + 2u).w * p.Dry + tip.a * (leaf * 2 - 1) * calm); float hue = p.Dry * mid.a; b = b * float3(1 + hue * .5, 1, 1 - hue * .8) * tone * (mat >= 3 ? i.C.r * 2 : 1); }
-        float cap = more.w; b = min(b, float3(cap, cap, cap)); float foot1 = saturate((Note(uint(COMMON) + 1u).w - along) / Note(uint(COMMON) + 1u).w); if (mat != 2) b = lerp(b, p.Tint, foot1 * step(.001, p.Tint.g));
+        float3 b; if (mat == 2) { b = i.C.rgb; if (i.U.w > 6.5) b = min(Ground_(p.Tint) * (i.C.r * 3.05), float3(.72, .72, .72)); b = lerp(Colour(p.Tint, own, foot, mid, tip, .7, 0, 0), b, saturate(px / 45)); }
+        else { b = Colour(p.Tint, own, foot, mid, tip, along, mat, saturate(p.Dry * 2.2 - .5 + Note(k + 5u).x * 3.6)); float tone = 1 + (Note(uint(COMMON) + 2u).w * p.Dry + tip.a * (leaf * 2 - 1) * calm); float hue = p.Dry * mid.a; b = b * float3(1 + hue * .5, 1, 1 - hue * .8) * tone * (mat >= 3 ? i.C.r * 2 : 1); }
+        float cap = more.w, melt = tuft * (1 - smoothstep(6, 40, px)); b = min(b, float3(cap, cap, cap)); if (mat != 2) b = lerp(b, p.Tint * lerp(.94, 1.42, along), .70 * melt * step(.001, p.Tint.g)); float foot1 = saturate((Note(uint(COMMON) + 1u).w - along) / Note(uint(COMMON) + 1u).w); if (mat != 2) b = lerp(b, p.Tint, foot1 * step(.001, p.Tint.g));
         // Little light comes down among the stems. Where the blade leaves the soil it is as bright as that, or there would be a dark line round every plant.
-        float deep = lerp(light.w, lerp(light.w, Note(uint(COMMON) + 3u).x, .8), p.Room) * lerp(1, .84, trod.z), up = smoothstep(.0, .62, along); deep = lerp(deep, 1, .45 * (1 - low)); o.C = b; o.U = float4(along, lerp(lerp(deep, 1, foot1 * .55), 1, up), gust * calm, i.U.x * calm);
-        float4 seen = Light(i.A % uint(LIGHTW), i.A / uint(LIGHTW)), mean = Mean(); float3 usual = mean.a > .001 ? mean.rgb / mean.a : float3(1, 1, 1); o.R = lerp(usual, seen.rgb * 2, seen.a); return o;
+        float deep = lerp(light.w, lerp(light.w, Note(uint(COMMON) + 3u).x, .8), p.Room) * lerp(1, .84, trod.z), up = smoothstep(.0, .62, along); deep = lerp(lerp(deep, 1, .45 * (1 - low)), 1, .70 * melt); o.C = b; /* high patches catch the light, low ones lie between them */ float stand = tuft > .5 ? lerp(1, lerp(.84, 1.14, smoothstep(.45, 1, p.High)), up * (1 - melt)) : 1.06; o.U = float4(along, lerp(lerp(deep, 1, foot1 * .55), 1, up) * stand, gust * calm, i.U.x * calm);
+        float4 seen = Light(i.A % uint(LIGHTW), i.A / uint(LIGHTW)), mean = Mean(); float3 usual = mean.a > .001 ? mean.rgb / mean.a : float3(1, 1, 1); o.R = seen.rgb * 2 + usual * (1 - seen.a); // what it has learned so far, and what is usual for the rest
+        return o;
     }
     // Asks only the four texels around: there are many more leaves than kith.
     float Clear(float2 px, float w) { if (Lin.z == 0) return 1; float near = 1 / max(w - .02 - .0015 * w, .01); float4 k; float2 f; float4 s = Around(px, k, f); float a = dot(k, float4(s.x < near ? 1.0 : 0.0, s.y < near ? 1.0 : 0.0, s.z < near ? 1.0 : 0.0, s.w < near ? 1.0 : 0.0)); return a > .999 ? 1.0 : a < .001 ? 0.0 : a; }
@@ -132,7 +133,7 @@ static class MeadowShaders
         float seen = Clear(i.Pos.xy, i.P.w); if (seen <= 0) discard;
         float4 light = Note(uint(COMMON) + 3u), straw = Note(uint(COMMON) + 2u); float3 d = normalize(i.P.xyz), N = normalize(i.N); float along = i.U.x; float3 b = i.C * (1 + .10 * i.U.w * i.U.w - .03);
         // Against the sun light comes through the leaves, most of all towards their tips. A gust bows the grass and shows the sky in it.
-        float against = pow(saturate(dot(d, Sun.xyz) * .5 + .5), 4) * (.2 + .8 * along); float3 c = b * Lit(N) * i.U.y; c = c * (1 + light.y * Note(7u).rgb * against) * (1 + Note(15u).x * i.U.z * (.3 + .7 * along));
+        float against = pow(saturate(dot(d, Sun.xyz) * .5 + .5), 2.5) * (.1 + .9 * along); float3 c = b * Lit(N) * i.U.y; c = c * (1 + light.y * Note(7u).rgb * against) * (1 + Note(15u).x * i.U.z * (.3 + .7 * along));
         float most = max(c.r, max(c.g, c.b)), least = Note(15u).y * Amb.w * Amb.w; c = c * max(1, least / max(most, .004)); float3 r = i.R; c = Fogged(c, i.P.w) * r; c = saturate(c); return float4(c * seen, seen);
     }
     """;
@@ -176,7 +177,7 @@ static class MeadowShaders
     /// <summary>The numbers of MeadowStyle, as the shader reads them.</summary>
     public static void Looks(Span<Vector4> to, Vector4 press, float fine, float far, float learn)
     {
-        for (int k = 0; k < 8; k++) { ref var l = ref MeadowStyle.Of[k]; var r = to.Slice(k * LookRows, LookRows); r[0] = new(l.Own, l.Mix); r[1] = new(l.Foot, l.Sat); r[2] = new(l.Mid, MeadowStyle.Hue); r[3] = new(l.Tip, MeadowStyle.BladeTone); r[4] = new(l.High, l.Width, l.Stiff, l.Cap); r[5] = r[6] = r[7] = default; }
+        for (int k = 0; k < 8; k++) { ref var l = ref MeadowStyle.Of[k]; var r = to.Slice(k * LookRows, LookRows); r[0] = new(l.Own, l.Mix); r[1] = new(l.Foot, l.Sat); r[2] = new(l.Mid, MeadowStyle.Hue); r[3] = new(l.Tip, MeadowStyle.BladeTone); r[4] = new(l.High, l.Width, l.Stiff, l.Cap); r[5] = new(l.Dead, 0, 0, 0); r[6] = r[7] = default; }
         to[7] = new(MeadowStyle.ThroughColour, learn); to[15] = new(MeadowStyle.Sheen, MeadowStyle.Blackest, 0, 0); to[Common] = new(press.X, press.Y, fine, press.W); to[Common + 1] = new(MeadowStyle.Darkest, MeadowStyle.Palest, far, MeadowStyle.Root); to[Common + 2] = new(MeadowStyle.Straw, MeadowStyle.ClumpTone); to[Common + 3] = new(MeadowStyle.Deep, MeadowStyle.Through, MeadowStyle.Single, MeadowStyle.Open);
     }
     /// <summary>A spot, as the shader reads it.</summary>
