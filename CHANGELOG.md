@@ -1,13 +1,14 @@
 # Changelog
 
 ## 0.9.0
-- Grass as far as you can see. The meadow now reaches the end of the zone, over the hills and up the far mountains, instead of stopping after 200 yalms.
+- Grass as far as you can see. The meadow now reaches 1500 yalms, over the hills and up the far mountains, instead of stopping after 200.
 - Twice as many plants, up to the chest in the best meadows, with grass in seed and more flowers. No bare earth between them where grass belongs.
 - Lawns and flower beds in cities are full, right up to the kerb. Paving, steps, lamps and roads stay clear.
 - The places where wild kith live now grow out of the same tall grass, get thinner towards their edge, and only glow faintly at night. None stand on roads, rock or in water.
 - Small kith stay in sight in tall grass.
 - At night the grass is as dark as the ground it stands on, and takes light from lamps near by.
 - Entering a zone no longer makes the game stop for a moment while the map of its grass is read.
+- Fixed: now and then, on entering a zone, the grass could fail and stay away until Kithlight was switched off and on.
 - "Detail" and the distance of the meadow in the settings decide how much of this your graphics card has to draw.
 
 ## 0.8.1
