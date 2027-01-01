@@ -21,7 +21,7 @@ public sealed class MeadowLand
     sealed class Square { public required GrassPoint[] Plants; public long Used; }
 
     // Yalms. What one point of ground can depend on reaches Margin far; a tile looks that far over its own edge.
-    const int Margin = 20, Wide = MeadowTile.Side + 2 * Margin, All = Wide * Wide, Nearby = 14; const float Grown = 4.5f, Layer = 2, Enough = 40; public const int MostPlates = 12, MostSquares = 140, Samples = 24;
+    const int Margin = 24, Wide = MeadowTile.Side + 2 * Margin, All = Wide * Wide, Nearby = 14; const float Grown = 4.5f, Layer = 2, Enough = 40; public const int MostPlates = 12, MostSquares = 140, Samples = 24;
     readonly IGameFiles files; readonly Func<bool> stop; readonly GrassZone? grass; readonly Dictionary<(int, int), List<int>> byTile = new(); readonly Dictionary<(int X, int Z), int> plateAt = new(); readonly int size; readonly Dictionary<(int, int), Plate?> plates = new(); readonly Dictionary<int, Square> squares = new(); long clock;
     readonly Dictionary<string, int> coats = new(StringComparer.Ordinal); readonly List<Coat> coatList = new(); readonly Dictionary<string, int> paints = new(StringComparer.Ordinal); readonly List<Paint> paintList = new(); readonly Dictionary<(string, int), int> uses = new(); readonly List<Use> useList = new(); readonly bool forest; readonly List<Water> water = new();
     public string Zone { get; } public IReadOnlyList<Paint> Paints => paintList; public IReadOnlyList<Use> Uses => useList; public GrassZone? Grass => grass; public int Plates => plateAt.Count;
@@ -247,7 +247,7 @@ public sealed class MeadowLand
             float most = Most(paintList[paint].Word); Box(here1, i => Counts(i) ? Part(i, paint) : 0); Box(here2, i => Counts(i) ? roots[i] * Part(i, paint) : 0);
             for (int i = 0; i < All; i++)
             {
-                float w = Part(i, paint); if (w < .004f) continue; var c = coatList[coat[i]]; var use = Judged(c.First == paint ? c.FirstUse : c.SecondUse); float zone = use.Elsewhere + (use.Grass - use.Elsewhere) * tended[i], due = around1[i] < 1 ? 0 : here1[i] * around2[i] / around1[i], all = around1[i] < 1 ? 0 : around2[i] / around1[i], sure = Math.Clamp((all - .03f) / .1f, 0, 1) * Math.Clamp(due / 6, 0, 1), share = due < .1f ? 0 : here2[i] / due, good = MathF.Max(Smooth(.7f, .95f, share) * use.Grass, Smooth(.15f, .4f, share) * Beside(close[i], all)) * most, belongs = zone + (good - zone) * sure;
+                float w = Part(i, paint); if (w < .004f) continue; var c = coatList[coat[i]]; var use = Judged(c.First == paint ? c.FirstUse : c.SecondUse); float zone = use.Elsewhere + (use.Grass - use.Elsewhere) * tended[i], due = around1[i] < 1 ? 0 : here1[i] * around2[i] / around1[i], all = around1[i] < 1 ? 0 : around2[i] / around1[i], sure = Math.Clamp((all - .03f) / .1f, 0, 1) * Math.Clamp(due / 6, 0, 1), share = due < .1f ? 0 : here2[i] / due, good = MathF.Max(Smooth(.7f, .95f, share) * use.Grass, Smooth(.15f, .4f, share) * Beside(thick[i], all)) * most, belongs = zone + (good - zone) * sure;
                 fit[i] += w * belongs; path[i] += w * (1 - belongs);
             }
         }
@@ -258,9 +258,11 @@ public sealed class MeadowLand
             float t = thick[i], own = Math.Clamp(t * 4, 0, 1) * (.5f + .5f * Math.Clamp(t / 1.5f, 0, 1)), bare = Math.Clamp(MathF.Max(hard[i] + .6f * sand[i], path[i]), 0, 1), stays = close[i] < .5f ? .5f : 0; if (close[i] < .5f) path[i] *= .4f;
             cover[i] = Math.Clamp(MathF.Max(own * (1 - bare * (1 - stays)), fit[i] * (.68f + .32f * own)), 0, 1) * Smooth(.75f, .86f, up[i]);
         }
+        // Patches too small to be meant, among bare ground and with no more than a stray plant: gone. Looks three yalms to each side, no further, so that neighbours agree.
+        Box(here1, i => cover[i] > .2f ? 1 : 0, 3); Box(here2, i => roots[i], 3); for (int i = 0; i < All; i++) if (here1[i] < 17 && here2[i] < 4) cover[i] = 0;
     }
-    /// <summary>Some paths are overgrown along their edges. On such ground only the spots count that have a plant as near as the others stand from each other.</summary>
-    static float Beside(float close, float thick) { float gap = Math.Clamp(1 / MathF.Sqrt(MathF.Max(thick, .01f)), .8f, 3); return 1 - Smooth(gap, 2 * gap, MathF.Sqrt(MathF.Min(close, 1e6f))); }
+    /// <summary>Some paths are overgrown along their edges. On such ground only the spots count where FFXIV's plants stand about as close as they do around it; a stray one is not enough.</summary>
+    static float Beside(float here, float all) => Smooth(.25f, .6f, here / MathF.Max(all, .3f));
     /// <summary>For each point the sum over a square, so many yalms to each side.</summary>
     void Box(float[] into, Func<int, float> v, int reach = Nearby)
     {
@@ -270,7 +272,7 @@ public sealed class MeadowLand
     /// <summary>The colour of the grassy ground round each point, for its kind. Bare spots hardly count, so a path doesn't change what grows beside it.</summary>
     void Colours()
     {
-        const int reach = 5; float W(int i) => tint[i].X < 0 ? 0 : fit[i] + .02f; Box(around1, W, reach); Box(around2, i => tint[i].X < 0 ? 0 : W(i) * tint[i].X, reach); Box(here1, i => tint[i].X < 0 ? 0 : W(i) * tint[i].Y, reach); Box(here2, i => tint[i].X < 0 ? 0 : W(i) * tint[i].Z, reach);
+        const int reach = 9; float W(int i) => tint[i].X < 0 ? 0 : fit[i] + .02f; Box(around1, W, reach); Box(around2, i => tint[i].X < 0 ? 0 : W(i) * tint[i].X, reach); Box(here1, i => tint[i].X < 0 ? 0 : W(i) * tint[i].Y, reach); Box(here2, i => tint[i].X < 0 ? 0 : W(i) * tint[i].Z, reach);
         for (int i = 0; i < All; i++) around[i] = around1[i] < .001f ? new(-1) : new Vector3(around2[i], here1[i], here2[i]) / around1[i];
     }
     float Lowest(out float high) { float low = float.MaxValue; high = float.MinValue; for (int z = Margin; z < Margin + MeadowTile.Side; z++) for (int x = Margin; x < Margin + MeadowTile.Side; x++) { float v = y[z * Wide + x]; if (v < low) low = v; if (v > high) high = v; } if (low > high) low = high = 0; return low; }
