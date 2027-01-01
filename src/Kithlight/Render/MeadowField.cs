@@ -67,25 +67,27 @@ sealed class MeadowField
         if (!ReferenceEquals(source, from) || source.Territory != land) { Clear(); from = source; land = source.Territory; foreach (var h in hands) if (h is { State: MeadowGarden.Is.Busy }) h.Fault = "old"; }
         // Fine plants are needed as far as more than the base is left, and a little further, so that they are there in time.
         float close = MathF.Min(how.Far, scale * how.Fine / (Dense * MathF.Pow(MeadowGarden.BaseShare, 1 / Thins)) + 6); for (int i = 0; i < grid.Length; i++) if (grid[i] is { } p) { float dx = Gap(eye.X, p.X * MeadowTile.Size), dz = Gap(eye.Z, p.Z * MeadowTile.Size), d = MathF.Sqrt(dx * dx + dz * dz); p.Near = d; if (d > how.Far + 40) Drop(i); else if (p.Close >= 0 && d > close + 24) { freeFine.Push(p.Close); p.Close = -1; p.CloseRuns = []; p.Full = 0; KeptClose--; } }
-        int put0 = 0; for (int k = 0; k < hands.Length; k++)
-        {
-            var h = hands[k]; if (h is not { State: MeadowGarden.Is.Done }) continue; if (put0 > 0 && (Stopwatch.GetTimestamp() > late || put0 + h.Count > Slice)) break; /* the rest next frame */ if (h.Fault is { } why && why != "old") { h.State = MeadowGarden.Is.Idle; throw new InvalidOperationException(why); }
+        int put0 = 0, begin = ++served; for (int k = 0; k < hands.Length; k++)
+        {   // Another one is served first every frame, or whoever is always ready again would keep the others waiting for ever.
+            var h = hands[(begin + k) % hands.Length]; if (h is not { State: MeadowGarden.Is.Done }) continue; if (put0 > 0 && (Stopwatch.GetTimestamp() > late || put0 + h.Count > Slice)) break; /* the rest next frame */ if (h.Fault is { } why && why != "old") { h.State = MeadowGarden.Is.Idle; throw new InvalidOperationException(why); }
             if (h.Fault is null && h.Land == (land, from)) { put0 += Math.Max(1, h.Count); Take(h, put); } h.Fault = null; h.State = MeadowGarden.Is.Idle;
         }
-        Waiting = 0; int reach = (int)MathF.Ceiling(how.Far / MeadowTile.Size) + 1, ex = (int)MathF.Floor(eye.X / MeadowTile.Size), ez = (int)MathF.Floor(eye.Z / MeadowTile.Size); Span<(float D, int X, int Z, bool Close)> want = stackalloc (float, int, int, bool)[hands.Length]; int wanted = 0, idle = 0; foreach (var h in hands) if (h is null or { State: MeadowGarden.Is.Idle }) idle++;
+        Waiting = 0; int reach = (int)MathF.Ceiling(how.Far / MeadowTile.Size) + 1, ex = (int)MathF.Floor(eye.X / MeadowTile.Size), ez = (int)MathF.Floor(eye.Z / MeadowTile.Size); Span<(float D, int X, int Z, bool Close)> want = stackalloc (float, int, int, bool)[hands.Length]; int wanted = 0, idle = 0, coming = 0; foreach (var h in hands) if (h is null or { State: MeadowGarden.Is.Idle }) idle++; else if (h.Close) coming++; /* fine ones on their way have a place waiting for them */ float last = freeFine.Count > coming ? float.MaxValue : (Furthest()?.Near ?? 0) - 20;
         for (int z = ez - reach; z <= ez + reach; z++) for (int x = ex - reach; x <= ex + reach; x++)
             {
-                float dx = Gap(eye.X, x * MeadowTile.Size), dz = Gap(eye.Z, z * MeadowTile.Size), d = MathF.Sqrt(dx * dx + dz * dz); if (d > how.Far + 10) continue; var p = grid[At(x, z)]; if (p != null && (p.X != x || p.Z != z)) { Drop(At(x, z)); p = null; } if (p != null && (p.Bare || p.Close >= 0 || d > close)) continue; bool fine = p != null; if (fine && freeFine.Count == 0 && !Spare(d)) continue; Waiting++; if (idle == 0) continue;
-                bool busy = false; foreach (var h in hands) busy |= h is { State: not MeadowGarden.Is.Idle } && h.Tile.X == x && h.Tile.Z == z; if (busy) continue; float order = d + (fine ? 12 : 0); int at = wanted; if (at == idle) { if (order >= want[at - 1].D) continue; at--; } else wanted++; while (at > 0 && want[at - 1].D > order) { want[at] = want[at - 1]; at--; } want[at] = (order, x, z, fine);
+                float dx = Gap(eye.X, x * MeadowTile.Size), dz = Gap(eye.Z, z * MeadowTile.Size), d = MathF.Sqrt(dx * dx + dz * dz); if (d > how.Far + 10) continue; var p = grid[At(x, z)]; if (p != null && (p.X != x || p.Z != z)) { Drop(At(x, z)); p = null; } if (p != null && (p.Bare || p.Close >= 0 || d > close)) continue; bool fine = p != null, busy = false; foreach (var h in hands) busy |= h is { State: not MeadowGarden.Is.Idle } && h.Tile.X == x && h.Tile.Z == z; if (busy) { Waiting++; continue; } if (fine && d >= last) continue; Waiting++; if (idle == 0) continue; float order = d + (fine ? 12 : 0); int at = wanted; if (at == idle) { if (order >= want[at - 1].D) continue; at--; } else wanted++; while (at > 0 && want[at - 1].D > order) { want[at] = want[at - 1]; at--; } want[at] = (order, x, z, fine);
             }
         for (int i = 0; i < wanted; i++)
         {
             var (_, x, z, fine) = want[i]; if (source.Tile(x, z) is not { } t) { if (!source.Coming(x, z)) { Waiting--; var p = grid[At(x, z)]; if (p is null) { (grid[At(x, z)] = New(x, z)).Bare = true; Kept++; } else p.Bare = p.Slot < 0 || (p.Full = 0) == 0; } continue; }
+            if (fine) { if (freeFine.Count <= coming && !Spare(grid[At(x, z)]!.Near)) continue; coming++; }
             for (int k = 0; k < hands.Length; k++) { var h = hands[k] ??= new(); if (h.State != MeadowGarden.Is.Idle) continue; h.Set(t, fine); h.Land = (land, source); ThreadPool.UnsafeQueueUserWorkItem(h, false); break; }
         }
     }
-    /// <summary>Takes the fine plants from the square furthest away that has some, if that is further than `d`.</summary>
-    bool Spare(float d) { Patch? worst = null; foreach (var p in grid) if (p is { Close: >= 0 } && p.Near > d + 20 && (worst == null || p.Near > worst.Near)) worst = p; if (worst == null) return false; freeFine.Push(worst.Close); worst.Close = -1; worst.CloseRuns = []; worst.Full = 0; KeptClose--; return true; }
+    int served; /// <summary>The square furthest away that has fine plants.</summary>
+    Patch? Furthest() { Patch? worst = null; foreach (var p in grid) if (p is { Close: >= 0 } && (worst == null || p.Near > worst.Near)) worst = p; return worst; }
+    /// <summary>Takes the fine plants from the square furthest away that has some, if that is a good deal further than `d`.</summary>
+    bool Spare(float d) { var worst = Furthest(); if (worst == null || worst.Near <= d + 20) return false; freeFine.Push(worst.Close); worst.Close = -1; worst.CloseRuns = []; worst.Full = 0; KeptClose--; return true; }
     void Take(MeadowGarden g, Put put)
     {
         var t = g.Tile; int i = At(t.X, t.Z); var p = grid[i]; if (g.Close)
