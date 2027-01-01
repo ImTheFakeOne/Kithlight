@@ -81,7 +81,7 @@ sealed unsafe class Saved : IDisposable
 {
     const int Stages = 6, Views = 128, Shaders = 5, Classes = 256; readonly nint* mem; readonly ID3D11ShaderResourceView** srv, now; readonly ID3D11ClassInstance** cls; readonly ID3D11UnorderedAccessView** uav, csUav, csNow; readonly ID3D11RenderTargetView** rtv; readonly uint* keep; readonly uint uavs;
     readonly nint[] shader = new nint[Shaders]; readonly uint[] classes = new uint[Shaders]; readonly bool offsets; ID3D11DeviceContext1* c1; ID3D11DepthStencilView* dsv; ID3D11InputLayout* layout; D3D_PRIMITIVE_TOPOLOGY topo; ID3D11Buffer* ib; DXGI_FORMAT ibF; uint ibO; readonly ID3D11Buffer*[] vb = new ID3D11Buffer*[2]; readonly uint[] vbS = new uint[2], vbO = new uint[2];
-    readonly ID3D11Buffer*[] cb = new ID3D11Buffer*[2]; readonly uint[] cbF = new uint[2], cbN = new uint[2]; ID3D11RasterizerState* rs; ID3D11BlendState* blend; ID3D11DepthStencilState* ds; readonly float[] factor = new float[4]; uint mask, sref, vps, scs; readonly D3D11_VIEWPORT[] vp = new D3D11_VIEWPORT[16]; readonly RECT[] sc = new RECT[16]; ID3D11Predicate* pred; BOOL predV; public const uint Slot = 13;
+    readonly ID3D11Buffer*[] cb = new ID3D11Buffer*[2]; readonly uint[] cbF = new uint[2], cbN = new uint[2]; ID3D11RasterizerState* rs; ID3D11BlendState* blend; ID3D11DepthStencilState* ds; readonly float[] factor = new float[4]; uint mask, sref, vps, scs; readonly D3D11_VIEWPORT[] vp = new D3D11_VIEWPORT[16]; readonly RECT[] sc = new RECT[16]; ID3D11Predicate* pred; BOOL predV; readonly ID3D11SamplerState*[] sam = new ID3D11SamplerState*[2]; public const uint Slot = 13, /*and the one after it*/ Samplers = 12;
 
     public Saved(ID3D11Device* d)
     {
@@ -100,6 +100,7 @@ sealed unsafe class Saved : IDisposable
         fixed (ID3D11Buffer** v = cb) fixed (uint* a = cbF, n = cbN) if (c1 != null) { c1->VSGetConstantBuffers1(Slot, 1, v, a, n); c1->PSGetConstantBuffers1(Slot, 1, v + 1, a + 1, n + 1); } else { c->VSGetConstantBuffers(Slot, 1, v); c->PSGetConstantBuffers(Slot, 1, v + 1); }
         ID3D11RasterizerState* r = null; c->RSGetState(&r); rs = r; ID3D11BlendState* bl = null; fixed (float* fa = factor) { c->OMGetBlendState(&bl, fa, &u); } blend = bl; mask = u; ID3D11DepthStencilState* dd = null; c->OMGetDepthStencilState(&dd, &u); ds = dd; sref = u;
         uint k = 16; fixed (D3D11_VIEWPORT* v = vp) c->RSGetViewports(&k, v); vps = k; k = 16; fixed (RECT* v = sc) c->RSGetScissorRects(&k, v); scs = k; ID3D11Predicate* pr = null; BOOL pv; c->GetPredication(&pr, &pv); pred = pr; predV = pv;
+        fixed (ID3D11SamplerState** v = sam) c->PSGetSamplers(Samplers, 2, v);
         // A clean slate: nothing of the game's bound as a target, no other stages at work, nothing hidden by a query.
         c->OMSetRenderTargets(0, null, null); c->GSSetShader(null, null, 0); c->HSSetShader(null, null, 0); c->DSSetShader(null, null, 0); if (pred != null) c->SetPredication(null, false);
     }
@@ -107,7 +108,7 @@ sealed unsafe class Saved : IDisposable
     public void Restore(ID3D11DeviceContext* c)
     {
         // Our own views go first, or the game's targets could not be bound again.
-        ID3D11ShaderResourceView* none = null; for (uint i = 0; i < 3; i++) { c->VSSetShaderResources(i, 1, &none); c->PSSetShaderResources(i, 1, &none); }
+        ID3D11ShaderResourceView* none = null; for (uint i = 0; i < 6; i++) { c->VSSetShaderResources(i, 1, &none); c->PSSetShaderResources(i, 1, &none); }
         uint n = 0, w = 0; for (uint i = 0; i < 8; i++) if (rtv[i] != null) n = i + 1; for (uint i = n; i < uavs; i++) if (uav[i] != null) w = i + 1; if (w > n) c->OMSetRenderTargetsAndUnorderedAccessViews(n, rtv, dsv, n, w - n, uav + n, keep); else c->OMSetRenderTargets(n, rtv, dsv);
         // Direct3D quietly drops views of a texture that becomes a target, in every stage. Compare, and mend only what changed.
         for (int s = 0; s < Stages; s++)
@@ -120,6 +121,7 @@ sealed unsafe class Saved : IDisposable
         for (int s = 0; s < Shaders; s++) { for (uint i = 0; i < classes[s]; i++) Gpu.Free(ref cls[s * Classes + i]); if (shader[s] != 0) ((IUnknown*)shader[s])->Release(); shader[s] = 0; }
         c->IASetInputLayout(layout); Gpu.Free(ref layout); c->IASetPrimitiveTopology(topo); c->IASetIndexBuffer(ib, ibF, ibO); Gpu.Free(ref ib); fixed (ID3D11Buffer** v = vb) fixed (uint* a = vbS, o = vbO) { c->IASetVertexBuffers(0, 2, v, a, o); Gpu.Free(ref v[0]); Gpu.Free(ref v[1]); }
         fixed (ID3D11Buffer** v = cb) fixed (uint* a = cbF, k = cbN) { if (c1 != null && v[0] != null) c1->VSSetConstantBuffers1(Slot, 1, v, a, k); else c->VSSetConstantBuffers(Slot, 1, v); if (c1 != null && v[1] != null) c1->PSSetConstantBuffers1(Slot, 1, v + 1, a + 1, k + 1); else c->PSSetConstantBuffers(Slot, 1, v + 1); Gpu.Free(ref v[0]); Gpu.Free(ref v[1]); }
+        fixed (ID3D11SamplerState** v = sam) { c->PSSetSamplers(Samplers, 2, v); Gpu.Free(ref v[0]); Gpu.Free(ref v[1]); }
         c->RSSetState(rs); Gpu.Free(ref rs); fixed (float* fa = factor) c->OMSetBlendState(blend, fa, mask); Gpu.Free(ref blend); c->OMSetDepthStencilState(ds, sref); Gpu.Free(ref ds); fixed (D3D11_VIEWPORT* v = vp) c->RSSetViewports(vps, vps > 0 ? v : null); fixed (RECT* v = sc) c->RSSetScissorRects(scs, scs > 0 ? v : null); if (pred != null) c->SetPredication(pred, predV); Gpu.Free(ref pred); Gpu.Free(ref c1);
     }
     public void Dispose() => NativeMemory.Free(mem);

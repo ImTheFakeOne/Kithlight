@@ -3,4 +3,6 @@
     <TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks><Version>0.1.0</Version>
   </PropertyGroup>
+  <!-- Kith baked from src/Kithlight.Sculpt by tests/Bake -->
+  <ItemGroup><EmbeddedResource Include="Models/Kith/*.kith" LogicalName="kith.%(Filename)" /></ItemGroup>
 </Project>

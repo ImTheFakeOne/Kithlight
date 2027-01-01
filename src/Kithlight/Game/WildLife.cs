@@ -29,7 +29,7 @@ public sealed class WildLife(KithGame g)
     /// <summary>For tests: as many as the setting says, even with the old painter.</summary>
     public bool Unlimited; bool Real => Unlimited || Host.World is { Working: true };
     /// <summary>How many may be shown. This never changes who is out there, only how many of them you see: the rare ones close by, then the nearest.</summary>
-    public int Most => Math.Min(g.Cfg.WildKith switch { 0 => 28, 2 => 144, _ => 80 }, Real ? 144 : 14 /* the old painter draws 16 at most, yours among them */); float Reach => Real ? Far : 60; /// <summary>The old painter is at work, and shows fewer than the setting asks for.</summary>
+    public int Most => Math.Min(Math.Min(g.Cfg.WildKith switch { 0 => 28, 2 => 144, _ => 80 }, g.Cfg.Detail == 0 ? 48 : 144), Real ? 144 : 14 /* the old painter draws 16 at most, yours among them */); float Reach => Real ? Far : 60; /// <summary>The old painter is at work, and shows fewer than the setting asks for.</summary>
     public bool Held => !Real && g.Cfg.WildKith > 0;
     /// <summary>Rays used in the last frame, and the most in any.</summary>
     public int Rays { get; private set; } public int WorstRays { get; private set; }
@@ -176,7 +176,7 @@ public sealed class WildLife(KithGame g)
     void Live(WildOne w, float dt)
     {
         var a = w.A; var you = You; var battle = g.Battle; float d = Flat(a.Pos, you), near = d - a.Radius;
-        if (battle?.Wild == w.Spawn) { if (battle.Spots[1][0].A != w.Pal && battle.Spots[1][1].A != w.Pal) Beside(w, dt); else if (w.Pal is { } p) Ease(p, 1, dt); Ease(a, 1, dt); return; }
+        if (battle?.Wild == w.Spawn) { if (battle.Spots[1][0].A != w.Pal && battle.Spots[1][1].A != w.Pal) Beside(w, dt); else if (w.Pal is { } p) Ease(p, 1, dt); Ease(a, 1, dt); a.Asleep = a.Grazing = a.Flying = false; return; }
         a.Hidden = InRing(a.Pos, 0) || w.Doing == Doing.Fly && InRing(w.Hub, w.Ring + 2); Beside(w, dt);
         if (a.Hidden) { if (w.Doing == Doing.Fly) { if (a.Fade < .05f) Down(w); else { Circle(w, dt); return; } } if (w.Doing is not (Doing.Idle or Doing.Sleep)) Do(w, Doing.Idle); Stand(a, dt); return; }
         bool level = MathF.Abs(a.Pos.Y - you.Y) < 4; w.Since += dt; // Rocks and houses may have been loaded after it was placed from far away. One look, once: if there is something over it now, it goes, and its place is sought anew.
@@ -217,7 +217,8 @@ public sealed class WildLife(KithGame g)
                 if (!Watching(a, dt)) { if (near < 5 && level && !Host.Mounted) a.Face(you, dt, 3); else a.Turn(w.Yaw, dt, 2.2f); } Stand(a, dt); if ((w.Think -= dt) <= 0) Choose(w, d); break;
         }
         if (w.Doing != Doing.Chat) { w.Hop = 0; if (w.Doing != Doing.Fly && a.Lean != default) a.Lean = new(0, MathF.Max(0, a.Lean.Y - dt * .8f), 0); }
-        Ease(a, w.Doing switch { Doing.Sleep => .8f + MathF.Sin((float)(stage.Time % KithRenderer.Hour) * breath + a.Seed) * .018f, Doing.Graze => 1 - .15f * MathF.Pow(MathF.Max(0, MathF.Sin(w.Since * 2.3f + a.Seed)), 2), _ => 1 }, dt);
+        // A body with joints lies down and lowers its head to graze; the older ones only sink and nod.
+        a.Asleep = w.Doing == Doing.Sleep; a.Grazing = w.Doing == Doing.Graze; a.Flying = w.Doing == Doing.Fly && a.Lean.Y > .12f; if (a.Body is not null) Ease(a, 1, dt); else Ease(a, w.Doing switch { Doing.Sleep => .8f + MathF.Sin((float)(stage.Time % KithRenderer.Hour) * breath + a.Seed) * .018f, Doing.Graze => 1 - .15f * MathF.Pow(MathF.Max(0, MathF.Sin(w.Since * 2.3f + a.Seed)), 2), _ => 1 }, dt);
     }
     static readonly float breath = KithRenderer.Beat(1.7f);
     static void Ease(Actor a, float to, float dt) => a.Stretch += (to - a.Stretch) * MathF.Min(1, dt * 7);
@@ -249,7 +250,7 @@ public sealed class WildLife(KithGame g)
     /// <summary>The second of a pair keeps near the first and looks where it looks.</summary>
     void Beside(WildOne w, float dt)
     {
-        if (w.Pal is not { } a) return; var o = w.A; a.Hidden = o.Hidden || g.Battle?.Wild == w.Spawn; Ease(a, w.Doing == Doing.Sleep ? .82f : 1, dt); if (a.Hidden) { Stand(a, dt); return; } float gap = a.Radius + o.Radius + .7f, d = Flat(a.Pos, o.Pos); bool go = d > gap + (a.Speed > .3f ? .25f : 1.3f);
+        if (w.Pal is not { } a) return; var o = w.A; a.Hidden = o.Hidden || g.Battle?.Wild == w.Spawn; a.Asleep = w.Doing == Doing.Sleep; Ease(a, a.Asleep && a.Body is null ? .82f : 1, dt); if (a.Hidden) { Stand(a, dt); return; } float gap = a.Radius + o.Radius + .7f, d = Flat(a.Pos, o.Pos); bool go = d > gap + (a.Speed > .3f ? .25f : 1.3f);
         if (go) { var to = o.Pos + (a.Pos - o.Pos) * (gap / d); if (Walk(w, a, to, MathF.Max(1.3f, o.Speed * 1.15f), dt)) return; } else a.Turn(o.Yaw, dt, 2); Stand(a, dt); if (d > 16) { a.Hidden = true; if (a.Fade < .05f && Can(3)) { TryPal(a, o, w.Try++ & 3); a.Hidden = false; } }
     }
     /// <summary>Has something solid come between them for a while?</summary>

@@ -1,10 +1,12 @@
 using Kithlight.Core;
 int fail = 0; void Check(string n, bool ok, string info = "") { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {n} {info}"); if (!ok) fail++; }
+if (Environment.GetEnvironmentVariable("ONLY") == "bodies") { BodyTests.Run(Check); Console.WriteLine(fail == 0 ? "ALL PASS" : $"{fail} FAILED"); return fail; }
 if (Environment.GetEnvironmentVariable("ONLY") == "wild") { WildTests.Run(Check); Console.WriteLine(fail == 0 ? "ALL PASS" : $"{fail} FAILED"); return fail; }
 // Chart: every element beats two and is beaten by two
 foreach (var e in Enum.GetValues<Element>().Skip(1)) if (GameData.StrongAgainst(e).Count() is < 2 or > 3 || Enum.GetValues<Element>().Skip(1).Count(a => GameData.StrongAgainst(a).Contains(e)) is < 2 or > 3) Check("chart " + e, false);
 Check("species", GameData.AllSpecies.Count == 51 && GameData.AllSpecies.Select(s => s.Name).Distinct().Count() == 51 && GameData.Moves.Values.Select(m => m.Name).Distinct().Count() == GameData.Moves.Count && GameData.AllSpecies.All(s => s.Learnset.All(l => GameData.Moves.ContainsKey(l.MoveKey)) && s.Learnset.Any(l => l.Level == 1)));
 Check("20 distinct temperaments", Enumerable.Range(0, 20).Select(GameData.TemperamentStats).Distinct().Count() == 20 && Enumerable.Range(0, 20).All(i => { var (u, d) = GameData.TemperamentStats(i); return u != d; }));
+BodyTests.Run(Check);
 BattleTests.Run(Check);
 MoveTests.Run(Check);
 // XP pacing

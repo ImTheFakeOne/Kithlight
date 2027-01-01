@@ -7,7 +7,20 @@ public static partial class KithModels
 {
     public const int Guide = 100, Rival = 110, Pickup = 130; // Rival + element, Pickup + kind
     static readonly Dictionary<int, KithMesh> cache = new();
-    public static KithMesh Get(int id) { lock (cache) return cache.TryGetValue(id, out var m) ? m : cache[id] = Make(id); }
+    public static KithMesh Get(int id) { lock (cache) if (cache.TryGetValue(id, out var have)) return have; Warm(); var m = Make(id); lock (cache) return cache.TryGetValue(id, out var first) ? first : cache[id] = m; }
+    static int warm;
+    /// <summary>Has the sculpted kith read from their files on a thread of its own, once, so that nobody waits for one that walks into view.</summary>
+    public static void Warm()
+    {
+        if (Interlocked.Exchange(ref warm, 1) != 0) return; new Thread(() => { foreach (var s in GameData.AllSpecies) { try { lock (cache) if (cache.ContainsKey(s.No)) continue; var m = Sculpted(s.No); if (m is null) continue; lock (cache) cache.TryAdd(s.No, m); } catch { } } }) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Kith from their files" }.Start();
+    }
+    /// <summary>What went wrong with the files, for the log.</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Troubles = new();
+    /// <summary>The body baked from src/Kithlight.Sculpt, or null while nobody has sculpted this one, or its file can't be read.</summary>
+    static KithMesh? Sculpted(int id)
+    {
+        try { using var f = typeof(KithModels).Assembly.GetManifestResourceStream($"kith.{id:000}"); if (f is null) return null; var b = new byte[f.Length]; f.ReadExactly(b); return KithSkin.Read(b); } catch (Exception e) { Troubles.Enqueue($"Kith {id} is drawn the old way: {e.Message}"); return null; }
+    }
     static KithMesh Make(int id)
     {
         var b = new MeshBuilder(); if (id == Guide) { Tallow(b); return b.Build(1.25f); }
@@ -16,6 +29,7 @@ public static partial class KithModels
         if (IsRoadLamp(id)) { RoadLampPost(b, id == RoadLampLit); var lamp = b.Build(b.Top); lamp.Still = true; return lamp; }
         if (id >= Lantern) { LanternItem(b, id - Lantern); return b.Build(LanternHeight(id - Lantern)); }
         if (id >= Pickup) { PickupItem(b, id - Pickup); return b.Build(.42f); }
+        if (Sculpted(id) is { } body) return body;
         switch (id)
         {
             case <= 3: Kiln(b, id - 1); break; case <= 6: Ray(b, id - 4); break; case <= 9: Stag(b, id - 7); break; case 10: Puffinch(b); break; case 11: Squallard(b); break; case 12: Cobblet(b); break; case 13: Menhirn(b); break;
