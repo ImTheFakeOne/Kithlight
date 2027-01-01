@@ -12,7 +12,8 @@ public sealed class Actor
     public float Radius => KithModels.Get(Model).Height * Scale * .45f; /// <summary>How quickly it fades in and out.</summary>
     public float FadeRate = 6; /// <summary>Distance-true walk cycle, in radians. The renderer's own clock-based cycle jumps whenever the speed changes.</summary>
     public float Stride; /// <summary>Where tail and wings are in their own cycles, and the part of a hit that shows: it takes a moment to arrive.</summary>
-    internal float Swish, Flap, Reel; internal bool Begun; public bool InAir => Air; public bool Turning => MathF.Abs(Spin) > .3f;
+    internal float Swish, Flap, Reel, Want; internal bool Begun; /// <summary>Its joints, if its model has any, and what they should show besides walking.</summary>
+    public Motion? Body; public bool Asleep, Grazing, Flying; public bool InAir => Air; public bool Turning => MathF.Abs(Spin) > .3f;
     // Movement: speed over the ground, turning speed, rising or falling speed
     internal Vector2 Vel; internal float Spin, VY; internal bool Air, Grounded, Turned, Moved; internal int Gait; public float Pace;
     // The stretch of ground being walked: height here, height at the end of it, how much of it is behind us
@@ -27,7 +28,7 @@ public sealed class Actor
     internal Matrix4x4[] Posed = []; internal int PosedOn = -9; internal KithMesh? PosedMesh; internal float Far, Key, Shown;
     /// <summary>Turns towards a point the way a body does: easing in, easing out, never snapping.</summary>
     public void Face(Vector3 p, float dt, float rate = 7) { var d = p - Pos; if (d.X * d.X + d.Z * d.Z < .01f) return; Turn(MathF.Atan2(d.X, d.Z), dt, rate); }
-    public void Turn(float to, float dt, float rate = 7) { if (dt <= 0) return; Turned = true; float want = Math.Clamp(Wrap(to - Yaw) * rate, -rate * 1.3f, rate * 1.3f); Spin += (want - Spin) * MathF.Min(1, dt * rate * 4); Yaw = Wrap(Yaw + Math.Clamp(Spin * dt, -MathF.PI, MathF.PI)); }
+    public void Turn(float to, float dt, float rate = 7) { if (dt <= 0) return; Turned = true; Want = Wrap(to - Yaw); /* the bigger, the slower: real feet have to keep up */ if (Body is not null) rate = MathF.Min(rate, 6 / (.5f + Radius * 1.6f)); float want = Math.Clamp(Wrap(to - Yaw) * rate, -rate * 1.3f, rate * 1.3f); Spin += (want - Spin) * MathF.Min(1, dt * rate * 4); Yaw = Wrap(Yaw + Math.Clamp(Spin * dt, -MathF.PI, MathF.PI)); }
     public static float Wrap(float a) { a %= MathF.Tau; return a > MathF.PI ? a - MathF.Tau : a < -MathF.PI ? a + MathF.Tau : a; }
 }
 /// <summary>Where somebody has walked lately. Following it means taking the same stairs, doors and bridges they did.</summary>
@@ -265,7 +266,7 @@ public sealed partial class Stage(IGameHost host)
     /// <summary>The zone's light, for the old painter.</summary>
     RenderStyle Light() { var l = host.Light; return new RenderStyle { LightDir = l.SunDir, LightColor = l.SunColour, Ambient = l.Ambient, Alpha = 1 }; }
     static float Ease(float t) => t * t * (3 - 2 * t);
-    KithPose Pose(Actor a) => new() { Time = (float)(Time % 3600), WalkSpeed = a.Pace, Stride = a.Stride + .001f, Swish = a.Swish + .001f, Flap = a.Flap + .001f, Attack = a.Attack < 0 ? 0 : a.Attack, Hurt = a.Reel, Faint = Ease(a.Faint), Seed = a.Seed };
+    KithPose Pose(Actor a) => new() { Time = (float)(Time % 3600), WalkSpeed = a.Pace, Stride = a.Stride + .001f, Swish = a.Swish + .001f, Flap = a.Flap + .001f, Attack = a.Attack < 0 ? 0 : a.Attack, Hurt = a.Reel, Faint = Ease(a.Faint), Seed = a.Seed, Body = a.Body };
 
     /// <summary>The list as it is, or a copy of anything else, so that nothing is allocated in play.</summary>
     List<Actor> Listed(IEnumerable<Actor> l) { if (l is List<Actor> done) return done; guests.Clear(); guests.AddRange(l); return guests; } readonly List<Actor> guests = new();
@@ -274,11 +275,12 @@ public sealed partial class Stage(IGameHost host)
         Time += dt; step = dt; view = host.View; var actors = Listed(everyone); bool now = host.World is { Working: true }; if (now != layered) { layered = now; foreach (var a in actors) a.LookedAt = -99; }
         foreach (var a in actors)
         {
-            if (a.Attack >= 0) { a.Attack += dt * 2.6f; if (a.Attack >= 1) a.Attack = -1; } a.Hurt = MathF.Max(0, a.Hurt - dt * 3.2f); a.Flash = MathF.Max(0, a.Flash - dt * 4); a.Faint = Math.Clamp(a.Faint + (a.Fainting ? dt * 1.8f : -dt * 3), 0, 1);
+            if (a.Attack >= 0) { a.Attack += dt * (a.Body is null ? 2.6f : 2); if (a.Attack >= 1) a.Attack = -1; } a.Hurt = MathF.Max(0, a.Hurt - dt * 3.2f); a.Flash = MathF.Max(0, a.Flash - dt * 4); a.Faint = Math.Clamp(a.Faint + (a.Fainting ? dt * 1.8f : -dt * 3), 0, 1);
             if (!a.Moved && (a.Vel != default || a.Air)) Settle(a, dt); a.Moved = false; // changed its mind this frame: still finish the step
             // Turning on the spot takes little steps too. Three gaits, with some slack between them, keep the legs from flickering.
-            if (!a.Turned) a.Spin = 0; a.Turned = false; float pace = a.Air ? 0 : MathF.Max(a.Speed, MathF.Min(1.2f, MathF.Abs(a.Spin) * .35f)); a.Gait = pace > 2.7f || a.Gait == 2 && pace > 2.1f ? 2 : pace > .4f || a.Gait > 0 && pace > .2f ? 1 : 0; a.Pace += (pace - a.Pace) * MathF.Min(1, dt * 12); a.Stride = (a.Stride + pace * dt * 2.6f / MathF.Sqrt(MathF.Max(.35f, a.Radius * 2.2f))) % (MathF.Tau * 100);
+            if (!a.Turned) a.Spin = a.Want = 0; a.Turned = false; float pace = a.Air ? 0 : MathF.Max(a.Speed, MathF.Min(1.2f, MathF.Abs(a.Spin) * .35f)); a.Gait = pace > 2.7f || a.Gait == 2 && pace > 2.1f ? 2 : pace > .4f || a.Gait > 0 && pace > .2f ? 1 : 0; a.Pace += (pace - a.Pace) * MathF.Min(1, dt * 12); a.Stride = (a.Stride + pace * dt * 2.6f / MathF.Sqrt(MathF.Max(.35f, a.Radius * 2.2f))) % (MathF.Tau * 100);
             if (!a.Begun) { a.Begun = true; a.Swish = a.Seed * 16; a.Flap = a.Seed * 22; } float walk = Math.Clamp(a.Pace / 4, 0, 1), lunge = a.Attack > 0 ? MathF.Sin(a.Attack * MathF.PI) : 0; a.Swish = (a.Swish + KithRenderer.SwishRate(walk) * dt) % MathF.Tau; a.Flap = (a.Flap + KithRenderer.FlapRate(walk, lunge) * dt) % MathF.Tau; a.Reel = MathF.Min(a.Hurt, a.Reel + dt * 18);
+            var mesh = KithModels.Get(a.Model); if (Rig.Of_(mesh) is { Jointed: true } rig) { a.Body ??= new(); a.Body.Wear(mesh); a.Body.Step(rig, new Doings { At = a.Pos + a.Lean, Yaw = a.Yaw, Scale = a.Scale, Ground = a.GroundY, Slope = a.Slope, Want = a.Want, Flying = (a.Flying || mesh.Hover > 0) && !a.Fainting, Asleep = a.Asleep, Grazing = a.Grazing, Attack = MathF.Max(0, a.Attack), Hurt = a.Reel, Faint = Ease(a.Faint) }, dt, a.Seed); }
             a.Sight += (a.SightTarget - a.Sight) * MathF.Min(1, dt * 9); a.Fade += ((a.Hidden ? 0 : 1) - a.Fade) * MathF.Min(1, dt * a.FadeRate);
             a.Worth = a.LookedAt >= 0 && (a.SightTarget >= .5f || a.Worth && a.SightTarget > 0); a.Word += ((a.Worth ? 1 : 0) - a.Word) * MathF.Min(1, dt * 9); a.Slope += ((a.Air ? default : a.SlopeTo) - a.Slope) * MathF.Min(1, dt * 7);
             if (a.Fade < .04f && !a.Fainting) a.Grow = 0; else if (a.Grow < 1) { if (a.Grow == 0 && !a.Hidden) Sprout(a); a.Grow = MathF.Min(1, a.Grow + dt * 2.4f); }
