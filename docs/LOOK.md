@@ -71,7 +71,9 @@ How a body with real joints is built, so that it moves by itself. `Anim` and `Ki
 **How it lives, by its body.**
 - Sleep: curled (four legs, two or more Spines with the Chest, a tail of three links, a neck, under 1.8 yalms), on its belly (other four-legged ones, insects), hunched (two legs), sitting (two legs and Arms), head drawn in (no legs: snails), in its rings (a snake sculpted that way).
 - Where others graze, those that sleep curled sniff about, stretch or wash. For the rest the rules try out how far neck and body must bow until the mouth is in the grass, so a short neck needs no help.
-- Two legs hop when the foot is as long as .42 of the leg and there are no wings.
+- Two legs hop when the foot is as long as .42 of the leg, there are no wings, and the arms are no longer than the legs.
+- Fallen, most lie on their side. Arms without a tail: on the back. Two `Link`s that stand straight up on part 0 are a load (a book, a fan of pages), not a tail: they stay up, and their owner falls on its belly.
+- Arms, tails and the wings of hoverers never lie in the ground. The mouth is on the `Jaw` under the `Skull`, or a single `Feeler` in front of it, or the skull.
 - A snake sculpted in rings keeps them, because rings that touch melt into each other. If its body is one clean tube with a gap between the rings, give its first Coil a Phase of 1: then it unrolls to go somewhere and rolls up again.
 - A blow is there at the moment the battle hands out the harm (`Actor.Strikes`, `Joints.Lands`). What is thrown leaves with it.
 
