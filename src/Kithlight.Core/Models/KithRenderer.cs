@@ -69,9 +69,11 @@ public static class KithRenderer
     }
     public static bool Build(KithMesh m, in KithPose p, in Matrix4x4 world, in RenderView v, in RenderStyle s, MeshFrame o)
     {
-        int n = m.V.Length; o.Visible = false; o.VertexCount = o.IndexCount = 0;
+        // A sculpted body bends here as it does on the graphics card: with its middle level when it is large, as in a portrait, and its last one otherwise.
+        SkinVertex[]? skin = null; var I = m.I; if (m.Skin is { Levels: { Length: > 1 } lv }) { float cot = new Vector3(v.ViewProj.M12, v.ViewProj.M22, v.ViewProj.M32).Length(), tall = m.Height * world.M22 * cot * v.Size.Y * .5f / MathF.Max(.1f, Vector3.Distance(v.CameraPos, world.Translation)); var l = lv[tall > 110 ? Math.Min(1, lv.Length - 1) : lv.Length - 1]; skin = l.V; I = l.I; }
+        int n = skin?.Length ?? m.V.Length; o.Visible = false; o.VertexCount = o.IndexCount = 0;
         if (o.W.Length < n) { o.W = new Vector3[n]; o.N = new Vector3[n]; o.Depth = new float[n * 2 + Extra]; o.Pos = new Vector2[n * 2 + Extra]; o.Color = new uint[n * 2 + Extra]; o.Vis = new float[n * 2 + Extra]; }
-        int tris = m.I.Length / 3; if (o.Key.Length < tris) { o.Key = new float[tris]; o.Order = new int[tris]; o.Indices = new ushort[m.I.Length * 2 + Extra * 6]; }
+        int tris = I.Length / 3; if (o.Key.Length < tris) { o.Key = new float[tris]; o.Order = new int[tris]; o.Indices = new ushort[I.Length * 2 + Extra * 6]; }
         if (o.M.Length < m.Parts.Length) o.M = new Matrix4x4[m.Parts.Length];
         Pose(m, p, world, o.M); float t = p.Time + p.Seed * 7.3f, h = m.Height;
         // Lighting and projection
@@ -79,12 +81,14 @@ public static class KithRenderer
         float dist = Vector3.Distance(v.CameraPos, world.Translation + new Vector3(0, h * .5f, 0)), outline = Math.Clamp(dist * .0021f, .004f, .03f) * scale;
         for (int i = 0; i < n; i++)
         {
-            ref var x = ref m.V[i]; var W = Vector3.Transform(x.P, o.M[x.Part]); var N = Vector3.Normalize(Vector3.TransformNormal(x.N, o.M[x.Part])); o.W[i] = W; o.N[i] = N;
+            Vector3 W, N, paint; float shine, high; if (skin is null) { ref var x = ref m.V[i]; W = Vector3.Transform(x.P, o.M[x.Part]); N = Vector3.Normalize(Vector3.TransformNormal(x.N, o.M[x.Part])); paint = x.C; shine = x.Glow; high = x.P.Y; }
+            else { ref var q = ref skin[i]; KithSkin.Bend(q, o.M, out W, out N); var k4 = KithSkin.Unpack(q.C); float open = (q.M >> 24) / 255f; paint = new Vector3(k4.X, k4.Y, k4.Z) * (.45f + .55f * open); shine = k4.W; high = q.P.Y; if ((q.M & 128) != 0 && Vector3.Dot(N, v.CameraPos - W) < 0) N = -N; if ((q.M & 127) == (uint)Stuff.Eye) Eyeball(q, ref paint, ref shine); }
+            o.W[i] = W; o.N[i] = N;
             var c = Vector4.Transform(new Vector4(W, 1), v.ViewProj); o.Depth[i] = c.W; if (c.W > .05f) { inFront++; var q = Screen(c, v); o.Pos[i + n] = q; mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
             var c2 = Vector4.Transform(new Vector4(W + N * outline, 1), v.ViewProj); if (c2.W > .05f) o.Pos[i] = Screen(c2, v);
-            var toCam = Vector3.Normalize(v.CameraPos - W); float d = Vector3.Dot(N, L), lit = Smooth(-.12f, .30f, d), rim = MathF.Pow(1 - MathF.Max(0, Vector3.Dot(N, toCam)), 3) * .30f * (0.4f + .6f * lit); var b = x.C;
+            var toCam = Vector3.Normalize(v.CameraPos - W); float d = Vector3.Dot(N, L), lit = Smooth(-.12f, .30f, d), rim = MathF.Pow(1 - MathF.Max(0, Vector3.Dot(N, toCam)), 3) * .30f * (0.4f + .6f * lit); var b = paint;
             if (s.Prismatic) b = Shift(b); if (s.Elder) { float g = Vector3.Dot(b, new(.3f, .59f, .11f)); b = Vector3.Lerp(b, new Vector3(1.05f, .86f, .48f) * (g * .8f + .22f), .38f); }
-            float sky = .82f + .18f * N.Y; var col = b * (s.Ambient * sky + s.LightColor * lit * .62f) + s.LightColor * rim * .55f; float glow = x.Glow; if (s.Dim != 0) b *= 1 - s.Dim * .62f * glow; col = Vector3.Lerp(col, b * 1.12f, glow); if (glow > 0) col += b * glow * .08f * S(t * 3 + x.P.Y * 5);
+            float sky = .82f + .18f * N.Y; var col = b * (s.Ambient * sky + s.LightColor * lit * .62f) + s.LightColor * rim * .55f; float glow = shine; if (s.Dim != 0) b *= 1 - s.Dim * .62f * glow; col = Vector3.Lerp(col, b * 1.12f, glow); if (glow > 0) col += b * glow * .08f * S(t * 3 + high * 5);
             if (s.Elder) col += new Vector3(1, .8f, .4f) * rim * .6f; col = Vector3.Lerp(col, s.FlashColor == default ? Vector3.One : s.FlashColor, s.Flash); o.Color[i + n] = Pack(col, alpha); var e = b * .20f * (s.Ambient + s.LightColor * .4f); o.Color[i] = Pack(Vector3.Lerp(e, s.FlashColor == default ? Vector3.One : s.FlashColor, s.Flash), alpha);
         }
         if (inFront == 0 || mx.X < v.Origin.X || mx.Y < v.Origin.Y || mn.X > v.Origin.X + v.Size.X || mn.Y > v.Origin.Y + v.Size.Y) return false;
@@ -93,16 +97,21 @@ public static class KithRenderer
         if (s.Bodies is not null) for (int i = 0; i < s.Bodies.Count && o.LimbCount < o.Limbs.Length; i++) if (Flatten(s.Bodies[i], v, out var fl) && MathF.Min(fl.Da, fl.Db) < far && MathF.Max(fl.A.X + fl.Ra, fl.B.X + fl.Rb) > mn.X - 6 && MathF.Min(fl.A.X - fl.Ra, fl.B.X - fl.Rb) < mx.X + 6 && MathF.Max(fl.A.Y + fl.Ra, fl.B.Y + fl.Rb) > mn.Y - 6 && MathF.Min(fl.A.Y - fl.Ra, fl.B.Y - fl.Rb) < mx.Y + 6) o.Limbs[o.LimbCount++] = fl;
         bool mask = o.LimbCount > 0; o.VertexCount = n * 2; if (mask) for (int i = 0; i < n * 2; i++) { float vis = o.Vis[i] = o.Depth[i] > .06f ? Seen(o, o.Pos[i], o.Depth[i]) : 1; if (vis < 1) o.Color[i] = o.Color[i] & 0xFFFFFF | (uint)(alpha * vis) << 24; }
         // Outline: the slightly swollen back faces, drawn first
-        int k = 0, kept = 0; var I = m.I;
+        int k = 0, kept = 0;
         for (int f = 0; f < tris; f++)
         {
             int a = I[f * 3], b = I[f * 3 + 1], c = I[f * 3 + 2]; if (o.Depth[a] <= .06f || o.Depth[b] <= .06f || o.Depth[c] <= .06f) continue;
-            if (Area(o.Pos[a], o.Pos[b], o.Pos[c]) < 0) Put(o, ref k, a, b, c, mask, 0);
-            if (Area(o.Pos[a + n], o.Pos[b + n], o.Pos[c + n]) > 0) { o.Key[kept] = m.V[a].Bias * 3 - (o.Depth[a] + o.Depth[b] + o.Depth[c]); o.Order[kept++] = f; }
+            if (skin is null && Area(o.Pos[a], o.Pos[b], o.Pos[c]) < 0) Put(o, ref k, a, b, c, mask, 0);
+            if (Area(o.Pos[a + n], o.Pos[b + n], o.Pos[c + n]) > 0 || skin is not null && (skin[a].M & 128) != 0) { o.Key[kept] = (skin is null ? m.V[a].Bias * 3 : 0) - (o.Depth[a] + o.Depth[b] + o.Depth[c]); o.Order[kept++] = f; }
         }
         Array.Sort(o.Key, o.Order, 0, kept);
         for (int j = 0; j < kept; j++) { int f = o.Order[j] * 3; Put(o, ref k, I[f] + n, I[f + 1] + n, I[f + 2] + n, mask, 0); }
         o.IndexCount = k; o.Min = mn - new Vector2(4); o.Max = mx + new Vector2(4); return o.Visible = k > 0;
+    }
+    /// <summary>An eye without the shader that draws it: its pupil and iris, corner by corner.</summary>
+    static void Eyeball(in SkinVertex q, ref Vector3 paint, ref float shine)
+    {
+        float x = q.N.A, y = KithSkin.UnpackS(q.T).W, big = (q.M >> 16 & 255) / 255f, r = MathF.Sqrt(x * x + y * y), at = (q.M >> 8 & 255) switch { 1 => MathF.Abs(x) * 2.4f + MathF.Abs(y) * .35f, 2 => MathF.Abs(y) * 2.4f + MathF.Abs(x) * .35f, 3 => 9, _ => r * 1.25f }; var c = KithSkin.Unpack(q.C); paint = new Vector3(c.X, c.Y, c.Z); if (r > big) { paint = new(.12f, .09f, .09f); shine = 0; } else if (at < big * .55f) { paint = new(.05f, .04f, .05f); shine = 0; }
     }
     /// <summary>A soft round shadow on the ground, also hidden behind whoever stands in front of it.</summary>
     public static bool BuildShadow(Vector3 centre, float radius, float alpha, in RenderView v, IReadOnlyList<Limb>? bodies, MeshFrame o)

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The workshop where kith are made. Never shipped: tests/Bake turns what is made here into src/Kithlight.Core/Models/Kith/NNN.kith -->
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><LangVersion>latest</LangVersion></PropertyGroup>
+  <!-- Drafts are only read: copy one into Kiths/ to work on it. -->
+  <ItemGroup><Compile Remove="Drafts/**" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Kithlight.Core/Kithlight.Core.csproj" /></ItemGroup>
+</Project>
