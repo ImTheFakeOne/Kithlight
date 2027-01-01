@@ -85,6 +85,22 @@ int bad = 0, good = 0; void Check(bool ok, string what) { if (ok) good++; else {
     { var t = new Tape(); var on = t.Read(file); var off = on.Select(p => p is { Colour: P, Depth: D } ? p with { Depth = "" } : p).ToList(); int wrong = 0, had = 0; for (int i = 0; i < 80; i++) { var f = i / 8 % 2 == 0 ? on : off; int before = t.Drawn.Count; t.Play(f); int copy = f.FindIndex(p => p is { N: 0, Depth: D }); foreach (var d in t.Drawn.Skip(before)) { had++; if (d.Picture != P || d.Pass < copy) wrong++; } } Check(wrong == 0 && had >= 55, $"tape, name plates on and off again and again: {had} of 80 drawn, {wrong} at a wrong place"); }
 }
 
+// --- One odd frame among many ---
+{
+    string file = Path.Combine(AppContext.BaseDirectory, "tapes", "ffxiv-3440x1440-dlaa.txt"); const string P = "T57", D = "T58"; static List<Tape.Pass> Put(List<Tape.Pass> f, int at, params Tape.Pass[] more) { var g = f.ToList(); g.InsertRange(at, more); return g; }
+    void Odd(string what, Func<List<Tape.Pass>, List<Tape.Pass>> change, int lost = 0, int run = 1, bool hide = false)
+    {
+        var t = new Tape(); var f = t.Read(file); var odd = change(f); int missing = 0, wrong = 0, gap = 0, longest = 0; for (int i = 0; i < 120; i++) { bool now = i > 30 && i % 20 < run; var g = now ? odd : f; int had = t.Drawn.Count; t.Play(g); int n = t.Drawn.Count - had, copy = g.FindLastIndex(p => p is { N: 0, Depth: D }), begin = g.FindIndex(p => p is { Colour: P, Depth: D }); if (i > 2) { gap = n == 0 ? gap + 1 : 0; longest = Math.Max(longest, gap); if (n == 0) missing++; if (n > 1 || n == 1 && (t.Drawn[^1].Picture != P || t.Drawn[^1].Pass < begin)) wrong++; } }
+        Check(longest <= lost && wrong == 0, $"{what}: {missing} of 117 without ours, {longest} in a row, {wrong} at a wrong place");
+    }
+    int Copy(List<Tape.Pass> f) => f.FindIndex(p => p is { N: 0, Depth: D });
+    Odd("one more depth copy", f => Put(f, Copy(f), new Tape.Pass(0, "", D), new(1, P, ""))); Odd("no depth copy", f => f.Where(p => p is not { N: 0, Depth: D }).ToList()); Odd("the interface's depth used in the scene", f => Put(f, 60, new(1, "T15", ""), new(0, "", D), new(1, "T15", D))); Odd("the second depth copied to like the real one", f => Put(f, 60, new(1, "T15", ""), new(0, "", "T30"), new(3, "T31", "T30")));
+    Odd("no interface at all", f => f.Where(p => p.Depth != D).ToList(), 1); Odd("no interface twice", f => f.Where(p => p.Depth != D).ToList(), 2, 2); Odd("a call unseen: the copy", f => { var g = f.ToList(); g.RemoveAt(Copy(f)); return g; }); Odd("a call unseen: the picture before the copy", f => { var g = f.ToList(); g.RemoveAt(Copy(f) - 1); return g; });
+    {   // Loading after a long time in the world, with the very passes we look for.
+        var g = new Game(); g.Play(60, g.Normal); g.Moments.Clear(); g.NothingKnown(); g.Shown(); g.Play(30, g.Loading); Check(g.Moments.Count == 0, $"a loading screen after a long time in the world gets none ({g.Moments.Count})"); g.Play(8, g.Normal); Check(g.Moments.Count >= 5, "and then it goes on"); g = new Game(); g.Play(60, g.Normal); g.Moments.Clear(); g.Play(8, g.NoPlates); Check(g.Moments.Count == 8 && g.Moments.All(m => m == ("P", "interface")), $"name plates off after a long time: not one frame without ({g.Moments.Count} of 8)"); g.Moments.Clear(); g.Play(8, g.Corrected); Check(g.PaintedOver == 0, $"gamma changed after a long time: never painted over ({g.PaintedOver}, {g.Moments.Count} of 8)"); Check(g.Moments.Count >= 6, "and found again");
+    }
+}
+
 // --- Painted over after the depth copy ---
 {
     // FFXIV with its gamma away from 50 or a colour filter: a correction pass over the whole picture stands between the depth copy and the interface. Whoever draws at the copy is painted over.
@@ -131,7 +147,7 @@ int bad = 0, good = 0; void Check(bool ok, string what) { if (ok) good++; else {
 
 // --- The hand-over ---
 {
-    var s = new FrameSwap(); Check(s.Take(0) is null, "nothing to draw at first"); var f = s.Begin(); f.PartCount = 7; Check(s.Submit(f, 100) && !s.Submit(f, 100), "a frame is handed over once"); Check(s.Take(110) == f && s.Take(120) == f && s.Take(130) is null, "shown twice at most"); s.Submit(s.Begin(), 200); Check(s.Take(1300) is null, "an old frame isn't shown"); Check(s.Begin().Empty && s.Begin().PartCount == 0, "Begin gives an empty frame");
+    var s = new FrameSwap(); Check(s.Take(0) is null, "nothing to draw at first"); var f = s.Begin(); f.PartCount = 7; Check(s.Submit(f, 100) && !s.Submit(f, 100), "a frame is handed over once"); Check(s.Take(110) == f && s.Take(120) == f && s.Take(130) == f, "shown again while the next is late"); for (int i = 3; i < FrameSwap.Uses; i++) s.Take(130); Check(s.Take(130) is null, "but not for long"); s.Submit(s.Begin(), 200); Check(s.Take(1300) is null, "an old frame isn't shown"); Check(s.Begin().Empty && s.Begin().PartCount == 0, "Begin gives an empty frame");
 }
 {
     var s = new FrameSwap(); const int N = 400000; bool done = false; int torn = 0, back = 0, taken = 0; Exception? broke = null;

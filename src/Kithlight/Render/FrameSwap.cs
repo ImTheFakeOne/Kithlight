@@ -6,8 +6,8 @@ namespace Kithlight.Render;
 /// </summary>
 public sealed class FrameSwap
 {
-    /// <summary>A frame may be shown again once if a new one is late, but no more, so nothing hangs in the air when Kithlight stops.</summary>
-    public const int Uses = 2; public const long Lifetime = 1000;
+    /// <summary>A frame is shown again while a new one is late, or kith and the whole meadow would be gone from that picture. But only for a tenth of a second, so nothing hangs in the air when Kithlight stops.</summary>
+    public const int Uses = 6; public const long Lifetime = 1000;
     const int New = 4; readonly WorldFrame[] frames = [new(), new(), new()]; readonly long[] born = new long[3]; int back, front = 1, middle = 2, used = Uses; long submitted = long.MinValue / 2;
 
     /// <summary>When the last frame was handed over, in the caller's milliseconds.</summary>

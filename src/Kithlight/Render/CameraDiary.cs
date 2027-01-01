@@ -3,17 +3,17 @@ namespace Kithlight.Render;
 /// <summary>What a player feels while the camera turns, in numbers for the log: how far the cameras we could have used were from the picture's own, how evenly pictures come, and how many came without our drawing.</summary>
 public sealed class CameraDiary
 {
-    readonly System.Threading.Lock gate = new(); int scenes, drawn, shown; double slowest; long last, since; float turning;
+    readonly System.Threading.Lock gate = new(); int scenes, drawn, shown, gap, longest; double slowest; long last, since; float turning;
     /// <summary>A picture was shown. t: Stopwatch ticks.</summary>
     public void Shown(long t) { lock (gate) { if (last != 0) { double ms = (t - last) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; if (ms < 1000) slowest = Math.Max(slowest, ms); } else since = t; last = t; shown++; } }
     /// <summary>The game drew its world once, and we drew onto it once.</summary>
-    public void Scene() { lock (gate) scenes++; } public void Drawn() { lock (gate) drawn++; }
+    public void Scene() { lock (gate) { scenes++; longest = Math.Max(longest, gap); gap++; } } public void Drawn() { lock (gate) { drawn++; gap = 0; } }
     /// <summary>How far the camera turned since the picture before, as a part of half the screen.</summary>
     public void Turned(float by) { if (by < 1) lock (gate) turning = MathF.Max(turning, by); }
-    public void Afresh() { lock (gate) { scenes = drawn = shown = 0; slowest = 0; turning = 0; since = last; } }
+    public void Afresh() { lock (gate) { scenes = drawn = shown = longest = 0; slowest = 0; turning = 0; since = last; } }
     public string Tell(CameraChoice c, uint width)
     {
-        string off = ""; for (int i = 0; i < CameraChoice.Choices; i++) off += $"{(i == 0 ? "" : ", ")}{CameraChoice.Names[i]} {c.Worst[i] * width / 2:0.0}"; lock (gate) { double s = (last - since) / (double)System.Diagnostics.Stopwatch.Frequency; return $"Turned by up to {turning * width / 2:0} pixels a picture; farthest off in pixels: {off}. {(s > 1 ? shown / s : 0):0} pictures a second, the slowest {slowest:0.0} ms, {Math.Max(0, scenes - drawn)} of {scenes} without ours."; }
+        string off = ""; for (int i = 0; i < CameraChoice.Choices; i++) off += $"{(i == 0 ? "" : ", ")}{CameraChoice.Names[i]} {c.Worst[i] * width / 2:0.0}"; lock (gate) { double s = (last - since) / (double)System.Diagnostics.Stopwatch.Frequency; return $"Turned by up to {turning * width / 2:0} pixels a picture; farthest off in pixels: {off}. {(s > 1 ? shown / s : 0):0} pictures a second, the slowest {slowest:0.0} ms, ours drawn in {drawn} of {scenes}, never missing for more than {longest} in a row."; }
     }
 }
 

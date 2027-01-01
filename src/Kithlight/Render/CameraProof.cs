@@ -46,7 +46,7 @@ sealed unsafe class CameraProof : IDisposable
                 b->Release();
             }
         }
-        if (c1 != null) c1->Release(); choices.CopyTo(then); thenPass = pass; waiting = true; age = 0; Taken++; if (Found == 0 && Taken > 400) rest = 60; else if (Keep && Choice.Settled) rest = 20; return true;
+        if (c1 != null) c1->Release(); choices.CopyTo(then); thenPass = pass; waiting = true; age = 0; Taken++; if (Found == 0 && Taken > 400) rest = 60; else if (Choice.Settled && (Keep || Choice.Votes > 200)) rest = 20; return true;
     }
 
     /// <summary>Call once a frame. Reads the copy when the graphics card is done with it.</summary>
