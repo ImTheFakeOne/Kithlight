@@ -2,7 +2,7 @@ namespace Kithlight.Render;
 
 /// <summary>
 /// How sculpted kith look. Surface is compiled twice: for the graphics card, and by tests/ModelSheet as C++ for the pictures sculptors work with.
-/// So it is written in the part of HLSL that is both: no swizzles on single numbers, no casts like (float3)0, no `out`, no attributes but FORK, and 1.0 rather than 1 where a float is meant.
+/// So it is written in the part of HLSL that is both: no swizzles on single numbers, no casts like (float3)0, no `out`, no attributes but FORK and LOOP, and 1.0 rather than 1 where a float is meant.
 /// </summary>
 static partial class SkinShaders
 {
@@ -21,29 +21,33 @@ static partial class SkinShaders
         float4(.45, .28, .35, 9.), float4(.40, .32, .10, 3.5), float4(1.2, .50, .00, 2.6), float4(.45, .35, .12, 4.5), float4(.0, .00, .00, 1.), float4(.25, .20, .15, 5.), float4(.40, .36, .00, 3.4) };
 
     float4 Noise(float3 p, float often, float foot) { return Grain3(p * often, log2(max(foot * often * 64.0, .001))); }
-    // Noise drawn out along the way hair lies.
-    float Strands(float3 p, float3 t, float often, float foot, float reach) { float s = 0; for (int i = -2; i <= 2; i++) s += Noise(p + t * ((float)i * reach), often, foot).g; return saturate((s * .2 - .5) * 2.1 + .5); }
+    // Fibres: how far apart the five places lie that are blurred into one along the hair, how much contrast that gets back, soft bumps instead of fine ones, and how much finer the second noise is.
+    static const float4 TabC[21] = { float4(0, 0, 0, 2.), float4(0, 0, 0, 2.), float4(0, 0, 0, 2.), float4(.0045, 2.1, 0, .244), float4(.009, 2.1, 0, .317), float4(.006, 2.1, 0, .42), float4(0, 0, 0, 3.),
+        float4(0, 0, 0, 2.), float4(0, 0, 0, 3.1), float4(.016, 2.6, 1., 2.7), float4(0, 0, 0, 2.3), float4(.012, 2.1, 0, 1.1), float4(.010, 2.1, 0, .44), float4(0, 0, 0, 2.),
+        float4(.003, 2.1, 0, 2.), float4(0, 0, 0, 2.), float4(0, 0, 0, 3.), float4(.008, 2.1, 0, .667), float4(0, 0, 0, 2.), float4(0, 0, 0, 2.), float4(0, 0, 0, 3.3) };
 
     // How high the surface stands here, 0 to 1. y: how deep in a crack. z: a slow change of tone.
+    // Everything is looked up first and only put together differently for each stuff: written out for each, this would take a graphics card's compiler a quarter of a minute.
     float3 Height(uint s, float3 p, float3 t, float foot, float o)
     {
-        float slow = Noise(p, .9, foot).r;
-        if (s == 3u) { float a = Strands(p, t, o, foot, .0045); return float3(a * .75 + Noise(p + t * .01, 2.2, foot).r * .25, 0, slow); }
-        if (s == 4u) { float a = Strands(p, t, o, foot, .009), b = Noise(p, 1.9, foot).r * .5 + Noise(p + t * .03, 1.9, foot).r * .5; return float3(a * .5 + b * .5, saturate(.42 - b) * 1.2, slow); }
-        if (s == 5u) { float a = Strands(p, t, o * 1.5, foot, .006), b = Noise(p, o * .42, foot).b * .55 + Noise(p + t * .018, o * .42, foot).b * .45; return float3(saturate(1.25 - b * 1.4) * .7 + a * .3, saturate(b * 1.6 - .9), slow); }
-        if (s == 6u) { float4 n = Noise(p, o, foot), m = Noise(p, o * 3.0, foot); float pit = saturate(.34 - m.b) * 2.0; return float3(n.r * .80 + m.r * .08 + .1 - pit * .10, pit * .22, slow); }
-        if (s == 7u) { float4 n = Noise(p, o, foot); float e = smoothstep(.02, .26, n.a); return float3(e * .8 + n.r * .2, 1.0 - e, slow); }
-        if (s == 8u) { float4 n = Noise(p, o, foot), m = Noise(p, o * 3.1, foot); float e = smoothstep(.0, .10, n.a + (m.r - .5) * .12); return float3(n.r * .40 + m.r * .30 + m.g * .12 + e * .18, (1.0 - e) * .9, slow); }
-        if (s == 9u) { float a = 0; for (int i = -2; i <= 2; i++) a += Noise(p + t * ((float)i * .016), o, foot).r; a = saturate((a * .2 - .5) * 2.6 + .5); float4 m = Noise(p, o * 2.7, foot); return float3(a * .78 + m.r * .22, saturate(.42 - a) * 2.2, slow); }
-        if (s == 10u) { float4 n = Noise(p, o, foot), m = Noise(p, o * 2.3, foot); return float3(saturate(1.0 - n.b * 1.1) * .6 + m.g * .4, saturate(n.b - .55) * 1.6, slow); }
-        if (s == 11u) { float a = Strands(p, t, o, foot, .012); float ring = Noise(t * (dot(p, t) * 1.0) + p * .15, o * 1.1, foot).r; return float3(a * .5 + ring * .5, 0, slow); }
-        if (s == 12u) { float a = Strands(p, t, o, foot, .010); float4 m = Noise(p, 2.2, foot); return float3(a * .5 + m.r * .5, saturate(.3 - m.r) * 1.5, slow); }
-        if (s == 13u) { float4 n = Noise(p, o, foot); return float3(n.r, 1.0 - smoothstep(0, .06, n.a), slow); }
-        if (s == 14u) { float a = Noise(p, o, foot).g, b = Strands(p, t, o, foot, .003); return float3(a * .5 + b * .5, 0, slow); }
-        if (s == 16u) { float4 n = Noise(p, o, foot), m = Noise(p, o * 3.0, foot); float e = smoothstep(.02, .20, n.a + (m.r - .5) * .2); return float3(e * .6 + m.r * .4, 1.0 - e, slow); }
-        if (s == 17u) { float a = Strands(p, t, o, foot, .008); return float3(a * .6 + Noise(p, 3.0, foot).r * .4, 0, slow); }
-        if (s == 20u) { float4 n = Noise(p, o, foot), m = Noise(p, o * 3.3, foot); return float3(n.r * .5 + m.r * .3 + m.g * .2, saturate(.3 - m.b) * .9, slow); }
-        float4 n = Noise(p, o, foot); return float3(n.r * .6 + n.g * .4, 0, slow);
+        float4 q = TabC[s]; float a = 0; FORK if (q.x > 0) { LOOP for (int i = -2; i <= 2; i++) { float4 f = Noise(p + t * ((float)i * q.x), s == 5u ? o * 1.5 : o, foot); a += lerp(f.g, f.r, q.z); } a = saturate((a * .2 - .5) * q.y + .5); }
+        float4 n = Noise(p, o, foot), m = Noise(s == 11u ? t * dot(p, t) + p * .15 : p, o * q.w, foot); float slow = Noise(p, .9, foot).r, e = 0; float2 h = float2(n.r * .6 + n.g * .4, 0);
+        if (s == 3u) h = float2(a * .75 + m.r * .25, 0);
+        if (s == 4u) h = float2(a * .5 + m.r * .5, saturate(.42 - m.r) * 1.2);
+        if (s == 5u) h = float2(saturate(1.25 - m.b * 1.4) * .7 + a * .3, saturate(m.b * 1.6 - .9));
+        if (s == 6u) { e = saturate(.34 - m.b) * 2.0; h = float2(n.r * .80 + m.r * .08 + .1 - e * .10, e * .22); }
+        if (s == 7u) { e = smoothstep(.02, .26, n.a); h = float2(e * .8 + n.r * .2, 1.0 - e); }
+        if (s == 8u) { e = smoothstep(.0, .10, n.a + (m.r - .5) * .12); h = float2(n.r * .40 + m.r * .30 + m.g * .12 + e * .18, (1.0 - e) * .9); }
+        if (s == 9u) h = float2(a * .78 + m.r * .22, saturate(.42 - a) * 2.2);
+        if (s == 10u) h = float2(saturate(1.0 - n.b * 1.1) * .6 + m.g * .4, saturate(n.b - .55) * 1.6);
+        if (s == 11u) h = float2(a * .5 + m.r * .5, 0);
+        if (s == 12u) h = float2(a * .5 + m.r * .5, saturate(.3 - m.r) * 1.5);
+        if (s == 13u) h = float2(n.r, 1.0 - smoothstep(.0, .06, n.a));
+        if (s == 14u) h = float2(n.g * .5 + a * .5, 0);
+        if (s == 16u) { e = smoothstep(.02, .20, n.a + (m.r - .5) * .2); h = float2(e * .6 + m.r * .4, 1.0 - e); }
+        if (s == 17u) h = float2(a * .6 + m.r * .4, 0);
+        if (s == 20u) h = float2(n.r * .5 + m.r * .3 + m.g * .2, saturate(.3 - m.b) * .9);
+        return float3(h.x, h.y, slow);
     }
     // The sky's light, less blue than it is told to us: a clear sky fills shadows, it does not paint them.
     float3 Sky() { float3 a = Amb.rgb * Amb.rgb; float g = dot(a, float3(.3, .55, .15)); return lerp(a, float3(g, g, g), .42); }
@@ -54,8 +58,13 @@ static partial class SkinShaders
         Look o; float4 a = TabA[s], b = TabB[s]; float3 N = x.N, T = x.T, V = x.V, C = x.C * x.C; bool fur = s == 3u || s == 4u; float rough = saturate(a.x - x.Gloss * .45), shine = a.y * (1.0 + saturate(x.Gloss) * .6), low = lerp(.80, 1.0, smoothstep(-.02, .40, x.High));
         // The fine shape of it, which dies away when it is smaller than a pixel.
         float3 h, B = cross(N, T); float often = b.w; if (s == 5u || s == 7u) often = x.Hair > .002 ? 1.0 / (x.Hair * 2.0) : b.w * clamp(x.Small * 1.25, .7, 2.8); // scales and small feathers: as large as the sculptor says, or else as the kith is
-         float near = saturate(1.5 - x.Foot * often * 22.0); FORK if (fur && x.Layer >= 0) { float4 n = Noise(x.R + x.Tr * (x.Layer * .01), 1.9, x.Foot); h = float3(.12 + x.Layer * .55 + n.r * .38, saturate(.45 - n.r) * (1.0 - x.Layer), Noise(x.R, .9, x.Foot).r); near = 0; } else h = Height(s, x.R, x.Tr, x.Foot, often);
-        FORK if (near > 0 && b.x > 0) { float e = max(x.Foot * .8, .0012 + .004 / often); float3 Br = cross(x.Nr, x.Tr); float ht = Height(s, x.R + x.Tr * e, x.Tr, x.Foot, often).x - h.x, hb = Height(s, x.R + Br * e, x.Tr, x.Foot, often).x - h.x; float k = b.x * .0105 * near / e / (1.0 + often * .12); N = normalize(N - (T * ht * (fur ? .35 : 1.0) + B * hb) * k); }
+        float near = saturate(1.5 - x.Foot * often * 22.0), e = max(x.Foot * .8, .0012 + .004 / often); h = float3(.5, 0, .5);
+        FORK if (fur && x.Layer >= 0) { float4 n = Noise(x.R + x.Tr * (x.Layer * .01), 1.9, x.Foot); h = float3(.12 + x.Layer * .55 + n.r * .38, saturate(.45 - n.r) * (1.0 - x.Layer), Noise(x.R, .9, x.Foot).r); }
+        else
+        {   // Here, a little way along the hair, and a little way across it: that gives the slope.
+            float3 Br = cross(x.Nr, x.Tr); float2 d = float2(0, 0); int many = near > 0 && b.x > 0 ? 3 : 1; LOOP for (int i = 0; i < many; i++) { float3 g = Height(s, x.R + x.Tr * (i == 1 ? e : 0.0) + Br * (i == 2 ? e : 0.0), x.Tr, x.Foot, often); if (i == 0) h = g; if (i == 1) d.x = g.x - h.x; if (i == 2) d.y = g.x - h.x; }
+            float k = b.x * .0105 * near / e / (1.0 + often * .12); N = normalize(N - (T * d.x * (fur ? .35 : 1.0) + B * d.y) * k);
+        }
         float tone = (h.x - .5) * b.y * (x.Layer >= 0 ? 1.0 : lerp(.45, 1.0, near)), drift = (h.z - .5) * .9; C *= max(.15, 1.0 + tone * 1.5 + drift * .55 * saturate(b.y * 3.0)); C = lerp(C, C * float3(1.10, .99, .86), saturate(drift) * .7); C = lerp(C, C * float3(.88, .98, 1.10), saturate(-drift) * .7); C *= 1.0 - saturate(h.y) * .62;
         float ao = saturate(x.Open * 1.04), nv = saturate(dot(N, V)), nl = dot(N, Sun.xyz); float3 ao3 = lerp(float3(ao, ao, ao), float3(1, 1, 1), C * ao * .55) * low; float cave = saturate(ao * 1.5 - .05) * x.Lit;
         float3 sun = SunC.rgb * SunC.rgb * 1.08; float wrap = a.z, dif = saturate((nl + wrap) / (1.0 + wrap)); dif *= lerp(1.0, dif, wrap); float3 edge = lerp(float3(1, 1, 1), float3(1.25, .92, .78), saturate(wrap * 1.6) * (1.0 - dif)); // light that has gone a little way through is warmer
@@ -96,7 +105,7 @@ static partial class SkinShaders
     // Light leaving the surface, where 1 is white paper by day.
     float3 Surface(Surf x)
     {
-        Look o; if (x.A == 18u) o = EyeLook(x); else { float m = x.A == x.B ? 0.0 : smoothstep(.30, .70, x.Mix); if (m <= 0.0) o = LitBy(x.A, x); else if (m >= 1.0) o = LitBy(x.B, x); else { Look p = LitBy(x.A, x), q = LitBy(x.B, x); o.Dif = lerp(p.Dif, q.Dif, m); o.Spec = lerp(p.Spec, q.Spec, m); }
+        Look o; if (x.A == 18u) o = EyeLook(x); else { float m = x.A == x.B ? 0.0 : smoothstep(.30, .70, x.Mix); int many = m > 0.0 && m < 1.0 ? 2 : 1; o.Dif = float3(0, 0, 0); o.Spec = float3(0, 0, 0); LOOP for (int i = 0; i < many; i++) { Look p = LitBy(i == 1 || m >= 1.0 ? x.B : x.A, x); float w = many == 1 ? 1.0 : i == 1 ? m : 1.0 - m; o.Dif += p.Dif * w; o.Spec += p.Spec * w; }
             // What glows does so from within: hottest where one looks straight in, dying towards its edges and under its own crust.
             float g = saturate(x.Glow * (1.0 - x.Dim * .62)); FORK if (g > .01) {
                 float3 c = x.C * x.C; bool coal = x.A == 16u && x.B == 16u; float4 n = Noise(x.R, coal ? 2.1 : 3.0, x.Foot), n2 = Noise(x.R, 13.0, x.Foot); float beat = 1.0 + .10 * sin(x.Time * 2.1 + x.R.y * 6.0 + x.R.z * 4.0), nv = saturate(dot(x.N, x.V));

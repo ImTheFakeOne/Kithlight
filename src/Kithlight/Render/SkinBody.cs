@@ -27,7 +27,7 @@ static partial class SkinShaders
     """;
 
     /// <summary>What only the graphics card needs: bending at the joints, layers of hair, levels melting into one another.</summary>
-    public const string Body = "#define FORK [branch]\nTexture3D<float4> GrainT : register(t3); SamplerState GrainS : register(s12);\nfloat4 Grain3(float3 p, float lod) { return GrainT.SampleLevel(GrainS, p, lod); }\n" + Surface + Shade + """
+    public const string Body = "#define FORK [branch]\n#define LOOP [loop]\nTexture3D<float4> GrainT : register(t3); SamplerState GrainS : register(s12);\nfloat4 Grain3(float3 p, float lod) { return GrainT.SampleLevel(GrainS, p, lod); }\n" + Surface + Shade + """
     struct Beast { float Alpha, Flash, Dim, Time; float3 FlashC; float InvH; float Prismatic, Elder, From, To; uint Parts; int Tile; float Fur, Layers; float4 Ball; float Small; float3 Pad; };
     struct Part { float4 X, Y, Z; };
     Texture2D<float> UnderT : register(t5); StructuredBuffer<Beast> Beasts : register(t1); StructuredBuffer<Part> Parts : register(t2);
