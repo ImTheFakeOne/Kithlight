@@ -1,12 +1,14 @@
 using System.Numerics;
 namespace Kithlight.Core.Models;
 
-public enum Anim { None, Body, Leg, Head, Tail, WingL, WingR, Orbit, Wave, Hover, /*people: hanging things, a fixed turn, and one habit each*/ Swing, Turn, Tap, Lookout, Reach, Tug, Nod }
-public struct Part { public int Parent; public Vector3 Pivot; public Anim Anim; public float Amp, Phase; }
+public enum Anim { None, Body, Leg, Head, Tail, WingL, WingR, Orbit, Wave, Hover, /*people: hanging things, a fixed turn, and one habit each*/ Swing, Turn, Tap, Lookout, Reach, Tug, Nod, /*bodies in one piece; the animator's table says what each does*/ Spine, Chest, Neck, Skull, Jaw, Lid, Ear, Feeler, Hip, Knee, Foot, Toe, Arm, Elbow, Hand, WingA, WingB, WingC, Case, Link, Hang, Coil, Fin }
+public struct Part { public int Parent; public Vector3 Pivot; public Anim Anim; public float Amp, Phase; public Vector3 Axis; }
 public struct Vtx { public Vector3 P, N, C; public float Glow, Bias; public int Part; }
 public sealed class KithMesh { public required Vtx[] V; public required ushort[] I; public required Part[] Parts; public float Height; public float Hover; /// <summary>How high the face is, for a portrait of somebody tall. 0 shows all of them.</summary>
     public float Face; /// <summary>A thing that never moves, not even to breathe.</summary>
-    public bool Still; }
+    public bool Still; /// <summary>The same body in one piece, sculpted and bending at its joints. Null for models made of stiff parts.</summary>
+    public KithSkin? Skin; /// <summary>What each part is called, where it has a name.</summary>
+    public string[] Names = []; }
 
 /// <summary>Sculpts models out of simple rounded and faceted shapes. Feet at y=0, facing +Z, sizes in yalms.</summary>
 public sealed class MeshBuilder

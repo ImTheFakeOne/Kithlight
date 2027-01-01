@@ -1,0 +1,86 @@
+using System.IO.Compression; using System.Numerics; using System.Runtime.InteropServices; using System.Text;
+namespace Kithlight.Core.Models;
+
+/// <summary>What a surface is made of. The numbers are known to the shader (Render/SkinShaders.cs) and to the baked files: add at the end, never in between.</summary>
+public enum Stuff : byte { Plain, Skin, WetSkin, ShortFur, LongFur, Feather, Chitin, Scale, Stone, Bark, Moss, Horn, Metal, Crystal, Cloth, Fungus, Ember, Leaf, Eye, Petal, Clay }
+
+/// <summary>A corner of a sculpted body, exactly as the graphics card reads it (40 bytes). At rest, in yalms, feet at 0, facing +Z.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct SkinVertex
+{
+    public Vector3 P; /// <summary>Which way it faces; W is a little more or less gloss. On an eye W is how far to the side of the pupil it lies.</summary>
+    public Short4 N; /// <summary>Which way the hair lies; W is how long it is, 1 for a quarter of a yalm. On an eye W is how far above the pupil it lies.</summary>
+    public uint T; /// <summary>Colour as on screen; the last byte is how much it glows.</summary>
+    public uint C; /// <summary>Two stuffs, how much of the second, and how open to the sky it is.</summary>
+    public uint M; public uint J, W;
+}
+[StructLayout(LayoutKind.Sequential)]
+public struct Short4
+{
+    public short X, Y, Z, W; public Short4(Vector3 v, float w) { X = S(v.X); Y = S(v.Y); Z = S(v.Z); W = S(w); } static short S(float f) => (short)MathF.Round(Math.Clamp(f, -1, 1) * 32767); public readonly Vector3 V => new Vector3(X, Y, Z) / 32767f; public readonly float A => W / 32767f;
+}
+public sealed class SkinLevel { public SkinVertex[] V = []; public ushort[] I = []; }
+
+/// <summary>A body in one piece that bends at its joints, in three levels of detail: near, walking distance, far.</summary>
+public sealed class KithSkin
+{
+    public required SkinLevel[] Levels; /// <summary>A ball round everything that hangs on a joint, at rest: middle and radius. Radius 0 where nothing does.</summary>
+    public Vector4[] Balls = [];
+    public static uint Pack(Vector4 c) { c = Vector4.Clamp(c, Vector4.Zero, Vector4.One) * 255; return (uint)MathF.Round(c.X) | (uint)MathF.Round(c.Y) << 8 | (uint)MathF.Round(c.Z) << 16 | (uint)MathF.Round(c.W) << 24; }
+    public static uint PackS(Vector3 v, float w) { static uint S(float f) => (uint)(byte)(sbyte)MathF.Round(Math.Clamp(f, -1, 1) * 127); return S(v.X) | S(v.Y) << 8 | S(v.Z) << 16 | S(w) << 24; }
+    public static Vector4 Unpack(uint c) => new Vector4(c & 255, c >> 8 & 255, c >> 16 & 255, c >> 24) / 255f;
+    public static Vector4 UnpackS(uint c) => new Vector4((sbyte)c, (sbyte)(c >> 8), (sbyte)(c >> 16), (sbyte)(c >> 24)) / 127f;
+    /// <summary>Where the joints carry a corner.</summary>
+    public static void Bend(in SkinVertex v, ReadOnlySpan<Matrix4x4> m, out Vector3 p, out Vector3 n)
+    {
+        p = n = default; var r = v.N.V; for (int i = 0; i < 32; i += 8) { float w = (v.W >> i & 255) / 255f; if (w <= 0) continue; ref readonly var q = ref m[(int)(v.J >> i & 255)]; p += Vector3.Transform(v.P, q) * w; n += Vector3.TransformNormal(r, q) * w; }
+        float l = n.Length(); n = l > 1e-9f ? n / l : Vector3.UnitY;
+    }
+
+    // --- The file: one for each kith, baked by tests/Bake from the sculpts in src/Kithlight.Sculpt ---
+    const int Magic = 0x3153544B;
+    public static byte[] Write(KithMesh m)
+    {
+        var s = m.Skin ?? throw new ArgumentException("Nothing sculpted"); using var ms = new MemoryStream(); using var w = new BinaryWriter(ms, Encoding.UTF8); w.Write(m.Height); w.Write(m.Hover); w.Write(m.Face); w.Write((byte)m.Parts.Length);
+        // Movements go by name, so that their order may change without baking everything again.
+        for (int i = 0; i < m.Parts.Length; i++) { ref var p = ref m.Parts[i]; w.Write(m.Names.Length > i ? m.Names[i] : ""); w.Write((sbyte)p.Parent); w.Write(p.Pivot.X); w.Write(p.Pivot.Y); w.Write(p.Pivot.Z); w.Write(p.Anim.ToString()); w.Write(p.Amp); w.Write(p.Phase); w.Write(p.Axis.X); w.Write(p.Axis.Y); w.Write(p.Axis.Z); }
+        foreach (var b in s.Balls) { w.Write(b.X); w.Write(b.Y); w.Write(b.Z); w.Write(b.W); } w.Write((byte)s.Levels.Length);
+        foreach (var l in s.Levels)
+        {
+            var lo = new Vector3(1e9f); var hi = -lo; foreach (ref var v in l.V.AsSpan()) { lo = Vector3.Min(lo, v.P); hi = Vector3.Max(hi, v.P); } var size = Vector3.Max(hi - lo, new(1e-6f)); w.Write(l.V.Length); w.Write(l.I.Length); foreach (var q in new[] { lo, size }) { w.Write(q.X); w.Write(q.Y); w.Write(q.Z); }
+            // Like goes beside like, and only what changes from one corner to the next is written: that is what packs well.
+            int n = l.V.Length; for (int k = 0; k < 3; k++) { var a = new ushort[n]; for (int i = 0; i < n; i++) a[i] = (ushort)MathF.Round((l.V[i].P[k] - lo[k]) / size[k] * 65535); Deltas(w, a); }
+            foreach (var get in new Func<SkinVertex, short>[] { v => v.N.X, v => v.N.Y, v => v.N.Z, v => v.N.W }) { var a = new ushort[n]; for (int i = 0; i < n; i++) a[i] = (ushort)((get(l.V[i]) >> 5) + 1024); Deltas(w, a); }
+            foreach (var get in new Func<SkinVertex, uint>[] { v => v.T, v => v.C, v => v.M, v => v.J, v => v.W }) for (int b = 0; b < 32; b += 8) { byte was = 0; for (int i = 0; i < n; i++) { byte x = (byte)(get(l.V[i]) >> b); w.Write((byte)(x - was)); was = x; } }
+            // Corners are numbered in the order they are first used, so most of these are small.
+            var d = new ushort[l.I.Length]; int top = 0; for (int i = 0; i < d.Length; i++) { d[i] = (ushort)(top - l.I[i]); if (l.I[i] == top) top++; } for (int b = 0; b < 16; b += 8) foreach (var x in d) w.Write((byte)(x >> b));
+        }
+        w.Flush(); using var o = new MemoryStream(); o.Write(BitConverter.GetBytes(Magic)); o.Write(BitConverter.GetBytes((int)ms.Length)); using (var z = new BrotliStream(o, CompressionLevel.SmallestSize, true)) { ms.Position = 0; ms.CopyTo(z); } return o.ToArray();
+    }
+    static void Deltas(BinaryWriter w, ushort[] a) { var d = new ushort[a.Length]; ushort was = 0; for (int i = 0; i < a.Length; i++) { short q = (short)(a[i] - was); d[i] = (ushort)(q << 1 ^ q >> 15); was = a[i]; } for (int b = 0; b < 16; b += 8) foreach (var x in d) w.Write((byte)(x >> b)); }
+    /// <summary>Reads what Write wrote. A few milliseconds: not for the game's own thread, KithModels sees to that.</summary>
+    public static KithMesh Read(byte[] file)
+    {
+        if (file.Length < 8 || BitConverter.ToInt32(file) != Magic) throw new InvalidDataException("Not a kith"); var raw = new byte[BitConverter.ToInt32(file, 4)]; using (var z = new BrotliStream(new MemoryStream(file, 8, file.Length - 8), CompressionMode.Decompress)) z.ReadExactly(raw);
+        using var ms = new MemoryStream(raw); using var r = new BinaryReader(ms, Encoding.UTF8); Vector3 V3() => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float height = r.ReadSingle(), hover = r.ReadSingle(), face = r.ReadSingle(); int np = r.ReadByte(); var parts = new Part[np]; var names = new string[np];
+        for (int i = 0; i < np; i++) { names[i] = r.ReadString(); parts[i].Parent = r.ReadSByte(); parts[i].Pivot = V3(); parts[i].Anim = Enum.TryParse<Anim>(r.ReadString(), out var a) ? a : Anim.None; parts[i].Amp = r.ReadSingle(); parts[i].Phase = r.ReadSingle(); parts[i].Axis = V3(); }
+        var balls = new Vector4[np]; for (int i = 0; i < np; i++) balls[i] = new(V3(), r.ReadSingle()); var levels = new SkinLevel[r.ReadByte()];
+        for (int q = 0; q < levels.Length; q++)
+        {
+            int n = r.ReadInt32(), ni = r.ReadInt32(); var lo = V3(); var size = V3(); var v = new SkinVertex[n]; int at = (int)ms.Position; ushort[] Und() { var a = new ushort[n]; ushort was = 0; for (int i = 0; i < n; i++) { int x = raw[at + i] | raw[at + n + i] << 8; was = a[i] = (ushort)(was + (short)(x >> 1 ^ -(x & 1))); } at += n * 2; return a; }
+            var px = Und(); var py = Und(); var pz = Und(); var nx = Und(); var ny = Und(); var nz = Und(); var nw = Und(); static short Up(ushort a) => (short)Math.Clamp((a - 1024) * 32, -32767, 32767);
+            for (int i = 0; i < n; i++) { v[i].P = lo + new Vector3(px[i], py[i], pz[i]) / 65535f * size; v[i].N.X = Up(nx[i]); v[i].N.Y = Up(ny[i]); v[i].N.Z = Up(nz[i]); v[i].N.W = Up(nw[i]); }
+            uint[] Four() { var a = new uint[n]; for (int b = 0; b < 32; b += 8) { byte was = 0; for (int i = 0; i < n; i++) { was += raw[at + i]; a[i] |= (uint)was << b; } at += n; } return a; } var t = Four(); var c = Four(); var m = Four(); var j = Four(); var w = Four(); for (int i = 0; i < n; i++) { v[i].T = t[i]; v[i].C = c[i]; v[i].M = m[i]; v[i].J = j[i]; v[i].W = w[i]; }
+            var ix = new ushort[ni]; int top = 0; for (int i = 0; i < ni; i++) { ushort d = (ushort)(raw[at + i] | raw[at + ni + i] << 8); ix[i] = (ushort)(top - d); if (d == 0) top++; if (ix[i] >= n) throw new InvalidDataException("A kith's file is damaged"); } ms.Position = at + ni * 2; levels[q] = new SkinLevel { V = v, I = ix };
+            foreach (ref var x in v.AsSpan()) for (int b = 0; b < 32; b += 8) if ((x.J >> b & 255) >= np) throw new InvalidDataException("A kith's file is damaged");
+        }
+        return Of(levels, balls, parts, names, height, hover, face);
+    }
+    /// <summary>Makes a model of it. Whoever only knows stiff parts (shadows, walls, the old painter's sorting) gets its furthest level.</summary>
+    public static KithMesh Of(SkinLevel[] levels, Vector4[] balls, Part[] parts, string[] names, float height, float hover, float face = 0)
+    {
+        var l = levels[^1]; var v = new Vtx[l.V.Length];
+        for (int i = 0; i < v.Length; i++) { ref var s = ref l.V[i]; var c = Unpack(s.C); int k = 0; for (int j = 1; j < 4; j++) if ((s.W >> j * 8 & 255) > (s.W >> k * 8 & 255)) k = j; v[i] = new Vtx { P = s.P, N = s.N.V, C = new Vector3(c.X, c.Y, c.Z) * (.55f + .45f * (s.M >> 24) / 255f), Glow = c.W, Part = (int)(s.J >> k * 8 & 255) }; }
+        return new KithMesh { V = v, I = l.I, Parts = parts, Names = names, Height = height, Hover = hover, Face = face, Skin = new KithSkin { Levels = levels, Balls = balls } };
+    }
+}
