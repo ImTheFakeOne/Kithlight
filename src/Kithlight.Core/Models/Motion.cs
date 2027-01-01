@@ -180,7 +180,7 @@ public static class Joints
         if (r.Hops) y += legs * .55f * walk * MathF.Max(0, S(tau * (c - o.Duty) / (1 - o.Duty) * .5f)) * (c >= o.Duty ? 1 : 0) - legs * .14f * walk * (c < o.Duty ? S(MathF.PI * c / o.Duty) : 0);
         // Crouching for the blow, down on its belly to sleep, and the fall: the knees go first, then it tips over
         bool flat = r.Ranks >= 3 || r.Snake || r.Legs.Length == 0; float low = MathF.Max(0, r.Belly - .01f * h); y -= back * .10f * (legs > 0 ? legs : h * .5f) + hurt * .06f * legs + low * .97f * o.Sleep * (1 - hover) * (1 - buckle); if (air > 0) y += air * (S(t * bob) * .035f * h - .02f * h); float z = (-.10f * back + .36f * forth) * size - hurt * .13f * h;
-        if (fall > 0) { float lie = flat ? r.Middle - low : float.Lerp(r.Middle - low * .8f * buckle, MathF.Min(r.Middle, r.Wide * .92f), tip); if (!flat) roll = roll * (1 - fall) + 1.42f * tip * (p.Seed % .2f < .1f ? 1 : -1); y = float.Lerp(y, lie - r.Middle, buckle); side *= 1 - fall; pitch *= 1 - fall * .8f; }
+        if (fall > 0) { float lie = flat ? r.Middle - low : float.Lerp(r.Middle - low * .8f * buckle, MathF.Min(r.Middle, r.Wide * .92f), tip); roll = roll * (1 - fall) + (flat ? r.Snake ? 0 : .24f : 1.42f) * tip * (p.Seed % .2f < .1f ? 1 : -1); y = float.Lerp(y, lie - r.Middle, buckle); side *= 1 - fall; pitch *= 1 - fall * .8f; }
         /* a snake is its own ground: only its neck rears and strikes */ float rear = 0; if (r.Snake) { rear = pitch; pitch = 0; }
         // It leans and rolls about its own middle
         var q = Y(yaw) * Z(roll) * X(pitch); var mid = new Vector3(0, r.Middle, 0); var root = new Bone { Q = q, T = mid + new Vector3(side, y, z) - Vector3.Transform(mid, q) };
