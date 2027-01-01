@@ -23,7 +23,7 @@ public sealed class Plugin : IDalamudPlugin
     void Config() { if (!game.Active) Toggle(); if (game.Active && game.Save.Started) game.Satchel.Show(Page.Settings); }
     void Tick(IFramework f)
     {
-        float dt = clock.Next(); try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) { game.Enter(); Explain(); } } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update(dt); if (game.Active && game.Wilds.News() is { } news) Svc.Log.Information(news); }
+        float dt = clock.Next(); try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) { game.Enter(); Explain(); } } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update(dt); while (Kithlight.Core.Models.KithModels.Troubles.TryDequeue(out var odd)) Svc.Log.Warning(odd); if (game.Active && game.Wilds.News() is { } news) Svc.Log.Information(news); }
         catch (Exception e) { Fault(e); }
     }
     void Draw() { try { game.Draw(); } catch (Exception e) { Fault(e); } }
