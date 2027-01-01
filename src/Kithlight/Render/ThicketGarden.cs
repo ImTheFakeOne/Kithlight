@@ -17,7 +17,7 @@ sealed class ThicketGarden
     /// <summary>From afar only this share of the plants is drawn, out of a list for the whole thicket at once.</summary>
     public const float WideShare = .40f; const float TileSize = 3.5f, Strays = .5f;
     /// <summary>Plants to a square yalm in each layer, by kind, at the highest detail.</summary>
-    static readonly (float Cover, float Sward, float Own)[] fill = [(12, 30, 2.4f), (11, 25, 5.0f), (12, 11, 3.9f), (12, 26, 4.2f), (13, 35, 3.8f), (13, 36, 2.8f), (12, 20, 5.2f), (12, 32, 4.4f)];
+    static readonly (float Cover, float Sward, float Own)[] fill = [(12, 30, 2.4f), (11, 25, 5.0f), (12, 11, 3.9f), (12, 26, 4.2f), (13, 39, 3.8f), (13, 36, 2.8f), (12, 20, 5.2f), (12, 34, 4.4f)];
     ThicketStand[] raw = new ThicketStand[4096]; ulong[] place = new ulong[4096]; int[] index = new int[4096]; int[] head = [], next = new int[1024]; Vector2[] lamps = new Vector2[1024];
 
     public void Set(in ThicketDraw t) { Shape = t.Shape; Ground = t.Ground; Side = t.Side; Fault = null; State = Is.Busy; }
@@ -51,7 +51,7 @@ sealed class ThicketGarden
                 float torn = Lump(x * .85f, z * .85f, key + 3), rim = Smooth(-.15f, .55f + 1.5f * torn, into), here = into < 0 ? (1 + into / Strays) * (.10f + .34f * torn) : layer == 2 ? (.35f + .65f * rim) * (.60f + .55f * tall) : .55f + .45f * MathF.Max(rim, Smooth(0, .5f, into)); if (luck > here) continue;
                 float u = (x / R + 1) / 2, v = (z / R + 1) / 2, y = Height(g, side, u, v, out float sure); if (float.IsNaN(y) || layer == 2 && sure < .8f) continue; /* beside a wall or a drop it gets lower and lower */
                 const float e = .02f; float hx = (Slope(u + e, v) - Slope(u - e, v)) / (4 * e * R), hz = (Slope(u, v + e) - Slope(u, v - e)) / (4 * e * R); if (!float.IsFinite(hx)) hx = 0; if (!float.IsFinite(hz)) hz = 0; hx = Math.Clamp(hx, -1.2f, 1.2f); hz = Math.Clamp(hz, -1.2f, 1.2f);
-                float high = (.74f + .40f * size) * (layer == 0 ? .8f + .4f * tall : (.78f + .34f * tall) * (1 - .22f * Smooth(.35f, .95f, off)) * (.90f + .20f * broad)) * (layer == 2 ? .62f + .38f * rim : .40f + .60f * rim) * (.42f + .58f * Smooth(.3f, 1, sure)), glow = 0;
+                float high = (.74f + .40f * size) * (layer == 0 ? .8f + .4f * tall : (.78f + .34f * tall) * (1 - .13f * Smooth(.35f, .95f, off)) * (.90f + .20f * broad)) * (layer == 2 ? .62f + .38f * rim : .40f + .60f * rim) * (.42f + .58f * Smooth(.3f, 1, sure)), glow = 0;
                 if (layer == 2) { if (lit == lamps.Length) { Array.Resize(ref lamps, lit * 2); Array.Resize(ref next, lit * 2); } int c = (int)(z + R + 1) * cellsL + (int)(x + R + 1); lamps[lit] = new(x, z); next[lit] = head[c]; head[c] = lit++; }
                 else { int c0 = (int)(x + R + 1), c1 = (int)(z + R + 1); for (int a = Math.Max(0, c1 - 1); a <= Math.Min(cellsL - 1, c1 + 1); a++) for (int b = Math.Max(0, c0 - 1); b <= Math.Min(cellsL - 1, c0 + 1); b++) for (int k = head[a * cellsL + b]; k >= 0; k = next[k]) { float q = 1 - Vector2.DistanceSquared(lamps[k], new(x, z)) / .64f; if (q > 0) glow += q * q; } glow = glow / (glow + 1.1f) * 1.5f; }
                 if (n == raw.Length) { Array.Resize(ref raw, n * 2); Array.Resize(ref place, n * 2); index = new int[n * 2]; } float hang = .10f + .20f * off; int tx = Math.Clamp((int)((x + R) / tile), 0, per - 1), tz = Math.Clamp((int)((z + R) / tile), 0, per - 1);
