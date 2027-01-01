@@ -17,6 +17,8 @@ public sealed class TradeBook
     /// <summary>After this long without an answer nobody is going to give one, and the kith is simply kept.</summary>
     public const int GiveUpDays = 30, KeepReceipts = 200;
     public List<PendingTrade> Open { get; set; } = new(); public List<TradeReceipt> Past { get; set; } = new();
+    /// <summary>See SaveData.Copy.</summary>
+    public TradeBook Copy() => new() { Open = Open.ConvertAll(t => new PendingTrade { Id = t.Id, World = t.World, Given = t.Given, Got = t.Got.Copy(), With = t.With, WithWorld = t.WithWorld, At = t.At }), Past = Past.ConvertAll(p => new TradeReceipt { Id = p.Id, Ok = p.Ok, At = p.At }) };
     static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     public PendingTrade? Find(Guid id) => Open.FirstOrDefault(t => t.Id == id);
     /// <summary>True while this kith may be about to leave. It can still travel and battle, but not be promised to anyone else.</summary>

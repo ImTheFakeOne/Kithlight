@@ -63,6 +63,12 @@ public sealed class SaveData
     [JsonIgnore] public string Note { get; set; } = "";
     [JsonIgnore] public int SigilCount => System.Numerics.BitOperations.PopCount((uint)Sigils); /// <summary>How far kith can grow. The story sets it.</summary>
     [JsonIgnore] public int LevelCap => Kithlight.Core.Journey.LevelCap(this);
+    /// <summary>A copy that shares nothing that can change, so that a worker may write it down while the game goes on. Quick: a full den takes some hundredths of a millisecond, where turning it into JSON takes several.
+    /// Simple values come along by themselves. Every list, set or class of our own has to be named here; NetTests finds one that was forgotten.</summary>
+    public SaveData Copy()
+    {
+        var c = (SaveData)MemberwiseClone(); c.Team = Team.ConvertAll(k => k.Copy()); c.Den = Den.ConvertAll(k => k.Copy()); c.Items = new(Items); c.ElderLosses = new(ElderLosses); c.Seen = new(Seen); c.Befriended = new(Befriended); c.PrismaticSeen = new(PrismaticSeen); c.Done = new(Done); c.Tips = new(Tips); c.Journey = Journey.Copy(); c.Trades = Trades.Copy(); c.Strays = new(Strays); c.Extra = Extra is null ? null : new(Extra); return c;
+    }
     public bool HasSigil(int i) => (Sigils & (1 << i)) != 0;
     public bool Add(Kith k) { Befriended.Add(k.Species); Seen.Add(k.Species); if (k.Prismatic) PrismaticSeen.Add(k.Species); if (Team.Count < BattleRules.MaxTeam) { Team.Add(k); return true; } KithFactory.Heal(k); Den.Add(k); return false; }
 }
@@ -206,16 +212,16 @@ public static class SaveStore
 /// <summary>Writes a save without holding the game up. Only the newest waits its turn, and an older one never lands on top of a newer one.</summary>
 public sealed class SaveWriter(string path) : IDisposable
 {
-    readonly object turn = new(), slot = new(); byte[]? next; bool busy; volatile string? problem;
+    readonly object turn = new(), slot = new(); SaveData? next; bool busy; volatile string? problem;
     /// <summary>What went wrong with the last write, or null if it worked.</summary>
     public string? Problem => problem;
     /// <summary>True while something is waiting to be written.</summary>
     public bool Busy { get { lock (slot) return busy; } }
     /// <summary>Takes a picture of the save now and writes it in the background.</summary>
-    public void Later(SaveData d) { var b = SaveStore.Pack(d); lock (slot) { next = b; if (busy) return; busy = true; } _ = Task.Run(() => { while (true) lock (turn) { byte[]? x; lock (slot) { x = next; next = null; if (x is null) { busy = false; return; } } Put(x); } }); }
+    public void Later(SaveData d) { var c = d.Copy(); lock (slot) { next = c; if (busy) return; busy = true; } _ = Task.Run(() => { while (true) lock (turn) { SaveData? x; lock (slot) { x = next; next = null; if (x is null) { busy = false; return; } } Put(x); } }); }
     /// <summary>Writes the save and waits for it to be safe on disk. False if it couldn't be.</summary>
-    public bool Now(SaveData d) { var b = SaveStore.Pack(d); lock (turn) { lock (slot) next = null; return Put(b); } }
-    bool Put(byte[] b) { try { SaveStore.Write(path, b); problem = null; return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problem = e is SaveBlockedException ? e.Message : "Couldn't write your save. Trying again soon."; return false; } }
+    public bool Now(SaveData d) { lock (turn) { lock (slot) next = null; return Put(d); } }
+    bool Put(SaveData d) { try { SaveStore.Write(path, SaveStore.Pack(d)); problem = null; return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problem = e is SaveBlockedException ? e.Message : "Couldn't write your save. Trying again soon."; return false; } catch (Exception) { /* on a worker nobody would hear of it, and nothing would ever be written again */ problem = "Couldn't write your save. Trying again soon."; return false; } }
     /// <summary>Waits for anything still being written.</summary>
-    public void Dispose() { lock (turn) { byte[]? x; lock (slot) { x = next; next = null; } if (x is not null) Put(x); } }
+    public void Dispose() { lock (turn) { SaveData? x; lock (slot) { x = next; next = null; } if (x is not null) Put(x); } }
 }
