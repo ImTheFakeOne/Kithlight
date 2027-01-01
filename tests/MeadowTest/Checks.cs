@@ -23,9 +23,18 @@ static partial class Program
             var odd = new Land { Change = t => { for (int i = 0; i < t.Ground.Length; i++) if (i % 33 > 16) t.Ground[i] = float.NaN; } }; var got = Grow(odd, -1, 0, g); Ok(got.Count > 1000 && got.All(p => p.At.X < -32 + 16.01f), $"where the ground is not a number nothing grows ({got.Count:N0} beside it)");
             g.Set(new MeadowTile { X = 0, Z = 0, Ground = new float[3], Cover = [], Tint = [], Kind = [] }, false); g.Run(); Ok(g.Count == 0 && g.Fault == null, "a square that makes no sense stays bare"); var wild = new MeadowTile { X = 1, Z = 2, High = 1, Ground = new float[1089], Cover = Enumerable.Repeat((byte)255, 1089).ToArray(), Tint = new uint[1089], Kind = Enumerable.Repeat((MeadowKind)99, 1089).ToArray() }; g.Set(wild, true); g.Run(); Ok(g.Count == 0 && g.Fault == null, "nor does an unknown kind trouble it");
         }
-        const int W = 3440, H = 1440; Budgets(W, H); Travel(W, H); Steady(); Roads();
+        const int W = 3440, H = 1440; Change(W, H); Budgets(W, H); Travel(W, H); Trodden(); Steady(); Roads();
     }
     static Lens Look(View v) => Lens.Of(v.VP, v.Eye, true);
+    /// <summary>Somebody changes the detail while standing there: after a while every square is there and none is planted over and over.</summary>
+    static void Change(int w, int h)
+    {
+        var land = new Land { Home = Home }; var s = new Soft(); var eye = Home + On(0, 8, 3.1f); var v = new View(eye, Home + On(1.2f, -6, .6f), w, h); var L = Look(v); float scale = L.Cy.Length() * h * .5f, time = 0; for (int x = -9; x < 10; x++) for (int z = -9; z < 10; z++) land.Tile((int)MathF.Floor(eye.X / 32) + x, (int)MathF.Floor(eye.Z / 32) + z); string said = ""; bool fine = true; foreach (int detail in new[] { 1, 0, 1, 2, 1 })
+        {
+            int n = 0, put = 0, after = 0; MeadowField.Put to = (p, at) => { s.Put(p, at); put++; }; Vector2 lo = new(9), hi = new(-9); do { s.Field.Fill(land, L, eye, scale, time += .016f, detail, to, ref lo, ref hi); Thread.Sleep(2); n++; } while (n < 3000 && (s.Field.Waiting > 0 || n < 10)); int was = put; for (int i = 0; i < 60; i++) { s.Field.Fill(land, L, eye, scale, time += .016f, detail, to, ref lo, ref hi); Thread.Sleep(1); } after = put - was; fine &= n < 3000 && after == 0; said += $" {detail}: {put} squares put on the card in {n} frames, {after} after that, {s.Field.KeptClose} fine;";
+        }
+        Ok(fine, $"changing the detail:{said}");
+    }
     /// <summary>Never more than was promised, wherever one looks from.</summary>
     static void Budgets(int w, int h)
     {
@@ -37,6 +46,12 @@ static partial class Program
                 }
             Ok(most <= cap && calls <= 58, $"detail {detail}: at most {most:N0} triangles of {cap:N0} ({sum / 42:N0} on average), {plants:N0} plants, {calls} calls, coarsened to {ease:F2}; {took / n:F2} ms to work out;{each}");
         }
+    }
+    /// <summary>The tread map alone: nobody, somebody, a crowd.</summary>
+    static void Trodden()
+    {
+        var t = new MeadowTread(); string said = ""; float time = 1; foreach (int n in new[] { 0, 1, 150 }) { var sw = new Stopwatch(); for (int i = 0; i < 600; i++) { var eye = new Vector3(i * .1f, 0, 0); for (int k = 0; k < n; k++) t.Step(eye + new Vector3(MathF.Sin(k * 7.1f) * 25, 0, MathF.Cos(k * 3.7f) * 25), .5f); if (i == 300) sw.Restart(); t.Turn(eye, time += .016f); if (i == 599) sw.Stop(); } said += $" {n} walkers {sw.Elapsed.TotalMilliseconds / 300:F3} ms"; }
+        t.Step(new(60, 0, 0), .5f); var at = t.Turn(new(60, 0, 0), time += .016f); int c = (int)at.Y * MeadowShaders.PressSide + (int)at.X; bool down = (t.Map[c] >> 16) > 100; for (int i = 0; i < 400; i++) t.Turn(new(60 + i * .05f, 0, 0), time += .016f); Ok(down && t.Map.All(v => v == 0), $"where somebody stood the grass lies, and after six seconds it all stands again;{said}");
     }
     /// <summary>Two thousand yalms at a run: nothing may pile up, and no frame may take long.</summary>
     static void Travel(int w, int h)

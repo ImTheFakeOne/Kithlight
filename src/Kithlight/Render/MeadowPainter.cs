@@ -117,7 +117,7 @@ sealed unsafe class MeadowPainter : IDisposable
         ID3D11ShaderResourceView* none = null; for (uint i = 1; i < 6; i++) c->VSSetShaderResources(i, 1, &none);
     }
     /// <summary>A line for the log and for /kith render.</summary>
-    public override string ToString() => Problem is { } p ? $"Meadow: none ({p})" : !Enabled ? "Meadow: off" : source == null ? "Meadow: no ground to grow on" : $"Meadow: {Shown} squares, {Plants:N0} plants, {Triangles:N0} triangles in {Calls} calls, {Took:F2} ms, {Waiting} squares to come, {(Memory + PictureMemory) / 1048576.0:F0} MB";
+    public override string ToString() => Problem is { } p ? $"Meadow: none ({p})" : !Enabled ? "Meadow: off" : source == null ? "Meadow: no ground to grow on" : $"Meadow: {Shown} squares, {Plants:N0} plants, {Triangles:N0} triangles in {Calls} calls, {Took:F2} ms ({TookCard:F2} of it waiting for Direct3D), {Waiting} squares to come, {(Memory + PictureMemory) / 1048576.0:F0} MB";
     void FreePicture() { Gpu.Free(ref pictureV); Gpu.Free(ref picture); pw = ph = 0; pf = default; }
     /// <summary>Lets go of everything as large as the screen.</summary>
     public void ReleaseTargets() { FreePicture(); noPicture = false; }
