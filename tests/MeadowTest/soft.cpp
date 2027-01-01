@@ -76,11 +76,13 @@ extern "C" void probe(const Leaf* v, const unsigned short* ix, const Call* calls
         {
             uint id = ids[q.At + i]; Plant p = Read(id); bool any = false; for (int j = 0; j < verts; j++) { o[j] = VS(Corner(v[q.Base + j], id)); any |= o[j].Pos.w != 0; if (j == 0 && !any) break; } if (!any) continue;
             Sig s = {0, 0, 0, 0, 9, 9, length(p.At), v[q.Base].Level}; int seen = 0; for (int j = 0; j < verts; j++) { const Mid& m = o[j]; if (m.Pos.w < .05f) continue; float x = m.Pos.x / m.Pos.w, y = m.Pos.y / m.Pos.w; if (x > -1 && x < 1 && y > -1 && y < 1 && (Lin.z == 0 || Inv(mi2((x * .5f + .5f) * sw, (.5f - y * .5f) * sh)) * m.Pos.w < 1.003f)) seen++; }
-            float light = 0; for (int j = 0; j < q.Count; j += 3) { const Mid &a = o[ix[q.First + j]], &b = o[ix[q.First + j + 1]], &c = o[ix[q.First + j + 2]]; float3 e = b.P.xyz - a.P.xyz, f = c.P.xyz - a.P.xyz; float n = length(mk3(e.y * f.z - e.z * f.y, e.z * f.x - e.x * f.z, e.x * f.y - e.y * f.x)) * .5f; s.Area += n; if (n > 1e-4f) s.High = max(s.High, max(a.P.y, max(b.P.y, c.P.y)) - p.At.y); light += n * dot((a.C * a.U.y + b.C * b.U.y + c.C * c.U.y) / 3 * a.R.xyz, mk3(.3f, .59f, .11f)); }
-            s.Light = light / max(s.Area, 1e-9f); s.Seen = (float)seen / verts; float4 r = Screen(p.At); if (r.w > .05f) { s.X = r.x / r.w; s.Y = r.y / r.w; } out[id] = s;
+            float light = 0; for (int j = 0; j < q.Count; j += 3) { const Mid &a = o[ix[q.First + j]], &b = o[ix[q.First + j + 1]], &c = o[ix[q.First + j + 2]]; float3 e = b.P.xyz - a.P.xyz, f = c.P.xyz - a.P.xyz; float n = length(mk3(e.y * f.z - e.z * f.y, e.z * f.x - e.x * f.z, e.x * f.y - e.y * f.x)) * .5f; s.Area += n; s.High += n * ((a.P.y + b.P.y + c.P.y) * .6667f - 2 * p.At.y); light += n * dot((a.C * a.U.y + b.C * b.U.y + c.C * c.U.y) / 3 * a.R.xyz, mk3(.3f, .59f, .11f)); }
+            s.Light = light / max(s.Area, 1e-9f); s.High /= max(s.Area, 1e-9f); s.Seen = (float)seen / verts; float4 r = Screen(p.At); if (r.w > .05f) { s.X = r.x / r.w; s.Y = r.y / r.w; } out[id] = s;
         } });
     }
 }
+// For looking into it: what stands in the way of a plant right now.
+extern "C" void why(uint id, float* o) { Plant p = Read(id); float far = length(p.At), px = FogD.w * Note(uint(COMMON)).z / Away(p.At), keep = min(Keep(px), p.Most), few = rsqrt(clamp(keep * .5, .008, 1)); float4 f = Foot(id % LIGHTW, id / LIGHTW); o[0] = Hidden(p.At, p.High * 1.25, .25 * min(few, 5) + .8 * p.High); o[1] = f.x; o[2] = f.w; o[3] = Above(p.At, Slack(far, false)); o[4] = Grows(keep, p.Rank); o[5] = Level(px) + (p.Seed - .5f) * .16f; float thin, low; float2 a, w; Around_(p, thin, low, a, w); o[6] = thin; o[7] = far; }
 // Draws everything and returns how many triangles reached the picture. rgba: premultiplied. zs: 1/distance of the nearest sample of ours, 0 where nothing is.
 extern "C" long long draw(const Leaf* v, const unsigned short* ix, const Call* calls, int nc, const uint* ids, float* rgba, float* zs)
 {

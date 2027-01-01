@@ -22,7 +22,7 @@ sealed class MeadowTread
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public Vector4 Turn(Vector3 eye, float time)
     {
-        int nx = (int)MathF.Floor(eye.X / Cell) - Side / 2, nz = (int)MathF.Floor(eye.Z / Cell) - Side / 2; float dt = time - clock; if (!(dt >= 0 && dt < .5f)) dt = dt < 0 && dt > -3600.5f || dt >= .5f ? .1f : 0; clock = time; Changed = any || steps.Count + small.Count > 0;
+        int nx = (int)MathF.Floor(eye.X / Cell) - Side / 2, nz = (int)MathF.Floor(eye.Z / Cell) - Side / 2; float dt = time - clock, step = 1 - MathF.Exp(-(float.IsNaN(clock) ? 9 : dt is >= 0 and < .5f ? dt : .1f) * 6); /* a foot takes a sixth of a second to press it down, at any frame rate */ if (!(dt >= 0 && dt < .5f)) dt = dt < 0 && dt > -3600.5f || dt >= .5f ? .1f : 0; clock = time; Changed = any || steps.Count + small.Count > 0;
         if (nx != ox || nz != oz) { if (any) { int dx = ox == int.MinValue ? Side : nx - ox, dz = nz - oz; Move(ref push, dx, dz); Move(ref side, dx, dz); Move(ref flat, dx, dz); Move(ref low, dx, dz); } ox = nx; oz = nz; }
         if (!Changed) return default; if (bowls || small.Count > 0) Array.Clear(wanted); bowls = small.Count > 0;
         foreach (var s in small)
@@ -44,7 +44,7 @@ sealed class MeadowTread
         }
         foreach (var s in steps)
         {
-            float px = s.X / Cell - ox, pz = s.Z / Cell - oz, r = s.W + .42f, n = r / Cell; int x0 = Math.Max(0, (int)(px - n)), x1 = Math.Min(Side - 1, (int)(px + n) + 1), z0 = Math.Max(0, (int)(pz - n)), z1 = Math.Min(Side - 1, (int)(pz + n) + 1); for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { float dx = (x - px) * Cell, dz = (z - pz) * Cell, d = MathF.Sqrt(dx * dx + dz * dz), p = 1 - d / r; if (p <= 0) continue; p = MathF.Min(1, p * 2); p = p * p * (3 - 2 * p); int i = z * Side + x; if (p < flat[i]) continue; float k = MathF.Min(1, d / .2f) * p / MathF.Max(d, .02f); push[i] += (dx * k - push[i]) * .75f; side[i] += (dz * k - side[i]) * .75f; flat[i] += (p - flat[i]) * .75f; any = true; }
+            float px = s.X / Cell - ox, pz = s.Z / Cell - oz, r = s.W + .42f, n = r / Cell; int x0 = Math.Max(0, (int)(px - n)), x1 = Math.Min(Side - 1, (int)(px + n) + 1), z0 = Math.Max(0, (int)(pz - n)), z1 = Math.Min(Side - 1, (int)(pz + n) + 1); for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { float dx = (x - px) * Cell, dz = (z - pz) * Cell, d = MathF.Sqrt(dx * dx + dz * dz), p = 1 - d / r; if (p <= 0) continue; p = MathF.Min(1, p * 2); p = p * p * (3 - 2 * p); int i = z * Side + x; if (p < flat[i]) continue; float k = MathF.Min(1, d / .2f) * p / MathF.Max(d, .02f); push[i] += (dx * k - push[i]) * step; side[i] += (dz * k - side[i]) * step; flat[i] += (p - flat[i]) * step; any = true; }
         }
         steps.Clear(); small.Clear();
         {
