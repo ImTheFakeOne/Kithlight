@@ -42,8 +42,8 @@ public sealed class Journal(KithGame g)
     /// <summary>Words with a soft dark edge of their own, for the open sky.</summary>
     public static void Bold(Ui ui, string t, Vector2 p, float size, float room, uint col, float a, float align)
     {
-        var note = ui.Trace; ui.Trace = null; float o = MathF.Max(1.6f, size * ui.S * .05f); for (int ring = 2; ring > 0; ring--) for (int i = 0; i < 8; i++) { float k = (i + ring * .5f) * MathF.PI / 4; ui.TextFit(t, p + new Vector2(MathF.Cos(k), MathF.Sin(k)) * o * (ring == 1 ? 1 : 2.1f), size, room, Theme.Shade, a * a * (ring == 1 ? .34f : .13f), align); }
-        ui.Trace = note; ui.TextFit(t, p, size, room, col, a, align);
+        var note = ui.Trace; ui.Trace = null; ui.Bare = true; float o = MathF.Max(1.6f, size * ui.S * .05f); for (int ring = 2; ring > 0; ring--) for (int i = 0; i < 8; i++) { float k = (i + ring * .5f) * MathF.PI / 4; ui.TextFit(t, p + new Vector2(MathF.Cos(k), MathF.Sin(k)) * o * (ring == 1 ? 1 : 2.1f), size, room, Theme.Shade, a * a * (ring == 1 ? .42f : .15f), align); }
+        ui.Bare = false; ui.Trace = note; ui.TextFit(t, p, size, room, col, a, align);
     }
 
     // --- What has happened since the last frame ---
@@ -72,10 +72,10 @@ public sealed class Journal(KithGame g)
         float s = ui.S, mid = ui.Origin.X + ui.Screen.X / 2 + (left - right) / 2 * s, top = ui.Origin.Y + MathF.Min(ui.Screen.Y * .13f, 146 * s), room = MathF.Min(900, ui.Wide - left - right - 784); string name = First(g.Wilds.NameOf(a)), more = big && a.MinLevel > g.Save.LevelCap + 4 && Story.Lines("ahead", 0) is { Length: > 0 } said ? said[0] : Beyond(a), lv = a.MinLevel == a.MaxLevel ? $"level {a.MinLevel}" : $"level {a.MinLevel} to {a.MaxLevel}";
         if (!big)
         {
-            string band = $"Lv. {a.MinLevel}-{a.MaxLevel}"; float lw = ui.Measure(band, 17).X / s, nw = MathF.Min(room - lw - 40, ui.Measure(name, 25).X / s), w = nw + lw + 40; var line = Clear(new Box(mid - w / 2 * s, top, w * s, 34 * s), chat); if (line.Y > ui.Origin.Y + ui.Screen.Y * .3f) { shown = null; return; } Haze(ui, line, 130, v * .2f); ui.Mark(line, "area", v);
+            string band = $"Lv. {a.MinLevel}-{a.MaxLevel}"; float lw = ui.Measure(band, 17).X / s, nw = MathF.Min(room - lw - 40, ui.Measure(name, 25).X / s), w = nw + lw + 40; var line = Clear(new Box(mid - w / 2 * s, top, w * s, 34 * s), chat); if (line.Y > ui.Origin.Y + ui.Screen.Y * .3f) { shown = null; return; } Haze(ui, line, 110, v * .13f); ui.Mark(line, "area", v);
             float x = line.X; Lamp(ui, new(x + 9 * s, line.Mid.Y), 10, more == "" ? Ui.Gold : Amber, v); Bold(ui, name, new(x + 26 * s, line.Y + 3 * s), 25, nw, Ui.Cream, v, 0); Bold(ui, band, new(line.Max.X, line.Y + 9 * s), 17, 200, more == "" ? Ui.Gold : Amber, v, 1); return;
         }
-        float half = MathF.Max(170, MathF.Min(room, ui.Measure(name, 54).X / s) / 2), rise = (1 - Ease(age / In)) * 8 * s; float tw = MathF.Min(room, 620); var tail = more == "" ? [] : ui.Wrap(more, 18, tw * s); foreach (var l in tail) half = MathF.Max(half, ui.Measure(l, 18).X / s / 2); var b = Clear(new Box(mid - half * s, top, half * 2 * s, (122 + tail.Count * 25) * s), chat); if (b.Y > ui.Origin.Y + ui.Screen.Y * .3f) { shown = null; return; } Haze(ui, b, 230, v * .22f); ui.Mark(b, "area", v);
+        float half = MathF.Max(170, MathF.Min(room, ui.Measure(name, 54).X / s) / 2), rise = (1 - Ease(age / In)) * 8 * s; float tw = MathF.Min(room, 620); var tail = more == "" ? [] : ui.Wrap(more, 18, tw * s); foreach (var l in tail) half = MathF.Max(half, ui.Measure(l, 18).X / s / 2); var b = Clear(new Box(mid - half * s, top, half * 2 * s, (122 + tail.Count * 25) * s), chat); if (b.Y > ui.Origin.Y + ui.Screen.Y * .3f) { shown = null; return; } Haze(ui, b, 200, v * .15f); ui.Mark(b, "area", v);
         Bold(ui, name, new(mid, b.Y + rise), 54, room, Ui.Cream, v, .5f); float ry = b.Y + 78 * s, reach = (half - 6) * s * Ease(age / 1.6f); uint g0 = Ui.C(Ui.Gold, v * .9f), g1 = Ui.C(Ui.Gold, 0); float gap = 17 * s, thick = 1.6f * s;
         if (reach > gap) { ui.D.AddRectFilledMultiColor(new(mid - reach, ry - thick / 2), new(mid - gap, ry + thick / 2), g1, g0, g0, g1); ui.D.AddRectFilledMultiColor(new(mid + gap, ry - thick / 2), new(mid + reach, ry + thick / 2), g0, g1, g1, g0); } Lamp(ui, new(mid, ry + 1 * s), 11, Ui.Gold, v, true, .8f);
         Bold(ui, $"Wild kith, {lv}", new(mid, b.Y + 96 * s), 20, room, Ui.Gold, v, .5f); for (int i = 0; i < tail.Count; i++) Bold(ui, tail[i], new(mid, b.Y + (124 + i * 25) * s), 18, tw, Amber, v * Ease((age - 1) / .8f), .5f);

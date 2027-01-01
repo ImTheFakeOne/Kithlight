@@ -87,20 +87,22 @@ public sealed class Ui(IGameHost host)
     }
     /// <summary>Size in pixels of a line of text.</summary>
     public Vector2 Measure(string t, float size, Letter? l = null) => Set(t, size * S, l ?? Kind(t, size)).Size;
+    /// <summary>While set, words are drawn without shadow or weight: for building up an edge out of copies.</summary>
+    public bool Bare;
     /// <summary>align: 0 left, .5 centre, 1 right. Words over the open world get a soft dark edge all round, words on a panel a soft shadow beneath.</summary>
-    public void Text(string t, Vector2 p, float size, uint col = Cream, float a = 1, float align = 0, bool shadow = true, Letter? l = null)
+    public void Text(string t, Vector2 p, float size, uint col = Cream, float a = 1, float align = 0, bool shadow = true, Letter? l = null, bool? strong = null)
     {
-        if (a <= .01f || t.Length == 0) return; float px = size * S; var (m, face) = Set(t, px, l ?? Kind(t, size)); p.X -= m.X * align; if (Layer == World) { if (p.X + m.X < Origin.X || p.X > Origin.X + Screen.X || p.Y + m.Y < Origin.Y || p.Y > Origin.Y + Screen.Y) return; p = Vector2.Clamp(p, Origin + new Vector2(4), Vector2.Max(Origin + new Vector2(4), Origin + Screen - m - new Vector2(4))); } Trace?.Items.Add(("text", t, new Box(p.X, p.Y, m.X, m.Y), Layer, size, a));
+        if (Bare) { shadow = false; strong = false; } strong ??= l is null && size >= Theme.StrongFrom; if (a <= .01f || t.Length == 0) return; float px = size * S; var (m, face) = Set(t, px, l ?? Kind(t, size)); p.X -= m.X * align; if (Layer == World) { if (p.X + m.X < Origin.X || p.X > Origin.X + Screen.X || p.Y + m.Y < Origin.Y || p.Y > Origin.Y + Screen.Y) return; p = Vector2.Clamp(p, Origin + new Vector2(4), Vector2.Max(Origin + new Vector2(4), Origin + Screen - m - new Vector2(4))); } Trace?.Items.Add(("text", t, new Box(p.X, p.Y, m.X, m.Y), Layer, size, a));
         int cut = CutFor(face, px); var c = casts[face][cut]; p = new(MathF.Round(p.X), MathF.Round(p.Y + c.Lift * px)); float o = MathF.Max(1, px * .055f); px *= c.Fit; using (Push(face, cut))
         {
             var f = ImGui.GetFont(); void Under(float x, float y, float k) => D.AddText(f, px, p + new Vector2(x, y) * o, C(Theme.Shade, a * a * k), t);
-            if (shadow && Layer == World) { for (int i = 0; i < 8; i++) { var (sn, cs) = MathF.SinCos(i * MathF.PI / 4); Under(cs, sn, .34f); if ((i & 1) == 0) Under(cs * 2.1f, sn * 2.1f + .4f, .13f); } } else if (shadow) { Under(0, 1, .5f); Under(.5f, 1.9f, .2f); } D.AddText(f, px, p, C(col, a), t);
+            if (shadow && Layer == World) { for (int i = 0; i < 8; i++) { var (sn, cs) = MathF.SinCos(i * MathF.PI / 4); Under(cs, sn, .5f); Under(cs * 2.2f, sn * 2.2f + .4f, .16f); } } else if (shadow) Under(.3f, 1, .5f); D.AddText(f, px, p, C(col, a), t); if (strong == true && face == (int)Letter.Text) D.AddText(f, px, p + new Vector2(px * Theme.Weight, 0), C(col, a * .8f), t);
         }
     }
     /// <summary>Text that must not be wider than maxW units: it shrinks a little, and is then cut short.</summary>
     public float TextFit(string t, Vector2 p, float size, float maxW, uint col = Cream, float a = 1, float align = 0)
     {
-        var l = Kind(t, size); float w = Measure(t, size, l).X / S; if (w > maxW) { float least = MathF.Min(size, MathF.Max(14, size * .8f)), was = size; size = MathF.Max(least, size * maxW / w * .995f); p.Y += (was - size) * S * .5f; t = Cut(t, size, maxW, l); } Text(t, p, size, col, a, align, true, l); return size;
+        var l = Kind(t, size); bool strong = size >= Theme.StrongFrom; float w = Measure(t, size, l).X / S; if (w > maxW) { float least = MathF.Min(size, MathF.Max(14, size * .8f)), was = size; size = MathF.Max(least, size * maxW / w * .995f); p.Y += (was - size) * S * .5f; t = Cut(t, size, maxW, l); } Text(t, p, size, col, a, align, true, l, strong); return size;
     }
     string Cut(string t, float size, float maxW, Letter? l = null) { if (Measure(t, size, l).X <= maxW * S) return t; int lo = 0, hi = t.Length; while (lo < hi) { int m = (lo + hi + 1) / 2; if (Measure(t[..m].TrimEnd() + "...", size, l).X <= maxW * S) lo = m; else hi = m - 1; } return t[..lo].TrimEnd() + "..."; }
     /// <summary>Breaks text into lines no wider than w pixels.</summary>
@@ -109,7 +111,7 @@ public sealed class Ui(IGameHost host)
         if (wraps.TryGetValue((t, size * S, w), out var l)) return l; l = new(); string cur = ""; foreach (var word in t.Split(' ')) { var n = cur == "" ? word : cur + " " + word; if (Measure(n, size).X > w && cur != "") { l.Add(cur); cur = word; } else cur = n; if (Measure(cur, size).X > w) cur = Cut(cur, size, w / S); } if (cur != "") l.Add(cur); return wraps[(t, size * S, w)] = l;
     }
     /// <summary>A paragraph w pixels wide. Returns where the next line would start.</summary>
-    public float Para(string t, Vector2 p, float size, float w, uint col = Cream, float a = 1, int most = 99, float align = 0, float gap = 1.28f) { var l = Wrap(t, size, w); int n = Math.Min(most, l.Count); for (int i = 0; i < n; i++) { Text(i == n - 1 && n < l.Count ? Cut(l[i] + " " + l[i + 1], size, w / S) : l[i], p, size, col, a, align); p.Y += size * S * gap; } return p.Y; }
+    public float Para(string t, Vector2 p, float size, float w, uint col = Cream, float a = 1, int most = 99, float align = 0, float gap = 1.28f) { var l = Wrap(t, size, w); int n = Math.Min(most, l.Count); for (int i = 0; i < n; i++) { Text(i == n - 1 && n < l.Count ? Cut(l[i] + " " + l[i + 1], size, w / S) : l[i], p, size, col, a, align, true, null, false); p.Y += size * S * gap; } return p.Y; }
 
     // --- Surfaces. Light falls from above: brighter at the top, one thin light edge up there, a soft shadow beneath. ---
     public void Rect(Box b, uint col, float a = 1, float round = 0) => D.AddRectFilled(b.Min, b.Max, C(col, a), round * S);
@@ -119,15 +121,15 @@ public sealed class Ui(IGameHost host)
     {
         if (b.H <= 0 || b.W <= 0) return; if (aLow < 0) aLow = a; var h = D.Handle; int from = h->VtxBuffer.Size; D.AddRectFilled(b.Min, b.Max, 0xFFFFFFFF, round * S); var v = h->VtxBuffer.Data; for (int i = from; i < h->VtxBuffer.Size; i++) { float t = Math.Clamp((v[i].Pos.Y - b.Y) / b.H, 0, 1); v[i].Col = C(Mix(top, low, t), (a + (aLow - a) * t) * (v[i].Col >> 24) / 255f); }
     }
-    /// <summary>A soft band along an area's outline, from one distance to another. Below 0 is inside. Its strength goes from a0 to a1.</summary>
-    public unsafe void Soft(Box b, float round, float from, float to, uint col, float a0, float a1 = 0)
+    /// <summary>A soft band along an area's outline, from one distance to another. Below 0 is inside. Its strength goes from a0 to a1. Filled, everything within is as strong as a0, all in one piece and without a seam.</summary>
+    public unsafe void Soft(Box b, float round, float from, float to, uint col, float a0, float a1 = 0, bool filled = false)
     {
-        const int per = 5, n = per * 4, rows = 4; if (MathF.Max(a0, a1) <= .004f || b.W < 2 || b.H < 2) return; float half = MathF.Min(b.W, b.H) / 2, r = MathF.Min(round * S, half); var uv = ImGui.GetFontTexUvWhitePixel(); D.PushTextureID(ImGui.GetFontTexIdWhitePixel()); D.PrimReserve((rows - 1) * n * 6, rows * n); uint at = D.VtxCurrentIdx;
+        const int per = 5, n = per * 4, rows = 4; if (MathF.Max(a0, a1) <= .004f || b.W < 2 || b.H < 2) return; float half = MathF.Min(b.W, b.H) / 2, r = MathF.Min(round * S, half); var uv = ImGui.GetFontTexUvWhitePixel(); D.PushTextureID(ImGui.GetFontTexIdWhitePixel()); D.PrimReserve((rows - 1) * n * 6 + (filled ? (n - 2) * 3 : 0), rows * n); uint at = D.VtxCurrentIdx;
         for (int k = 0; k < rows; k++)
         {
             float q = k / (rows - 1f), d = MathF.Max(-half, (from + (to - from) * q) * S), e = (1 - q) * (1 - q), rr = MathF.Max(0, r + d), inset = MathF.Max(r, -d); uint c = C(col, a1 + (a0 - a1) * e); for (int i = 0; i < n; i++) { int w = i / per; float t = (w + i % per / (per - 1f)) * MathF.PI / 2; var (sn, cs) = MathF.SinCos(t); D.PrimWriteVtx(new((w is 0 or 3 ? b.Max.X - inset : b.X + inset) + cs * rr, (w < 2 ? b.Max.Y - inset : b.Y + inset) + sn * rr), uv, c); }
         }
-        for (int k = 0; k < rows - 1; k++) for (int i = 0; i < n; i++) { uint p = at + (uint)(k * n + i), q = at + (uint)(k * n + (i + 1) % n); D.PrimWriteIdx((ushort)p); D.PrimWriteIdx((ushort)(p + n)); D.PrimWriteIdx((ushort)(q + n)); D.PrimWriteIdx((ushort)p); D.PrimWriteIdx((ushort)(q + n)); D.PrimWriteIdx((ushort)q); } D.PopTextureID();
+        for (int k = 0; k < rows - 1; k++) for (int i = 0; i < n; i++) { uint p = at + (uint)(k * n + i), q = at + (uint)(k * n + (i + 1) % n); D.PrimWriteIdx((ushort)p); D.PrimWriteIdx((ushort)(p + n)); D.PrimWriteIdx((ushort)(q + n)); D.PrimWriteIdx((ushort)p); D.PrimWriteIdx((ushort)(q + n)); D.PrimWriteIdx((ushort)q); } if (filled) for (int i = 1; i < n - 1; i++) { D.PrimWriteIdx((ushort)at); D.PrimWriteIdx((ushort)(at + i)); D.PrimWriteIdx((ushort)(at + i + 1)); } D.PopTextureID();
     }
     /// <summary>A level line that fades out towards both its ends.</summary>
     public void Line(float x0, float x1, float y, uint col, float a, float t = 1) { t = MathF.Max(1, t * S); y = MathF.Round(y); float w = (x1 - x0) * .22f; uint c = C(col, a), z = C(col, 0); D.AddRectFilledMultiColor(new(x0, y), new(x0 + w, y + t), z, c, c, z); D.AddRectFilled(new(x0 + w, y), new(x1 - w, y + t), c); D.AddRectFilledMultiColor(new(x1 - w, y), new(x1, y + t), c, z, z, c); }
@@ -165,7 +167,7 @@ public sealed class Ui(IGameHost host)
     /// <summary>A keyboard key. Returns its width in pixels.</summary>
     public float Key(string k, Vector2 p, float a = 1) { var w = KeyWide(k); var b = new Box(p.X, p.Y, w, 24 * S); Rect(b, Theme.Night, a * .75f, Theme.RoundSmall); var c = new Box(b.X + 1, b.Y + 1, b.W - 2, b.H - 2 - MathF.Max(1, 2 * S)); Grad(c, Theme.KeyTop, Theme.KeyLow, a, Theme.RoundTiny); Line(c.X + 2, c.Max.X - 2, c.Y, Theme.Edge, a * .7f); Text(k, new(b.Mid.X, b.Y + 2.5f * S), 15, Theme.Cream, a, .5f, true, Letter.Text); return w; }
     /// <summary>What keeps loose words readable over sky and snow: a shade without an edge.</summary>
-    public void Backing(Box b, float a) { a = MathF.Min(a, 1) * Theme.Loose; Grad(b, Theme.PanelLow, Theme.TipLow, a, Theme.Round); Soft(b, Theme.Round, 0, 9, Theme.TipLow, a * .8f); }
+    public void Backing(Box b, float a) => Soft(b, Theme.Round, -3, 8, Theme.TipLow, MathF.Min(a, 1) * Theme.Loose, 0, true);
     public bool Button(Box b, string label, bool on = true, uint col = Gold, float size = 18, bool sel = false, string key = "", string sub = "", float a = 1)
     {
         Solid(b, label); bool h = on && Hover(b); float s = S; uint top = Theme.BarTop, low = Theme.TileLow; if (h || sel) { top = Mix(top, Gold, sel ? .34f : .18f); low = Mix(low, Gold, sel ? .2f : .1f); }
@@ -184,7 +186,7 @@ public sealed class Ui(IGameHost host)
     public void MoveCard(Box c, Move m, string key = "", float a = 1, bool on = true, bool hover = false, bool wide = false, MoveNow? now = null)
     {
         uint col = Theme.Of(m.Element), tint = Mix(col, Cream, .5f); float s = S, x = c.X + 14 * s, r = c.Max.X - 13 * s, room = (r - x) / s, ma = on ? a : a * .55f; bool aid = m.Kind == MoveKind.Support;
-        Tile(c, a * (on ? 1 : .8f), hover, false, col, on ? .24f : .1f); Grad(new Box(c.X + 3 * s, c.Y + 9 * s, 3 * s, c.H - 18 * s), Mix(col, 0xFFFFFF, .25f), col, ma, 1.5f);
+        Tile(c, a * (on ? 1 : .8f), hover, false, col, on ? Theme.Breath : Theme.Breath * .5f); Grad(new Box(c.X + 3 * s, c.Y + 9 * s, 3 * s, c.H - 18 * s), Mix(col, 0xFFFFFF, .25f), col, ma, 1.5f);
         string cost = $"{(now is { Cost: >= 0 } n0 ? n0.Cost : m.Stamina)} stamina", hold = m.Hold > 0 ? $"hold {m.Hold}" : "", power = aid ? "Support" : $"Power {m.Power}"; uint pc = aid ? Violet : Gold; float kw = key == "" ? 0 : Key(key, new(x, c.Y + 10 * s), ma) + 9 * s;
         void Pair(string l, uint lc, string t, uint tc, float y, float size = 15, float al = 1) { float tw = t == "" ? 0 : Measure(t, size).X / s + 10; if (t != "") Text(t, new(r, c.Y + y * s), size, tc, ma, 1); TextFit(l, new(x, c.Y + y * s), size, room - tw, lc, ma * al); }
         void Friend(TeamUp t, float px, float py, float w, bool lit) { string words = lit ? $"{t.With} joins in, +{t.Power}" : $"+{t.Power} beside {t.With}"; if (lit) Rect(new Box(px - 5 * s, py - 3 * s, w * s + 6 * s, 23 * s), Gold, a * .2f, Theme.RoundSmall); Element(t.With, new(px + 9 * s, py + 8.5f * s), 9, lit ? a : ma * .75f); TextFit(words, new(px + 24 * s, py), 15, w - 26, lit ? Gold : Dim, lit ? a : ma); }
@@ -195,9 +197,10 @@ public sealed class Ui(IGameHost host)
             float y = Para(m.Description, new(x, c.Y + 78 * s), 15, r - x, Cream, ma, 2, 0, 1.13f); if (m.TeamUp is { Text.Length: > 0 } u && y + 16 * s < c.Max.Y) Para($"With {u.With}: {u.Text}", new(x, y), 15, r - x, Mix(Gold, Cream, .4f), ma, (int)((c.Max.Y - y - 4 * s) / (17 * s)), 0, 1.13f); return;
         }
         if (c.H < 130 * s) { Element(m.Element, new(x + kw + 8 * s, c.Y + 19 * s), 9, ma); TextFit(m.Name, new(x + kw + 23 * s, c.Y + 9 * s), 17, room - kw / s - 23, Cream, ma); Pair(power, pc, cost, Theme.Mine, 32); if (c.H > 66 * s) Pair(HitsWord(m), Dim, hold, Amber, 52); return; }
-        // The tall card. Whatever stops it, or costs extra, is said where the description would be.
-        TextFit(m.Name, new(x + kw, c.Y + 12 * s), 18, room - kw / s, Cream, ma); Element(m.Element, new(x + 9 * s, c.Y + 46 * s), 10, ma); TextFit(KindWord(m), new(x + 25 * s, c.Y + 38 * s), 15, room - 25, tint, ma); bool tired = now is { Strain: > 0 }; Pair(power, pc, cost, tired ? Mix(Red, 0xFFFFFF, .25f) : Theme.Mine, 60); Pair(HitsWord(m), Cream, hold, Amber, 81, 15, .85f); if (m.TeamUp is { } tu) Friend(tu, x, c.Y + 103 * s, room, now?.Lit ?? false);
-        float ty = c.Y + (m.TeamUp is null ? 104 : 126) * s, end = c.Max.Y - (now?.Foes.Count > 0 && !aid ? 33 : 6) * s; bool locked = now is { Wait: > 0 };
+        // The tall card. Whatever stops it, or costs extra, is said where the description would be. Lines stand as far apart as there is room for.
+        bool tired = now is { Strain: > 0 }, held = now is { Wait: > 0 }; float end = c.Max.Y - (now?.Foes.Count > 0 && !aid ? 33 : 6) * s, needs = (m.TeamUp is null ? 104 : 126) + (held || tired ? 28 : 0) + Wrap(m.Description, 14, r - x).Count * 17, air = Math.Clamp(((end - c.Y) / s - needs) / 6, 0, 5); float At(float line, int n) => c.Y + (line + air * n) * s;
+        TextFit(m.Name, new(x + kw, c.Y + 12 * s), 18, room - kw / s, Cream, ma); Element(m.Element, new(x + 9 * s, At(46, 1)), 10, ma); TextFit(KindWord(m), new(x + 25 * s, At(38, 1)), 15, room - 25, tint, ma); Pair(power, pc, cost, tired ? Mix(Red, 0xFFFFFF, .25f) : Theme.Mine, 60 + air * 2); Pair(HitsWord(m), Cream, hold, Amber, 81 + air * 3, 15, .85f); if (m.TeamUp is { } tu) Friend(tu, x, At(103, 4), room, now?.Lit ?? false);
+        float ty = At(m.TeamUp is null ? 104 : 126, 5); bool locked = now is { Wait: > 0 };
         if (locked || tired) { uint nc = locked ? Amber : Mix(Red, 0xFFFFFF, .3f); string say = locked ? now!.Wait == 1 ? "Ready next turn" : $"Locked for {now.Wait} turns" : now!.Fatal ? $"-{now.Strain} Vigor wears it out!" : $"Overexerts: -{now.Strain} Vigor"; if (tired && !locked && !now.Fatal && Measure(say + ", then rests", 15).X < c.W - 30 * s) say += ", then rests"; var band = new Box(c.X + 8 * s, ty - 1 * s, c.W - 16 * s, 24 * s); Rect(band, Mix(Ink, locked ? Amber : Red, .26f), a * .9f, Theme.RoundTiny); TextFit(say, new(band.Mid.X, band.Y + 3 * s), 15, c.W / s - 26, nc, a, .5f); ty += 28 * s; }
         Para(m.Description, new(x, ty), 14, r - x, Cream, MathF.Max(ma, a * .82f), Math.Max(1, (int)((end - ty) / (16.5f * s))), 0, 1.18f);
         if (aid || now is null) return; float fx = x, each = (r - x) / Math.Max(1, now.Foes.Count);
