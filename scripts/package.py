@@ -23,7 +23,7 @@ manifest["AssemblyVersion"] = version + ".0" * (3 - version.count("."))
 manifest["RepoUrl"] = f"https://github.com/{REPO}"
 manifest["Changelog"] = notes
 manifest["IconUrl"] = f"{RAW}/images/icon.png"
-manifest["ImageUrls"] = [f"{RAW}/images/{p.name}" for p in sorted((ROOT / "images").glob("shot*.png"))]
+manifest["ImageUrls"] = [f"{RAW}/images/small/{p.name}" for p in sorted((ROOT / "images" / "small").glob("shot*.png"))]
 
 dist = ROOT / "dist"
 dist.mkdir(exist_ok=True)

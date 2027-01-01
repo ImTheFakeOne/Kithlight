@@ -20,11 +20,11 @@
     "Changelog": "- Grass over the whole world. Wherever FFXIV's own plants grow, a meadow now grows too, from your feet to about 200 yalms, in the colour of the ground it stands on. Roads, rock, floors, water and the ground under houses and bridges stay bare. It needs nothing but your own game files, and nothing in them is changed.\n- The grass parts for you and for kith, stays low round small ones, and lies down in battles. Thickets, where wild kith live, still stand out.\n- New settings: \"Meadow\" on or off, and how far it reaches. Housing areas have none for now.\n- New screens: warm dark panels in place of blue boxes, FFXIV's own lettering, and names over heads without boxes.\n- The settings page shows how long your graphics card works for Kithlight.\n- Saving and the first appearance of things no longer cost a noticeable moment.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot1.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot2.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot3.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot4.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot5.png"
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot1.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot2.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot3.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot4.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot5.png"
     ],
     "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.8.0/Kithlight.zip",
     "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.8.0/Kithlight.zip",
