@@ -31,6 +31,7 @@ static unsafe partial class Program
     static int Main(string[] args)
     {
         if (args is ["numbers"]) { Arriving.Numbers(Ok); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0; } if (args.Length > 0) dir = args[0]; Directory.CreateDirectory(dir); Arriving.Numbers(Ok); rig = new Rig(); Console.WriteLine($"Device: {rig.Kind}"); var sw = Stopwatch.StartNew(); day = new Scene(Home); night = new Scene(Home, true); WorldRenderer r; try { r = new WorldRenderer(rig.D); } catch (Exception e) { Console.WriteLine(e.Message); return 1; } Console.WriteLine($"Shaders compiled in {sw.ElapsedMilliseconds} ms");
+        if (Environment.GetEnvironmentVariable("ONLY") == "grass") return Grass(r);
         Pictures(r); Hiding(r); Fading(r); Ground(r); Formats(r); Apart(r); Far(r); States(r); Sizes(r); Window(r); Arrives(r); Enemies(r); Thicket(r); r.Dispose(); Leaks(); foreach (var m in rig.Complaints().Distinct().Take(20)) Ok(false, "Direct3D: " + m); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); Speed(r); ThicketSpeed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
     }
 

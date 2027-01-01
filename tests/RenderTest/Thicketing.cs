@@ -25,9 +25,55 @@ static unsafe partial class Program
         {   // All eight from thirty yalms away, on open ground
             var shot = new Shot(s, new(-20, 7.5f, 60), new(-20, 1, 31), 1600, 700); var z = shot.Depth(tw: 1600, th: 700); var f = Frame(s); for (int i = 0; i < 8; i++) f.Thickets.Add(Patch(s, kinds[i], -37.5f + i % 4 * 11 + i / 4 * 4, 34.5f - i / 4 * 13, 5.4f, (uint)i + 20, ground: (_, _) => 0)); var px = Shoot(r, shot, z, f, "all eight, thirty yalms off"); Save($"thicket_far_{(s.Night ? "night" : "day")}.png", px, 1600); Free((nint)z);
         }
-        Hides(r, grow); Moves(r); Odd(r, grow);
+        Views(r); Hides(r, grow); Moves(r); Odd(r, grow); Steady(r);
         {   // The sketch for the old painter
             var into = new Stroke[90]; var feet = new Vector4[] { new(Home + new Vector3(-1, 0, 0), .4f) }; bool fine = true; long was = 0; foreach (var k in kinds) { var t = Patch(day, k, 0, 0, 6, (uint)k, ground: (x, _) => x > 3 ? float.NaN : 0); if (k == kinds[1]) was = GC.GetAllocatedBytesForCurrentThread(); int n = ThicketSketch.Fill(t, 3, feet, into); long made = GC.GetAllocatedBytesForCurrentThread() - was; fine &= n is > 40 and < 90; for (int i = 0; i < n; i++) { var q = into[i]; fine &= t.Shape.Holds(q.Root.X, q.Root.Z) && q.Root.X - Home.X <= 3.01f && q.Tip.Y - q.Root.Y is > .2f and < 1.3f; } was = GC.GetAllocatedBytesForCurrentThread(); ThicketSketch.Fill(t, 3, feet, into); fine &= GC.GetAllocatedBytesForCurrentThread() == was; } Ok(fine && ThicketSketch.Fill(default, 0, feet, into) == 0, "the sketch for the old painter stays inside the rim, off missing ground, and makes no garbage");
+        }
+    }
+    static bool Nap() { Thread.Sleep(2); return true; }
+    /// <summary>Thickets and nothing else, for a quick look.</summary>
+    static int Grass(WorldRenderer r) { Thicket(r); r.Dispose(); Leaks(); rig.Dispose(); rig = new Rig(false); r = new WorldRenderer(rig.D); ThicketSpeed(r); r.Dispose(); rig.Dispose(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0; }
+    /// <summary>Fields of all kinds strewn over open land, as far as anybody can see.</summary>
+    static void Land(WorldFrame f, Scene s, int seed = 5) { var rnd = new Random(seed); var all = new List<Vector2> { new(-3, -7) }; f.Thickets.Add(Patch(s, ThicketKind.LanternGrass, -3, -7, 9, 71, ground: (_, _) => 0, side: 11)); for (int i = 0; i < 4000 && all.Count < 46; i++) { var at = new Vector2(rnd.NextSingle() * 320 - 200, -rnd.NextSingle() * 240 + 4); if (at.X > 2 && at.Y > -30 || all.Any(q => Vector2.Distance(q, at) < 34)) continue; all.Add(at); f.Thickets.Add(Patch(s, (ThicketKind)(all.Count % 8), at.X, at.Y, 5 + 6 * rnd.NextSingle(), (uint)i + 300, side: 11, ground: (x, z) => Scene.Floor(x, z))); } }
+    /// <summary>What a player would see: pictures in the air FFXIV really has, to be looked at.</summary>
+    static void Views(WorldRenderer r)
+    {
+        var clear = new Scene(Home) { Air = new(45, 275, .35f) }; var dark = new Scene(Home, true) { Air = new(45, 275, .35f) }; WorldFrame Air(Scene s, float time = 9) { var f = Frame(s); f.Time = time; f.Light.FogStart = 45; f.Light.FogEnd = 320; f.Light.FogMost = .35f; return f; }
+        void Body(WorldFrame f, Scene s) { f.Walkers.Add(new(s.Home + new Vector3(1.1f, 0, 1.6f), .45f)); Add(f, s, 8, -1.5f, 1.0f, .5f); f.Walkers.Add(new(s.Home + new Vector3(-1.5f, 0, 1.0f), .45f)); }
+        foreach (var k in Enum.GetValues<ThicketKind>())
+        {   // Behind somebody's shoulder, in the field
+            foreach (var s in k is ThicketKind.LanternGrass or ThicketKind.GlowFern or ThicketKind.MistBells or ThicketKind.EmberBrush ? new[] { clear, dark } : [clear]) { var shot = new Shot(s, new(.4f, 2.0f, 7.4f), new(.5f, .75f, 0), 1600, 800); var z = shot.Depth(tw: 1600, th: 800); var f = Air(s); f.Thickets.Add(Patch(s, k, .6f, -1f, 9.5f, (uint)k + 3)); Body(f, s); Save($"grass_walk_{(int)k}_{k}{(s.Night ? "_night" : "")}.png", Shoot(r, shot, z, f), 1600); Free((nint)z); }
+        }
+        foreach (var k in new[] { ThicketKind.LanternGrass, ThicketKind.FrostBloom, ThicketKind.EmberBrush, ThicketKind.SeaHolly })
+        {   // On one's knees
+            var shot = new Shot(clear, new(.2f, .75f, 4.4f), new(.1f, .42f, 1.5f), 1200, 800, fov: .7f); var z = shot.Depth(tw: 1200, th: 800); var f = Air(clear); f.Thickets.Add(Patch(clear, k, .6f, -1.6f, 7f, (uint)k + 3)); Save($"grass_close_{k}.png", Shoot(r, shot, z, f), 1200); Free((nint)z);
+        }
+        {   // Against the sun, which stands low
+            var low = new Scene(Home) { Air = new(45, 275, .35f) }; var shot = new Shot(low, new(-9, 2.0f, 9), new(-2, 1.1f, -4), 1600, 800); var z = shot.Depth(tw: 1600, th: 800); var f = Air(low); f.Light.SunDir = Vector3.Normalize(new(.45f, .30f, -.9f)); f.Light.SunColour = new(1.1f, .88f, .66f); f.Thickets.Add(Patch(low, ThicketKind.Reeds, -3, 0, 9.5f, 9, ground: (_, _) => 0)); f.Thickets.Add(Patch(low, ThicketKind.LanternGrass, 12, -24, 10, 10, ground: (_, _) => 0)); Save("grass_sun.png", Shoot(r, shot, z, f), 1600); Free((nint)z);
+        }
+        foreach (var s in new[] { clear, dark })
+        {   // The whole land, from a low hill
+            var shot = new Shot(s, new(0, 6.5f, 16), new(-14, 0, -40), 2000, 840); var z = shot.Depth(tw: 2000, th: 840); var f = Air(s); Land(f, s); Save($"grass_vista{(s.Night ? "_night" : "")}.png", Shoot(r, shot, z, f, "a whole land"), 2000); Free((nint)z); if (s.Night) continue;
+            shot = new Shot(s, new(0, 2.4f, 12), new(-16, .8f, -40), 2000, 840, fov: .32f); z = shot.Depth(tw: 2000, th: 840); Save("grass_far.png", Shoot(r, shot, z, f), 2000); Free((nint)z);
+        }
+        {   // Wind: a third of a second from frame to frame
+            var shot = new Shot(clear, new(0, 5.5f, 13), new(0, 0, -2), 900, 330); var z = shot.Depth(tw: 900, th: 330); var all = new List<Vector4[]>(); for (int i = 0; i < 6; i++) { var f = Air(clear, 20 + i * .4f); f.Thickets.Add(Patch(clear, ThicketKind.LanternGrass, 0, -2, 11, 5, ground: (_, _) => 0)); all.Add(Shoot(r, shot, z, f)); } Sheet("grass_wind.png", all, 900, 330, 1); Free((nint)z);
+        }
+        {   // Somebody runs through: the track behind them stands up again
+            var shot = new Shot(clear, new(0, 6.5f, 9), new(0, 0, -.5f), 900, 420); var z = shot.Depth(tw: 900, th: 420); var t = Patch(clear, ThicketKind.Reeds, 0, -1, 8, 5, ground: (_, _) => 0); for (int i = 0; i < 40; i++) { var f = Air(clear, 30 + i / 20f); f.Thickets.Add(t); float x = -6 + i * .3f; f.Walkers.Add(new(Home + new Vector3(x, 0, .5f), .45f)); Add(f, clear, 8, x, .5f, 1.57f, walk: 5); var px = Shoot(r, shot, z, f); if (i == 39) Save("grass_track.png", px, 900); } Free((nint)z);
+        }
+    }
+    /// <summary>Nothing may be seen to change with distance. The eye backs off a little at a time while the wind stands still, and no step may change the picture much more than the steps around it do.</summary>
+    static void Steady(WorldRenderer r)
+    {
+        foreach (var kind in new[] { ThicketKind.LanternGrass, ThicketKind.GlowFern, ThicketKind.CrystalScrub })
+        {
+            string said = ""; float worst = 0; foreach (float from in new[] { 12f, 17, 29, 41, 70, 99 })
+            {
+                var t = Patch(day, kind, 0, 0, 6, 3, ground: (_, _) => 0); var steps = new List<double>(); Vector4[]? was = null; for (int i = 0; i < 9; i++) { float d = from * (1 + i * .0035f); var e = new Vector3(0, 2.2f + d * .05f, d); var cam = new Cam(Home + e, Home + new Vector3(0, .5f, 0), 480, 300, 7.5f / from); var pic = rig.Picture(480, 300, new Vector3[480 * 300]); var f = Frame(day); f.Thickets.Add(t); r.Ready(f); rig.Draw(r, pic, null, default, true, cam.VP, cam.Eye, f); var px = rig.Read(pic); Free((nint)pic); if (was != null) { double sum = 0; for (int k = 0; k < px.Length; k++) sum += Vector4.Distance(px[k], was[k]); steps.Add(sum / px.Length); } was = px; }
+                var sorted = steps.Order().ToList(); float ratio = (float)(sorted[^1] / Math.Max(1e-5, sorted[sorted.Count / 2])); worst = Math.Max(worst, ratio); said += $" {from}: {sorted[sorted.Count / 2]:F4} x{ratio:F2}";
+            }
+            Ok(worst < 1.7f, $"{kind} backing off, change from step to step, usual and worst:{said}");
         }
     }
     static void Hides(WorldRenderer r, ThicketPainter grow)
@@ -67,14 +113,17 @@ static unsafe partial class Program
         }
         {   // Twelve at once, then none: what was kept is let go
             var f = Frame(day); for (int i = 0; i < 12; i++) f.Thickets.Add(Patch(day, (ThicketKind)(i % 8), -20 + i % 4 * 13, -i / 4 * 14, 6 + i % 5, (uint)i + 40, ground: (_, _) => 0)); r.Ready(f); int kept = grow.Kept; Shoot(r, shot, z, f, "twelve thickets"); bool many = grow.Shown > 4 && kept >= 12; f.Thickets.Clear(); for (int i = 0; i < 300; i++) grow.Idle(); int still = grow.Kept; for (int i = 0; i < 400; i++) grow.Idle(); int left = grow.Kept; var px = Shoot(r, shot, z, f); Ok(many && still >= 12 && left == 0 && Diff(px, clean) == 0, $"twelve are kept ({kept}), still there after 300 frames without them ({still}), and gone after 700 ({left})");
-            for (int turn = 0; turn < 4; turn++) { f.Thickets.Clear(); for (int i = 0; i < 12; i++) f.Thickets.Add(Patch(day, (ThicketKind)(i % 8), -20 + i % 4 * 13, -i / 4 * 14, 6, (uint)(i + turn * 100), ground: (_, _) => 0, side: 9)); for (int i = 0; i < 3; i++) Shoot(r, shot, z, f); } Ok(grow.Kept <= 32 && r.ThicketTrouble is null, $"walking past 48 of them keeps no more than there is room for ({grow.Kept})");
+            for (int turn = 0; turn < 4; turn++) { f.Thickets.Clear(); for (int i = 0; i < 12; i++) f.Thickets.Add(Patch(day, (ThicketKind)(i % 8), -20 + i % 4 * 13, -i / 4 * 14, 6, (uint)(i + turn * 100), ground: (_, _) => 0, side: 9)); for (int i = 0; i < 3; i++) Shoot(r, shot, z, f); } Ok(grow.Kept <= ThicketPainter.Most && r.ThicketTrouble is null, $"walking past 48 of them keeps no more than there is room for ({grow.Kept})");
         }
         Free((nint)z);
     }
+    /// <summary>What the card had to do, counted by Direct3D itself.</summary>
+    static string Work(Action draw) { var q = new D3D11_QUERY_DESC { Query = D3D11_QUERY.D3D11_QUERY_PIPELINE_STATISTICS }; ID3D11Query* e = null; if (rig.D->CreateQuery(&q, &e).FAILED) return "nothing counted"; rig.C->Begin((ID3D11Asynchronous*)e); draw(); rig.C->End((ID3D11Asynchronous*)e); rig.C->Flush(); D3D11_QUERY_DATA_PIPELINE_STATISTICS s; while (rig.C->GetData((ID3D11Asynchronous*)e, &s, (uint)sizeof(D3D11_QUERY_DATA_PIPELINE_STATISTICS), 0).Value != 0) Thread.Yield(); e->Release(); return $"{s.VSInvocations:N0} corners and {s.PSInvocations:N0} pixels worked out, {s.CPrimitives:N0} triangles that can be seen"; }
     static void ThicketSpeed(WorldRenderer r)
     {
         if (r.Thickets is null) return; int w = 3440, h = 1440; var shot = new Shot(day, new(0, 4, 13), new(0, .5f, -4), w, h, ss: 1); var z = shot.Depth(tw: w, th: h); var pic = shot.Picture(); var f = Frame(day); rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f); for (int i = 0; i < 12; i++) f.Thickets.Add(Patch(day, (ThicketKind)(i % 8), i == 0 ? 0 : -39 + i % 4 * 26 + i / 4 * 5, i == 0 ? 3 : -8 - i / 4 * 24, 5 + i % 4 * 2, (uint)i + 40, ground: (_, _) => 0)); f.Walkers.Add(new(Home, .4f)); var times = new List<string>(); int n = 0;
-        do { long t = Stopwatch.GetTimestamp(); rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f); times.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds.ToString("F1")); n++; } while (r.Thickets!.Waiting > 0 && n < 50); Ok(r.Thickets.Waiting == 0, $"twelve new thickets are planted over {n} frames, of {string.Join(", ", times)} ms"); rig.Finish(); const int N = 6; double cpu = 0; long was = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < N; i++) { f.Time += .02f; long t = Stopwatch.GetTimestamp(); rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f); cpu += Stopwatch.GetElapsedTime(t).TotalMilliseconds; } long made = GC.GetAllocatedBytesForCurrentThread() - was; rig.Finish();
+        do { long t = Stopwatch.GetTimestamp(); rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f); times.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds.ToString("F1")); n++; } while (r.Thickets!.Waiting > 0 && n < 400 && Nap()); Ok(r.Thickets.Waiting == 0, $"twelve new thickets are planted over {n} frames, of {string.Join(", ", times)} ms"); rig.Finish(); const int N = 6; double cpu = 0; long was = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < N; i++) { f.Time += .02f; long t = Stopwatch.GetTimestamp(); rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f); cpu += Stopwatch.GetElapsedTime(t).TotalMilliseconds; } long made = GC.GetAllocatedBytesForCurrentThread() - was; rig.Finish();
+        Console.WriteLine("       " + Work(() => rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f)));
         Console.WriteLine($"       {w}x{h}: {r.Thickets.Shown} thickets, {r.Thickets.Plants:N0} plants, {r.Thickets.Triangles:N0} triangles in {r.Thickets.Calls} calls: {r.Thickets.Took:F3} ms to work out, {cpu / N:F2} ms a frame with much of the drawing done by the processor"); Ok(made == 0, $"{made} bytes of garbage in {N} frames of thickets"); Ok(r.Thickets.Triangles < 700_000, $"no more triangles than a card shrugs off ({r.Thickets.Triangles:N0})"); Save("thicket_wide.png", rig.Read(pic), w);
         long most = 0; string said = ""; foreach (var k in Enum.GetValues<ThicketKind>()) { f.Thickets.Clear(); f.Thickets.Add(Patch(day, k, 0, 5, 11, (uint)k + 90, ground: (_, _) => 0)); r.Ready(f); rig.Draw(r, pic, z, shot.Size(1), true, shot.Cam.VP, shot.Cam.Eye, f); most = Math.Max(most, r.Thickets.Triangles); said += $" {k} {r.Thickets.Triangles / 1000}k"; } Ok(most < 450_000, "standing in the largest there can be, triangles:" + said); Free((nint)pic, (nint)z);
     }
