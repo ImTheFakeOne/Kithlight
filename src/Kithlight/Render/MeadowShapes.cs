@@ -6,22 +6,23 @@ namespace Kithlight.Render;
 [StructLayout(LayoutKind.Sequential)] struct MeadowLeaf { public Vector3 P; public uint N, C; public Half S, T, Mat, Kind, WX, WY, WZ, Level, DX, DY, DZ, DW, RX, RZ, T2, Shape; }
 
 /// <summary>
-/// The meadow's plants, grown by code: for each MeadowKind a tuft of grass at four levels of detail, and a herb and a flower of its own at two. All our own design.
-/// Mat: 0 living blade, 1 dead blade, 2 petal (its own colour), 3 herb's leaf (the kind's green, shaded by C), 4 stalk.
+/// The meadow's plants, grown by code: for each MeadowKind a tuft of grass at four levels of detail, a herb, a flower and a stalk in seed of its own at two, and one broad clump for the distance. All our own design.
+/// Mat: 0 living blade, 1 dead blade, 2 petal (its own colour), 3 herb's leaf (the kind's green, shaded by C), 4 stalk, 5 grains (straw, shaded by C).
 /// </summary>
 sealed class MeadowShapes
 {
-    /// <summary>Shapes 1 to 7 are the grass of each kind, 8 onwards herbs, 16 onwards flowers.</summary>
-    public const int Shapes = 24, Levels = 4, Herb = 8, Flower = 16; public readonly List<MeadowLeaf> V = new(); public readonly List<ushort> I = new(); public readonly Piece[] Pieces = new Piece[Shapes * Levels];
-    Random rnd = new(1); int lod, shape, kind, start; float own; static readonly int[] left = [0, 9, 6, 4];
+    /// <summary>Shapes 1 to 7 are the grass of each kind, 8 onwards herbs, 16 onwards flowers, 24 onwards grass in seed, 32 onwards the broad clumps far off.</summary>
+    public const int Shapes = 40, Levels = 4, Herb = 8, Flower = 16, InSeed = 24, Wide = 32; /// <summary>How high a flower is made, in yalms.</summary>
+    public const float FlowerTall = .72f; public readonly List<MeadowLeaf> V = new(); public readonly List<ushort> I = new(); public readonly Piece[] Pieces = new Piece[Shapes * Levels];
+    Random rnd = new(1); int lod, shape, kind, start; float own; static readonly int[] left = [0, 12, 7, 5];
     public static int At(int shape, int level) => shape * Levels + level;
     /// <summary>How many levels of detail a shape has.</summary>
-    public static int Of(int shape) => shape < Herb ? 4 : 2;
+    public static int Of(int shape) => shape < Herb ? 4 : shape >= Wide ? 1 : 2;
     public MeadowShapes()
     {
         for (shape = 1; shape < Shapes; shape++) for (lod = 0; lod < Of(shape); lod++)
             {
-                kind = shape & 7; if (kind == 0) continue; rnd = new Random(shape * 31 + 5); start = V.Count; int first = I.Count; if (shape < Herb) Tuft(); else if (shape < Flower) Grow((MeadowKind)kind); else if (MeadowStyle.Of[kind].Flower > 0) Bloom((MeadowKind)kind);
+                kind = shape & 7; if (kind == 0) continue; rnd = new Random(shape * 31 + 5); start = V.Count; int first = I.Count; if (shape < Herb) Tuft(); else if (shape < Flower) Grow((MeadowKind)kind); else if (shape >= Wide) Broad(); else if (shape >= InSeed) Seeded((MeadowKind)kind); else if (MeadowStyle.Of[kind].Flower > 0) Bloom((MeadowKind)kind);
                 Pieces[At(shape, lod)] = new() { Base = start, First = first, Count = I.Count - first };
             }
     }
@@ -59,10 +60,32 @@ sealed class MeadowShapes
     {
         var look = MeadowStyle.Of[kind]; int n = look.Blades; float turn = R(0, 6); for (int i = 0; i < n; i++)
         {
-            // Of all lengths: a few long ones that arch over the neighbours, many of middling height, and short ones that close the foot.
-            Next(); float yaw = (turn + i * 2.4f + R(-.4f, .4f)) % MathF.Tau, off = MathF.Sqrt((i + .5f) / n) * .165f, luck = R(0, 1), len = i == 0 ? 1.30f : i % 4 == 1 ? R(1.10f, 1.42f) : i % 4 == 3 ? R(.50f, .78f) : R(.78f, 1.12f), lean = R(.06f, .40f), bend = R(.45f, 1.15f) * (.55f + .55f * len), face = (yaw > MathF.PI ? yaw - MathF.Tau : yaw) * .62f + R(-.3f, .3f); bool dead = luck < look.Dead && i > 0; if (dead) { len = R(.42f, .74f); lean += .25f; } float w = R(.78f, 1.22f);
-            float W(int l) { int m = l == 0 ? n : Math.Min(n, left[l]); return i < m ? w * MathF.Pow(n / (float)m, .80f) : 0; } Blade(new(new(0, 0, 0), face, lean, bend, len), W(lod), lod < 3 ? W(lod + 1) : W(3), dead ? 1 : 0, new(.5f), new(MathF.Cos(yaw) * off, MathF.Sin(yaw) * off));
+            // Three layers: long blades that arch over the neighbours, the body of the tuft, and broad low leaves that close the ground. Each level of detail keeps some of every layer.
+            Next(); int layer = (i % 5) switch { 0 => 2, 1 or 3 => 0, _ => 1 }; float yaw = (turn + i * 2.4f + R(-.4f, .4f)) % MathF.Tau, off = MathF.Sqrt((i + .5f) / n) * .185f, luck = R(0, 1), face = (yaw > MathF.PI ? yaw - MathF.Tau : yaw) * (layer == 0 ? .95f : .66f) + R(-.35f, .35f), len, lean, bend, w = R(.80f, 1.20f);
+            (len, lean, bend) = layer switch { 2 => (R(1.20f, 1.56f), R(.02f, .20f), R(1.05f, 2.05f)), 0 => (R(.36f, .58f), R(.55f, 1.05f), R(.35f, .75f)), _ => (R(.74f, 1.20f), R(.04f, .40f), R(.60f, 1.60f)) }; if (layer == 0) { w *= 3.0f; off *= .8f; }
+            bool dead = luck < look.Dead && layer == 1; if (dead) { len = R(.42f, .80f); lean += .25f; }
+            float W(int l) { int m = l == 0 ? n : Math.Min(n, left[l]); return i < m ? w * MathF.Pow(n / (float)m, .92f) : 0; } Blade(new(new(0, 0, 0), face, lean, bend, len), W(lod), lod < 3 ? W(lod + 1) : W(3), dead ? 1 : 0, new(.5f), new(MathF.Cos(yaw) * off, MathF.Sin(yaw) * off));
         }
+    }
+    /// <summary>Grass that has come into seed: a stalk or two above everything else, each with a head of its kind's own make. As high as the grass it stands in, and .4 over that.</summary>
+    void Seeded(MeadowKind k)
+    {
+        float t0 = R(0, 6); int n = k is MeadowKind.Shore or MeadowKind.Snow or MeadowKind.Strange ? 1 : 2; for (int i = 0; i < n; i++)
+        {
+            Next(); float y = (i == 0 ? 0 : 2.3f) + R(-.5f, .5f), len = i == 0 ? 1.0f : R(.76f, .88f); var p = new Bow(default, y, R(.03f, .10f), k == MeadowKind.Forest ? .85f : .42f, len); var root = new Vector2(R(-.06f, .06f), R(-.06f, .06f)); Blade(p, Thin(.42f), .42f * 1.7f, 4, new(.50f), root, stick, .5f, null, .3f);
+            // The head: a long spike, a loose plume or a row of grains, always a few narrow kites along the end of the stalk.
+            var (from, size, wide, rows) = k switch { MeadowKind.Dry => (.74f, .085f, 1.25f, 7), MeadowKind.Moor => (.80f, .050f, 1.1f, 5), MeadowKind.Forest => (.62f, .060f, .9f, 6), MeadowKind.Shore => (.80f, .075f, 1.9f, 5), MeadowKind.Snow => (.82f, .045f, 1.0f, 4), MeadowKind.Strange => (.78f, .070f, 1.5f, 4), _ => (.72f, .070f, 1.05f, 7) };
+            if (lod == 1) { rows = (rows + 1) / 2; size *= 1.5f; wide *= 1.6f; } for (int j = 0; j < rows; j++)
+            {
+                float t = from + (1 - from) * (j + .3f) / rows, open = (1 - .65f * j / rows) * (k is MeadowKind.Lush or MeadowKind.Forest ? .75f : .32f); var at = p.Place(t); var along = p.Along(t); var side = Vector3.Normalize(p.Side * MathF.Cos(j * 2.4f) + Vector3.Cross(along, p.Side) * MathF.Sin(j * 2.4f)); var way = Vector3.Normalize(along + side * open); var across = Vector3.Normalize(Vector3.Cross(way, side + new Vector3(.01f, .02f, .03f)) + side * .3f); float l2 = size * (1.15f - .45f * j / rows); float tone = R(.40f, .52f);
+                int a0 = Put(at, default, across + Vector3.UnitY, new(tone * .8f), 0, .80f, 5, root, default, 1, .80f), l = Put(at + way * l2 * .45f, -across * wide, -across + Vector3.UnitY, new(tone), -1, .92f, 5, root, default, 1, .92f), r = Put(at + way * l2 * .45f, across * wide, across + Vector3.UnitY, new(tone), 1, .92f, 5, root, default, 1, .92f), top = Put(at + way * l2, default, way + Vector3.UnitY, new(tone * 1.1f), 0, 1, 5, root, default, 1, 1); Tri(a0, l, r); Tri(l, top, r);
+            }
+        }
+    }
+    /// <summary>What a whole patch of meadow comes down to from very far: some broad tongues in a disc one wide, leaning every way. P and heights count in its height, W and R in its width. Each starts below the ground, so that none hangs where the land is drawn a little lower.</summary>
+    void Broad()
+    {
+        for (int i = 0; i < 9; i++) { Next(); float a = i * 2.4f + R(-.3f, .3f), off = MathF.Sqrt((i + .5f) / 9) * .46f, turn = R(0, 6.28f), lean = R(.1f, .9f), high = i % 3 == 0 ? R(.95f, 1.15f) : R(.62f, .95f), wide = R(.15f, .23f); var side = new Vector3(MathF.Cos(turn), 0, MathF.Sin(turn)); var way = new Vector3(-side.Z, 0, side.X) * lean; var root = new Vector2(MathF.Cos(a) * off, MathF.Sin(a) * off); var nn = Vector3.UnitY * 1.5f - way; int l = Put(new(0, -.30f, 0), -side * wide, nn, new(.5f), -1, 0, 0, root, default, 1, 0), r = Put(new(0, -.30f, 0), side * wide, nn, new(.5f), 1, 0, 0, root, default, 1, 0), t = Put(way + Vector3.UnitY * high, default, nn, new(.5f), 0, 1, 0, root, default, 1, 1); Tri(l, r, t); }
     }
     /// <summary>A few blades round the foot of a herb or flower, so that it stands in the grass and not in a hole.</summary>
     void Few(int n, float high) { for (int i = 0; i < n; i++) { Next(); float yaw = i * 2.4f + R(-.4f, .4f), off = R(.03f, .13f); Blade(new(default, yaw, R(.1f, .5f), R(.3f, .8f), high * R(.6f, 1)), lod == 0 ? 1 : i < (n + 1) / 2 ? 1.8f : 0, lod == 0 && i < (n + 1) / 2 ? 1.8f : lod == 0 ? 0 : 1.8f, 0, new(.5f), new(MathF.Cos(yaw) * off, MathF.Sin(yaw) * off)); } }
@@ -100,12 +123,12 @@ sealed class MeadowShapes
     {
         var look = MeadowStyle.Of[kind]; Vector3 pc = look.Petal, hc = look.Heart; float t0 = R(0, 6); switch (k)
         {
-            case MeadowKind.Lush: Few(5, .30f); for (int i = 0; i < 2; i++) { Next(); var p = new Bow(default, t0 + i * 2.6f, .14f, .25f, i == 0 ? .31f : .25f); Stalk(p, .32f); Petals(p.Place(1), 5, .021f, .022f, .011f, hc, pc, t0 + i); } break; // creamcup
-            case MeadowKind.Dry: Few(5, .36f); { Next(); var p = new Bow(default, t0, .1f, .35f, .40f); Stalk(p, .35f); var top = p.Place(1); for (int i = 0; i < (lod == 0 ? 12 : 5); i++) { float y = i * 2.4f; var d = new Vector3(MathF.Cos(y) * .6f, 1 - i * .05f, MathF.Sin(y) * .6f); Bud(top, d, .034f, lod == 0 ? .0045f : .011f, hc, pc); } } break; // duskthread
-            case MeadowKind.Moor: Few(4, .24f); { Next(); var p = new Bow(default, t0, .06f, 1.1f, .27f); Stalk(p, .35f); for (int i = 0; i < 3; i++) Bud(p.Place(.66f + i * .16f), new Vector3(0, -1, 0) + p.Out * .5f, .034f, .019f, hc, pc); } break; // hookbell
-            case MeadowKind.Forest: Few(4, .22f); for (int i = 0; i < 2; i++) { Next(); var p = new Bow(default, t0 + i * 2.2f, .2f, .2f, i == 0 ? .17f : .13f); Stalk(p, .25f); Petals(p.Place(1), 4, .018f, .010f, .004f, hc, pc, t0 - i); } break; // palestar
-            case MeadowKind.Shore: Few(4, .36f); { Next(); var p = new Bow(default, t0, .08f, .2f, .35f); Stalk(p, .4f); var top = p.Place(1); int n = lod == 0 ? 14 : 5; for (int i = 0; i < n; i++) { float y = i * 2.4f, q = MathF.Sqrt((i + .3f) / n) * .027f; Bud(top + new Vector3(MathF.Cos(y) * q, .006f * (1 - i / (float)n), MathF.Sin(y) * q), new(MathF.Cos(y) * .3f, 1, MathF.Sin(y) * .3f), .011f, lod == 0 ? .010f : .018f, hc, pc); } } break; // foamhead
-            default: Few(4, .28f); { Next(); var p = new Bow(default, t0, .12f, .4f, .28f); Stalk(p, .35f); Petals(p.Place(1), 6, .023f, .024f, .030f, hc, pc, t0); } break; // hollowcap
+            case MeadowKind.Lush: Few(4, .62f); for (int i = 0; i < 3; i++) { Next(); var p = new Bow(default, t0 + i * 2.2f, .10f + .05f * i, .28f, i == 0 ? .74f : i == 1 ? .62f : .68f); Stalk(p, .36f); Petals(p.Place(1), 5, .030f, .032f, .014f, hc, pc, t0 + i); } break; // creamcup
+            case MeadowKind.Dry: Few(4, .60f); { Next(); var p = new Bow(default, t0, .08f, .40f, .75f); Stalk(p, .40f); var top = p.Place(1); for (int i = 0; i < (lod == 0 ? 12 : 5); i++) { float y = i * 2.4f; var d = new Vector3(MathF.Cos(y) * .6f, 1 - i * .05f, MathF.Sin(y) * .6f); Bud(top, d, .050f, lod == 0 ? .0065f : .016f, hc, pc); } } break; // duskthread
+            case MeadowKind.Moor: Few(4, .58f); { Next(); var p = new Bow(default, t0, .05f, 1.0f, .80f); Stalk(p, .42f); for (int i = 0; i < 4; i++) Bud(p.Place(.64f + i * .115f), new Vector3(0, -1, 0) + p.Out * .5f, .050f, .028f, hc, pc); } break; // hookbell
+            case MeadowKind.Forest: Few(4, .60f); for (int i = 0; i < 3; i++) { Next(); var p = new Bow(default, t0 + i * 2.2f, .12f, .25f, i == 0 ? .73f : .58f + .05f * i); Stalk(p, .34f); Petals(p.Place(1), 4, .032f, .019f, .007f, hc, pc, t0 - i); } break; // palestar
+            case MeadowKind.Shore: Few(4, .60f); { Next(); var p = new Bow(default, t0, .07f, .22f, .74f); Stalk(p, .46f); var top = p.Place(1); int n = lod == 0 ? 14 : 5; for (int i = 0; i < n; i++) { float y = i * 2.4f, q = MathF.Sqrt((i + .3f) / n) * .042f; Bud(top + new Vector3(MathF.Cos(y) * q, .010f * (1 - i / (float)n), MathF.Sin(y) * q), new(MathF.Cos(y) * .3f, 1, MathF.Sin(y) * .3f), .018f, lod == 0 ? .016f : .028f, hc, pc); } } break; // foamhead
+            default: Few(4, .60f); { Next(); var p = new Bow(default, t0, .10f, .42f, .76f); Stalk(p, .42f); Petals(p.Place(1), 6, .035f, .036f, .045f, hc, pc, t0); } break; // hollowcap
         }
     }
 }

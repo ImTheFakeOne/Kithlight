@@ -263,6 +263,11 @@ struct Lens
         L.A = (float)a; L.InvB = (float)(1 / b); L.Fine = float.IsFinite(L.A) && float.IsFinite(L.InvB) && L.InvB != 0; return L;
     }
     public readonly float W(Vector3 p) => Vector3.Dot(p, Cw) + Tw;
+    /// <summary>Whether a ball can show on screen, by the four sides of what the camera sees: 0 no, 1 in part, 2 the whole of it. Sharper than Bound for what is large or beside the camera.</summary>
+    public readonly int Sees(Vector3 p, float r)
+    {
+        float w = W(p); if (w < -r * Lw) return 0; float x = Vector3.Dot(p, Cx) + Tx, y = Vector3.Dot(p, Cy) + Ty, a = (w - x) / (Cw - Cx).Length(), b = (w + x) / (Cw + Cx).Length(), c = (w - y) / (Cw - Cy).Length(), d = (w + y) / (Cw + Cy).Length(), least = MathF.Min(MathF.Min(a, b), MathF.Min(c, d)); return least < -r ? 0 : least > r ? 2 : 1;
+    }
     /// <summary>Widens lo-hi by where a ball shows on screen, from -1 to 1.</summary>
     public readonly void Bound(Vector3 p, float r, ref Vector2 lo, ref Vector2 hi)
     {
