@@ -3,7 +3,7 @@ namespace Kithlight;
 
 public sealed class Plugin : IDalamudPlugin
 {
-    readonly DalamudHost host; readonly KithGame game; readonly Settings cfg; int trouble; bool triedAuto;
+    readonly DalamudHost host; readonly KithGame game; readonly Settings cfg; readonly Steady clock = new(); int trouble; bool triedAuto;
     public Plugin(IDalamudPluginInterface pi)
     {
         pi.Create<Svc>(); string dir = pi.ConfigDirectory.FullName, settings = Path.Combine(dir, "settings.json"); cfg = Settings.Load(settings, pi.AssemblyLocation.Directory is { } d ? Path.Combine(d.FullName, "world.json") : null); host = new DalamudHost(cfg, () => cfg.Save(settings)); try { game = new KithGame(host, cfg, dir); } catch { host.Dispose(); throw; }
@@ -23,7 +23,7 @@ public sealed class Plugin : IDalamudPlugin
     void Config() { if (!game.Active) Toggle(); if (game.Active && game.Save.Started) game.Satchel.Show(Page.Settings); }
     void Tick(IFramework f)
     {
-        try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) { game.Enter(); Explain(); } } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update((float)f.UpdateDelta.TotalSeconds); if (game.Active && game.Wilds.News() is { } news) Svc.Log.Information(news); }
+        float dt = clock.Next(); try { host.Refresh(game.Active); if (cfg.StartWithGame && !triedAuto && host.Ready && !host.Suspended) { triedAuto = true; if (!game.Active) { game.Enter(); Explain(); } } if (!Svc.Client.IsLoggedIn) triedAuto = false; game.Update(dt); if (game.Active && game.Wilds.News() is { } news) Svc.Log.Information(news); }
         catch (Exception e) { Fault(e); }
     }
     void Draw() { try { game.Draw(); } catch (Exception e) { Fault(e); } }

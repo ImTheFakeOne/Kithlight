@@ -6,7 +6,9 @@ sealed class FakeHost : IGameHost
     public bool City { get; set; } public IReadOnlyList<MapPlace> Places { get; set; } = []; /* a pond, if there is one: anything lower than this is under water */ public static float Pond = float.MinValue; public bool Wet(Vector3 p) => p.Y < Pond;
     public float EorzeaHour { get; set; } = 13; public Vector3? Aetheryte { get; set; } public Vector4 ChatRect { get; set; } public IReadOnlyList<Passerby> Others { get; set; } = []; public HashSet<GameKey> Down = new(); public List<Sfx> Heard = new(); public Track Now; public bool Native = true;
     public int Rays, Grounds, Sights; public static float Hills(float x, float z) => MathF.Sin(x * .06f) * 1.3f + MathF.Cos(z * .05f + 1) * 1.5f + MathF.Sin((x + z) * .13f) * .3f; /* the course on hills instead of on level ground */ public static bool Bumps; public static float H(float x, float z) => Course && !Bumps ? Land(x, z) : Hills(x, z);
-    public bool Ground(Vector3 f, float d, out Vector3 p) { Rays++; Grounds++; float y = H(f.X, f.Z); if (y > f.Y) y = float.MinValue; if (Course) foreach (var (lo, hi) in Solids) if (f.X >= lo.X && f.X <= hi.X && f.Z >= lo.Z && f.Z <= hi.Z && hi.Y <= f.Y && hi.Y > y) y = hi.Y; p = new(f.X, y, f.Z); return y > float.MinValue && f.Y - y <= d; }
+    /// <summary>How far round you the land is loaded: beyond it no ray ever hits.</summary>
+    public float Loaded = 9999;
+    public bool Ground(Vector3 f, float d, out Vector3 p) { Rays++; Grounds++; if (MathF.Abs(f.X - PlayerPos.X) > Loaded || MathF.Abs(f.Z - PlayerPos.Z) > Loaded) { p = default; return false; } float y = H(f.X, f.Z); if (y > f.Y) y = float.MinValue; if (Course) foreach (var (lo, hi) in Solids) if (f.X >= lo.X && f.X <= hi.X && f.Z >= lo.Z && f.Z <= hi.Z && hi.Y <= f.Y && hi.Y > y) y = hi.Y; p = new(f.X, y, f.Z); return y > float.MinValue && f.Y - y <= d; }
     public bool Blocked(Vector3 a, Vector3 b)
     {
         Rays++; Sights++; if (!Course) { for (int i = 1; i < 12; i++) { var q = Vector3.Lerp(a, b, i / 12f); if (q.Y < H(q.X, q.Z) - .05f) return true; } return false; }
