@@ -47,11 +47,13 @@ public static class Zones
         Zn(1187, "Urqopacha", 90, 92, F, G, I); Zn(1188, "Kozama'uka", 90, 92, T, V, G); Zn(1189, "Yak T'el", 93, 95, V, D, M); Zn(1190, "Shaaloani", 95, 97, F, E, Z); Zn(1191, "Heritage Found", 97, 99, Z, K, D); Zn(1192, "Living Memory", 98, 100, L, Y, T);
         return d;
     }
+    /// <summary>Open fields FFXIV has and we have no line for: what the host told us is one. Kept apart, because lands are laid out on workers.</summary>
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, ZoneInfo> others = new();
+    /// <summary>The land, or null where nothing lives: cities, housing, inns and duties are hubs or none of our business. Only the host knows an open field (TerritoryIntendedUse 1) it can't find here; once it has said so, that land stays known.</summary>
     public static ZoneInfo? Get(uint t, bool isField)
     {
-        if (map.TryGetValue(t, out var z)) return z; if (!isField) return null;
-        var r = new Rng(t * 7919L); var e = Enumerable.Range(1, 12).Select(i => (Element)i).OrderBy(_ => r.Int(1000)).Take(3).ToArray();
-        return map[t] = new ZoneInfo(t, "", e.Select((x, i) => new ElementWeight(x, 6 - 2 * i)).ToArray(), 95, 100);
+        if (map.TryGetValue(t, out var z) || others.TryGetValue(t, out z)) return z; if (!isField || Journey.Cities.ContainsKey(t)) return null;
+        return others.GetOrAdd(t, static t => { var r = new Rng(t * 7919L); var e = Enumerable.Range(1, 12).Select(i => (Element)i).OrderBy(_ => r.Int(1000)).Take(3).ToArray(); return new ZoneInfo(t, "", e.Select((x, i) => new ElementWeight(x, 6 - 2 * i)).ToArray(), 95, 100); });
     }
     static readonly Lazy<Dictionary<int, List<ZoneInfo>>> found = new(() =>
     {

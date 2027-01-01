@@ -22,9 +22,11 @@ public static class Thickets
     /// <summary>Clear ground between the edge of a thicket and an aetheryte, a way out, or the middle of a place where people may live.</summary>
     public const float FromAetheryte = 25, FromExit = 15, FromPlace = 12;
     sealed class Zone { public ThicketSite[] Sites = []; public readonly Dictionary<(int, int), List<ThicketSite>> Near = new(); }
-    static readonly ConcurrentDictionary<uint, Lazy<Zone>> zones = new(); static Zone Of(uint t) => zones.GetOrAdd(t, k => new Lazy<Zone>(() => Lay(k))).Value;
+    static readonly ConcurrentDictionary<uint, Lazy<Zone>> zones = new(); 
+    /// <summary>Nothing of ours stands in a land that isn't one: a city, a housing ward, an inn, a duty. That answer isn't kept, because the host may still say that a land is an open field (Zones.Get).</summary>
+    static Zone Of(uint t) => Zones.Get(t, false) is null ? nowhere : zones.GetOrAdd(t, k => new Lazy<Zone>(() => Lay(k))).Value; static readonly Zone nowhere = new();
     const float Block = 64; static int B(float v) => (int)MathF.Floor(v / Block);
-    /// <summary>Every place in this zone where one could stand, the first choices first.</summary>
+    /// <summary>Every place in this zone where one could stand, the first choices first. None anywhere but in open fields.</summary>
     public static IReadOnlyList<ThicketSite> In(uint territory) => Of(territory).Sites;
     /// <summary>Those with their middle within `radius` of a spot.</summary>
     public static void Near(uint territory, float x, float z, float radius, List<ThicketSite> into)
@@ -44,7 +46,7 @@ public static class Thickets
     {
         var land = Areas.Of(t); var stops = new List<(float X, float Z)>(); void Stop((float X, float Z) p) { foreach (var q in stops) if (Far(p, q) < 25) return; stops.Add(p); }
         foreach (var a in land.Areas) Stop((a.X, a.Z)); foreach (var p in land.Exits) Stop(p); foreach (var p in land.Places) Stop(p);
-        // A land we have no places for: pretend there are some, evenly spread.
+        // An open field we have no places for, such as one FFXIV has just added: pretend there are some, evenly spread.
         if (stops.Count == 0) for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) stops.Add((i * 300, j * 300));
         var r = new Rng(Rng.Hash(t, 6001)); var spots = new List<(float X, float Z, float R, ulong Order)>(); float Jitter() => r.Float() * 2 - 1;
         void Try(float x, float z, int eager)
@@ -75,7 +77,7 @@ public static class Thickets
     /// <summary>Three in four are what the area grows. The others are what suits the zone, so that no road looks the same all the way.</summary>
     static ThicketKind KindAt(uint t, Area[] areas, float x, float z, uint seed)
     {
-        var here = areas.Length == 0 ? null : Areas.At(t, x, z); if (here is not null && seed % 4 != 0) return here.Grows; var e = Zones.Get(t, true)!.Elements; var el = e[(int)(seed / 4 % (uint)Math.Min(3, e.Length))].Element; for (int k = 0; k < 8; k++) if (here is null || (ThicketKind)k != here.Grows) if (Likes((ThicketKind)k).First == el) return (ThicketKind)k; return here?.Grows ?? ThicketKind.LanternGrass;
+        var here = areas.Length == 0 ? null : Areas.At(t, x, z); if (here is not null && seed % 4 != 0) return here.Grows; var e = Zones.Get(t, false)!.Elements; var el = e[(int)(seed / 4 % (uint)Math.Min(3, e.Length))].Element; for (int k = 0; k < 8; k++) if (here is null || (ThicketKind)k != here.Grows) if (Likes((ThicketKind)k).First == el) return (ThicketKind)k; return here?.Grows ?? ThicketKind.LanternGrass;
     }
 
     // --- Who hides in them ---

@@ -137,7 +137,7 @@ public sealed class KithGame : IDisposable
     }
     static void LayOut(uint t, bool field)
     {
-        try { Thickets.In(t); _ = Areas.In(t); if (Zones.Get(t, field) is not { } z) return; var l = new List<WildSpawn>(); var s = new List<Sight>(); Spawner.SightsNear(t, 0, 0, 0, Now, 44, s); foreach (bool night in new[] { false, true }) { Spawner.Table(z, night); foreach (var k in Enum.GetValues<ThicketKind>()) Thickets.Table(z, night, k); Spawner.Nestful(z, 0, 0, 0, 0, night, l); Spawner.Special(z, 0, 0, 0, 0, night, l); } } catch { /* then it fails again where somebody hears of it */ }
+        try { /* first of all whether it is a field: thickets go by that */ if (Zones.Get(t, field) is not { } z) return; Thickets.In(t); _ = Areas.In(t); var l = new List<WildSpawn>(); var s = new List<Sight>(); Spawner.SightsNear(t, 0, 0, 0, Now, 44, s); foreach (bool night in new[] { false, true }) { Spawner.Table(z, night); foreach (var k in Enum.GetValues<ThicketKind>()) Thickets.Table(z, night, k); Spawner.Nestful(z, 0, 0, 0, 0, night, l); Spawner.Special(z, 0, 0, 0, 0, night, l); } } catch { /* then it fails again where somebody hears of it */ }
     }
     void NewZone()
     {

@@ -77,6 +77,8 @@ public static class MapRules
 {
     /// <summary>Towns, fields, inns, housing, the Firmament, the Gold Saucer and the barracks: TerritoryIntendedUse where FFXIV's own travel rules are the ordinary ones.</summary>
     public static bool Ordinary(uint use) => use is 0 or 1 or 2 or 13 or 14 or 21 or 23 or 30;
+    /// <summary>An open field, the only place where thickets stand and kith live wild.</summary>
+    public static bool Field(uint use, bool duty) => use == 1 && !duty;
     /// <summary>A city is a town (use 0) that players can be searched for in. That leaves out an old housing test map, the only other town in the table.</summary>
     public static bool City(uint use, bool searchable) => use == 0 && searchable;
     /// <summary>From a marker on the 2048 wide map picture to world coordinates.</summary>
