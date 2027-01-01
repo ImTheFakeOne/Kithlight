@@ -17,7 +17,10 @@ static class Strip
                 float t = i * dt; Puppets.Play(m, t, dt, ref d, SpeedOf(m)); b.Step(rig, d, dt, seed); for (int y = 0; y < rows.Length; y++) for (int x = 0; x < N; x++) if (!done.Contains(y * N + x) && t >= rows[y].From + x * rows[y].Long / (N - 1))
                 {
                     done.Add(y * N + x); var pose = new KithPose { Time = t, Seed = seed, WalkSpeed = Puppets.now, Attack = d.Attack, Hurt = d.Hurt, Faint = d.Faint, Body = b }; var world = Matrix4x4.CreateRotationY(d.Yaw) * Matrix4x4.CreateTranslation(d.At); KithRenderer.Pose(m, pose, world, parts); bool wide = rows[y].Name is "attack" or "faint"; Matrix4x4.Invert(Matrix4x4.CreateRotationY(d.Yaw) * Matrix4x4.CreateTranslation(d.At with { Y = d.Flying && m.Hover <= 0 ? d.At.Y * .8f : 0 }), out var back); back *= Matrix4x4.CreateRotationY(yaw * MathF.PI / 180); for (int p = 0; p < parts.Length; p++) parts[p] *= back;
-                    var px = Look.Shoot(raw, m, pose, 0, Look.Day, C, C, mid + (eye - mid) * (wide ? 1.3f : 1), mid, fov, 2, level == 0 ? 10 : 4, true, parts); for (int q = 0; q < px.Length; q++) r.Px[(y * C + q / C) * r.W + x * C + q % C] = px[q];
+                    var see = mid; var stand = mid + (eye - mid) * (wide ? 1.3f : 1); int skull = Array.FindIndex(m.Parts, q => q.Anim is Anim.Skull); if (view == "face" && skull >= 0)
+                    {   // Close by, a little to one side of wherever the head looks
+                        var ball = skin.Balls.Length > skull ? skin.Balls[skull] : new(m.Parts[skull].Pivot, m.Height * .2f); see = Vector3.Transform(new Vector3(ball.X, ball.Y, ball.Z), parts[skull]); var way = Vector3.Normalize(Vector3.TransformNormal(Vector3.Normalize(new(.75f, .1f, .66f)), parts[skull])); stand = see + way * ball.W * 1.25f / MathF.Tan(fov / 2); stand.Y = MathF.Max(stand.Y, .03f); }
+                    var px = Look.Shoot(raw, m, pose, 0, Look.Day, C, C, stand, see, fov, 2, level == 0 ? 10 : 4, true, parts); for (int q = 0; q < px.Length; q++) r.Px[(y * C + q / C) * r.W + x * C + q % C] = px[q];
                 }
             }
             r.Save(Path.Combine(dir, $"strip_{no:000}_{view}.png")); Console.WriteLine($"{no} {GameData.GetSpecies(no).Name}: {m.Parts.Length} joints, {rig.Legs.Length} legs, {string.Join(",", rows.Select(q => q.Name))}; {sw.ElapsedMilliseconds} ms");
