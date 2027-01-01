@@ -159,7 +159,7 @@ sealed class ThicketShapes
             }
             case ThicketKind.GlowFern: // a deep wood's floor: dark green fans, with a little light in the youngest
             {
-                Vector3 a = Rgb(.035f, .065f, .035f), b = Rgb(.135f, .265f, .105f), c = Rgb(.345f, .500f, .215f), straw = Rgb(.40f, .29f, .15f); if (layer == 0) { Cover(Rgb(.035f, .07f, .035f), Rgb(.10f, .19f, .09f), straw, 1.15f, 1.15f); break; }
+                Vector3 a = Rgb(.055f, .100f, .045f), b = Rgb(.200f, .365f, .135f), c = Rgb(.440f, .600f, .260f), straw = Rgb(.40f, .29f, .15f); if (layer == 0) { Cover(Rgb(.055f, .10f, .045f), Rgb(.16f, .28f, .115f), straw, 1.15f, 1.15f); break; }
                 if (layer == 1) { float t0 = R(0, 6); for (int i = 0; i < 4; i++) { Next(); Frond(new(new(0, -.03f, 0), t0 + i * 1.257f + R(-.35f, .35f), R(.35f, .85f), R(.5f, 1.0f), R(.30f, .52f), 1.3f), R(.080f, .105f), 5, i < 3 ? new(1, 1, 1.15f, 1.9f) : new(1, 1, i == 3 ? 1.15f : 0, 0), a, b * .9f, Vector3.Lerp(b, c, .6f), .10f); } Tuft(4, new(4, 2, 1, 1), .28f, .50f, .1f, .5f, .6f, .010f, 0, a, b, c, straw, .4f); break; }
                 float turn = R(0, 6); for (int i = 0; i < 7; i++) { Next(); var p = new Path(new(0, -.03f, 0), turn + i * .898f + R(-.25f, .25f), R(.12f, .42f), R(.95f, 1.45f), R(.72f, 1.08f), 1.7f); Frond(p, R(.120f, .150f), 8, i == 6 ? new(1, 1, 0, 0) : i < 4 ? new(1, 1, 1.1f, 1.9f) : new(1, 1, 1.1f, 0), a, b, c, .75f); }
                 for (int i = 0; i < 2; i++)
