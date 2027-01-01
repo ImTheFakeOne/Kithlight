@@ -82,6 +82,7 @@ public static class MeadowAsk
     /// What a finished square says about one spot: how thick the meadow stands (0 bare, 1 full), the height of the ground (NaN: none there) and what grows. False as long as the square isn't made, and then asking has ordered it; Coming tells whether it ever will be.
     /// Costs two looks into a table and never allocates. The square already knows of paving, steps, lamps, walls and water. Kind is None exactly where cover is 0.
     /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     public static bool Ask(this IMeadowSource from, float x, float z, out float cover, out float ground, out MeadowKind kind)
     {
         cover = 0; ground = float.NaN; kind = MeadowKind.None; if (!(MathF.Abs(x) < 1e6f && MathF.Abs(z) < 1e6f)) return false; int tx = (int)MathF.Floor(x / MeadowTile.Size), tz = (int)MathF.Floor(z / MeadowTile.Size); if (from.Tile(tx, tz) is not { } t) return false;
@@ -93,6 +94,7 @@ public static class MeadowAsk
         if (known > 0) ground = height / known; return true;
     }
     /// <summary>The same for land that carries no meadow: how far it is land all the same, 0 to 1.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     public static float Wild(this IMeadowSource from, float x, float z)
     {
         if (!(MathF.Abs(x) < 1e6f && MathF.Abs(z) < 1e6f)) return 0; int tx = (int)MathF.Floor(x / MeadowTile.Size), tz = (int)MathF.Floor(z / MeadowTile.Size); if (from.Tile(tx, tz) is not { Wild: { } w }) return 0; float fx = Math.Clamp(x - tx * MeadowTile.Size, 0, MeadowTile.Size), fz = Math.Clamp(z - tz * MeadowTile.Size, 0, MeadowTile.Size); int i = Math.Min((int)fx, MeadowTile.Side - 2), k = Math.Min((int)fz, MeadowTile.Side - 2), at = k * MeadowTile.Side + i; fx -= i; fz -= k;

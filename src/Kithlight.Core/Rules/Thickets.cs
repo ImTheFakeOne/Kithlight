@@ -105,6 +105,7 @@ public static class Thickets
     /// Settles where a site's thicket really stands, or whether it does, from the land in FFXIV's own files alone: everybody has the same files, so everybody gets the same answer, from wherever they ask.
     /// It stays where it was laid out if the meadow covers enough of it. Otherwise it goes to the best of the spots four and eight yalms round about, and if none of those will do there is none.
     /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     public static Ground Settle(IMeadowSource land, ThicketSite site, out Thicket at, out bool barren)
     {
         at = site.Thicket; barren = false; if (land.Known is not { } known) return Ground.Wait; if (!known) return Ground.Silent; var t = at; const float See = 24; int x0 = (int)MathF.Floor((t.X - See) / MeadowTile.Size), x1 = (int)MathF.Floor((t.X + See) / MeadowTile.Size), z0 = (int)MathF.Floor((t.Z - See) / MeadowTile.Size), z1 = (int)MathF.Floor((t.Z + See) / MeadowTile.Size); bool wait = false;
@@ -120,6 +121,7 @@ public static class Thickets
         var zone = Of(q.Territory); for (int i = B(q.X - Closest); i <= B(q.X + Closest); i++) for (int j = B(q.Z - Closest); j <= B(q.Z + Closest); j++) if (zone.Near.TryGetValue((i, j), out var l)) foreach (var s in l) if (s != own && Sq(s.Thicket, q.X, q.Z) < (Closest - 4) * (Closest - 4) && Array.IndexOf(own.Before, s) < 0 && Array.IndexOf(s.Before, own) < 0) return false; return true;
     }
     /// <summary>How much of a thicket there would stand on good ground. 0 where that is steep or broken.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     static float Share(IMeadowSource land, Thicket t, bool barren)
     {
         float gap = t.Radius / 9; int all = 0, good = 0, solid = 0; double sy = 0, sxy = 0, szy = 0, sxx = 0, szz = 0, syy = 0, mid = double.NaN; for (int j = -9; j <= 9; j++) for (int i = -9; i <= 9; i++)
