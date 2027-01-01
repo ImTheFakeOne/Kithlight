@@ -28,7 +28,7 @@ public sealed class MeadowMap(IGameFiles files, int most = MeadowMap.Most) : IMe
     {
         var s = stay; if (s.Territory == 0 || over) return null; long now = ++clock; sumX += x; sumZ += z; if (++asks >= 64) { middle = ((int)(sumX / asks), (int)(sumZ / asks)); sumX = sumZ = 0; asks = 0; }
         if (near is { } n) middle = ((int)MathF.Floor(n.X / 32), (int)MathF.Floor(n.Z / 32)); if (s.Tiles.TryGetValue((x, z), out var k)) { k.Asked = now; return k.Tile; } if (s.Opened && (s.Land is not { } l || !l.Has(x, z))) return null;
-        if (s.Wanted.TryAdd((x, z), now)) Wake(); else s.Wanted[(x, z)] = now; /* rung for every new one: the worker may be done with the last just now */ return null;
+        if (s.Wanted.TryAdd((x, z), now)) Wake(); else if (s.Wanted.TryGetValue((x, z), out long was)) s.Wanted.TryUpdate((x, z), now, was); /* rung for every new one, and never put back in silence: the worker may be done with it just now */ return null;
     }
     public bool Coming(int x, int z) { var s = stay; if (s.Territory == 0 || over) return false; if (s.Tiles.TryGetValue((x, z), out var k)) return k.Tile is not null; return !s.Opened || s.Land is { } l && l.Has(x, z); }
     void Wake() { if (over) return; if (worker is null) { worker = new(Work) { IsBackground = true, Name = "Kithlight meadow", Priority = ThreadPriority.BelowNormal }; worker.Start(); } ring.Set(); }
@@ -52,7 +52,7 @@ public sealed class MeadowMap(IGameFiles files, int most = MeadowMap.Most) : IMe
             // What was asked for long ago and not since is behind the player.
             if (land is null || !land.Has(k.X, k.Z) || newest - at > 20000) { s.Wanted.TryRemove(k, out _); continue; } long dx = k.X - mx, dz = k.Z - mz, d = dx * dx + dz * dz; if (d < least || d == least && (k.X, k.Z).CompareTo(best) < 0) (least, best) = (d, k);
         }
-        if (least == long.MaxValue) return false; if (s.Tiles.ContainsKey(best)) { s.Wanted.TryRemove(best, out _); return true; } MeadowTile? tile = null; long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (least == long.MaxValue) return !s.Wanted.IsEmpty; /* one may have been asked for just now */ if (s.Tiles.ContainsKey(best)) { s.Wanted.TryRemove(best, out _); return true; } MeadowTile? tile = null; long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         try { tile = land!.Make(best.X, best.Z); } finally { if (!s.Gone) { s.Tiles[best] = new() { Tile = tile, Asked = s.Wanted.GetValueOrDefault(best) }; s.Wanted.TryRemove(best, out _); } TileTook = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; }
         if (s.Tiles.Count > most) foreach (var (k, _) in s.Tiles.OrderBy(q => q.Value.Asked).Take(Math.Max(1, most / 10)).ToArray()) s.Tiles.TryRemove(k, out _); return true;
     }
