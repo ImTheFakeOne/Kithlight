@@ -8,11 +8,13 @@ namespace Kithlight.Core;
 public sealed class MeadowLand
 {
     /// <summary>A texture of the ground: how it looks, and what its name says. Plants: how many of FFXIV's stand on it where we looked. Due: how many would, if they made no difference between it and the ground beside it.</summary>
-    public sealed class Paint { public required string Path { get; init; } public required GroundWord Word { get; init; } public Vector3 Colour; public bool Seen; public float Plants, Due; }
+    public sealed class Paint { public required string Path { get; init; } public required GroundWord Word { get; init; } public Vector3 Colour; public bool Seen; public float Plants, Due, Trod, Green, Firm; }
     /// <summary>A texture as one material uses it. The same earth can be a meadow in one and a path in the next, so this is what is learnt about. Grass: how far grass belongs on it, 0 to 1.</summary>
     public sealed class Use
     {
         public required int Paint { get; init; } public required string Material { get; init; } public float Grass, Plants, Due; public bool Known;
+        /// <summary>No plants told anything about it, and its name neither: the sound underfoot decides, point by point.</summary>
+        public bool Weak;
         /// <summary>The same as Grass for the texture in all its materials, which counts where nobody planted.</summary>
         public float Elsewhere;
         /// <summary>How much of it has a sound underfoot where we looked, and how much of that is grass, or hard.</summary>
@@ -61,8 +63,9 @@ public sealed class MeadowLand
         var u = useList[i]; if (u.Known) return u; u.Known = true; var p = paintList[u.Paint]; float most = Most(p.Word); if (most == 0) return u;
         float name = p.Word switch { GroundWord.Grass => 1, GroundWord.Moss or GroundWord.Leaves => .35f, GroundWord.Ground or GroundWord.Unknown or GroundWord.Soil => .12f, _ => 0 };
         if (p.Word is GroundWord.Ground or GroundWord.Unknown or GroundWord.Moss or GroundWord.Soil && p.Due < Enough && Seen(u.Paint).Colour is var c && c.Y > c.X * .97f && c.Y > c.Z * 1.25f) name = .85f;
-        // FFXIV's own footsteps know better than a name that says little.
-        if (u.Trod > 60) { if (u.Firm > .6f * u.Trod) name = 0; else if (u.Green > .6f * u.Trod && p.Word is GroundWord.Ground or GroundWord.Unknown or GroundWord.Moss or GroundWord.Leaves) name = .85f; }
+        // FFXIV's own footsteps know better than a name that says little, as in the first zones, where nearly all ground is just "grnd".
+        bool dumb = p.Word is GroundWord.Ground or GroundWord.Unknown or GroundWord.Moss or GroundWord.Leaves; var (trod, green, firm) = u.Trod > 60 ? (u.Trod, u.Green, u.Firm) : (p.Trod, p.Green, p.Firm);
+        if (trod > 60) { if (firm > .6f * trod) name = 0; else if (dumb && green > .6f * trod) name = .85f; } u.Weak = dumb && p.Due < Enough;
         u.Elsewhere = Told(p.Plants, p.Due, name); u.Grass = Told(u.Plants, u.Due, u.Elsewhere); return u;
         float Told(float plants, float due, float otherwise) => due < Enough ? otherwise : otherwise + (Share(plants / due) * most - otherwise) * Math.Clamp(due / 200, .5f, 1);
     }
@@ -159,7 +162,7 @@ public sealed class MeadowLand
                     if (plants < 8 || area < 32) continue; foreach (var (use, v) in here) { float due = v.Area * plants / area; var u = useList[use]; u.Plants += v.Plants; u.Due += due; paintList[u.Paint].Plants += v.Plants; paintList[u.Paint].Due += due; }
                 }
         }
-        void Note(int use, float w, int n, byte step) { if (w < .05f) return; if (step != 0) { var u = useList[use]; u.Trod += w; if ((step & 15) == 2) u.Green += w; else if (MeadowThings.Hard(step)) u.Firm += w; } var v = here.GetValueOrDefault(use); here[use] = (v.Area + w, v.Plants + w * n); }
+        void Note(int use, float w, int n, byte step) { if (w < .05f) return; if (step != 0) { var u = useList[use]; var p = paintList[u.Paint]; u.Trod += w; p.Trod += w; if ((step & 15) == 2) { u.Green += w; p.Green += w; } else if (MeadowThings.Hard(step)) { u.Firm += w; p.Firm += w; } } var v = here.GetValueOrDefault(use); here[use] = (v.Area + w, v.Plants + w * n); }
     }
 
     // ---- tiles
@@ -167,7 +170,7 @@ public sealed class MeadowLand
     /// <summary>A layer of ground under one point of the window. Held: how much of the plants near by stand on it. Close: square of the distance to the nearest of them.</summary>
     struct Floor { public Spot Spot; public float Held, Close; public int Next; }
     readonly int[] firstFloor = new int[All]; Floor[] floors = new Floor[All * 2]; int floorCount;
-    readonly float[] y = new float[All], up = new float[All], close = new float[All], thick = new float[All], mix = new float[All], fit = new float[All], path = new float[All], roots = new float[All], tended = new float[All], hard = new float[All], sand = new float[All], snow = new float[All], earth = new float[All], cover = new float[All], blur = new float[All], wet = new float[All]; readonly int[] coat = new int[All]; readonly Vector3[] tint = new Vector3[All], around = new Vector3[All];
+    readonly float[] y = new float[All], up = new float[All], close = new float[All], thick = new float[All], mix = new float[All], fit = new float[All], path = new float[All], roots = new float[All], tended = new float[All], hard = new float[All], sand = new float[All], snow = new float[All], earth = new float[All], cover = new float[All], blur = new float[All], wet = new float[All]; readonly int[] coat = new int[All]; readonly byte[] steps = new byte[All]; readonly Vector3[] tint = new Vector3[All], around = new Vector3[All];
     readonly float[] around1 = new float[All], around2 = new float[All], here1 = new float[All], here2 = new float[All]; readonly float[] free = new float[MeadowTile.Side * MeadowTile.Side]; readonly double[] sums = new double[(Wide + 1) * (Wide + 1)];
 
     /// <summary>Makes a tile. Null if there is no ground there, or if it was told to stop.</summary>
@@ -178,7 +181,7 @@ public sealed class MeadowLand
         // Inside FFXIV's own squares of grass its artists decided about every spot; some yalms outside them nobody did.
         Array.Clear(tended); foreach (int c in seen) { var m = grass!.Cells[c].Centre; for (int z = 0; z < Wide; z++) for (int x = 0; x < Wide; x++) tended[z * Wide + x] = MathF.Max(tended[z * Wide + x], Math.Clamp(2.2f - MathF.Max(MathF.Abs(ox + x - m.X), MathF.Abs(oz + z - m.Z)) / 16, 0, 1)); }
         foreach (int c in seen) { if (stop()) return null; plants.AddRange(PlantsOf(c)); }
-        if (!Layers(ox, oz)) return null; foreach (var g in plants) Hold(g, ox, oz); Choose(); Array.Clear(roots); foreach (var g in plants) { int x = (int)MathF.Round(g.Root.X) - ox, z = (int)MathF.Round(g.Root.Z) - oz; if (x >= 0 && z >= 0 && x < Wide && z < Wide && MathF.Abs(y[z * Wide + x] - g.Root.Y) < Layer) roots[z * Wide + x]++; } Flood(ox, oz); Cover();
+        if (!Layers(ox, oz)) return null; foreach (var g in plants) Hold(g, ox, oz); Choose(); things!.Steps(ox, oz, Wide, y, steps); Array.Clear(roots); foreach (var g in plants) { int x = (int)MathF.Round(g.Root.X) - ox, z = (int)MathF.Round(g.Root.Z) - oz; if (x >= 0 && z >= 0 && x < Wide && z < Wide && MathF.Abs(y[z * Wide + x] - g.Root.Y) < Layer) roots[z * Wide + x]++; } Flood(ox, oz); Cover();
         Soften(cover); Soften(sand, 3); Soften(snow); Colours(); const int side = MeadowTile.Side; var tile = new MeadowTile { X = tx, Z = tz, Ground = new float[side * side], Cover = new byte[side * side], Tint = new uint[side * side], Kind = new MeadowKind[side * side], Plants = Own(plants, tx, tz, ox, oz), Low = Lowest(out float high), High = high }; bool any = false; things!.Free(tx, tz, y, Wide, Margin, free);
         for (int z = 0; z < side; z++) for (int x = 0; x < side; x++)
             {
@@ -261,7 +264,7 @@ public sealed class MeadowLand
             float most = Most(paintList[paint].Word); Box(here1, i => Counts(i) ? Part(i, paint) : 0); Box(here2, i => Counts(i) ? roots[i] * Part(i, paint) : 0);
             for (int i = 0; i < All; i++)
             {
-                float w = Part(i, paint); if (w < .004f) continue; var c = coatList[coat[i]]; var use = Judged(c.First == paint ? c.FirstUse : c.SecondUse); float zone = use.Elsewhere + (use.Grass - use.Elsewhere) * tended[i], due = around1[i] < 1 ? 0 : here1[i] * around2[i] / around1[i], all = around1[i] < 1 ? 0 : around2[i] / around1[i], sure = Math.Clamp((all - .03f) / .1f, 0, 1) * Math.Clamp(due / 6, 0, 1), share = due < .1f ? 0 : here2[i] / due, good = MathF.Max(Smooth(.7f, .95f, share) * use.Grass, Smooth(.15f, .4f, share) * Beside(thick[i], all)) * most, belongs = zone + (good - zone) * sure;
+                float w = Part(i, paint); if (w < .004f) continue; var c = coatList[coat[i]]; var use = Judged(c.First == paint ? c.FirstUse : c.SecondUse); float zone = use.Elsewhere + (use.Grass - use.Elsewhere) * tended[i]; if (use.Weak && (steps[i] & 15) == 2) zone = MathF.Max(zone, .85f); float  due = around1[i] < 1 ? 0 : here1[i] * around2[i] / around1[i], all = around1[i] < 1 ? 0 : around2[i] / around1[i], sure = Math.Clamp((all - .03f) / .1f, 0, 1) * Math.Clamp(due / 6, 0, 1), share = due < .1f ? 0 : here2[i] / due, good = MathF.Max(Smooth(.7f, .95f, share) * use.Grass, Smooth(.15f, .4f, share) * Beside(thick[i], all)) * most, belongs = zone + (good - zone) * sure;
                 fit[i] += w * belongs; path[i] += w * (1 - belongs);
             }
         }
