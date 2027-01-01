@@ -143,3 +143,24 @@ public static class GroundColour
     /// <summary>Linear light to sRGB, 0xAABBGGRR.</summary>
     public static uint Pack(Vector3 l) => 0xFF000000u | (uint)(Screen(l.X) * 255 + .5f) | (uint)(Screen(l.Y) * 255 + .5f) << 8 | (uint)(Screen(l.Z) * 255 + .5f) << 16;
 }
+
+/// <summary>level/bg.lgb: what has been placed in a zone. Only the plain models are of interest here, and where they stand.</summary>
+public static class PlacedModels
+{
+    public readonly record struct Part(string Model, Vector3 At, Vector3 Turn, Vector3 Scale);
+    /// <summary>The models the caller wants, going by name.</summary>
+    public static List<Part> Read(byte[]? file, Func<string, bool> want)
+    {
+        var l = new List<Part>(); var b = new GameBytes(file); if (!b.Is(0, "LGB1") || !b.Is(12, "LGP1")) return l; long layers = b.U32(0x20); if (layers > 4000 || !b.Has(0x24, 4 * layers)) return l; int looked = 0;
+        for (long i = 0; i < layers; i++)
+        {
+            long layer = 0x24 + b.U32(0x24 + 4 * i), list = layer + b.U32(layer + 8), n = b.U32(layer + 12); if (!b.Has(layer, 16) || !b.Has(list, 4 * n)) continue;
+            for (long k = 0; k < n && ++looked < 300000; k++)
+            {
+                long o = list + b.U32(list + 4 * k); if (!b.Has(o, 64) || b.U32(o) != 1) continue; var name = b.Text(o + b.U32(o + 48), b.Length); if (!want(name)) continue;
+                Vector3 V(long at) => new(b.F32(at), b.F32(at + 4), b.F32(at + 8)); l.Add(new(name, V(o + 12), V(o + 24), V(o + 36)));
+            }
+        }
+        return l;
+    }
+}
