@@ -250,15 +250,17 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             reboundLast = moved; if (onto == null) problem = "the picture that is really bound isn't one to draw on (" + reallyText + ")";
             else
             {
-                Describe(onto); if (look) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); bool ok; card.Begin(real); try { Steer(cam); ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null; } finally { card.End(real); } drawTook += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - drawTook) * .05;
+                Describe(onto); if (look && !(Own && exact!.Drift > .01f) /* it looks where the processor puts kith, and in a quick turn they are drawn beside that: it would take them for missing and leave this way */) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); bool ok; card.Begin(real); try { Steer(cam); ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null; } finally { card.End(real); } drawTook += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - drawTook) * .05;
                 if (look) try { arrival!.After(real, onto); pending = true; } catch (Exception e) { Unmeasured(e); } if (ok) { inFrameFails = 0; diary.Drawn(); Volatile.Write(ref drew, 1); return; } problem = renderer.Problem;
             }
         }
         finally { if (onto != null) onto->Release(); if (moved) aside!.Restore(real); drawingThread = 0; }
         if (++inFrameFails >= Tries) MomentOff("Drawing in the game's frame kept failing: " + problem, null);
     }
+    /// <summary>Ours is drawn with the picture's own camera.</summary>
+    bool Own => exact is { Trouble: null } && proof is { Place: not null } p && p.Choice.Forced < 0;
     /// <summary>Gives the renderer the nudge, and the way to the picture's own camera, unless one was chosen by hand.</summary>
-    void Steer(in SceneCamera cam) { renderer!.Nudge = cam.Jitter; bool own = exact is { Trouble: null } && proof is { Place: not null } p && p.Choice.Forced < 0; if (own) exact!.Knows(cameraRaw, cam, choices); renderer.Exact = own ? exact : null; }
+    void Steer(in SceneCamera cam) { renderer!.Nudge = cam.Jitter; bool own = Own; if (own) exact!.Knows(cameraRaw, cam, choices); renderer.Exact = own ? exact : null; }
     /// <summary>The first colour target the graphics card has now, with a reference that is the caller's to release. Null when there is none, or none that can be the game's whole picture.</summary>
     ID3D11RenderTargetView* ReallyBound(bool whole)
     {

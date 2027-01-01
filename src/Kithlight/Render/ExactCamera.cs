@@ -24,7 +24,7 @@ sealed unsafe class ExactCamera : IDisposable
     /// <summary>Frames in which the card found the camera among the copies, frames in which it didn't, and how many of those in a row just now.</summary>
     public long Used { get; private set; } public long Unused { get; private set; } public int Missing { get; private set; }
     /// <summary>True once when the camera hasn't been at its place for a second or so. The count begins again, so that the place found next gets its chance.</summary>
-    public bool Astray() { if (Missing <= 60) return false; Missing = 0; return true; }
+    public bool Astray() { if (Missing <= 60) return false; Missing = 0; Drift = 0; return true; }
     /// <summary>The farthest the processor's camera was from it lately, as a part of half the screen. It falls by a tenth each frame.</summary>
     public float Drift { get; private set; }
     /// <summary>The camera read back last, the law of its depth, and the choices of that moment, for whoever wants to compare. Called from Begin.</summary>
