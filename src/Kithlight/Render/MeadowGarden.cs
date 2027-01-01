@@ -14,18 +14,19 @@ struct MeadowCell { public Vector3 Mid; public float R; public int At, N; }
 /// The Base are the plants with a rank below BaseShare: two in every square yalm, kept for every square in sight. The Fine are the rest, kept only for squares close by.
 /// Runs on a worker and touches neither Direct3D nor the game. Used again and again.
 /// </summary>
-sealed class MeadowGarden
+sealed class MeadowGarden : IThreadPoolWorkItem
 {
     public const int Across = 128, Base = 2048, Fine = Across * Across - Base; public const float BaseShare = 1 / 8f, Gap = MeadowTile.Size / Across;
     /// <summary>Pieces to a side: 8 yalms wide for the base, 4 for the fine plants.</summary>
     public const int BaseCells = 4, FineCells = 8;
     public enum Is { Idle, Busy, Done } volatile int state; public Is State { get => (Is)state; set => state = (int)value; }
-    public (uint, IMeadowSource?) Land; public string? Fault; public MeadowTile Tile = null!; public bool Close; public int Count; public readonly MeadowStand[] Stands = new MeadowStand[Fine]; public MeadowRun[] Runs = []; public MeadowCell[] Cells = []; /// <summary>The same plants as Stands, as the field needs them. Whoever takes this array gives another back.</summary>
-    public MeadowPlace[] Places = new MeadowPlace[Fine];
+    public (uint, IMeadowSource?) Land; public string? Fault; public MeadowTile Tile = null!; public bool Close; public int Count; public readonly MeadowStand[] Stands = new MeadowStand[Fine]; public MeadowRun[] Runs = []; public MeadowCell[] Cells = []; /// <summary>The same plants as Stands, as the field needs them. Whoever takes this array gives another back, or none, and then a new one is made here on the worker.</summary>
+    public MeadowPlace[]? Places { get => Close ? fine : few; set { if (Close) fine = value; else few = value; } } MeadowPlace[]? fine, few;
     readonly MeadowStand[] raw = new MeadowStand[Fine]; readonly float[] tops = new float[Fine]; readonly uint[] keys = new uint[Fine]; readonly int[] index = new int[Fine];
 
     public void Set(MeadowTile t, bool close) { Tile = t; Close = close; Fault = null; State = Is.Busy; }
-    public void Run() { try { Plant(); } catch (Exception e) { Fault = e.Message; Count = 0; } State = Is.Done; }
+    void IThreadPoolWorkItem.Execute() => Run();
+    public void Run() { try { Places ??= new MeadowPlace[Close ? Fine : Base]; Plant(); } catch (Exception e) { Fault = e.Message; Count = 0; } State = Is.Done; }
     /// <summary>Whether a square makes sense.</summary>
     public static bool Sound(MeadowTile t) { const int n = MeadowTile.Side * MeadowTile.Side; return t.Ground is { Length: >= n } && t.Cover is { Length: >= n } && t.Tint is { Length: >= n } && t.Kind is { Length: >= n } && float.IsFinite(t.Low + t.High) && t.High >= t.Low && t.High - t.Low < 4000; }
 
@@ -44,7 +45,7 @@ sealed class MeadowGarden
 
     void Plant()
     {
-        var t = Tile; Count = 0; Runs = []; Cells = []; if (!Sound(t)) return; bool any = false; foreach (var c in t.Cover) any |= c > 0; if (!any) return;
+        var t = Tile; var places = Places!; Count = 0; Runs = []; Cells = []; if (!Sound(t)) return; bool any = false; foreach (var c in t.Cover) any |= c > 0; if (!any) return;
         const int S = MeadowTile.Side; int ox = t.X * Across, oz = t.Z * Across, n = 0, cells = Close ? FineCells : BaseCells; float span = MathF.Max(.01f, t.High - t.Low + .02f), low = t.Low - .01f; var ground = t.Ground; var cover = t.Cover; var tints = t.Tint;
         for (int z = 0; z < Across; z++) for (int x = 0; x < Across; x++)
             {
@@ -76,7 +77,7 @@ sealed class MeadowGarden
             {
                 uint key = keys[i] >> 20; int from = i; var run = new MeadowRun { At = from, Shape = (byte)(key & 63), Cell = (byte)cell }; for (; i < n && keys[i] >> 20 == key; i++)
                 {
-                    ref var q = ref raw[index[i]]; Stands[i] = q; Places[i] = new() { X = (ushort)q.X, Z = (ushort)(q.X >> 16), Rank = (ushort)(q.W >> 16 & 4095), Y = (Half)(tops[index[i]] - t.Low) }; var p = new Vector3((q.X & 0xFFFF) / 2048f, tops[index[i]], (q.X >> 16) / 2048f); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); int e = Eighth((keys[i] & 0xFFF) / 4096f, Close); for (; e < 7; e++) if (e < 4) run.Up0 += 1ul << e * 16; else run.Up1 += 1ul << (e - 4) * 16;
+                    ref var q = ref raw[index[i]]; Stands[i] = q; places[i] = new() { X = (ushort)q.X, Z = (ushort)(q.X >> 16), Rank = (ushort)(q.W >> 16 & 4095), Y = (Half)(tops[index[i]] - t.Low) }; var p = new Vector3((q.X & 0xFFFF) / 2048f, tops[index[i]], (q.X >> 16) / 2048f); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); int e = Eighth((keys[i] & 0xFFF) / 4096f, Close); for (; e < 7; e++) if (e < 4) run.Up0 += 1ul << e * 16; else run.Up1 += 1ul << (e - 4) * 16;
                 }
                 run.N = (ushort)(i - from); Runs[runs++] = run;
             }

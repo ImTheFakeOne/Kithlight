@@ -36,6 +36,6 @@ static class MeadowStyle
     public static float Sheen = .12f, Through = .45f, Single = .30f, Deep = .62f, Open = .80f; public static Vector3 ThroughColour = C(1.08f, 1.06f, .72f);
     /// <summary>By day nothing is darker than this in its brightest channel.</summary>
     public static float Blackest = .06f;
-    /// <summary>A meadow ends this far outside a thicket, and is thinned out over as much.</summary>
+    /// <summary>The meadow is thinned out over so much before the edge of a thicket, and none of it stands inside.</summary>
     public static float FromThicket = 1.5f;
 }

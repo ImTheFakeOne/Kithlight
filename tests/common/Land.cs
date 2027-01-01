@@ -60,12 +60,12 @@ sealed class Land(MeadowKind? only = null, float hour = 12) : IMeadowSource
         float lit = Math.Clamp(Vector3.Dot(h.N, Sun) * .6f + .4f, 0, 1); if (h.What is 1 or 3) lit *= Open(p); var c = b * (Amb * (.66f + .26f * h.N.Y) + SunC * .62f * lit) * (Night ? .62f : 1) * Exposure; return Vector3.Lerp(c, FogC, Math.Clamp((far - FogFrom) / (FogTo - FogFrom), 0, 1) * FogMost);
     }
 
-    /// <summary>Looks whether the meadow is really there. Of the ground that may be overgrown within 40 yalms: how much of it has something on it, how the barest patch of four by four yalms does, and the mean colour of what grows. Eye and rays as the picture was made; `but`: a round place (x, z, radius) that doesn't count.</summary>
+    /// <summary>Looks whether the meadow is really there. Of the ground that may be overgrown within 40 yalms: how much of it has something on it, how the barest patch of four by four yalms does, and the mean colour of what grows. Eye and rays as the picture was made; `but`: a round place (x, z, radius) that doesn't count. Rims don't count either: beside water and roads the grass is meant to be thin.</summary>
     public (float All, float Worst, Vector3 Mean, int Patches) Grown(Vector3 eye, Func<float, float, Vector3> ray, int w, int h, float[] z, Func<int, bool> changed, Func<int, Vector3> colour, Vector3 but = default)
     {
         int all = 0, on = 0; var sum = Vector3.Zero; var patch = new Dictionary<(int, int), (int On, int All)>(); for (int i = 0; i < z.Length; i += 3)
         {
-            if (!(z[i] < 40)) continue; var p = eye + ray((i % w + .5f) / w, (i / w + .5f) / h) * z[i]; if (Vector3.Distance(p, eye) is > 40 or < 2.5f || MathF.Abs(p.Y - Height(p.X, p.Z)) > .04f || CoverAt(p.X, p.Z) < .97f || Vector2.Distance(new(p.X, p.Z), new(but.X, but.Y)) < but.Z) continue;
+            if (!(z[i] < 40)) continue; var p = eye + ray((i % w + .5f) / w, (i / w + .5f) / h) * z[i]; if (Vector3.Distance(p, eye) is > 40 or < 2.5f || MathF.Abs(p.Y - Height(p.X, p.Z)) > .04f || CoverAt(p.X, p.Z) < .97f || CoverAt(p.X + 1.3f, p.Z) < .9f || CoverAt(p.X - 1.3f, p.Z) < .9f || CoverAt(p.X, p.Z + 1.3f) < .9f || CoverAt(p.X, p.Z - 1.3f) < .9f || Vector2.Distance(new(p.X, p.Z), new(but.X, but.Y)) < but.Z) continue;
             bool c = changed(i); all++; if (c) { on++; sum += colour(i); } var k = ((int)MathF.Floor(p.X / 4), (int)MathF.Floor(p.Z / 4)); var q = patch.GetValueOrDefault(k); patch[k] = (q.On + (c ? 1 : 0), q.All + 1);
         }
         var big = patch.Values.Where(q => q.All > 150).ToList(); return (on / (float)Math.Max(1, all), big.Count == 0 ? 0 : big.Min(q => q.On / (float)q.All), sum / Math.Max(1, on), big.Count);

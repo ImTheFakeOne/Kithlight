@@ -71,15 +71,16 @@ static class MeadowShaders
         thin = 1; low = 1; away = float2(0, 0); for (uint i = 0u; i < p.SpotN; i++)
         {
             uint k = uint(SPOTS) + uint(Note(p.SpotAt + i).x) * 3u; float4 a = Note(k), b = Note(k + 1u), c = Note(k + 2u); float2 d = p.At.xz - a.xy; float r = length(d), level = saturate(2.5 - abs(p.At.y - c.w) * .4);
-            if (b.z > 0) { float turn = atan2(d.y, d.x), edge = a.z * (.85 + .09 * sin(turn * 3 + b.x) + .06 * sin(turn * 5 + b.y)) + a.w; thin = min(thin, 1 - b.z * level * (1 - smoothstep(-.1, a.w + .2, r - edge + (Rnd(p.Seed * 3.3) - .5) * .5))); }
+            if (b.z > 0) { float turn = atan2(d.y, d.x), edge = a.z * (.85 + .09 * sin(turn * 3 + b.x) + .06 * sin(turn * 5 + b.y)); thin = min(thin, 1 - b.z * level * (1 - smoothstep(-.45, a.w * .7, r - edge + (Rnd(p.Seed * 3.3) - .5) * .5))); }
             if (b.w < 1) { float k2 = (1 - smoothstep(a.z + .5, a.z + 5, r)) * level, h = lerp(1, b.w, k2); if (h < low) { low = h; float2 o = p.At.xz - c.xy; away = o / max(length(o), .8) * (1 - h); } }
         }
     }
-    // Who walks there: xy which way the grass is pushed, z how flat it lies.
-    float3 Trodden(float2 at)
+    float4 Pressed(uint v) { return float4(Sbyte(v, 0u), Sbyte(v, 8u), Byte(v, 16u), Byte(v, 24u)); }
+    // Who stands there: xy which way the grass is pushed, z how flat it lies, w how much lower than a yalm it has to be.
+    float4 Trodden(float2 at)
     {
-        float4 m = Note(uint(COMMON)); if (m.w < .5) return float3(0, 0, 0); float2 g = at / PCELL + m.xy; if (min(g.x, g.y) < 1 || max(g.x, g.y) > float(PSIDE) - 2) return float3(0, 0, 0); float2 f = frac(g); uint x = uint(g.x), y = uint(g.y), i = y * uint(PSIDE) + x, a = Press(i), b = Press(i + 1u), c = Press(i + uint(PSIDE)), d = Press(i + uint(PSIDE) + 1u); if ((a | b | c | d) == 0u) return float3(0, 0, 0);
-        float3 p = (float3(Sbyte(a, 0u), Sbyte(a, 8u), Byte(a, 16u)) * (1 - f.x) + float3(Sbyte(b, 0u), Sbyte(b, 8u), Byte(b, 16u)) * f.x) * (1 - f.y), q = (float3(Sbyte(c, 0u), Sbyte(c, 8u), Byte(c, 16u)) * (1 - f.x) + float3(Sbyte(d, 0u), Sbyte(d, 8u), Byte(d, 16u)) * f.x) * f.y; return p + q;
+        float4 m = Note(uint(COMMON)); if (m.w < .5) return float4(0, 0, 0, 0); float2 g = at / PCELL + m.xy; if (min(g.x, g.y) < 1 || max(g.x, g.y) > float(PSIDE) - 2) return float4(0, 0, 0, 0); float2 f = frac(g); uint x = uint(g.x), y = uint(g.y), i = y * uint(PSIDE) + x, a = Press(i), b = Press(i + 1u), c = Press(i + uint(PSIDE)), d = Press(i + uint(PSIDE) + 1u); if ((a | b | c | d) == 0u) return float4(0, 0, 0, 0);
+        float4 p = (Pressed(a) * (1 - f.x) + Pressed(b) * f.x) * (1 - f.y), q = (Pressed(c) * (1 - f.x) + Pressed(d) * f.x) * f.y; return p + q;
     }
     // Bends without stretching: what is high swings far and comes down.
     float3 Bent(float3 p, float2 l) { float a = length(l); if (a < 1e-4) return p; float h = p.y, b = min(a, 1.35); return float3(p.x + l.x / a * h * sin(b), h * cos(b), p.z + l.y / a * h * sin(b)); }
@@ -103,7 +104,7 @@ static class MeadowShaders
         // Whoever is next to be thinned out is already smaller than the rest, so nobody vanishes. Nothing grows into the camera, and the last stretch sinks into the land.
         float4 all = Note(uint(COMMON) + 1u); float keep = min(Keep(px), p.Most), g = saturate((keep * 1.10 - p.Rank) / (keep * .36)) * p.Up * smoothstep(.5, 1.5, far) * (1 - smoothstep(all.z * .70, all.z, far)); if (tuft < .5) g *= smoothstep(19, 34, px); if (g <= 0) return o;
         float thin, low; float2 away; Around_(p, thin, low, away); g *= saturate(thin * 1.4 - p.Rank * .4); if (g <= 0) return o;
-        uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float high = (tuft > .5 ? p.High * more.x * lerp(.60, 1, smoothstep(6, 42, px)) : p.High * 2) * g; // a herb is made in its real size
+        uint k = uint(i.U.w) * 8u; float4 own = Note(k), foot = Note(k + 1u), mid = Note(k + 2u), tip = Note(k + 3u), more = Note(k + 4u); float high = (tuft > .5 ? p.High * more.x * lerp(.60, 1, smoothstep(6, 42, px)) : p.High * 2) * g; float4 trod = Trodden(p.At.xz); if (trod.w > .01) high = min(high, max(.05, 1 - trod.w) * (tuft > .5 ? .86 : 2.4)); // round a small kith it is low. A herb is made in its real size
         float few = rsqrt(max(min(keep, 1), .02)); if (Hidden(p.At, high * .8, .12 + .05 * few)) return o; g = Footing(p.At); if (g < .999) { high *= g; if (high < .01) return o; }
         float mat = floor(i.U.z), var = i.U.z - mat, along = lerp(i.U.y, i.R.z, turn), s, c; sincos(p.Yaw, s, c); float leaf = Rnd(p.Seed * 17 + var * 31), t = FogD.z;
         // The fewer there are, the wider apart their blades stand and the broader they are. Nothing is thinner than a pixel: it gives up its contrast instead.
@@ -113,14 +114,14 @@ static class MeadowShaders
         // A blade seen edge on turns a little towards the eye, or it would come and go.
         if (w0 > 1e-6 && mat < 2) { float2 e = p.At.xz / max(length(p.At.xz), .01), across = float2(-e.y, e.x); float on = dot(w.xz, across); float2 m = across * ((on < 0 ? -1.0 : 1.0) * w1 * .70 * saturate(1 - abs(on) / max(w1, 1e-6))); w = w + float3(m.x, 0, m.y); }
         // Wind: whole fronts run over the land, each plant and each blade a little in its own way. Then whoever walks there, and a battle.
-        float gust = Gust(p.World), stiff = more.z * (.75 + .5 * leaf); float a0 = .05 + .50 * gust + .035 * sin(t * Beat(3.1) + p.Seed * 40), b0 = .05 * sin(t * Beat(1.7) + p.Seed * 23); float2 l = float2(.82 * a0 - .57 * b0, .57 * a0 + .82 * b0) * stiff; l = l * (1 - .5 * (1 - low)) + away * .9; float3 trod = Trodden(p.At.xz); l = l * (1 - .8 * trod.z) + trod.xy * 1.25;
+        float gust = Gust(p.World), stiff = more.z * (.75 + .5 * leaf); float a0 = .05 + .50 * gust + .035 * sin(t * Beat(3.1) + p.Seed * 40), b0 = .05 * sin(t * Beat(1.7) + p.Seed * 23); float2 l = float2(.82 * a0 - .57 * b0, .57 * a0 + .82 * b0) * stiff; l = l * (1 - .5 * (1 - low)) + away * .9;  l = l * (1 - .8 * trod.z) + trod.xy * 1.25;
         if (tuft > .5) l = l + (float2(Rnd(p.Seed * 7 + var * 13), Rnd(p.Seed * 5 + var * 23 + 3)) - .5) * .34; float flit = sin(t * Beat(6 + 5 * leaf) + p.Seed * 50 + var * 30) * along * along * (.004 + .014 * gust) * more.z; v = v + w + float3(-.57 * flit, 0, .82 * flit); v = Bent(v, l); v.y *= (1 - .72 * trod.z) * (low * (1.25 - .25 * low)); if (mat == 1) v.y *= .96;
         v = v + float3(r2.x, dot(r2 + v.xz * .85, p.Tilt), r2.y); if (i.U.y <= .0001) v.y -= .03 + .05 * saturate(length(p.Tilt)); v = v + p.At; o.Pos = Screen(v); o.P = float4(v, o.Pos.w); o.Pos.z = .05; // our own depth, as kith have it
         // Most of the direction is the ground's and the bow of the wind: light belongs to the field and not to the blade.
         float3 land = normalize(float3(-p.Tilt.x, 1, -p.Tilt.y)); float4 light = Note(uint(COMMON) + 3u); float calm = thin1 * smoothstep(5, 70, px); o.N = lerp(normalize(land + float3(l.x, 0, l.y) * .35), n, light.z * (tuft > .5 ? calm : .8));
         float3 b; if (mat == 2) { b = i.C.rgb; if (i.U.w > 6.5) b = min(Ground_(p.Tint) * (i.C.r * 3.05), float3(.72, .72, .72)); b = lerp(Colour(p.Tint, own, foot, mid, tip, .7, 0, 0), b, saturate(px / 45)); }
         else { b = Colour(p.Tint, own, foot, mid, tip, along, mat, saturate(p.Dry * 2.2 - .5 + Note(k + 5u).x * 3.6)); float tone = 1 + (Note(uint(COMMON) + 2u).w * p.Dry + tip.a * (leaf * 2 - 1) * calm); float hue = p.Dry * mid.a; b = b * float3(1 + hue * .5, 1, 1 - hue * .8) * tone * (mat >= 3 ? i.C.r * 2 : 1); }
-        float cap = more.w, melt = tuft * (1 - smoothstep(6, 40, px)); b = min(b, float3(cap, cap, cap)); if (mat != 2) b = lerp(b, p.Tint * lerp(.94, 1.42, along), .70 * melt * step(.001, p.Tint.g)); float foot1 = saturate((Note(uint(COMMON) + 1u).w - along) / Note(uint(COMMON) + 1u).w); if (mat != 2) b = lerp(b, p.Tint, foot1 * step(.001, p.Tint.g));
+        float cap = more.w, melt = tuft * (1 - smoothstep(6, 40, px)); b = min(b, float3(cap, cap, cap)); if (mat != 2) b = lerp(b, p.Tint * lerp(.96, 1.33, along), .74 * melt * step(.001, p.Tint.g)); float foot1 = saturate((Note(uint(COMMON) + 1u).w - along) / Note(uint(COMMON) + 1u).w); if (mat != 2) b = lerp(b, p.Tint, foot1 * step(.001, p.Tint.g));
         // Little light comes down among the stems. Where the blade leaves the soil it is as bright as that, or there would be a dark line round every plant.
         float deep = lerp(light.w, lerp(light.w, Note(uint(COMMON) + 3u).x, .8), p.Room) * lerp(1, .84, trod.z), up = smoothstep(.0, .62, along); deep = lerp(lerp(deep, 1, .45 * (1 - low)), 1, .70 * melt); o.C = b; /* high patches catch the light, low ones lie between them */ float stand = tuft > .5 ? lerp(1, lerp(.84, 1.14, smoothstep(.45, 1, p.High)), up * (1 - melt)) : 1.06; o.U = float4(along, lerp(lerp(deep, 1, foot1 * .55), 1, up) * stand, gust * calm, i.U.x * calm);
         float4 seen = Light(i.A % uint(LIGHTW), i.A / uint(LIGHTW)), mean = Mean(); float3 usual = mean.a > .001 ? mean.rgb / mean.a : float3(1, 1, 1); o.R = seen.rgb * 2 + usual * (1 - seen.a); // what it has learned so far, and what is usual for the rest

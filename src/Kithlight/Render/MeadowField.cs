@@ -1,4 +1,4 @@
-using System.Diagnostics; using System.Numerics; using System.Runtime.InteropServices; using Kithlight.Core;
+using System.Diagnostics; using System.Numerics; using System.Runtime.CompilerServices; using Kithlight.Core;
 namespace Kithlight.Render;
 
 /// <summary>Plants that are drawn in one call: a shape at a level of detail, and which places of the list they take.</summary>
@@ -35,8 +35,10 @@ sealed class MeadowField
     public MeadowField(Piece[] pieces) { this.pieces = pieces; for (int i = BaseSlots; i-- > 0;) freeBase.Push(i); for (int i = FineSlots; i-- > 0;) freeFine.Push(i); how = Details[1]; }
     /// <summary>A yalm covers fewer pixels on a smaller screen, and there the grass can be finer for what it costs: measured against 1440 lines.</summary>
     static float Small(float scale) => Math.Clamp(MathF.Pow(1751 / MathF.Max(scale, 1), .6f), 1, 1.5f);
+    // Squares come and go all the time somebody walks: their notes are used again.
+    readonly Stack<Patch> pool = new(); Patch New(int x, int z) { var p = pool.TryPop(out var o) ? o : new Patch(); p.X = x; p.Z = z; p.Slot = p.Close = -1; p.Bare = false; p.Up = p.Full = p.Near = 0; p.Runs = p.CloseRuns = []; p.Cells = p.CloseCells = []; p.Places = p.ClosePlaces = []; return p; }
     static int At(int x, int z) => (z & Around - 1) * Around + (x & Around - 1);
-    void Drop(int i) { if (grid[i] is not { } p) return; if (p.Close >= 0) { freeFine.Push(p.Close); KeptClose--; } if (p.Slot >= 0) freeBase.Push(p.Slot); grid[i] = null; Kept--; }
+    void Drop(int i) { if (grid[i] is not { } p) return; if (p.Close >= 0) { freeFine.Push(p.Close); KeptClose--; } if (p.Slot >= 0) freeBase.Push(p.Slot); grid[i] = null; Kept--; pool.Push(p); }
     public void Clear() { for (int i = 0; i < grid.Length; i++) Drop(i); inSight = CallCount = Total = 0; Triangles = 0; }
 
     // --- The same numbers stand in MeadowShaders, under the same names: change both ---
@@ -78,8 +80,8 @@ sealed class MeadowField
             }
         for (int i = 0; i < wanted; i++)
         {
-            var (_, x, z, fine) = want[i]; if (source.Tile(x, z) is not { } t) { if (!source.Coming(x, z)) { Waiting--; var p = grid[At(x, z)]; if (p is null) { grid[At(x, z)] = new Patch { X = x, Z = z, Slot = -1, Bare = true }; Kept++; } else p.Bare = p.Slot < 0 || (p.Full = 0) == 0; } continue; }
-            for (int k = 0; k < hands.Length; k++) { var h = hands[k] ??= new(); if (h.State != MeadowGarden.Is.Idle) continue; h.Set(t, fine); h.Land = (land, source); ThreadPool.UnsafeQueueUserWorkItem(static g => g.Run(), h, false); break; }
+            var (_, x, z, fine) = want[i]; if (source.Tile(x, z) is not { } t) { if (!source.Coming(x, z)) { Waiting--; var p = grid[At(x, z)]; if (p is null) { (grid[At(x, z)] = New(x, z)).Bare = true; Kept++; } else p.Bare = p.Slot < 0 || (p.Full = 0) == 0; } continue; }
+            for (int k = 0; k < hands.Length; k++) { var h = hands[k] ??= new(); if (h.State != MeadowGarden.Is.Idle) continue; h.Set(t, fine); h.Land = (land, source); ThreadPool.UnsafeQueueUserWorkItem(h, false); break; }
         }
     }
     /// <summary>Takes the fine plants from the square furthest away that has some, if that is further than `d`.</summary>
@@ -88,16 +90,16 @@ sealed class MeadowField
     {
         var t = g.Tile; int i = At(t.X, t.Z); var p = grid[i]; if (g.Close)
         {
-            if (p is null || p.X != t.X || p.Z != t.Z || p.Close >= 0) return; if (g.Count == 0) { p.Bare = true; return; } if (!freeFine.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), FirstFine + slot * MeadowGarden.Fine); } catch { freeFine.Push(slot); throw; } p.Close = slot; p.ClosePlaces = Swap(g, BaseSlots + slot); p.CloseRuns = g.Runs; p.CloseCells = g.Cells; p.Full = 0; KeptClose++; return;
+            if (p is null || p.X != t.X || p.Z != t.Z || p.Close >= 0) return; if (g.Count == 0) { p.Bare = true; return; } if (!freeFine.TryPop(out int near)) return; try { put(g.Stands.AsSpan(0, g.Count), FirstFine + near * MeadowGarden.Fine); } catch { freeFine.Push(near); throw; } p.Close = near; p.ClosePlaces = Swap(g, BaseSlots + near); p.CloseRuns = g.Runs; p.CloseCells = g.Cells; p.Full = 0; KeptClose++; return;
         }
-        if (p != null) { if (p.X == t.X && p.Z == t.Z) return; Drop(i); } p = new Patch { X = t.X, Z = t.Z, Slot = -1, Low = t.Low - .01f, Span = MathF.Max(.01f, t.High - t.Low + .02f), Bare = g.Count == 0 }; if (!p.Bare)
+        if (p != null) { if (p.X == t.X && p.Z == t.Z) return; Drop(i); } int slot = -1; if (g.Count > 0 && !freeBase.TryPop(out slot)) return; p = New(t.X, t.Z); p.Low = t.Low - .01f; p.Span = MathF.Max(.01f, t.High - t.Low + .02f); p.Bare = g.Count == 0; if (!p.Bare)
         {
-            if (!freeBase.TryPop(out int slot)) return; try { put(g.Stands.AsSpan(0, g.Count), slot * MeadowGarden.Base); } catch { freeBase.Push(slot); throw; } p.Slot = slot; p.Runs = g.Runs; p.Cells = g.Cells; Vector3 lo = new(1e9f), hi = -lo; foreach (ref var c in g.Cells.AsSpan()) { lo = Vector3.Min(lo, c.Mid - new Vector3(c.R)); hi = Vector3.Max(hi, c.Mid + new Vector3(c.R)); } p.Mid = (lo + hi) / 2; p.R = MathF.Min(Vector3.Distance(lo, hi) / 2, 24 + (hi.Y - lo.Y) / 2); p.Places = Swap(g, slot);
+            try { put(g.Stands.AsSpan(0, g.Count), slot * MeadowGarden.Base); } catch { freeBase.Push(slot); throw; } p.Slot = slot; p.Runs = g.Runs; p.Cells = g.Cells; Vector3 lo = new(1e9f), hi = -lo; foreach (ref var c in g.Cells.AsSpan()) { lo = Vector3.Min(lo, c.Mid - new Vector3(c.R)); hi = Vector3.Max(hi, c.Mid + new Vector3(c.R)); } p.Mid = (lo + hi) / 2; p.R = MathF.Min(Vector3.Distance(lo, hi) / 2, 24 + (hi.Y - lo.Y) / 2); p.Places = Swap(g, slot);
         }
         grid[i] = p; Kept++;
     }
     /// <summary>Takes the places a garden has written, and gives it the array this slot had before, so that nothing is copied or thrown away.</summary>
-    MeadowPlace[] Swap(MeadowGarden g, int slot) { var o = g.Places; g.Places = places[slot] ?? new MeadowPlace[MeadowGarden.Fine]; return places[slot] = o; }
+    MeadowPlace[] Swap(MeadowGarden g, int slot) { var o = g.Places!; g.Places = places[slot]; return places[slot] = o; }
     /// <summary>Plants everything in reach right away, for when there is time to spare.</summary>
     public void Ready(IMeadowSource source, Vector3 eye, float scale, int detail, Put put) { how = Details[Math.Clamp(detail, 0, 2)]; how.Fine *= Small(scale); long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 20; while (true) { Tend(source, eye, scale, put, long.MaxValue); if (Waiting == 0 || Stopwatch.GetTimestamp() > end) break; Thread.Sleep(0); } foreach (var p in grid) if (p != null) p.Up = p.Full = 1; }
 
@@ -115,6 +117,7 @@ sealed class MeadowField
         }
         Lay();
     }
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     long Choose(in Lens L, Vector3 eye, float scale)
     {
         Array.Fill(last, -1); Array.Fill(first, -1); Array.Clear(counts); spanned = 0; Triangles = 0; float s = scale * how.Fine * ease; Table(s); for (int i = 0; i < inSight; i++)
@@ -123,6 +126,7 @@ sealed class MeadowField
         }
         return Triangles;
     }
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     void Piece(in Lens L, Vector3 at, float scale, MeadowRun[] runs, MeadowCell[] cells, MeadowPlace[] where, float middle, int slot, bool close, float most)
     {
         int top = (int)MathF.Min(65535, most * Shrink * 4095 + 1); float middleW = .3f * L.Cw.Y, edge = .9f * L.Lw, wideX = .9f * L.Cx.Length(), wideY = .9f * L.Cy.Length(); foreach (ref var c in cells.AsSpan())
@@ -143,6 +147,7 @@ sealed class MeadowField
             }
         }
     }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     void Span(int k, int at, int n)
     {
         if (pieces[k].Count == 0) return; counts[k] += n; Triangles += pieces[k].Count / 3 * (long)n; int was = last[k]; if (was >= 0 && spans[was].At + spans[was].N == at) { spans[was].N += n; return; }
@@ -150,6 +155,7 @@ sealed class MeadowField
     }
     void Lay() { int at = CallCount = 0; for (int k = 0; k < Buckets; k++) if (counts[k] > 0) { Calls[CallCount++] = new() { Piece = k, At = at, N = counts[k] }; at += counts[k]; } Total = at; }
     /// <summary>Writes the numbers of all the plants to draw, call after call, the nearest first. Total of them.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public unsafe void Write(uint* to) { for (int i = 0; i < CallCount; i++) for (int s = first[Calls[i].Piece]; s >= 0; s = chain[s]) { var (at, n) = spans[s]; uint v = (uint)at; for (int k = 0; k < n; k++) *to++ = v++; } }
     /// <summary>What the shader has to know of each place, three rows of four numbers each: where its square is, seen from the eye, and how high it reaches; where it is in the world, how far it has grown, how many of its plants may show; which of the spots count there (filled in by whoever knows them).</summary>
     public void Notes(Span<Vector4> to, Vector3 eye, ReadOnlySpan<MeadowSpot> spots, Span<Vector4> lists, int listsAt, out int listed)

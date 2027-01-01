@@ -77,7 +77,7 @@ sealed unsafe class MeadowPainter : IDisposable
     {
         any = false; if (Problem != null) return; if (!Enabled || source is not { } from) { if (idle >= 0 && ++idle > 600) { land.Clear(); idle = -1; } return; } idle = 0; long was = Stopwatch.GetTimestamp(), t0; card = 0; Put0 = 0; now = c; try
         {
-            Blank(c); shown0 = new(9); shown1 = new(-9); land.Fill(from, L, eye, scale, f.Time, Detail, put, ref shown0, ref shown1); foreach (ref var w in CollectionsMarshal.AsSpan(f.Walkers)) tread.Step(new(w.X, w.Y, w.Z), w.W); var at = tread.Turn(eye, f.Time); float dt = f.Time - clock; clock = f.Time; if (!(dt is >= 0 and < .2f)) dt = .03f; if (land.Total == 0) return;
+            Blank(c); shown0 = new(9); shown1 = new(-9); land.Fill(from, L, eye, scale, f.Time, Detail, put, ref shown0, ref shown1); foreach (ref var w in CollectionsMarshal.AsSpan(f.Walkers)) tread.Step(new(w.X, w.Y, w.Z), w.W); foreach (ref var k in CollectionsMarshal.AsSpan(f.Kith)) if (k.Alpha > .3f) tread.Small(k.Centre, k.Radius / 1.1f); /* as Stage makes them, a kith is that tall */ var at = tread.Turn(eye, f.Time); float dt = f.Time - clock; clock = f.Time; if (!(dt is >= 0 and < .2f)) dt = .03f; if (land.Total == 0) return;
             int n = 0; foreach (ref var t in CollectionsMarshal.AsSpan(f.Thickets))
             {
                 if (n == spots.Length || t.Shape is not { } s || !(t.Alpha > .004f)) continue; float height = float.IsFinite(t.Height) ? Math.Clamp(t.Height, .1f, 1) : 1; var centre = new Vector3(s.X, eye.Y, s.Z); float y = Middle(t); if (!float.IsFinite(y)) continue; centre.Y = y; var rel = centre - eye; if (rel.Length() > land.Far + 20) continue; uint a = s.Seed % 628, b = s.Seed / 628 % 628;
