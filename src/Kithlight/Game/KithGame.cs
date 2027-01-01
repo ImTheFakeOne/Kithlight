@@ -68,8 +68,17 @@ public sealed class KithGame : IDisposable
         Active = true; Save.Keeper = Host.Name; var w = writer = new SaveWriter(path); var mine = Save; Net.UseSave(mine, () => w.Now(mine)); if (Save.Note != "") Toast(Save.Note, Ui.Red);
         Intro = 0; Host.Play(Sfx.Kindle); zone = 0; nextScan = 0; nextJoin = clock + 2; joinTries = 0; Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Cfg.MuteGameMusic); Host.Music(Track.Road); if (Save.Team.Count > 0) { Companion = NewActor(Lead()!); heel.Reset(); }
     }
-    public void Leave() { waking = null; if (!Active) return; Abandon(2); Tale.Reset(); Learning.Clear(); Flush(true); writer?.Dispose(); writer = null; Active = false; Greens.Stop(); Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; ClearWorld(); Companion = null; Net.Disconnect(); StopHosting(); Host.Music(Track.None); Host.ShowNativeHud(true); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false); Cfg.Save(Path.Combine(dir, "settings.json")); }
-    public void Dispose() { if (!Pretended) Rehearsal.End(); Leave(); Net.Dispose(); }
+    /// <summary>Whether everything was on the disk when Kithlight was last left.</summary>
+    public bool Kept { get; private set; } = true;
+    /// <summary>Hands FFXIV back. Whatever goes wrong on the way, the save is written and every step after it is still taken; the first fault is thrown at the end.</summary>
+    public void Leave()
+    {
+        waking = null; if (!Active) return; System.Runtime.ExceptionServices.ExceptionDispatchInfo? wrong = null; void Do(Action step) { try { step(); } catch (Exception e) { wrong ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); } }
+        Kept = false; Do(() => Abandon(2)); Do(() => Tale.Reset()); Do(() => Learning.Clear()); Do(() => { Flush(true); Kept = !dirty; }); Do(() => writer?.Dispose()); writer = null; Active = false; Do(() => Greens.Stop());
+        Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; Do(ClearWorld); Companion = null; Do(() => Net.Disconnect()); Do(StopHosting); Do(() => Host.Music(Track.None)); Do(() => Host.ShowNativeHud(true)); Do(() => Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false)); Do(() => Cfg.Save(Path.Combine(dir, "settings.json")));
+        wrong?.Throw();
+    }
+    public void Dispose() { if (!Pretended) Rehearsal.End(); try { Leave(); } finally { Net.Dispose(); } }
     public void SaveSettings() { Cfg.Save(Path.Combine(dir, "settings.json")); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Active && Cfg.MuteGameMusic); }
     /// <summary>Writes the save if anything changed: in the background while playing, and at once when it matters.</summary>
     void Flush(bool force = false) { if (writer is not { } w) return; if (w.Problem is { } bad) { dirty = true; Toast(bad, Ui.Red); } if (!dirty && !force) return; nextSave = clock + 20; if (!force) { w.Later(Save); dirty = false; } else if (w.Now(Save)) dirty = false; else { dirty = true; Toast(w.Problem ?? "", Ui.Red); } }

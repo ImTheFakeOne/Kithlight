@@ -44,6 +44,11 @@ jobs:
         if: always() && env.ONLY == ''
         shell: bash
         run: dotnet run --project tests/WorldTest -c Release -- "$RUNNER_TEMP/render"
+      - name: Ask the card for its time, queries nested and left open too
+        if: always() && env.ONLY == ''
+        shell: bash
+        timeout-minutes: 5
+        run: dotnet run --project tests/QaCard -c Release
       # The real ReShade, as many people have it. Fetched here, never kept in the repository.
       - name: Get ReShade
         if: always() && env.ONLY == ''
