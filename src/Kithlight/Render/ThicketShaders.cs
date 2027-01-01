@@ -29,8 +29,8 @@ static class ThicketShaders
     const string Standing = """
     StructuredBuffer<Foot> Feet : register(t2);
     // ThicketPainter.Keep and ThicketPainter.Level say the same.
-    float Keep(float px) { return clamp(pow(saturate(px / 230), .62), .10, 1); }
-    float Level(float px) { return clamp(log2(340 / px) * .8, 0, 3.99); }
+    float Keep(float px) { return clamp(pow(saturate(px / 300), .75), .08, 1); }
+    float Level(float px) { return clamp(log2(270 / px) * .85, 0, 3.99); }
     // 0 is not there, 1 fully grown. Whoever is next to be thinned out is already smaller than the rest, so nobody vanishes. Nothing grows into the camera, and the last stretch before Far sinks away.
     float Grown(Clump k, float3 root, float rank, out float keep, out float px)
     {
@@ -39,10 +39,10 @@ static class ThicketShaders
     }
     float2 Lean(Clump k, float3 at, float seed, float var, out float gust, out float trodden)
     {
-        float t = FogD.z; float2 xz = (k.At + at).xz; gust = Gust(k.World + at.xz); float stiff = .8 + .4 * Rnd(seed * 5.1 + 2), a = .05 + .50 * gust, side = sin(t * 2.3 + seed * 6.3 + var * 4) * (.03 + .07 * gust);
+        float t = FogD.z; float2 xz = (k.At + at).xz; gust = Gust(k.World + at.xz); float stiff = .8 + .4 * Rnd(seed * 5.1 + 2), a = .04 + .60 * gust, side = sin(t * 2.3 + seed * 6.3 + var * 4) * (.03 + .07 * gust);
         float2 l = (Wind * a + Wind.yx * float2(-1, 1) * side) * (k.Sway * stiff), push = 0; float most = 0; trodden = 0;
-        [loop] for (uint i = 0; i < k.WalkN; i++) { Foot w = Feet[k.WalkAt + i]; float2 d = xz - w.At.xz; float r = length(d), level = saturate(1.5 - abs(k.At.y + at.y - w.At.y)), p = saturate(1 - r / (w.R + .55)) * level; p *= 2 - p; push += d / max(r, .02) * (p * w.Push); most = max(most, p * w.Push); trodden = max(trodden, saturate(1.25 - r / (w.R + .30)) * level * w.Dark); }
-        if (most > .001) l = l * (1 - .7 * most) + push / max(length(push), .001) * most * 1.1;
+        [loop] for (uint i = 0; i < k.WalkN; i++) { Foot w = Feet[k.WalkAt + i]; float2 d = xz - w.At.xz; float r = length(d), level = saturate(1.5 - abs(k.At.y + at.y - w.At.y)), p = saturate(1 - r / (w.R + .42)) * level; p *= 2 - p; push += d / max(r, .02) * (p * w.Push); most = max(most, p * w.Push); trodden = max(trodden, saturate(1.25 - r / (w.R + .30)) * level * w.Dark); }
+        if (most > .001) l = l * (1 - .7 * most) + push / max(length(push), .001) * most * .85;
         float2 q = xz - k.StirAt.xz; float near = k.Stir * exp(-dot(q, q) / 3.2); if (near > .004) l += near * (.42 * float2(sin(t * 17 + seed * 6), sin(t * 14.3 + seed * 4 + 1)) + .22 * q / max(length(q), .1));
         return l;
     }
@@ -59,7 +59,7 @@ static class ThicketShaders
         Clump k = Clumps[(uint)i.Y.w]; Mid o = (Mid)0; float seed = i.X.w, mat = floor(i.U.w), var = i.U.w - mat, keep, px, g = Grown(k, k.At + i.At, i.X.z, keep, px); if (g <= 0) return o;
         // Is this the level of detail this plant has right now? If not, another call draws it. By the time it changes over, both look alike.
         int tag = (int)round(i.N.w * 127 / 8), layer = tag / 4; float lv = clamp(Level(px) + (seed - .5) * .24, 0, 3.99); if ((int)lv != tag % 4) return o; float turn = tag % 4 == 3 ? 0 : smoothstep(.40, 1, frac(lv)); if (layer == 0) g *= smoothstep(36, 64, px); if (g <= 0) return o;
-        float s, c; sincos(i.X.x, s, c); float own = Rnd(seed * 17 + var * 31), size = i.X.y * g * (layer == 2 ? .88 + .24 * own : .74 + .50 * own), wider = pow(keep, layer == 2 ? -.46 : -.72);
+        float s, c; sincos(i.X.x, s, c); float own = Rnd(seed * 17 + var * 31), size = i.X.y * g * (layer == 2 ? .88 + .24 * own : .74 + .50 * own), wider = pow(keep, layer == 2 ? -.48 : -.80);
         // The fewer there are, the wider they stand and the broader their leaves.
         float3 q = (i.P + i.D.xyz * turn) * size; q.xz *= min(1.9, rsqrt(keep)); float3 w = i.W.xyz * (lerp(1, i.D.w, turn) * size * wider); float half0 = length(w), least = .60 * max(length(k.At + i.At), .1) / FogD.w * lerp(1, saturate(i.D.w * 4), turn), thin = 1;
         if (half0 > 1e-6 && mat != 2 && mat != 5) { float f = max(1, least / half0); thin = 1 / f; w *= f; }
@@ -76,7 +76,7 @@ static class ThicketShaders
         if (mat == 0 || mat == 5 || mat == 3) { b = lerp(b, k.Dry * (grey * 1.9 + .02), saturate(dry) * .55 * (layer == 2 ? .6 : 1)); b *= lerp(1, float3(.84, .98, .86), saturate(-dry) * .8); }
         b *= lerp(float3(.95, 1, 1.03), float3(1.05, 1, .95), Rnd(seed * 9.7)) * (.90 + .20 * own); b = lerp(k.Mean * lerp(.62, 1.42, along), b, max(calm, i.C.a)); o.C = float4(b, i.C.a);
         // Down among the stems little light arrives. At the rim more of it does, and none below somebody's feet.
-        float open = lerp(.55, .26, i.Y.x), low = lerp(open, 1, smoothstep(0, .92 * k.Tall, high)); low *= 1 - .62 * trodden * (1 - .7 * smoothstep(.2, .75, high)); o.U = float4(i.U.x, along, low, i.Z.y * exp(-pow((high - k.HaloY * .8) / .34, 2)) * (1 - along * .15)); o.K = float3(gust, calm, k.Rime * saturate(px / 120 - .4)); o.M = float2(mat, own); o.H = k.Halo.rgb * (k.HaloK * 7); return o;
+        float open = lerp(.74, .44, i.Y.x), low = lerp(open, 1, smoothstep(0, .80 * k.Tall, high)); low *= 1 - .50 * trodden * (1 - .7 * smoothstep(.2, .75, high)); o.U = float4(i.U.x, along, low, i.Z.y * exp(-pow((high - k.HaloY * .8) / .34, 2)) * (1 - along * .15)); o.K = float3(gust, calm, k.Rime * saturate(px / 120 - .4)); o.M = float2(mat, own); o.H = k.Halo.rgb * (k.HaloK * 7); return o;
     }
     // Asks only the four texels around: there are many more leaves than kith.
     float Clear(float2 px, float w) { if (Lin.z == 0) return 1; float near = 1 / max(w - .02 - .0015 * w, .01); float4 k; float2 f; float4 s = Around(px, k, f); float a = dot(k, s < near ? 1.0 : 0.0); return a > .999 ? 1 : a < .001 ? 0 : a; }
@@ -93,9 +93,9 @@ static class ThicketShaders
         }
         else
         {
-            // Leaves are lit from both sides and let light through, most of all against the sun and towards their tips.
+            b *= 1 + (.34 * i.K.x - .07) * along; // Leaves are lit from both sides and let light through, most of all against the sun and towards their tips.
             float sun = saturate(dot(N, S) * .62 + .38), against = pow(saturate(dot(d, S) * .5 + .5), 4), through = against * (.25 + .75 * along) * (mat == 4 ? 0 : mat == 1 ? .9 : .75); if (mat == 0 || mat == 3) b *= 1 + (.16 * smoothstep(.25, 0, abs(i.U.x)) - .07) * i.K.y;
-            c = b * (Amb.rgb * (.66 + .30 * N.y) * low + SunC.rgb * sun * .74 * low * low) + b * float3(1.12, 1.10, .62) * SunC.rgb * through * low * low;
+            c = b * (Amb.rgb * (.66 + .30 * N.y) * low + SunC.rgb * sun * .80 * low * low) + b * float3(1.12, 1.10, .62) * SunC.rgb * through * low;
             // The bow of the grass under a gust catches the sky: that is what makes the wind visible from afar.
             float sheen = pow(saturate(dot(N, normalize(S - d))), 9); c += (Amb.rgb * .10 * i.K.x + SunC.rgb * sheen * (.045 + .10 * i.K.x)) * low * low * (.35 + along) * (b * 1.6 + .10) * (mat == 1 ? .5 : 1.25);
             if (i.K.z > 0 && mat == 3) c += (.10 * SunC.rgb + .07 * Amb.rgb) * i.K.z * low * smoothstep(.45, .95, max(abs(i.U.x), along)); // rime along the edges
@@ -149,9 +149,9 @@ static class ThicketShaders
         float2 g = clamp((d.xz / k.R * .5 + .5) * (k.Side - 1), 0, k.Side - 1.001), e = floor(g); g -= e; uint n = 1 + (uint)e.y * (uint)k.Side + (uint)e.x, w = (uint)k.Side; float h = lerp(lerp(Ground[n], Ground[n + 1], g.x), lerp(Ground[n + w], Ground[n + w + 1], g.x), g.y), off = abs(d.y - h), far = 1 / at, slack = .3 + far * .002; if (off > slack) discard;
         float2 q = d.xz + k.EdgeA * 7; float texel = far * far / (FogD.w * max(.3, -p.y)), close = saturate(1.3 - texel * 9), lump = Lump(q * 1.3) * .5 + Lump(q * 3.7) * .32 + Lump(q * 9.1) * .18; // how much ground a pixel covers: fine things go before they can crawl
         float a = smoothstep(-.55, 1.15, in_ + (lump - .5) * 2.4) * (1 - smoothstep(slack * .5, slack, off)) * k.SoilA * smoothstep(.5, 1, k.Alpha * 1.5) * (1 - smoothstep(k.Far * .74, k.Far * .96, far)); if (a < .004) discard;
-        float straw = lerp(.28, Thatch(q), close), moss = smoothstep(.35, .65, Lump(q * 1.9 + 11)); float3 c = lerp(k.Soil, k.Dry * .62, straw * .62) * lerp(1, float3(.80, 1.04, .74), moss * .7); c = lerp(c, k.Mean * .80, .40 * saturate(far / 60)) * lerp(1, .70 + .6 * lump, .5 + .5 * close);
+        float straw = lerp(.28, Thatch(q), close), moss = smoothstep(.35, .65, Lump(q * 1.9 + 11)); float3 c = lerp(k.Soil * 1.45, k.Dry * .70, straw * .55) * lerp(1, float3(.80, 1.06, .72), moss * .7); c = lerp(c, k.Mean * lerp(.85, 1.05, Gust(k.World + d.xz)), lerp(.35, .85, saturate(far / 50))) * lerp(1, .72 + .56 * lump, .4 + .6 * close);
         // Shade: deep under the middle, lighter where the growth opens, and darkest round whoever stands in it.
-        float shade = lerp(.95, .50, smoothstep(-.1, 1.5, in_)); [loop] for (uint j = 0; j < k.WalkN; j++) { Foot o = Feet[k.WalkAt + j]; if (o.Dark > 0) shade *= 1 - .45 * saturate(1.35 - length(p.xz - o.At.xz) / (o.R + .25)); }
+        float shade = lerp(1, lerp(.66, .90, saturate(far / 60)), smoothstep(-.1, 1.5, in_)); [loop] for (uint j = 0; j < k.WalkN; j++) { Foot o = Feet[k.WalkAt + j]; if (o.Dark > 0) shade *= 1 - .45 * saturate(1.35 - length(p.xz - o.At.xz) / (o.R + .25)); }
         c *= (Amb.rgb * .92 + SunC.rgb * .62) * shade; c += (c + .02) * k.Halo.rgb * (Dark() * k.HaloK * 7 * smoothstep(.35, .75, Lump(q * 1.1 + 31)) * smoothstep(0, 1.5, in_)); if (k.Rime > 0) c = lerp(c, (Amb.rgb + SunC.rgb * .4) * float3(.52, .57, .60), k.Rime * .30 * smoothstep(.45, .8, straw + lump * .4) * close);
         c = saturate(Fogged(c, far)); a = saturate(a); if (Lin.w != 0) a = 1 - pow(1 - a, 1.6); return Out(c * a, a);
     }

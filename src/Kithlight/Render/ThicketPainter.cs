@@ -12,7 +12,7 @@ sealed unsafe class ThicketPainter : IDisposable
     public static int Detail = 1;
     /// <summary>From how far plants are seen at the normal and the highest detail. They sink into the haze over the last stretch.</summary>
     public const float Seen = 222, SeenMost = 240;
-    static readonly (float Dense, float Fine, float Far)[] details = [(.42f, .72f, 150), (.70f, 1, Seen), (1, 1.3f, SeenMost)];
+    static readonly (float Dense, float Fine, float Far)[] details = [(.42f, .72f, 150), (.72f, 1, Seen), (1, 1.3f, SeenMost)];
 
     [StructLayout(LayoutKind.Sequential)] struct Clump
     {
@@ -121,9 +121,9 @@ sealed unsafe class ThicketPainter : IDisposable
     // --- Every frame ---
     // These two stand in the shader as well, under the same names: change both.
     /// <summary>How many of the plants are left where a yalm covers this many pixels.</summary>
-    static float Keep(float px) => Math.Clamp(MathF.Pow(MathF.Min(1, px / 230), .62f), .10f, 1);
+    static float Keep(float px) => Math.Clamp(MathF.Pow(MathF.Min(1, px / 300), .75f), .08f, 1);
     /// <summary>Which level of detail a plant has where a yalm covers this many pixels, and behind the point how far it has turned into the next.</summary>
-    static float Level(float px) => Math.Clamp(MathF.Log2(340 / px) * .8f, 0, 3.99f);
+    static float Level(float px) => Math.Clamp(MathF.Log2(270 / px) * .85f, 0, 3.99f);
     /// <summary>Everybody leaves a track that stands up again after a while.</summary>
     void Tread(WorldFrame f)
     {
