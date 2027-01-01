@@ -106,10 +106,10 @@ static class ThicketShaders
         {
             b = lerp(b, dot(b, float3(.35, .55, .10)) * float3(1.16, 1.14, .96), .30 * i.K.x * along) * (1 + (.80 * i.K.x - .16) * (.25 + .75 * along)); // Leaves are lit from both sides and let light through, most of all against the sun and towards their tips.
             float sun = saturate(dot(N, S) * .62 + .38), against = pow(saturate(dot(d, S) * .5 + .5), 4), through = against * (.25 + .75 * along) * (mat == 4 ? 0 : mat == 1 ? .9 : .75); if (mat == 5) b *= 1 + (.26 * smoothstep(.22, 0, abs(i.U.x)) - .12 * abs(i.U.x)) * i.K.y; if (mat == 0 || mat == 3) b *= 1 + (.16 * smoothstep(.25, 0, abs(i.U.x)) - .07) * i.K.y;
-            c = b * (Amb.rgb * (.66 + .30 * N.y) * low + SunC.rgb * sun * .80 * low * low) + b * float3(1.12, 1.10, .62) * SunC.rgb * through * low;
+            c = b * (Amb.rgb * (.66 + .30 * N.y) * low + SunC.rgb * sun * .80 * low * low) + b * float3(1.08, 1.06, .72) * SunC.rgb * (through * .82) * low;
             if (mat == 5) c += b * float3(1.25, 1.25, .55) * SunC.rgb * low * (.16 + .42 * saturate(-dot(normalize(i.N + float3(d.x, 0, d.z) * .35), S) * .5 + .5) * (.4 + .6 * along)); // thin leaves glow from the light on their other side
             // The bow of the grass under a gust catches the sky: that is what makes the wind visible from afar.
-            float sheen = pow(saturate(dot(N, normalize(S - d))), 9); c += (Amb.rgb * .10 * i.K.x + SunC.rgb * sheen * (.045 + .10 * i.K.x)) * low * low * (.35 + along) * (b * 1.6 + .10) * (mat == 1 ? .5 : 1.25);
+            float sheen = pow(saturate(dot(N, normalize(S - d))), 9); c += (Amb.rgb * .10 * i.K.x + SunC.rgb * sheen * (.022 + .065 * i.K.x)) * low * low * (.35 + along) * (b * 1.6 + .10) * (mat == 1 ? .5 : 1.25);
             if (i.K.z > 0 && mat == 3) c += (.10 * SunC.rgb + .07 * Amb.rgb) * i.K.z * low * smoothstep(.45, .95, max(abs(i.U.x), along)); // rime along the edges
             glow *= mat == 1 ? .14 + .86 * dark : .06 + .94 * dark;
         }
