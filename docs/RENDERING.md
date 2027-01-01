@@ -111,3 +111,8 @@ public sealed unsafe class WorldRenderer : IDisposable
 
 ### The scene's viewport (dropped)
 0.5.0 also read the viewport each time the game left the scene, and kept the largest. ReShade passes that call on unchanged, so the stand-in was not at fault. The 0x0 in the report was only our own value after it had been cleared for the next frame. But the size used did come from the texture, so what had been kept while drawing did not fit the scene either. Keeping the largest also keeps any viewport the game had already set for its next pass. The texture's used size agrees with the game's resolution and height, so it is what counts now.
+
+## Measured on the director's PC (0.8.0, 1 January 2027, 3440x1440)
+- Summerford, normal detail: 77 squares, 61,994 plants, 483,467 triangles in 16 calls: graphics card 0.65 ms for everything of ours, processor 0.46 ms a frame. Limsa: 59,327 triangles, card 0.28 ms.
+- So a modern card takes about a million triangles of grass in little more than a millisecond. Budgets from 0.9.0 on: normal up to 3 million triangles and 3 ms of the card, high up to 6 million, low stays where it was. The processor's part stays under 1 ms.
+- The tick was 13 to 17 ms at worst: garbage collections after the map's large arrays.
