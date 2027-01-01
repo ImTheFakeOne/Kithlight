@@ -1,4 +1,4 @@
-using System.Numerics; using System.Text; using Dalamud.Bindings.ImGui; using Dalamud.Hooking; using FFXIVClientStructs.FFXIV.Client.Game.Control; using FFXIVClientStructs.FFXIV.Client.Graphics.Kernel; using FFXIVClientStructs.FFXIV.Client.Graphics.Render; using TerraFX.Interop.DirectX;
+using System.Numerics; using Dalamud.Bindings.ImGui; using Dalamud.Hooking; using FFXIVClientStructs.FFXIV.Client.Game.Control; using FFXIVClientStructs.FFXIV.Client.Graphics.Kernel; using FFXIVClientStructs.FFXIV.Client.Graphics.Render; using TerraFX.Interop.DirectX;
 using SceneCameras = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CameraManager; using Task = System.Threading.Tasks.Task;
 namespace Kithlight.Render;
 
@@ -39,7 +39,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     WorldRenderer? renderer; CameraProof? proof; ExactCamera? exact; Arrival? arrival; Saved? aside; ID3D11DeviceContext* real; /* What stands behind context, which is the game's. Ours to release. */ Tap? hook; readonly List<Tap> old = new(); Task? making; nint context; int rehooks, hookThread, uiThread, missedLock; volatile int drawingThread; volatile bool ready, closing, momentOff, gaveUp, warming; bool wasOn, wasOff, resting = true, single; long asked = long.MinValue / 2;
     // Set by the hook, read and cleared by the main thread.
     int drew, seen; Matrix4x4 last, before; bool haveLast, haveBefore; SceneCamera camera; Matrix4x4 cameraRaw; bool haveCamera; long lookNumber = -1, lastHeard, lastInFrame, lastSeen; int pass; bool sampled;
-    int inFrameFails, onTopFails, noDepth, streak, notes; Step step; string trouble = "", sizeFrom = "", pictureText = "none yet", depthText = "none yet", lawFrom = ""; Vector2 size; DepthLaw law; nint depthNow, drawnDepth; int shown; uint screenW, screenH; StringBuilder? tape; volatile bool wantTape; volatile string? taped;
+    int inFrameFails, onTopFails, noDepth, streak, notes; Step step; string trouble = "", sizeFrom = "", pictureText = "none yet", depthText = "none yet", lawFrom = ""; Vector2 size; DepthLaw law; nint depthNow, drawnDepth; int shown; uint screenW, screenH; SceneTape? tape, played; volatile bool wantTape; long tapeAsked; volatile string? taped; uint tapeN; bool tapedG; readonly Dictionary<nint, int> tapedLit = new(); float turning;
     readonly StepDown down = new(); int judged = 1, late; bool pending, measured, sameTexture, reboundLast; string reallyText = "not known yet", arrivalTrouble = ""; long arrivedAt; volatile int forced; volatile bool again; WorldFrame? topFrame; SceneCamera topCamera; bool topBegun;
 
     public WorldLayer(Func<bool> wanted, FirstSteps steps) { this.wanted = wanted; this.steps = steps; watch = new(this); showing = this; Svc.Pi.UiBuilder.Draw += OnUiDraw; Svc.Pi.UiBuilder.ResizeBuffers += OnResize; }
@@ -210,8 +210,8 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         {
             if (closing || renderer is null || real == null) return false; if (now - lastHeard > FrameSwap.Lifetime) { looks.Clear(); watch.Forget(); } lastHeard = now; /* After a pause the old views may be gone and their addresses used again. */ int pictures = watch.Shown; if (pictures != shown) { shown = pictures; looks.Clear(); } /* So is each picture shown: while no world is drawn no frame ends. */ var rt = RenderTargetManager.Instance(); if (rt == null || rt->DepthStencil == null || dev->SwapChain == null) return false; hookThread = Environment.CurrentManagedThreadId;
             watch.SceneDepth = (nint)rt->DepthStencil->D3D11Texture2D; watch.BackBuffer = dev->SwapChain->BackBuffer == null ? 0 : (nint)dev->SwapChain->BackBuffer->D3D11Texture2D; watch.ScreenW = (int)dev->Width; watch.ScreenH = (int)dev->Height;
-            if (watch.OnScene) LeavePass(real); nint colour = n > 0 && colours != null ? (nint)colours[0] : 0; bool draw = watch.Bind((int)n, colour, (nint)depth); if (watch.OnScene) drawnDepth = watch.SceneDepth;
-            if (watch.Number != lookNumber) { NewFrame(real); draw = false; } if (tape is not null) Write(n, colour, (nint)depth, draw); if (!draw || dev->RequestResolutionChange != 0) return false; if (watch.After) return true; DrawInFrame(c, now);
+            if (watch.OnScene) LeavePass(real); if (tape is not null) Taping(() => TapeLeave(real)); nint colour = n > 0 && colours != null ? (nint)colours[0] : 0; bool draw = watch.Bind((int)n, colour, (nint)depth); if (watch.OnScene) drawnDepth = watch.SceneDepth;
+            if (watch.Number != lookNumber) { NewFrame(real); draw = false; } if (tape is not null) { var (n1, c1, z1) = ((nint)n, (nint)colours, (nint)depth); string note = draw ? $"   <- kith drawn {(watch.After ? "after" : "before")} this" : ""; tapeN = n; Taping(() => { tape!.Enter((uint)n1, (ID3D11RenderTargetView**)c1, (ID3D11DepthStencilView*)z1, note); if (note != "") TapeMoment(real); }); } if (!draw || dev->RequestResolutionChange != 0) return false; if (watch.After) return true; DrawInFrame(c, now);
         }
         catch (Exception e) { if (++inFrameFails >= Tries) MomentOff("Following the game's frame kept failing", e); }
         finally { Monitor.Exit(gate); }
@@ -219,13 +219,13 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     }
     void NewFrame(ID3D11DeviceContext* c)
     {
-        lookNumber = watch.Number; looks.Clear(); pass = 0; sampled = false; proof?.Read(c); exact?.Begin(c); if (exact is { Missing: > 60 } && proof?.Place is not null) { Svc.Log.Information($"The scene's camera isn't at {proof.Place} any more, so it is looked for again."); proof.Again(); } diary.Scene(); if (tape is not null) { taped = tape.ToString(); tape = null; } else if (wantTape) { wantTape = false; tape = new(); }
+        lookNumber = watch.Number; looks.Clear(); pass = 0; sampled = false; proof?.Read(c); exact?.Begin(c); if (exact is { Missing: > 60 } && proof?.Place is not null) { Svc.Log.Information($"The scene's camera isn't at {proof.Place} any more, so it is looked for again."); proof.Again(); } diary.Scene(); if (wantTape || tape is not null || played is not null) Taping(() => TapeBegins(real));
     }
     /// <summary>The scene was drawn on until now. This is when its camera and its shaders' constants can be read.</summary>
     void LeavePass(ID3D11DeviceContext* c)
     {
         Volatile.Write(ref seen, 1); if (!ReadCamera(out var m) || !SceneCamera.From(m, out choices[0])) return; raws[0] = m; void Else(int i, bool have, in Matrix4x4 w, int or) { if (have && SceneCamera.From(w, out choices[i])) raws[i] = w; else { choices[i] = choices[or]; raws[i] = raws[or]; } }
-        Else(1, haveLast, last, 0); Else(2, haveBefore, before, 1); var rc = MainCamera(); Else(3, rc != null, rc == null ? default : (Matrix4x4)rc->ViewMatrix * (Matrix4x4)rc->ProjectionMatrix, 0); int use = proof?.Choice.Use ?? 0; camera = choices[use]; cameraRaw = raws[use]; haveCamera = true; if (pass == 0) diary.Turned(SceneCamera.Apart(choices[0], choices[1]));
+        Else(1, haveLast, last, 0); Else(2, haveBefore, before, 1); var rc = MainCamera(); Else(3, rc != null, rc == null ? default : (Matrix4x4)rc->ViewMatrix * (Matrix4x4)rc->ProjectionMatrix, 0); int use = proof?.Choice.Use ?? 0; camera = choices[use]; cameraRaw = raws[use]; haveCamera = true; if (pass == 0) diary.Turned(turning = SceneCamera.Apart(choices[0], choices[1]));
         if (proof?.Place is { } at && exact is { Trouble: null }) exact.Take(c, at, pass); if (proof is not null) proof.Keep = exact is not { Trouble: null }; if (!sampled && proof is { Done: false } p) sampled = p.Sample(c, pass, choices); pass++;
     }
     Look ILooker.At(nint view)
@@ -328,7 +328,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         closing = true; if (showing == this) showing = null; Svc.Pi.UiBuilder.Draw -= OnUiDraw; Svc.Pi.UiBuilder.ResizeBuffers -= OnResize; bool clear = false; try { clear = Unhook(); } catch (Exception e) { Svc.Log.Warning(e, "The hook couldn't be taken off"); }
         if (!clear) Svc.Log.Warning("A drawing call never came back, so the renderer is left in memory.");
         else if (Monitor.TryEnter(gate, 20)) try { LetGo(); } finally { Monitor.Exit(gate); } else Task.Run(() => { try { lock (gate) LetGo(); } catch { } }); steps.Rest();
-        void LetGo() { ready = false; card.Dispose(); try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; exact?.Dispose(); exact = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); }
+        void LetGo() { ready = false; card.Dispose(); try { arrival?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The looks didn't close cleanly"); } arrival = null; topFrame = null; proof?.Dispose(); proof = null; exact?.Dispose(); exact = null; tape?.Dispose(); played?.Dispose(); tape = played = null; aside?.Dispose(); aside = null; try { renderer?.Dispose(); } catch (Exception e) { Svc.Log.Warning(e, "The renderer didn't close cleanly"); } renderer = null; Gpu.Free(ref real); }
     }
 
     // --- For bug reports ---
@@ -352,9 +352,40 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
     /// <summary>For this session, only for finding out: 1 inside the frame, 2 on top, 3 simple, whatever was seen or given up. 0 leaves it to us.</summary>
     public void Force(int way) { forced = Math.Clamp(way, 0, 3); again = true; }
     /// <summary>Writes one whole frame of target changes to the log.</summary>
-    public void TapeFrame() => wantTape = true;
-    void Write(uint n, nint colour, nint depth, bool draw)
+    public void TapeFrame() { tapeAsked = Environment.TickCount64; wantTape = true; }
+    /// <summary>Nothing that goes wrong with the tape may touch the drawing.</summary>
+    void Taping(Action what) { try { what(); } catch (Exception e) { taped = "The tape broke: " + e.Message; tape?.Dispose(); played?.Dispose(); tape = played = null; wantTape = false; } }
+    /// <summary>The game's own names for its pictures. Where they stand is asked of FFXIVClientStructs as it is installed, never written down here: after a patch a wrong place would be a crash.</summary>
+    static Dictionary<nint, string> Names(RenderTargetManager* rt)
     {
-        if (tape!.Length > 60000) return; string Name(nint v) { if (v == 0) return "-"; var l = ((ILooker)this).At(v); return (l.Texture == watch.SceneDepth ? "SCENE-DEPTH " : l.Texture == watch.BackBuffer ? "BACKBUFFER " : "") + $"{l.Texture:X}({l.W}x{l.H})"; } tape.Append(n).Append(" colours ").Append(Name(colour)).Append("  depth ").Append(Name(depth)).Append(draw ? $"   <- kith drawn {(watch.After ? "after" : "before")} this" : "").Append('\n');
+        var o = new Dictionary<nint, string>(); void Put(int at, string name) { var t = *(Texture**)((byte*)rt + at); if (t != null && t->D3D11Texture2D != null) { nint k = (nint)t->D3D11Texture2D; o[k] = o.TryGetValue(k, out var had) ? had + "=" + name : name; } }
+        foreach (var f in typeof(RenderTargetManager).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+        {
+            if (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Runtime.InteropServices.FieldOffsetAttribute>(f) is not { } at || at.Value <= 0) continue; var type = f.FieldType; string name = f.Name.TrimStart('_'); if (type.IsPointer && type.GetElementType() == typeof(Texture)) { Put(at.Value, name); continue; }
+            if (type is { IsGenericType: true, IsValueType: true } && type.Name.StartsWith("FixedSizeArray") && type.GetGenericArguments() is [var one] && one == typeof(FFXIVClientStructs.Interop.Pointer<Texture>) && int.TryParse(type.Name.AsSpan(14, type.Name.IndexOf('`') - 14), out int n) && n is > 0 and <= 32) for (int i = 0; i < n; i++) Put(at.Value + i * sizeof(nint), $"{name}[{i}]");
+        }
+        return o;
+    }
+    /// <summary>Starts the tape when it was asked for and the camera turns, so that there is motion to learn from, or after ten seconds anyway.</summary>
+    void TapeBegins(ID3D11DeviceContext* c)
+    {
+        if (tape is not null) { tape.Close(); played = tape; tape = null; } if (played is not null) { try { if (played.Read(c) is { } text) { taped = text; played.Dispose(); played = null; } } catch (Exception e) { taped = "The tape broke: " + e.Message; played?.Dispose(); played = null; } }
+        long now = Environment.TickCount64; if (!wantTape || played is not null || now - tapeAsked < 10000 && turning * screenW / 2 < 6) return; wantTape = false; var rt = RenderTargetManager.Instance(); if (rt == null) return; tape = new(Names(rt), new(rt->DepthStencil->ActualWidth, rt->DepthStencil->ActualHeight), new(screenW, screenH)); tapeN = 0; tapedG = false; tapedLit.Clear();
+        tape.Say($"Used {rt->DepthStencil->ActualWidth}x{rt->DepthStencil->ActualHeight} of {rt->DepthStencil->AllocatedWidth}x{rt->DepthStencil->AllocatedHeight}, scale {rt->GraphicsRezoScale:0.###}, upscaler {rt->UpscalerRenderScale:0.###}, turning {turning * screenW / 2:0.0} pixels a picture. {CameraNote(false)}");
+    }
+    /// <summary>A pass of the frame being taped is over: how it drew, and what stands in the scene's pictures now.</summary>
+    void TapeLeave(ID3D11DeviceContext* c)
+    {
+        if (tape is not { } t) return; t.Leave(c); ID3D11Device* dev = null; if (!watch.OnScene) return; c->GetDevice(&dev); if (dev == null) return; try
+        {
+            if (pass == 1) { t.Say("Camera now", raws[0]); t.Say("last", raws[1]); t.Say("before", raws[2]); t.Say("render camera", raws[3]); } if (proof?.Place is { } at && pass - 1 == at.Pass) t.AskConstants(c, dev, at);
+            var v = stackalloc ID3D11RenderTargetView*[8]; for (int i = 0; i < 8; i++) v[i] = null; c->OMGetRenderTargets(8, v, null); bool g = tapeN >= 4 && !tapedG; if (g) tapedG = true; for (int i = 0; i < 8; i++) if (v[i] != null) { ID3D11Resource* r = null; v[i]->GetResource(&r); v[i]->Release(); if (r == null) continue; int had = tapedLit.GetValueOrDefault((nint)r); if (g || tapeN <= 2 && had < 5) { if (!g) tapedLit[(nint)r] = had + 1; D3D11_RESOURCE_DIMENSION kind; r->GetType(&kind); if (kind == D3D11_RESOURCE_DIMENSION.D3D11_RESOURCE_DIMENSION_TEXTURE2D) t.Ask(c, dev, (ID3D11Texture2D*)r, $"after {t.Passes}, target {i}"); } r->Release(); }
+        }
+        finally { dev->Release(); }
+    }
+    /// <summary>At our moment: motion, depth and the finished picture.</summary>
+    void TapeMoment(ID3D11DeviceContext* c)
+    {
+        if (tape is not { } t) return; var rt = RenderTargetManager.Instance(); if (rt == null) return; ID3D11Device* given = null; c->GetDevice(&given); if (given == null) return; var dev = given; try { void Put(Texture* x, string name) { if (x != null && x->D3D11Texture2D != null) t.Ask(c, dev, (ID3D11Texture2D*)x->D3D11Texture2D, name); } Put(rt->Velocity, "at the end, motion"); Put(rt->DepthStencil, "at the end, depth"); if (watch.Picture != 0) t.Ask(c, dev, (ID3D11Texture2D*)watch.Picture, "at the end, picture"); } finally { dev->Release(); }
     }
 }

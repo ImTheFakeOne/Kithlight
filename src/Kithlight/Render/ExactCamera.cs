@@ -60,7 +60,7 @@ sealed unsafe class ExactCamera : IDisposable
     /// <summary>Writes Frame: the given constants, but with the picture's own camera. False: use the given ones. Changes the compute shader and its slots, which Saved puts back.</summary>
     public bool Aim(ID3D11DeviceContext* c, ReadOnlySpan<Vector4> frame)
     {
-        if (Trouble is not null || !asked || count == 0 || frame.Length != FrameRows) return false; try
+        if (Trouble is not null || !asked || frame.Length != FrameRows) return false; if (count == 0) { Unused++; Missing++; return false; } try
         {
             var to = new Span<Vector4>(ask.Open(dev, c, AskRows), AskRows); frame.CopyTo(to); fixed (Matrix4x4* m = &raw) new ReadOnlySpan<Vector4>(m, 4).CopyTo(to[FrameRows..]); to[FrameRows + 4] = new(known.Eye, count); to[FrameRows + 5] = new(known.Jitter, turned ? 1 : 0, atZero ? 1 : 0); ask.Close(c);
             var v = stackalloc ID3D11ShaderResourceView*[2]; v[0] = ask.V; v[1] = rowsV; var u = stackalloc ID3D11UnorderedAccessView*[2]; u[0] = madeU; u[1] = noteU; var keep = stackalloc uint[2]; keep[0] = keep[1] = uint.MaxValue; c->CSSetShader(cs, null, 0); c->CSSetShaderResources(1, 2, v); c->CSSetUnorderedAccessViews(0, 2, u, keep); c->Dispatch(1, 1, 1);
