@@ -28,7 +28,7 @@ static partial class SkinShaders
         Beast k = Beasts[i.K]; float4 a = 0, b = 0, c = 0; [unroll] for (int j = 0; j < 4; j++) { Part m = Parts[k.Parts + i.J[j]]; a += m.X * i.W[j]; b += m.Y * i.W[j]; c += m.Z * i.W[j]; }
         float4 q = float4(i.P, 1); float3 p = float3(dot(a, q), dot(b, q), dot(c, q)); Mid o; o.N = normalize(float3(dot(a.xyz, i.N.xyz), dot(b.xyz, i.N.xyz), dot(c.xyz, i.N.xyz))); o.T = float3(dot(a.xyz, i.T.xyz), dot(b.xyz, i.T.xyz), dot(c.xyz, i.T.xyz)); float layer = -1;
     #ifdef HAIR
-        layer = (i.Shell + 1) / k.Layers; float len = i.T.w * i.T.w * .25 * k.Fur * length(a.xyz); p += normalize(o.N * (1 - .55 * layer) + normalize(o.T + 1e-5) * (.35 + .75 * layer)) * (len * layer);
+        layer = 1 - i.Shell / k.Layers; // from the tips down float len = i.T.w * i.T.w * .25 * k.Fur * length(a.xyz); p += normalize(o.N * (1 - .55 * layer) + normalize(o.T + 1e-5) * (.35 + .75 * layer)) * (len * layer);
     #endif
         o.Pos = mul(float4(p, 1), VP); o.P = float4(p, o.Pos.w); o.R = float4(i.P, layer); o.Nr = i.N.xyz; o.Tr = i.T.xyz; o.C = i.C; o.X = float4(i.M.z / 255.0, i.M.w / 255.0, i.N.w, i.T.w); o.K = uint4(i.K, i.M.x & 127, i.M.y, i.M.x >> 7);
         o.Pos.z = .05; return o; // our own depth: 1 near, 0 far away
@@ -43,7 +43,7 @@ static partial class SkinShaders
         uint st = x.Mix > .5 ? x.B : x.A; float hair = Hairs(x.R, x.Tr, st, x.Layer, foot), wide = max(fwidth(hair), .02); if (st != 3u && st != 4u || x.Hair * k.Fur < .003) discard; float much = saturate(hair / wide + .5); cover = much > .875 ? 15 : much > .625 ? 7 : much > .375 ? 5 : much > .125 ? 1 : 0; if (cover == 0) discard;
     #endif
         float seen = Seen(i.Pos.xy, i.P.w); if (seen <= 0) discard;
-        x.V = -normalize(i.P.xyz); x.N = normalize(i.N); if (!front) { x.N = -x.N; x.Nr = -x.Nr; } x.T = normalize(i.T - x.N * dot(i.T, x.N) + 1e-6); x.C = i.C.rgb; x.Glow = i.C.a; x.Open = i.X.y; x.Gloss = x.A == 18u ? 0 : i.X.z; x.Ex = i.X.z; x.Ey = i.X.w; x.Foot = foot; x.Time = k.Time; x.Dim = k.Dim; x.High = i.R.y * k.InvH;
+        x.V = -normalize(i.P.xyz); x.N = normalize(i.N); if (!front) { x.N = -x.N; x.Nr = -x.Nr; } x.T = normalize(i.T - x.N * dot(i.T, x.N) + 1e-6); x.C = i.C.rgb; x.Glow = i.C.a; x.Open = i.X.y; x.Gloss = x.A == 18u ? 0 : i.X.z; x.Ex = i.X.z; x.Ey = i.X.w; x.Foot = foot; x.Time = k.Time; x.Dim = k.Dim; x.High = i.R.y * k.InvH; x.Small = k.InvH;
         if (x.Layer >= 0) x.Open *= .50 + .50 * x.Layer; else if (k.Fur > 0 && x.Hair > .004 && (x.A == 3u || x.A == 4u || x.B == 3u || x.B == 4u)) x.Open *= lerp(1, .5, k.Fur);
         x.Lit = 1; [branch] if (k.Tile >= 0) x.Lit = Shaded(i.P.xyz + x.N * (k.Ball.w * .022), k.Tile, k.Ball, 1.6, k.Ball.w * .012);
         if (k.Prismatic > 0) x.C = Shift(x.C); if (k.Elder > 0) x.C = lerp(x.C, float3(1.05, .86, .48) * (dot(x.C, float3(.3, .59, .11)) * .8 + .22), .38);
