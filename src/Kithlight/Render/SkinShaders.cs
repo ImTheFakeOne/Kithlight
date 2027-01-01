@@ -108,8 +108,9 @@ static partial class SkinShaders
     // Hair near by is drawn in layers, each a little further out. This says whether there is still hair at this height (0 skin, 1 the tips).
     float Hairs(float3 r, float3 t, uint s, float height, float foot)
     {
-        float often = s == 4u ? 7.0 : 11.0; float4 n = Grain3(r * often, log2(max(foot * often * 40.0, .001))); float4 m = Grain3((r + t * (height * .012)) * (often * .30), 0); float tall = saturate(.30 + .55 * n.g + .45 * m.r - saturate(m.b - .45) * .5); float thick = (s == 4u ? .62 : .56) * sqrt(saturate(1.0 - height / max(tall, .05)));
-        return thick - n.b;
+        // Fine strands, drawn out the way they lie, that stand in loose locks; some are longer than others.
+        float often = s == 4u ? 17.0 : 27.0, lod = log2(max(foot * often * 30.0, .001)), lie = .62 / (often * 16.0); float4 n = Grain3(r * often, lod); float dot_ = min(n.b, min(Grain3((r + t * lie) * often, lod).b, Grain3((r - t * lie) * often, lod).b)); float4 m = Grain3((r + t * (height * .010)) * (often * .16), 0);
+        float tall = saturate(.34 + .50 * n.g + .55 * (m.r - .25)); float thick = (s == 4u ? .60 : .56) * sqrt(saturate(1.0 - height / max(tall, .05))); return thick - dot_ * 1.15;
     }
     """;
 }

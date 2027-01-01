@@ -28,7 +28,7 @@ static partial class SkinShaders
         Beast k = Beasts[i.K]; float4 a = 0, b = 0, c = 0; [unroll] for (int j = 0; j < 4; j++) { Part m = Parts[k.Parts + i.J[j]]; a += m.X * i.W[j]; b += m.Y * i.W[j]; c += m.Z * i.W[j]; }
         float4 q = float4(i.P, 1); float3 p = float3(dot(a, q), dot(b, q), dot(c, q)); Mid o; o.N = normalize(float3(dot(a.xyz, i.N.xyz), dot(b.xyz, i.N.xyz), dot(c.xyz, i.N.xyz))); o.T = float3(dot(a.xyz, i.T.xyz), dot(b.xyz, i.T.xyz), dot(c.xyz, i.T.xyz)); float layer = -1;
     #ifdef HAIR
-        layer = (i.Shell + 1) / k.Layers; float len = i.T.w * .25 * k.Fur * length(a.xyz); p += normalize(o.N * (1 - .55 * layer) + normalize(o.T + 1e-5) * (.35 + .75 * layer)) * (len * layer);
+        layer = (i.Shell + 1) / k.Layers; float len = i.T.w * i.T.w * .25 * k.Fur * length(a.xyz); p += normalize(o.N * (1 - .55 * layer) + normalize(o.T + 1e-5) * (.35 + .75 * layer)) * (len * layer);
     #endif
         o.Pos = mul(float4(p, 1), VP); o.P = float4(p, o.Pos.w); o.R = float4(i.P, layer); o.Nr = i.N.xyz; o.Tr = i.T.xyz; o.C = i.C; o.X = float4(i.M.z / 255.0, i.M.w / 255.0, i.N.w, i.T.w); o.K = uint4(i.K, i.M.x & 127, i.M.y, i.M.x >> 7);
         o.Pos.z = .05; return o; // our own depth: 1 near, 0 far away
@@ -38,7 +38,7 @@ static partial class SkinShaders
     float4 PS(Mid i, bool front : SV_IsFrontFace, out uint cover : SV_Coverage) : SV_Target
     {
         cover = 15; if (!front && i.K.w == 0) discard; Beast k = Beasts[i.K.x]; float chance = Grainy(i.Pos.xy); if (chance < k.From || chance >= k.To) discard;
-        Surf x; float foot = i.P.w / FogD.w * k.Small; x.R = i.R.xyz; x.Layer = i.R.w; x.A = i.K.y; x.B = i.K.z; x.Mix = i.X.x; x.Hair = i.X.w; x.Nr = normalize(i.Nr); x.Tr = normalize(i.Tr - x.Nr * dot(i.Tr, x.Nr) + 1e-6);
+        Surf x; float foot = i.P.w / FogD.w * k.Small; x.R = i.R.xyz; x.Layer = i.R.w; x.A = i.K.y; x.B = i.K.z; x.Mix = i.X.x; x.Hair = i.X.w * i.X.w; x.Nr = normalize(i.Nr); x.Tr = normalize(i.Tr - x.Nr * dot(i.Tr, x.Nr) + 1e-6);
     #ifdef HAIR
         uint st = x.Mix > .5 ? x.B : x.A; float hair = Hairs(x.R, x.Tr, st, x.Layer, foot), wide = max(fwidth(hair), .02); if (st != 3u && st != 4u || x.Hair * k.Fur < .003) discard; float much = saturate(hair / wide + .5); cover = much > .875 ? 15 : much > .625 ? 7 : much > .375 ? 5 : much > .125 ? 1 : 0; if (cover == 0) discard;
     #endif
