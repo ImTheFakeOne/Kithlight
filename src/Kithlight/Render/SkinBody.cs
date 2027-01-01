@@ -10,7 +10,7 @@ static partial class SkinShaders
     static const float2 Ring[8] = { float2(.92, .30), float2(-.30, .92), float2(-.92, -.30), float2(.30, -.92), float2(.38, .44), float2(-.44, .38), float2(-.38, -.44), float2(.44, -.38) };
     float Shaded(float3 p, int tile, float4 ball, float soft, float give)
     {
-        float3 x = SunSide(), y = cross(Sun.xyz, x), d = p - ball.xyz; float2 uv = float2(dot(d, x), dot(d, y)) / ball.w * .5 + .5; float z = .5 - (dot(d, Sun.xyz) + give) / ball.w * .5; if (any(abs(uv - .5) > .495)) return 1; float2 cell = float2((uint)tile % 4, (uint)tile / 4), at = (cell + uv) * .25, lo = (cell + .004) * .25, hi = (cell + .996) * .25;
+        float3 x = SunSide(), y = cross(Sun.xyz, x), d = p - ball.xyz; float2 uv = float2(dot(d, x), dot(d, y)) / ball.w * .5 + .5; float z = min(.5 - (dot(d, Sun.xyz) + give) / ball.w * .5, .9998); /* ground further from the sun than the sheet reaches lies behind whatever is on it, and behind nothing where it is empty */ if (any(abs(uv - .5) > .495)) return 1; float2 cell = float2((uint)tile % 4, (uint)tile / 4), at = (cell + uv) * .25, lo = (cell + .004) * .25, hi = (cell + .996) * .25;
         float s = Cast.SampleCmpLevelZero(CastS, at, z) * 2; [unroll] for (int i = 0; i < 8; i++) s += Cast.SampleCmpLevelZero(CastS, clamp(at + Ring[i] * (soft / 2048.0), lo, hi), z); return s * .1;
     }
     """;
