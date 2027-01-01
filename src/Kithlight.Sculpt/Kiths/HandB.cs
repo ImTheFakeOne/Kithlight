@@ -30,4 +30,28 @@ static class HandB
         open = Vector3.Normalize(open); s.Loft(at, w, w.Select((x, i) => Mix(thick * 1.5f, thick, i / (w.Length - 1f))).ToArray(), fur, open).On(joint).Blend(.5f).Ends(.5f).Pair();
         s.Loft(at.Select((p, i) => p + open * thick * 1.25f).ToArray(), w.Select((x, i) => i == w.Length - 1 ? x * .4f : x * .74f).ToArray(), w.Select((x, i) => thick * 1.15f).ToArray(), inside, open).Carve(.25f).On(joint).Pair();
     }
+    /// <summary>A wing laid against the flank: a flat body in a skin of its own, and rows of feathers on it like tiles. b: how high on the wing a row sits, -1 its lower edge to 1 its upper; from, to: where along it; len, wide: the size of a feather at both ends of the row.</summary>
+    public static void Folded(Sculpt s, string skin, Vector3[] at, float[] high, float[] thick, Coat coat, Vector3 outward, string[] joints, params (float B, float From, float To, int N, float Len, float Len2, float Wide, float Drop, Coat Coat, Painter? Paint)[] rows)
+    {
+        s.Use(skin, melt: .5f); s.Loft(at, high, thick, coat, outward).On(joints).Pair(); var (S, T, X, Y) = Shape.Frames(at, 41, outward); var hi = Shape.Spline(high, 41); var th = Shape.Spline(thick, 41); int r = 0;
+        foreach (var w in rows)
+        {
+            r++; for (int i = 0; i < w.N; i++)
+            {
+                float u = w.N == 1 ? w.From : Mix(w.From, w.To, i / (w.N - 1f)); int k = Math.Clamp((int)(u * 40), 0, 40); var up = X[k].Y >= 0 ? X[k] : -X[k]; var root = S[k] + up * hi[k] * w.B + Y[k] * (th[k] * MathF.Sqrt(MathF.Max(0, 1 - w.B * w.B)) + .04f * r); float len = Mix(w.Len, w.Len2, w.N == 1 ? 0 : i / (w.N - 1f));
+                var d = Vector3.Normalize(T[k] - up * w.Drop); var f = s.Feather(root - d * len * .12f, root + d * len - Y[k] * len * .05f, w.Wide, w.Coat, Y[k], .06f, 8).On(joints[Math.Min(joints.Length - 1, (int)(u * joints.Length))]).Light((i % 2 - .5f) * .05f).Pair(); if (w.Paint is { } p) f.Tint(p);
+            }
+        }
+    }
+    /// <summary>A bird's foot: toes forward and one back, with knuckles and claws. at: where the toes meet, a little above the ground.</summary>
+    public static void Claws(Sculpt s, Vector3 at, float len, float r, Coat toe, Coat claw, string joint, float[]? yaws = null, float hook = 1)
+    {
+        foreach (float a in yaws ?? [-34, 0, 34, 180]) { float l = len * (a == 180 ? .62f : a == 0 ? 1.12f : 1), y = a * MathF.PI / 180; var d = V(MathF.Sin(y), 0, MathF.Cos(y)); var e = at + d * l; e.Y = r * .62f; s.Loft([at, at + d * l * .33f + V(0, r * .25f, 0), at + d * l * .66f - V(0, at.Y * .5f - r * .3f, 0), e], [r, r * .78f, r * .82f, r * .58f], [r * .95f, r * .80f, r * .84f, r * .6f], toe).On(joint).Blend(r * .5f).Pair(); s.Horn([e - d * r * .2f + V(0, r * .1f, 0), e + d * r * 1.0f * hook + V(0, r * .25f, 0), e + d * r * 1.9f * hook + V(0, -r * .55f, 0)], r * .5f, claw).On(joint).Pair(); }
+    }
+    /// <summary>A long strap of a leaf, folded along its middle, that bows under its own weight: reeds, grass, iris.</summary>
+    public static Piece Strap(Sculpt s, Vector3 root, Vector3 tip, float w, Coat coat, Vector3 face, float bow, int n = 8, float fold = .45f)
+    {
+        var d = Vector3.Normalize(tip - root); var o = Vector3.Normalize(face - d * Vector3.Dot(face, d)); var side = Vector3.Cross(o, d); var mid = root + (tip - root) * .58f + o * bow * 2; Vector3 On(float u) { float q = 1 - u; return root * q * q + mid * 2 * u * q + tip * u * u; }
+        return s.Sheet((u, v) => { float x = v * 2 - 1, k = w * MathF.Min(1, .55f + u * 1.6f) * MathF.Pow(MathF.Max(0, 1 - u * u * u), .8f) + .002f; return On(u) + side * x * k + o * MathF.Abs(x) * k * fold; }, n, 2, coat);
+    }
 }
