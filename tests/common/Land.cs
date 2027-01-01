@@ -46,7 +46,7 @@ sealed class Land(MeadowKind? only = null, float hour = 12) : IMeadowSource
         foreach (var t in Trees) { float dx = t.X - o.X, dz = t.Z - o.Z, along = (dx * d.X + dz * d.Z) / MathF.Max(1e-9f, d.X * d.X + d.Z * d.Z); var near = new Vector2(dx - d.X * along, dz - d.Z * along); if (near.LengthSquared() > t.W * t.W * .25f) continue; var foot = new Vector3(t.X, Height(t.X, t.Z), t.Z); Pole(foot, .028f * t.W, t.W * .6f, 4); Ball(foot + new Vector3(0, t.W * .72f, 0), new Vector3(.36f, .30f, .36f) * t.W, 5); Ball(foot + new Vector3(t.W * .17f, t.W * .56f, t.W * .08f), new Vector3(.24f, .17f, .24f) * t.W, 5); Ball(foot + new Vector3(-t.W * .19f, t.W * .60f, -t.W * .05f), new Vector3(.23f, .18f, .23f) * t.W, 5); }
         foreach (var (a, b) in walls) { var t0 = (a - o) / d; var t1 = (b - o) / d; var lo = Vector3.Min(t0, t1); var hi = Vector3.Max(t0, t1); float s = MathF.Max(lo.X, MathF.Max(lo.Y, lo.Z)), e = MathF.Min(hi.X, MathF.Min(hi.Y, hi.Z)); if (s < e) Take(s, s == lo.X ? new(-MathF.Sign(d.X), 0, 0) : s == lo.Y ? new(0, -MathF.Sign(d.Y), 0) : new(0, 0, -MathF.Sign(d.Z)), 3); }
         if (Person is { } at) { float y = Height(at.X, at.Y); var c = new Vector3(at.X, y, at.Y); Pole(c + new Vector3(0, .0f, 0), .21f, 1.25f, 6); Ball(c + new Vector3(0, 1.25f, 0), new(.21f, .22f, .21f), 6); Ball(c + new Vector3(0, 1.58f, 0), new(.15f, .18f, .15f), 7); }
-        float l = d.Length(), end = MathF.Min(most, h.T * l) / l, step = 0, t2 = .05f; if (o.Y + d.Y * .05f < Height(o.X, o.Z)) return h; for (int i = 0; i < 260 && t2 < end; i++) { var p = o + d * t2; float up = p.Y - Height(p.X, p.Z); if (up < 0) { float a = t2 - step, b = t2; for (int k = 0; k < 14; k++) { float m = (a + b) / 2; var q = o + d * m; if (q.Y < Height(q.X, q.Z)) b = m; else a = m; } Take(b, Up(o.X + d.X * b, o.Z + d.Z * b), 1); break; } if (up > 30 && d.Y > 0) break; step = MathF.Max(.04f, up * .45f) / l + t2 * .0012f; t2 += step; }
+        float l = d.Length(), end = MathF.Min(most, h.T * l) / l, step = 0, t2 = .05f; if (o.Y + d.Y * .05f < Height(o.X, o.Z)) return h; for (int i = 0; i < 700 && t2 < end; i++) { var p = o + d * t2; float up = p.Y - Height(p.X, p.Z); if (up < 0) { float a = t2 - step, b = t2; for (int k = 0; k < 14; k++) { float m = (a + b) / 2; var q = o + d * m; if (q.Y < Height(q.X, q.Z)) b = m; else a = m; } Take(b, Up(o.X + d.X * b, o.Z + d.Z * b), 1); break; } if (up > 30 && d.Y > 0) break; step = MathF.Max(.04f + t2 * .0015f, up * .45f) / l + t2 * .0012f; t2 += step; }
         return h;
     }
     public static Vector3 Up(float x, float z) => Vector3.Normalize(new(Height(x - .2f, z) - Height(x + .2f, z), .4f, Height(x, z - .2f) - Height(x, z + .2f)));
@@ -58,6 +58,17 @@ sealed class Land(MeadowKind? only = null, float hour = 12) : IMeadowSource
         if (h.What == 0) return Sky(d); var p = o + d * h.T; float n1 = Noise(p.X * 2.3f, p.Z * 2.3f), n2 = Noise(p.X * 9, p.Z * 9), n3 = Noise((p.X + p.Z) * 6, p.Y * 6), far = h.T * d.Length(), fine = MathF.Min(1, 25 / far); Vector3 b;
         switch (h.What) { case 1: if (InPond(p.X, p.Z)) { b = new(.16f, .22f, .22f); break; } b = Plain(p.X, p.Z) * (1 + ((n1 - .5f) * .22f + (n2 - .5f) * .26f) * fine); break; case 3: b = new Vector3(.44f, .41f, .37f) * (p.Y / .5f % 1 is > .9f or < 0 && p.Y / .5f % 1 > -.1f ? .7f : .85f + .25f * n3); break; case 4: b = new(.27f, .22f, .17f); break; case 5: b = new Vector3(.22f, .28f, .12f) * (.75f + .5f * n3); break; case 6: b = new(.28f, .22f, .36f); break; default: b = new(.70f, .54f, .44f); break; }
         float lit = Math.Clamp(Vector3.Dot(h.N, Sun) * .6f + .4f, 0, 1); if (h.What is 1 or 3) lit *= Open(p); var c = b * (Amb * (.66f + .26f * h.N.Y) + SunC * .62f * lit) * (Night ? .62f : 1) * Exposure; return Vector3.Lerp(c, FogC, Math.Clamp((far - FogFrom) / (FogTo - FogFrom), 0, 1) * FogMost);
+    }
+
+    /// <summary>Looks whether the meadow is really there. Of the ground that may be overgrown within 40 yalms: how much of it has something on it, how the barest patch of four by four yalms does, and the mean colour of what grows. Eye and rays as the picture was made; `but`: a round place (x, z, radius) that doesn't count.</summary>
+    public (float All, float Worst, Vector3 Mean, int Patches) Grown(Vector3 eye, Func<float, float, Vector3> ray, int w, int h, float[] z, Func<int, bool> changed, Func<int, Vector3> colour, Vector3 but = default)
+    {
+        int all = 0, on = 0; var sum = Vector3.Zero; var patch = new Dictionary<(int, int), (int On, int All)>(); for (int i = 0; i < z.Length; i += 3)
+        {
+            if (!(z[i] < 40)) continue; var p = eye + ray((i % w + .5f) / w, (i / w + .5f) / h) * z[i]; if (Vector3.Distance(p, eye) is > 40 or < 2.5f || MathF.Abs(p.Y - Height(p.X, p.Z)) > .04f || CoverAt(p.X, p.Z) < .97f || Vector2.Distance(new(p.X, p.Z), new(but.X, but.Y)) < but.Z) continue;
+            bool c = changed(i); all++; if (c) { on++; sum += colour(i); } var k = ((int)MathF.Floor(p.X / 4), (int)MathF.Floor(p.Z / 4)); var q = patch.GetValueOrDefault(k); patch[k] = (q.On + (c ? 1 : 0), q.All + 1);
+        }
+        var big = patch.Values.Where(q => q.All > 150).ToList(); return (on / (float)Math.Max(1, all), big.Count == 0 ? 0 : big.Min(q => q.On / (float)q.All), sum / Math.Max(1, on), big.Count);
     }
 
     // --- The squares ---
