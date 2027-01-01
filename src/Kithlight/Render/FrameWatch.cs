@@ -34,7 +34,7 @@ public sealed class FrameWatch(ILooker looker)
     public readonly record struct Place(nint Depth, int Order, Kind Kind);
     struct Candidate { public nint Picture, View, Depth, Shown; public int Order; public bool Copy, Followed; }
 
-    const int Sure = 2, Behind = 3, Held = 10; /* Frames after which a moment outlives odd ones. */ Place other; int otherSeen, blank;
+    const int Sure = 2, Behind = 3, Held = 10; /* Frames after which a moment outlives odd ones. */ Place other; int otherSeen, blank; bool guessed, hasty; /* Drawn in this frame where the interface usually begins, without waiting for the moment. And: the moment still came after that, so never again while it stays. */
     readonly Candidate[] found = new Candidate[32]; readonly nint[] used = new nint[32]; /* Pictures drawn on since the scene. */ int count, from, uses, due = -1, lastN = -1, trust; nint lastColour, lastDepth, latest, learnedView; readonly nint[] pictures = new nint[4]; int turnOf; /* The last four pictures the interface went onto: some effects take them in turn. */ /* When the interface goes onto another picture than the copy came after, this is that one. */ nint learned; bool scene, over, drawn; Place want; int shown, shownBefore;
 
     // Told by the owner before each call: the game's scene depth, its backbuffer and the size of the screen.
@@ -92,7 +92,7 @@ public sealed class FrameWatch(ILooker looker)
             int at = Newest(d.Texture); if (at < 0) { if (colours == 1 && c.Texture == latest && Add(false, c.Texture, colour, d.Texture) is >= 0 and var begin && Is(begin, Kind.Begin)) now = Draw(c.Texture, colour, true, true); }
             else if (found[at] is { Copy: true, Followed: false }) { ref var f = ref found[at]; f.Followed = true; f.Shown = c.Texture; if (due == at) now = known ? Draw(c.Texture, colour, true, true) : Draw(f.Picture, f.View, c0 != 0 && looker.At(c0).Texture == f.Picture, false); }
         }
-        if (!now && !drawn && !over && deep && colours == 1 && known && trust >= Held && want.Kind != Kind.Copy && d.Texture == want.Depth && Array.IndexOf(pictures, c.Texture) >= 0) now = Draw(c.Texture, colour, true, true); // An odd frame, but this is how the interface begins.
+        if (!now && !drawn && !over && deep && colours == 1 && known && trust >= Held && !hasty && want.Kind != Kind.Copy && d.Texture == want.Depth && Array.IndexOf(pictures, c.Texture) >= 0) now = guessed = Draw(c.Texture, colour, true, true); // An odd frame, but this is how the interface begins.
         latest = c.Texture; if (!known && uses < used.Length) used[uses++] = latest; if (latest == learned) learnedView = colour; return now;
     }
     void Remember(int colours, nint colour, nint depth) { lastN = colours; lastColour = colour; lastDepth = depth; }
@@ -117,7 +117,7 @@ public sealed class FrameWatch(ILooker looker)
         {
             Frames++; int p = Pick(); if (p >= 0)
             {
-                ref var f = ref found[p]; var here = new Place(f.Depth, f.Order, !f.Copy ? Kind.Begin : f.Followed && !AtCopy ? Kind.Follow : Kind.Copy); if (here == want && trust > 0) { trust = Math.Min(trust + 1, 1000); otherSeen = 0; } else if (trust < Held) { want = here; trust = 1; otherSeen = 0; } else if (otherSeen > 0 && here == other) { want = here; trust = Sure; otherSeen = 0; } else { other = here; otherSeen = 1; Odd++; Clear(); return; }
+                ref var f = ref found[p]; var here = new Place(f.Depth, f.Order, !f.Copy ? Kind.Begin : f.Followed && !AtCopy ? Kind.Follow : Kind.Copy); if (here == want && trust > 0) { trust = Math.Min(trust + 1, 1000); otherSeen = 0; hasty |= guessed; } else if (trust < Held) { want = here; trust = 1; otherSeen = 0; hasty = false; } else if (otherSeen > 0 && here == other) { want = here; trust = Sure; otherSeen = 0; hasty = false; } else { other = here; otherSeen = 1; Odd++; Clear(); return; }
                 blank = 0; learned = f.Followed && f.Shown != f.Picture ? f.Shown : 0; if (Array.IndexOf(pictures, f.Picture) < 0) { pictures[turnOf] = f.Picture; turnOf = (turnOf + 1) % pictures.Length; }
             }
             else
@@ -128,7 +128,7 @@ public sealed class FrameWatch(ILooker looker)
         }
         Clear();
     }
-    void Clear() { Array.Clear(found, 0, count); count = 0; TooEarly(); lastN = -1; scene = over = drawn = OnScene = false; shownBefore = Shown; Number++; }
+    void Clear() { Array.Clear(found, 0, count); count = 0; TooEarly(); lastN = -1; scene = over = drawn = guessed = OnScene = false; shownBefore = Shown; Number++; }
     /// <summary>The game is remaking its textures: nothing known so far holds.</summary>
-    public void Forget() { Clear(); trust = otherSeen = blank = 0; Array.Clear(pictures); learned = Picture = View = SceneDepth = BackBuffer = 0; Bound = After = SeesScreen = false; want = default; }
+    public void Forget() { Clear(); trust = otherSeen = blank = 0; Array.Clear(pictures); learned = Picture = View = SceneDepth = BackBuffer = 0; Bound = After = SeesScreen = hasty = false; want = default; }
 }

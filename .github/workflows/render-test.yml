@@ -32,7 +32,7 @@ jobs:
           curl.exe -sSfL -o "$env:RUNNER_TEMP/dalamud.zip" https://raw.githubusercontent.com/goatcorp/dalamud-distrib/main/latest.zip
           Expand-Archive "$env:RUNNER_TEMP/dalamud.zip" "$env:DALAMUD_HOME"
       - name: Let Direct3D check our work
-        if: env.ONLY == ''
+        if: (env.ONLY == '' || env.ONLY == 'camera')
         shell: pwsh
         continue-on-error: true
         timeout-minutes: 6
@@ -51,7 +51,7 @@ jobs:
         run: dotnet run --project tests/QaCard -c Release
       # The real ReShade, as many people have it. Fetched here, never kept in the repository.
       - name: Get ReShade
-        if: always() && env.ONLY == ''
+        if: always() && (env.ONLY == '' || env.ONLY == 'camera')
         continue-on-error: true
         shell: pwsh
         run: |
@@ -65,7 +65,7 @@ jobs:
             try { $z = New-Object IO.Compression.ZipArchive (New-Object IO.MemoryStream (,$b[$at..($b.Length - 1)])); $e = $z.GetEntry("ReShade64.dll"); if ($e) { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, "$d/ReShade64.dll", $true); $ok = $true } } catch { }
           } until ($ok)
       - name: Play FFXIV's frame, with and without ReShade
-        if: always() && env.ONLY == ''
+        if: always() && (env.ONLY == '' || env.ONLY == 'camera')
         shell: pwsh
         run: |
           dotnet build tests/ShadeTest -c Release -v q; if ($LASTEXITCODE) { exit 1 }

@@ -146,7 +146,7 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         if (making is not null) return; var dev = Device.Instance(); if (dev == null || dev->D3D11DeviceContext == null || dev->SwapChain == null) return; var c = Gpu.Real((ID3D11DeviceContext*)dev->D3D11DeviceContext); ID3D11Device* d = null, given = null; c->GetDevice(&given); if (given == null) { c->Release(); return; } d = Gpu.Real(given); given->Release(); nint device = (nint)d; context = (nint)dev->D3D11DeviceContext; lock (gate) { Gpu.Free(ref real); real = c; }
         void Work()
         {
-            WorldRenderer? r = null; CameraProof? p = null; ExactCamera? x = null; Saved? s = null; Arrival? a = null; try { r = new WorldRenderer((ID3D11Device*)device); p = new CameraProof((ID3D11Device*)device); Around.Look(); try { x = new ExactCamera((ID3D11Device*)device) { Found = Told }; } catch (Exception e) { Svc.Log.Warning(e, "The picture's own camera can't be handed on, so the one the game tells of is used"); } foreach (var t in new[] { typeof(ExactCamera), typeof(CameraProof), typeof(CameraChoice), typeof(SceneCamera), typeof(DepthLaw), typeof(CameraDiary), typeof(FrameWatch) }) foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)) if (!m.ContainsGenericParameters && !m.IsAbstract) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle); s = new Saved((ID3D11Device*)device); a = new Arrival(); r.Watch = a; } catch (Exception e) { if (!closing) GiveUp("The renderer couldn't be made", e); } finally { ((ID3D11Device*)device)->Release(); }
+            WorldRenderer? r = null; CameraProof? p = null; ExactCamera? x = null; Saved? s = null; Arrival? a = null; try { r = new WorldRenderer((ID3D11Device*)device); p = new CameraProof((ID3D11Device*)device); Around.Look(); try { x = new ExactCamera((ID3D11Device*)device) { Found = Told }; } catch (Exception e) { Svc.Log.Warning(e, "The picture's own camera can't be handed on, so the one the game tells of is used"); } foreach (var t in new[] { typeof(ExactCamera), typeof(CameraProof), typeof(CameraChoice), typeof(SceneCamera), typeof(DepthLaw), typeof(CameraDiary), typeof(FrameWatch) }) foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)) if (!m.ContainsGenericParameters && !m.IsAbstract) try { System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle); } catch { } /* then it is compiled when it is first called */ s = new Saved((ID3D11Device*)device); a = new Arrival(); r.Watch = a; } catch (Exception e) { if (!closing) GiveUp("The renderer couldn't be made", e); } finally { ((ID3D11Device*)device)->Release(); }
             if (a is null) { s?.Dispose(); x?.Dispose(); p?.Dispose(); r?.Dispose(); return; } lock (gate) { if (closing) { a.Dispose(); s!.Dispose(); x?.Dispose(); p!.Dispose(); r!.Dispose(); return; } renderer = r; proof = p; exact = x; aside = s; arrival = a; ready = true; }
         }
         single = (d->GetCreationFlags() & (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_SINGLETHREADED) != 0; if (single) { making = Task.CompletedTask; Work(); } else making = Task.Run(Work);
@@ -218,11 +218,11 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
         return false;
     }
     /// <summary>Somebody holds the lock. They need it for far less than a thousandth of a second, and a call we don't see can cost a whole picture its meadow, so wait that long, but not for the worker who makes shapes, and not again at once.</summary>
-    bool Waited(long now) { if (!warming && now >= waitAgain) { if (Monitor.TryEnter(gate, 2)) return true; waitAgain = now + 100; } missedLock++; return false; }
-    long waitAgain;
+    bool Waited(long now) { if (!warming && now >= waitAgain) { /* Not Monitor's own waiting: on a thread with windows that lets their messages in, in the middle of the game's call, and it may sleep for fifteen milliseconds. */ var spin = new SpinWait(); long from = System.Diagnostics.Stopwatch.GetTimestamp(); do { spin.SpinOnce(-1); if (Monitor.TryEnter(gate)) return true; } while (System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds < 1); waitAgain = now + 100; } missedLock++; return false; }
+    long waitAgain; int strays;
     void NewFrame(ID3D11DeviceContext* c)
     {
-        lookNumber = watch.Number; looks.Clear(); pass = 0; sampled = false; proof?.Read(c); exact?.Begin(c); if (exact is { Missing: > 60 } && proof?.Place is not null) { Svc.Log.Information($"The scene's camera isn't at {proof.Place} any more, so it is looked for again."); proof.Again(); } diary.Scene(); if (wantTape || tape is not null || played is not null) Taping(() => TapeBegins(real));
+        lookNumber = watch.Number; looks.Clear(); pass = 0; sampled = false; proof?.Read(c); exact?.Begin(c); if (proof?.Place is not null && exact is not null && exact.Astray()) { if (strays++ < 8) Svc.Log.Information($"The scene's camera isn't at {proof.Place} any more, so it is looked for again."); proof.Again(); } diary.Scene(); if (wantTape || tape is not null || played is not null) Taping(() => TapeBegins(real));
     }
     /// <summary>The scene was drawn on until now. This is when its camera and its shaders' constants can be read.</summary>
     void LeavePass(ID3D11DeviceContext* c)
@@ -250,15 +250,17 @@ public sealed unsafe class WorldLayer : IWorldLayer, ILooker, IDisposable
             reboundLast = moved; if (onto == null) problem = "the picture that is really bound isn't one to draw on (" + reallyText + ")";
             else
             {
-                Describe(onto); if (look) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); bool ok; card.Begin(real); try { Steer(cam); ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null; } finally { card.End(real); } drawTook += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - drawTook) * .05;
+                Describe(onto); if (look && !(Own && exact!.Drift > .01f) /* it looks where the processor puts kith, and in a quick turn they are drawn beside that: it would take them for missing and leave this way */) try { arrival!.Before(real, onto, f, cam.ViewProj, cam.Eye); } catch (Exception e) { Unmeasured(e); look = false; } long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); bool ok; card.Begin(real); try { Steer(cam); ok = renderer!.Draw(real, onto, depth, size, law.Reversed, cam.ViewProj, cam.Eye, f) && renderer.Problem is null; } finally { card.End(real); } drawTook += (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds - drawTook) * .05;
                 if (look) try { arrival!.After(real, onto); pending = true; } catch (Exception e) { Unmeasured(e); } if (ok) { inFrameFails = 0; diary.Drawn(); Volatile.Write(ref drew, 1); return; } problem = renderer.Problem;
             }
         }
         finally { if (onto != null) onto->Release(); if (moved) aside!.Restore(real); drawingThread = 0; }
         if (++inFrameFails >= Tries) MomentOff("Drawing in the game's frame kept failing: " + problem, null);
     }
+    /// <summary>Ours is drawn with the picture's own camera.</summary>
+    bool Own => exact is { Trouble: null } && proof is { Place: not null } p && p.Choice.Forced < 0;
     /// <summary>Gives the renderer the nudge, and the way to the picture's own camera, unless one was chosen by hand.</summary>
-    void Steer(in SceneCamera cam) { renderer!.Nudge = cam.Jitter; bool own = exact is { Trouble: null } && proof is { Place: not null } p && p.Choice.Forced < 0; if (own) exact!.Knows(cameraRaw, cam, choices); renderer.Exact = own ? exact : null; }
+    void Steer(in SceneCamera cam) { renderer!.Nudge = cam.Jitter; bool own = Own; if (own) exact!.Knows(cameraRaw, cam, choices); renderer.Exact = own ? exact : null; }
     /// <summary>The first colour target the graphics card has now, with a reference that is the caller's to release. Null when there is none, or none that can be the game's whole picture.</summary>
     ID3D11RenderTargetView* ReallyBound(bool whole)
     {
