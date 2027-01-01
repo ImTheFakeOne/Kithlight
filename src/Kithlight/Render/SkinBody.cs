@@ -15,13 +15,24 @@ static partial class SkinShaders
     }
     """;
 
+    /// <summary>Is somebody standing in a tree's or a house's shade? The finished picture knows: ground round the feet that is much darker than ground in this sun would be. Only places as far away as the feet are asked, and where too few are left the answer is no.</summary>
+    public const string Under = Shaders.Whole + """
+    struct Foot { float2 From, At; float Size, W, P0, P1; }; StructuredBuffer<Foot> Feet : register(t1); Texture2D<float4> Ground : register(t2);
+    float Lum(float3 c) { return dot(c, float3(.3, .55, .15)); }
+    float4 PS(float4 p : SV_Position) : SV_Target
+    {
+        Foot f = Feet[(uint)p.x]; if (f.Size < 4 || Lin.z == 0) return 1; float sum = 0, n = 0; [loop] for (int i = 0; i < 49; i++) { float2 o = floor((float2((uint)i % 7, (uint)i / 7) + .5) / 7 * f.Size), px = f.At + o; float w = 1 / Inv(int2((px + .5) * Size.zw * Scene.xy)); if (abs(w - f.W) > .30 + .05 * f.W) continue; float3 c = Ground.Load(int3(f.From + o, 0)).rgb; c = clamp(c, 0, 4); sum += Lin.w == 0 ? Lum(c) : sqrt(Lum(c)); n++; }
+        if (n < 8) return 1; float open = sqrt(.12 * (Lum(Amb.rgb * Amb.rgb) + Lum(SunC.rgb * SunC.rgb) * 1.08 * max(Sun.y, .25))); return lerp(1, smoothstep(.40, .74, sum / n / max(open, .02)), saturate((n - 8) / 10));
+    }
+    """;
+
     /// <summary>What only the graphics card needs: bending at the joints, layers of hair, levels melting into one another.</summary>
     public const string Body = "#define FORK [branch]\nTexture3D<float4> GrainT : register(t3); SamplerState GrainS : register(s12);\nfloat4 Grain3(float3 p, float lod) { return GrainT.SampleLevel(GrainS, p, lod); }\n" + Surface + Shade + """
     struct Beast { float Alpha, Flash, Dim, Time; float3 FlashC; float InvH; float Prismatic, Elder, From, To; uint Parts; int Tile; float Fur, Layers; float4 Ball; float Small; float3 Pad; };
     struct Part { float4 X, Y, Z; };
-    StructuredBuffer<Beast> Beasts : register(t1); StructuredBuffer<Part> Parts : register(t2);
+    Texture2D<float> UnderT : register(t5); StructuredBuffer<Beast> Beasts : register(t1); StructuredBuffer<Part> Parts : register(t2);
     struct In { float3 P : P; float4 N : N; float4 T : T; float4 C : C; uint4 M : M; uint4 J : J; float4 W : W; uint K : K; uint Shell : SV_InstanceID; };
-    struct Mid { float4 Pos : SV_Position; centroid float4 P : P; centroid float3 N : N; centroid float3 T : T; centroid float4 R : R; centroid float3 Nr : O; centroid float3 Tr : Q; centroid float4 C : C; centroid float4 X : X; nointerpolation uint4 K : K; };
+    struct Mid { float4 Pos : SV_Position; centroid float4 P : P; centroid float3 N : N; centroid float3 T : T; centroid float4 R : R; centroid float3 Nr : O; centroid float3 Tr : Q; centroid float4 C : C; centroid float4 X : X; nointerpolation uint4 K : K; nointerpolation float Sunny : S; };
 
     Mid VS(In i)
     {
@@ -31,7 +42,7 @@ static partial class SkinShaders
         layer = 1 - i.Shell / k.Layers; // from the tips down float len = i.T.w * i.T.w * .25 * k.Fur * length(a.xyz); p += normalize(o.N * (1 - .55 * layer) + normalize(o.T + 1e-5) * (.35 + .75 * layer)) * (len * layer);
     #endif
         o.Pos = mul(float4(p, 1), VP); o.P = float4(p, o.Pos.w); o.R = float4(i.P, layer); o.Nr = i.N.xyz; o.Tr = i.T.xyz; o.C = i.C; o.X = float4(i.M.z / 255.0, i.M.w / 255.0, i.N.w, i.T.w); o.K = uint4(i.K, i.M.x & 127, i.M.y, i.M.x >> 7);
-        o.Pos.z = .05; return o; // our own depth: 1 near, 0 far away
+        o.Sunny = k.Tile >= 0 ? UnderT.Load(int3(k.Tile, 0, 0)) : 1; o.Pos.z = .05; return o; // our own depth: 1 near, 0 far away
     }
     float Grainy(float2 p) { return frac(52.9829189 * frac(dot(floor(p), float2(.06711056, .00583715)))); }
     float3 Shift(float3 c) { float g = dot(c, float3(.3, .5, .2)); return saturate(lerp(float3(g, g, g), float3(c.y * .35 + c.z * .75, c.x * .55 + c.z * .45, c.x * .75 + c.y * .45), 1.35) + .03); }
@@ -44,8 +55,8 @@ static partial class SkinShaders
     #endif
         float seen = Seen(i.Pos.xy, i.P.w); if (seen <= 0) discard;
         x.V = -normalize(i.P.xyz); x.N = normalize(i.N); if (!front) { x.N = -x.N; x.Nr = -x.Nr; } x.T = normalize(i.T - x.N * dot(i.T, x.N) + 1e-6); x.C = i.C.rgb; x.Glow = i.C.a; x.Open = i.X.y; x.Gloss = x.A == 18u ? 0 : i.X.z; x.Ex = i.X.z; x.Ey = i.X.w; x.Foot = foot; x.Time = k.Time; x.Dim = k.Dim; x.High = i.R.y * k.InvH; x.Small = k.InvH;
-        if (x.Layer >= 0) x.Open *= .50 + .50 * x.Layer; else if (k.Fur > 0 && x.Hair > .004 && (x.A == 3u || x.A == 4u || x.B == 3u || x.B == 4u)) x.Open *= lerp(1, .5, k.Fur);
-        x.Lit = 1; [branch] if (k.Tile >= 0) x.Lit = Shaded(i.P.xyz + x.N * (k.Ball.w * .022), k.Tile, k.Ball, 1.6, k.Ball.w * .012);
+        if (x.Layer >= 0) x.Open *= .50 + .50 * x.Layer; else if (k.Fur > 0 && x.A != 18u && x.Hair > .004 && (x.A == 3u || x.A == 4u || x.B == 3u || x.B == 4u)) x.Open *= lerp(1, .5, k.Fur);
+        x.Lit = 1; [branch] if (k.Tile >= 0) x.Lit = Shaded(i.P.xyz + x.N * (k.Ball.w * .022), k.Tile, k.Ball, 1.6, k.Ball.w * .012); x.Lit *= lerp(.22, 1, i.Sunny);
         if (k.Prismatic > 0) x.C = Shift(x.C); if (k.Elder > 0) x.C = lerp(x.C, float3(1.05, .86, .48) * (dot(x.C, float3(.3, .59, .11)) * .8 + .22), .38);
         // A zone darkens more at night than the light we are told of has it, and Amb already says so; what glows is not dimmed.
         float3 c = Surface(x); float rim = pow(1 - saturate(dot(x.N, x.V)), 3);
@@ -65,15 +76,15 @@ static partial class SkinShaders
 
     /// <summary>That shadow on the ground.</summary>
     public const string Ground = Shade + """
-    struct Fall { float4 Rect, Ball; float3 At; float Alpha; float Reach, Tall; int Tile; float Pad; }; StructuredBuffer<Fall> Falls : register(t1);
-    struct Mid { float4 Pos : SV_Position; nointerpolation uint K : K; };
-    Mid VS(uint v : SV_VertexID, uint k : SV_InstanceID) { float4 r = Falls[k].Rect; Mid o; o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); o.K = k; return o; }
+    struct Fall { float4 Rect, Ball; float3 At; float Alpha; float Reach, Tall; int Tile; float Pad; }; Texture2D<float> UnderT : register(t5); StructuredBuffer<Fall> Falls : register(t1);
+    struct Mid { float4 Pos : SV_Position; nointerpolation uint K : K; nointerpolation float Sunny : S; };
+    Mid VS(uint v : SV_VertexID, uint k : SV_InstanceID) { float4 r = Falls[k].Rect; Mid o; o.Sunny = UnderT.Load(int3(Falls[k].Tile, 0, 0)); o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); o.K = k; return o; }
     """ + Shaders.Place + """
     float4 PS(Mid i) : SV_Target
     {
         Fall q = Falls[i.K]; float2 px = i.Pos.xy; float3 p = Place(px, q.At.y); float h = abs(p.y - q.At.y); if (h > q.Tall) discard; float3 d = p - q.Ball.xyz; if (length(d - Sun.xyz * dot(d, Sun.xyz)) > q.Ball.w * 1.02) discard; float up = Upright(px, p, q.At.y); if (up <= 0) discard;
         // Crisp by the feet and softer further off, as shadows are.
-        float off = saturate(length(p.xz - q.At.xz) / max(q.Reach, .01)); float s = 1 - Shaded(p, q.Tile, q.Ball, 2.0 + 7.0 * off, q.Ball.w * .01); float k = s * up * q.Alpha * (1 - .45 * off) * (1 - smoothstep(.5, 1, h / q.Tall)); if (k < .003) discard; if (Lin.w != 0) k = 1 - pow(1 - k, 2.2); return Out(0, k);
+        float off = saturate(length(p.xz - q.At.xz) / max(q.Reach, .01)); float s = 1 - Shaded(p, q.Tile, q.Ball, 2.0 + 7.0 * off, q.Ball.w * .01); float k = s * up * q.Alpha * lerp(.25, 1, i.Sunny) * (1 - .45 * off) * (1 - smoothstep(.5, 1, h / q.Tall)); if (k < .003) discard; if (Lin.w != 0) k = 1 - pow(1 - k, 2.2); return Out(0, k);
     }
     """;
 }
