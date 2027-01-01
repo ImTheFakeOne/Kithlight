@@ -1,7 +1,8 @@
 using System.Numerics;
 namespace Kithlight.Core.Models;
 
-public struct KithPose { public float Time, WalkSpeed, Attack, Hurt, Faint, Seed, Stride; }
+/// <summary>What a body is doing. Stride, Swish and Flap are where its legs, tail and wings are in their cycles: whoever moves it adds to them every frame, because an angle made of a clock times a changing speed jumps. Left at 0 they come from the clock, which is right for a still picture or one that never changes pace.</summary>
+public struct KithPose { public float Time, WalkSpeed, Attack, Hurt, Faint, Seed, Stride, Swish, Flap; }
 public struct RenderView { public Matrix4x4 ViewProj; public Vector3 CameraPos; public Vector2 Origin, Size; }
 public struct RenderStyle { public Vector3 LightDir, LightColor, Ambient; public float Alpha, Flash, /*glowing parts: 1 is nearly out, below 0 is brighter*/ Dim; public Vector3 FlashColor; public bool Prismatic, Elder; /// <summary>Limbs of nearby characters. Whatever stands behind them is left undrawn, so people appear in front.</summary>
     public IReadOnlyList<Limb>? Bodies; }
@@ -16,13 +17,20 @@ public static class KithRenderer
     const int Extra = 9000;
     static Matrix4x4 About(Vector3 p, Matrix4x4 r) => Matrix4x4.CreateTranslation(-p) * r * Matrix4x4.CreateTranslation(p);
     static float S(float x) => MathF.Sin(x);
+    /// <summary>The clock starts again after this long, so everything that swings by it has to fit in a whole number of times.</summary>
+    public const float Hour = 3600;
+    /// <summary>The nearest speed, in radians a second, that comes round exactly when the clock does.</summary>
+    public static float Beat(float speed) => MathF.Round(speed * (Hour / MathF.Tau)) * (MathF.Tau / Hour);
+    static readonly float B07 = Beat(.7f), B13 = Beat(1.3f), B15 = Beat(1.5f), B16 = Beat(1.6f), B17 = Beat(1.7f), B18 = Beat(1.8f), B19 = Beat(1.9f), B22 = Beat(2.2f), B24 = Beat(2.4f), B27 = Beat(2.7f), B70 = Beat(7), B110 = Beat(11);
+    /// <summary>How fast a tail swings and wings beat, in radians a second, for somebody walking and lunging this much (0 to 1).</summary>
+    public static float SwishRate(float walk) => 2.2f + 3 * walk; public static float FlapRate(float walk, float lunge) => 3 + 7 * MathF.Max(walk, lunge);
     /// <summary>Where every part of a posed model is, in world space. Shared by the painter and the real renderer, so both move alike.</summary>
     public static void Pose(KithMesh m, in KithPose p, in Matrix4x4 world, Span<Matrix4x4> into)
     {
-        float t = p.Time + p.Seed * 7.3f, walk = Math.Clamp(p.WalkSpeed / 4f, 0, 1), stride = p.Stride != 0 ? p.Stride : t * (5 + 6 * walk), h = m.Height;
+        float t = p.Time + p.Seed * 7.3f, walk = Math.Clamp(p.WalkSpeed / 4f, 0, 1), stride = p.Stride != 0 ? p.Stride : t * (5 + 6 * walk), h = m.Height, swish = p.Swish != 0 ? p.Swish : t * SwishRate(walk);
         // Whole body: hover, hop, lunge, recoil, topple
-        float bob = m.Hover > 0 ? S(t * 1.7f) * .04f * h + .02f * h : MathF.Abs(S(stride)) * .035f * h * walk, lunge = S(p.Attack * MathF.PI);
-        var root = Matrix4x4.CreateScale(1 + .012f * S(t * 2.2f), 1 - .012f * S(t * 2.2f) + p.Hurt * -.10f, 1 + .012f * S(t * 2.2f)) * Matrix4x4.CreateRotationX(lunge * .22f - p.Hurt * .20f) * Matrix4x4.CreateRotationZ(p.Faint * 1.35f + p.Hurt * S(t * 55) * .06f)
+        float bob = m.Hover > 0 ? S(t * B17) * .04f * h + .02f * h : MathF.Abs(S(stride)) * .035f * h * walk, lunge = S(p.Attack * MathF.PI), breath = .012f * S(t * B22), flap = .38f * S(p.Flap != 0 ? p.Flap : t * FlapRate(walk, lunge));
+        var root = Matrix4x4.CreateScale(1 + breath, 1 - breath + p.Hurt * -.10f, 1 + breath) * Matrix4x4.CreateRotationX(lunge * .22f - p.Hurt * .20f) * Matrix4x4.CreateRotationZ(p.Faint * 1.35f + p.Hurt * S((1 - p.Hurt) * 17) * .06f)
             * Matrix4x4.CreateTranslation(0, bob * (1 - p.Faint) + p.Faint * .10f * h - (m.Hover > 0 ? p.Faint * m.Hover : 0), lunge * .75f * MathF.Max(h, .8f) - p.Hurt * .15f * h);
         if (m.Still) { into[..m.Parts.Length].Fill(world); return; }
         for (int i = 0; i < m.Parts.Length; i++)
@@ -30,23 +38,24 @@ public static class KithRenderer
             var a = m.Parts[i]; float w = a.Amp, ph = a.Phase; var r = a.Anim switch
             {
                 Anim.Leg => Matrix4x4.CreateRotationX(S(stride + ph) * .55f * walk * w),
-                Anim.Head => Matrix4x4.CreateRotationX(S(t * 1.3f + ph) * .05f * w - lunge * .15f) * Matrix4x4.CreateRotationY(S(t * .7f + ph) * .16f * w),
-                Anim.Tail => Matrix4x4.CreateRotationY(S(t * (2.2f + 3 * walk) + ph) * .28f * w) * Matrix4x4.CreateRotationX(S(t * 1.6f + ph) * .08f * w),
-                Anim.WingL => Matrix4x4.CreateRotationZ(-(S(t * (3 + 7 * MathF.Max(walk, lunge)) + ph) * .38f + .1f) * w), Anim.WingR => Matrix4x4.CreateRotationZ((S(t * (3 + 7 * MathF.Max(walk, lunge)) + ph) * .38f + .1f) * w),
-                Anim.Orbit => Matrix4x4.CreateRotationY(t * w + ph), Anim.Wave => Matrix4x4.CreateRotationY(S(t * 2.4f - ph) * .16f * w) * Matrix4x4.CreateRotationX(S(t * 1.9f - ph) * .07f * w),
-                Anim.Hover => Matrix4x4.CreateTranslation(0, S(t * 1.8f + ph) * .035f * h * w, 0), Anim.Body => Matrix4x4.CreateRotationX(S(t * 1.5f + ph) * .025f * w), 
-                Anim.Swing => Matrix4x4.CreateRotationX(S(t * 2.7f + ph) * (.13f + .2f * walk) * w) * Matrix4x4.CreateRotationZ(S(t * 1.9f + ph) * .08f * w), Anim.Turn => Matrix4x4.CreateRotationY(w),
+                Anim.Head => Matrix4x4.CreateRotationX(S(t * B13 + ph) * .05f * w - lunge * .15f) * Matrix4x4.CreateRotationY(S(t * B07 + ph) * .16f * w),
+                Anim.Tail => Matrix4x4.CreateRotationY(S(swish + ph) * .28f * w) * Matrix4x4.CreateRotationX(S(t * B16 + ph) * .08f * w),
+                Anim.WingL => Matrix4x4.CreateRotationZ(-((ph == 0 ? flap : Flap(p, t, walk, lunge, ph)) + .1f) * w), Anim.WingR => Matrix4x4.CreateRotationZ(((ph == 0 ? flap : Flap(p, t, walk, lunge, ph)) + .1f) * w),
+                Anim.Orbit => Matrix4x4.CreateRotationY(t * Beat(w) + ph), Anim.Wave => Matrix4x4.CreateRotationY(S(t * B24 - ph) * .16f * w) * Matrix4x4.CreateRotationX(S(t * B19 - ph) * .07f * w),
+                Anim.Hover => Matrix4x4.CreateTranslation(0, S(t * B18 + ph) * .035f * h * w, 0), Anim.Body => Matrix4x4.CreateRotationX(S(t * B15 + ph) * .025f * w), 
+                Anim.Swing => Matrix4x4.CreateRotationX(S(t * B27 + ph) * (.13f + .2f * walk) * w) * Matrix4x4.CreateRotationZ(S(t * B19 + ph) * .08f * w), Anim.Turn => Matrix4x4.CreateRotationY(w),
                 // Habits: now and then, and never while walking
-                Anim.Tap => Matrix4x4.CreateRotationX(-MathF.Max(0, S(t * 11)) * .34f * w * Habit(t, 7, .4f, .2f, 2.6f, .2f) * (1 - walk)),
-                Anim.Lookout => Matrix4x4.CreateRotationX(-.10f * w * Habit(t, 7, 3.2f, .35f, 1.7f, .5f) * (1 - walk)) * Matrix4x4.CreateRotationY(.95f * w * Habit(t, 7, 3.2f, .35f, 1.7f, .5f) * (1 - walk)),
+                Anim.Tap => Matrix4x4.CreateRotationX(-MathF.Max(0, S(t * B110)) * .34f * w * Habit(t, 7.2f, .4f, .2f, 2.6f, .2f) * (1 - walk)),
+                Anim.Lookout => Matrix4x4.CreateRotationX(-.10f * w * Habit(t, 7.2f, 3.2f, .35f, 1.7f, .5f) * (1 - walk)) * Matrix4x4.CreateRotationY(.95f * w * Habit(t, 7.2f, 3.2f, .35f, 1.7f, .5f) * (1 - walk)),
                 Anim.Reach => Matrix4x4.CreateRotationX(-w * Habit(t, 12, 2, 1.9f, 1.3f, 1.1f) * (1 - walk)),
-                Anim.Tug => Matrix4x4.CreateRotationX(-w * Habit(t, 10, 1.5f, .5f, 1.5f, .6f) * (1 - .14f * MathF.Max(0, S(t * 7))) * (1 - walk)) * Matrix4x4.CreateRotationY(ph * Habit(t, 10, 1.5f, .5f, 1.5f, .6f) * (1 - walk)),
+                Anim.Tug => Matrix4x4.CreateRotationX(-w * Habit(t, 10, 1.5f, .5f, 1.5f, .6f) * (1 - .14f * MathF.Max(0, S(t * B70))) * (1 - walk)) * Matrix4x4.CreateRotationY(ph * Habit(t, 10, 1.5f, .5f, 1.5f, .6f) * (1 - walk)),
                 Anim.Nod => Matrix4x4.CreateRotationX(w * Habit(t, 8, 1.5f, .45f, .35f, .7f) * (1 - walk)), _ => Matrix4x4.Identity,
             };
             var local = About(a.Pivot, r); into[i] = i == 0 ? root * world : local * into[Math.Max(0, a.Parent)];
         }
     }
-    /// <summary>0 most of the time, and 1 for a while once every period: it starts at `from`, rises, holds and falls.</summary>
+    static float Flap(in KithPose p, float t, float walk, float lunge, float ph) => S((p.Flap != 0 ? p.Flap : t * FlapRate(walk, lunge)) + ph) * .38f;
+    /// <summary>0 most of the time, and 1 for a while once every period. Hour has to be a multiple of it: it starts at `from`, rises, holds and falls.</summary>
     static float Habit(float t, float period, float from, float rise, float hold, float fall)
     {
         t = t % period - from; return Smooth(0, rise, t) * (1 - Smooth(rise + hold, rise + hold + fall, t));
