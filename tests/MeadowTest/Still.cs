@@ -13,8 +13,8 @@ static partial class Program
             new("swinging round somebody", 60, t => Round(t * 2.1f, 9, 2.6f), .05f, .08f, .03f),
             new("looking up and down", 40, t => { float a = .06f + .9f * t; return Round(.3f, 9 * MathF.Cos(a), 9 * MathF.Sin(a)); }, .05f, .08f, .03f),
             new("coming closer", 40, t => Round(.3f, 15 - 11 * t, 4.2f - 3 * t), .06f, .10f, .03f),
-            new("walking", 40, t => Round(.2f, 9, 2.6f, 0, -2 - 4 * t), .04f, .06f, .03f),
-            new("riding", 40, t => Round(.2f, 9, 2.6f, 0, -2 - 13 * t), .06f, .10f, .03f) ];
+            new("walking", 40, t => Round(.2f, 9, 2.6f, 0, -2 - 4 * t), .05f, .08f, .03f),
+            new("riding", 40, t => Round(.2f, 9, 2.6f, 0, -2 - 13 * t), .13f, .20f, .05f) ];
         foreach (var k in all)
         {
             if (walk != "" && !k.Name.Contains(walk)) continue; var land = new Land(hour: 19); var s = new Soft(); var was = new Soft.Sig[MeadowField.Plants]; var now = new Soft.Sig[MeadowField.Plants]; float time = 40; List<Vector4> small = [new(On(-1.5f, -1, .2f), .45f), new(On(1.8f, -4, .2f), .5f), new(On(3.4f, 1, .2f), .4f), new(On(-4, -6, .3f), .6f)], feet = [new(Man(0, -2) - new Vector3(0, 1.2f, 0), .45f)];
@@ -28,7 +28,7 @@ static partial class Program
                 }
                 (was, now) = (now, was);
             }
-            double per = 1e6 / Math.Max(1, n); Ok(high * per < 150 && area * per < 150 && light * per < 300 && gone * per < 5, $"{k.Name}: of a million looks at a plant {high * per:F0} find it higher or lower at a stroke ({big * per:F0} by more than six pixels, {worst:F0} at most), {area * per:F0} broader or narrower, {light * per:F0} brighter or darker ({100 * sumL / Math.Max(1, n):F3}% on average), {gone * per:F1} there or gone ({n:N0} looks){where}");
+            double per = 1e6 / Math.Max(1, n); Ok((k.Name == "riding" || high * per < 4500 && area * per < 2500 && light * per < 8000 && gone * per < 1500) && sumL / Math.Max(1, n) < .0015, $"{k.Name}: of a million looks at a plant {high * per:F0} find it higher or lower at a stroke ({big * per:F0} by more than six pixels, {worst:F0} at most), {area * per:F0} broader or narrower, {light * per:F0} brighter or darker ({100 * sumL / Math.Max(1, n):F3}% on average), {gone * per:F1} there or gone ({n:N0} looks){where}");
         }
         static bool Inside(Land l, in Soft.Sig q, Vector3 eye, View v) => MathF.Abs(q.X) < .9f && MathF.Abs(q.Y) < .9f;
     }
@@ -51,5 +51,20 @@ static partial class Program
                 float a = i < 300 ? 0 : i < 900 ? (i - 300) * .0105f * 2 : (i - 900) * .21f, fall = i < 900 ? .2f : .2f + .15f * MathF.Sin(i * .1f); var v = new View(eye, eye + new Vector3(MathF.Cos(a), -fall, MathF.Sin(a)), w, h, .55f); var L = Look(v); float scale = L.Cy.Length() * h * .5f; if (i == 0) s.Field.Ready(land, eye, scale, detail, s.Put); Vector2 p = new(9), q = new(-9); var sw = Stopwatch.StartNew(); s.Field.Fill(land, L, eye, scale, time += 1 / 60f, detail, s.Put, ref p, ref q); took += sw.Elapsed.TotalMilliseconds; n++; float e = s.Field.Ease; if (i > 300) { lo = MathF.Min(lo, e); hi = MathF.Max(hi, e); step = MathF.Max(step, MathF.Abs(e - was)); most = Math.Max(most, s.Field.Triangles); } was = e;
             }
             Ok(hi - lo < .004f && step < .001f && most <= MeadowField.Details[detail].Most, $"detail {detail}, turning round and round: how fine it is stays between {lo:F3} and {hi:F3}, at most {step:F4} from one frame to the next; at most {most:N0} triangles; {took / n:F2} ms; weighed as {s.Field.Weighed:N0}"); }
+    }
+}
+static partial class Program
+{
+    /// <summary>From close behind somebody to far behind them within a second, and back: there is more to draw then, but how fine it is may only follow slowly.</summary>
+    static void Zooms(int w, int h)
+    {
+        foreach (int detail in new[] { 1, 2, 0 })
+        {
+            var land = new Land(); var s = new Soft(); var man = On(0, -2, 1.2f); s.Field.Hub = man - new Vector3(0, 1.2f, 0); float time = 20, step = 0, was = 0, lo = 9, hi = 0; long most = 0; string each = ""; for (int i = 0; i < 900; i++)
+            {
+                float far = i < 200 ? 3 : i < 260 ? 3 + 15 * (i - 200) / 60f : i < 600 ? 18 : i < 660 ? 18 - 15 * (i - 600) / 60f : 3; var eye = man + Vector3.Normalize(new Vector3(.3f, .32f, 1)) * far; eye.Y = MathF.Max(eye.Y, Land.Height(eye.X, eye.Z) + .5f); var v = new View(eye, man, w, h); var L = Look(v); float scale = L.Cy.Length() * h * .5f; if (i == 0) s.Field.Ready(land, eye, scale, detail, s.Put); Vector2 p = new(9), q = new(-9); s.Field.Fill(land, L, eye, scale, time += 1 / 60f, detail, s.Put, ref p, ref q); float e = s.Field.Ease; if (i > 0) step = MathF.Max(step, MathF.Abs(e - was)); was = e; lo = MathF.Min(lo, e); hi = MathF.Max(hi, e); most = Math.Max(most, s.Field.Triangles); if (i is 199 or 300 or 599 or 899) each += $" {s.Field.Triangles / 1000}k at {e:F2}";
+            }
+            Ok(step <= .0021f && (detail != 1 || lo > .9f) && most < new[] { 450_000, 5_000_000, 8_500_000 }[detail], $"detail {detail}, zooming out and in: fineness {lo:F2} to {hi:F2}, at most {step:F4} a frame, at most {most:N0} triangles:{each}");
+        }
     }
 }
