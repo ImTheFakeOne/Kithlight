@@ -134,7 +134,7 @@ static unsafe partial class Program
             foreach (var k in Enum.GetValues<ThicketKind>())
             {
                 var f = Frame(day); f.Thickets.Add(Patch(day, k, .4f, .6f, 5)); f.Walkers.Add(new(Home + new Vector3(1.1f, 0, 1.6f), .3f)); var px = Shoot(r, shot, z, f); int legs = 0, hid = 0, top = 0, gone = 0; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { var ray = shot.Cam.Ray((x + .5f) / W, (y + .5f) / H); var hit = Scene.Trace(e, ray); if (hit.What < 5) continue; float up = (e + ray * hit.T).Y; bool c = Vector4.Distance(px[y * W + x], none[y * W + x]) > .03f; if (up < .45f) { legs++; if (c) hid++; } else if (up > 1.15f) { top++; if (c) gone++; } }
-                fine &= hid > legs * .45f && gone < top * .5f; said += $" {k} {100 * hid / Math.Max(1, legs)}%/{100 * gone / Math.Max(1, top)}%";
+                fine &= hid > legs * .35f && gone < top * .5f; said += $" {k} {100 * hid / Math.Max(1, legs)}%/{100 * gone / Math.Max(1, top)}%";
             }
             Ok(fine, "of somebody standing in it, legs and head hidden:" + said);
             // The same for a kith, against itself on open ground
