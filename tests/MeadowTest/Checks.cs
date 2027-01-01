@@ -4,7 +4,7 @@ static partial class Program
     static readonly Vector3 Home = new(1873.4f, 42.7f, -2961.8f);
     /// <summary>A plant's place in the world, read back the way the shader does.</summary>
     static Vector3 Where(MeadowTile t, in MeadowStand s) { float low = t.Low - .01f, span = MathF.Max(.01f, t.High - t.Low + .02f); return new(t.X * 32f + (s.X & 0xFFFF) / 2048f, low + (s.Y & 0xFFFF) / 65535f * span, t.Z * 32f + (s.X >> 16) / 2048f); }
-    static List<(Vector3 At, MeadowStand S)> Grow(Land l, int x, int z, MeadowGarden g) { var o = new List<(Vector3, MeadowStand)>(); foreach (bool close in new[] { false, true }) { g.Set(l.Tile(x, z)!, close); g.Run(); if (g.Fault != null) throw new Exception(g.Fault); for (int i = 0; i < g.Count; i++) o.Add((Where(g.Tile, g.Stands[i]), g.Stands[i])); } return o; }
+    static List<(Vector3 At, MeadowStand S)> Grow(Land l, int x, int z, MeadowGarden g) { var o = new List<(Vector3, MeadowStand)>(); foreach (int set in new[] { MeadowGarden.OfBase, MeadowGarden.OfFine, MeadowGarden.OfThick }) { g.Take(l.Tile(x, z)!, set); g.Run(); if (g.Fault != null) throw new Exception(g.Fault); for (int i = 0; i < g.Count; i++) o.Add((Where(g.Tile!, g.Stands[i]), g.Stands[i])); } return o; }
     static void Checks()
     {
         var land = new Land(); var g = new MeadowGarden();
@@ -21,7 +21,7 @@ static partial class Program
         }
         {   // Odd ground
             var odd = new Land { Change = t => { for (int i = 0; i < t.Ground.Length; i++) if (i % 33 > 16) t.Ground[i] = float.NaN; } }; var got = Grow(odd, -1, 0, g); Ok(got.Count > 1000 && got.All(p => p.At.X < -32 + 16.01f), $"where the ground is not a number nothing grows ({got.Count:N0} beside it)");
-            g.Set(new MeadowTile { X = 0, Z = 0, Ground = new float[3], Cover = [], Tint = [], Kind = [] }, false); g.Run(); Ok(g.Count == 0 && g.Fault == null, "a square that makes no sense stays bare"); var wild = new MeadowTile { X = 1, Z = 2, High = 1, Ground = new float[1089], Cover = Enumerable.Repeat((byte)255, 1089).ToArray(), Tint = new uint[1089], Kind = Enumerable.Repeat((MeadowKind)99, 1089).ToArray() }; g.Set(wild, true); g.Run(); Ok(g.Count == 0 && g.Fault == null, "nor does an unknown kind trouble it");
+            g.Take(new MeadowTile { X = 0, Z = 0, Ground = new float[3], Cover = [], Tint = [], Kind = [] }, 0); g.Run(); Ok(g.Count == 0 && g.Fault == null, "a square that makes no sense stays bare"); var wild = new MeadowTile { X = 1, Z = 2, High = 1, Ground = new float[1089], Cover = Enumerable.Repeat((byte)255, 1089).ToArray(), Tint = new uint[1089], Kind = Enumerable.Repeat((MeadowKind)99, 1089).ToArray() }; g.Take(wild, 1); g.Run(); Ok(g.Count == 0 && g.Fault == null, "nor does an unknown kind trouble it");
         }
         const int W = 3440, H = 1440; Change(W, H); Budgets(W, H); Travel(W, H); Trodden(); Steady(); Roads();
     }
@@ -40,7 +40,7 @@ static partial class Program
     {
         var land = new Land(); var s = new Soft(); for (int detail = 0; detail < 3; detail++)
         {
-            float time = 0; string each = ""; long most = 0, sum = 0; int calls = 0, n = 0, plants = 0; float ease = 1; double took = 0; var (_, _, cap) = MeadowField.Details[detail]; foreach (var (ex, ez, up, fall, fov) in new[] { (0f, 8f, 3.1f, .2f, .78f), (-62, 26, 7, .25f, .78f), (-90, -128, 9, .2f, .78f), (70, -90, 3, .12f, .78f), (0, 8, 40, .9f, .78f), (20, 30, 1.2f, .02f, .78f), (0, 8, 3.1f, .2f, .35f) }) for (int yaw = 0; yaw < 360; yaw += 60)
+            float time = 0; string each = ""; long most = 0, sum = 0; int calls = 0, n = 0, plants = 0; float ease = 1; double took = 0; int cap = MeadowField.Details[detail].Most; foreach (var (ex, ez, up, fall, fov) in new[] { (0f, 8f, 3.1f, .2f, .78f), (-62, 26, 7, .25f, .78f), (-90, -128, 9, .2f, .78f), (70, -90, 3, .12f, .78f), (0, 8, 40, .9f, .78f), (20, 30, 1.2f, .02f, .78f), (0, 8, 3.1f, .2f, .35f) }) for (int yaw = 0; yaw < 360; yaw += 60)
                 {
                     float a = yaw * MathF.PI / 180; var eye = On(ex, ez, up); var v = new View(eye, eye + new Vector3(MathF.Cos(a), -fall, MathF.Sin(a)), w, h, fov); var L = Look(v); float scale = L.Cy.Length() * h * .5f; if (yaw == 0) s.Field.Ready(land, eye, scale, detail, s.Put); Vector2 lo = new(9), hi = new(-9); for (int i = 0; i < 60; i++) { time += .2f; var sw = Stopwatch.StartNew(); s.Field.Fill(land, L, eye, scale, time, detail, s.Put, ref lo, ref hi); if (i > 40 && yaw > 0) { took += sw.Elapsed.TotalMilliseconds; n++; } most = Math.Max(most, s.Field.Triangles); } sum += s.Field.Triangles; calls = Math.Max(calls, s.Field.CallCount); plants = Math.Max(plants, s.Field.Total); if (yaw == 240) each += $" {s.Field.Triangles / 1000}k at {s.Field.Ease:F2}"; ease = MathF.Min(ease, s.Field.Ease);
                 }

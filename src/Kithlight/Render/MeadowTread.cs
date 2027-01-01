@@ -10,7 +10,7 @@ sealed class MeadowTread
     /// <summary>For the card: push along x and z as signed bytes, how flat, how low.</summary>
     public readonly uint[] Map = new uint[All]; int ox = int.MinValue, oz; float clock = float.NaN; bool any, bowls; readonly List<Vector4> steps = new(256); readonly List<Vector3> small = new(256);
     /// <summary>Grass is never higher than this, so a bowl starts here.</summary>
-    public const float Top = 1;
+    public const float Top = 1.6f;
     /// <summary>Set when the map is different from the last time.</summary>
     public bool Changed { get; private set; }
     public void Step(Vector3 at, float r) { if (float.IsFinite(at.X + at.Y + at.Z + r) && r > 0 && steps.Count < 1024) steps.Add(new(at, MathF.Min(r, 4))); }
@@ -27,7 +27,7 @@ sealed class MeadowTread
         if (!Changed) return default; if (bowls || small.Count > 0) Array.Clear(wanted); bowls = small.Count > 0;
         foreach (var s in small)
         {
-            float px = s.X / Cell - ox, pz = s.Y / Cell - oz, body = .15f + .35f * s.Z, floor = MathF.Max(.07f, .34f * s.Z), reach = MathF.Min(3.2f, body + (.85f - floor) / .30f), n = reach / Cell; if (reach <= body) continue; int x0 = Math.Max(0, (int)(px - n)), x1 = Math.Min(Side - 1, (int)(px + n) + 1), z0 = Math.Max(0, (int)(pz - n)), z1 = Math.Min(Side - 1, (int)(pz + n) + 1);
+            float px = s.X / Cell - ox, pz = s.Y / Cell - oz, body = .22f + .42f * s.Z, floor = MathF.Max(.08f, .36f * s.Z), reach = MathF.Min(4.2f, body + (1.25f - floor) / .30f), n = reach / Cell; if (reach <= body) continue; int x0 = Math.Max(0, (int)(px - n)), x1 = Math.Min(Side - 1, (int)(px + n) + 1), z0 = Math.Max(0, (int)(pz - n)), z1 = Math.Min(Side - 1, (int)(pz + n) + 1);
             for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { float dx = (x - px) * Cell, dz = (z - pz) * Cell, d = MathF.Sqrt(dx * dx + dz * dz), w = (Top - floor - MathF.Max(0, d - body) * .30f) / Top * Math.Clamp((reach - d) * 2, 0, 1); ref float q = ref wanted[z * Side + x]; if (w > q) q = w; }
         }
         {   // Everything fades at once, eight dots at a time; the bowls go to where they are wanted, quickly but not in a jump.
@@ -36,7 +36,7 @@ sealed class MeadowTread
         }
         foreach (var s in steps)
         {
-            float px = s.X / Cell - ox, pz = s.Z / Cell - oz, r = s.W + .28f, n = r / Cell; int x0 = Math.Max(0, (int)(px - n)), x1 = Math.Min(Side - 1, (int)(px + n) + 1), z0 = Math.Max(0, (int)(pz - n)), z1 = Math.Min(Side - 1, (int)(pz + n) + 1); for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { float dx = (x - px) * Cell, dz = (z - pz) * Cell, d = MathF.Sqrt(dx * dx + dz * dz), p = 1 - d / r; if (p <= 0) continue; p = MathF.Min(1, p * 2); p = p * p * (3 - 2 * p); int i = z * Side + x; if (p < flat[i]) continue; float k = MathF.Min(1, d / .2f) * p / MathF.Max(d, .02f); push[i] += (dx * k - push[i]) * .75f; side[i] += (dz * k - side[i]) * .75f; flat[i] += (p - flat[i]) * .75f; any = true; }
+            float px = s.X / Cell - ox, pz = s.Z / Cell - oz, r = s.W + .42f, n = r / Cell; int x0 = Math.Max(0, (int)(px - n)), x1 = Math.Min(Side - 1, (int)(px + n) + 1), z0 = Math.Max(0, (int)(pz - n)), z1 = Math.Min(Side - 1, (int)(pz + n) + 1); for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) { float dx = (x - px) * Cell, dz = (z - pz) * Cell, d = MathF.Sqrt(dx * dx + dz * dz), p = 1 - d / r; if (p <= 0) continue; p = MathF.Min(1, p * 2); p = p * p * (3 - 2 * p); int i = z * Side + x; if (p < flat[i]) continue; float k = MathF.Min(1, d / .2f) * p / MathF.Max(d, .02f); push[i] += (dx * k - push[i]) * .75f; side[i] += (dz * k - side[i]) * .75f; flat[i] += (p - flat[i]) * .75f; any = true; }
         }
         steps.Clear(); small.Clear();
         {

@@ -44,7 +44,7 @@ I float3 Fogged(float3 c, float w) { return lerp(c, FogC.xyz, saturate((w - FogD
 I float4 Note(uint i) { return notes[i]; } I MeadowStand Stand(uint i) { return stands[i]; } I uint Press(uint i) { return press[i]; } I float4 Light(uint x, uint y) { return light[y * LIGHTW + x]; } I float4 Mean() { return mean; } I float4 Picture(int2 p) { int x = p.x < 0 ? 0 : p.x >= sw ? sw - 1 : p.x, y = p.y < 0 ? 0 : p.y >= sh ? sh - 1 : p.y; const float* c = picture + (y * sw + x) * 3; return mk4(c[0], c[1], c[2], 1); }
 I float4 Screen(float3 p) { return mk4(p.x * vp[0] + p.y * vp[4] + p.z * vp[8] + vp[12], p.x * vp[1] + p.y * vp[5] + p.z * vp[9] + vp[13], 0, p.x * vp[3] + p.y * vp[7] + p.z * vp[11] + vp[15]); }
 I float3 Plain(float3 c) { return c; }
-struct In { float3 P; float4 N, C, U, W, D, R; uint A; }; struct Mid { float4 Pos, P; float3 N, C; float4 U; float3 R; Mid() {} Mid(int) { memset((void*)this, 0, sizeof *this); } };
+struct In { float3 P; float4 N, C, U, W, D, R; uint A; }; struct Mid { float4 Pos, P; float3 N, C; float4 U; float4 R; Mid() {} Mid(int) { memset((void*)this, 0, sizeof *this); } };
 #pragma clang diagnostic ignored "-Wimplicit-const-int-float-conversion"
 #include BODY
 template <class F> static void Both(int n, F f) { std::atomic<int> at{0}; auto go = [&] { for (int i; (i = at++) < n;) f(i); }; std::thread t(go); go(); t.join(); }
@@ -55,7 +55,7 @@ extern "C" void setup(const Scene* s, const loose4* no, const MeadowStand* st, c
 }
 extern "C" void learn(const uint* ids, int n, float rate)
 {
-    float4 sums[2] = {mk4(0, 0, 0, 0), mk4(0, 0, 0, 0)}; std::atomic<int> who{0}; Both(2, [&](int k) { float4 sum = mk4(0, 0, 0, 0); for (int i = (long long)n * k / 2; i < (long long)n * (k + 1) / 2; i++) { uint a = ids[i]; float4 s = Seen_(Read(a)); if (s.w <= 0) continue; sum += mk4(s.xyz * 2 * s.w, s.w) * .01f; float q = s.w * rate; loose4& l = light[a]; l = mk4(l.xyz * (1 - q) + s.xyz * q, l.w * (1 - q) + q); } sums[k] = sum; }); mean = sums[0] + sums[1];
+    float4 sums[2] = {mk4(0, 0, 0, 0), mk4(0, 0, 0, 0)}; std::atomic<int> who{0}; Both(2, [&](int k) { float4 sum = mk4(0, 0, 0, 0); for (int i = (long long)n * k / 2; i < (long long)n * (k + 1) / 2; i++) { uint a = ids[i]; float4 s = Seen_(Read(a)); if (s.w <= 0) continue; sum += mk4(s.xyz * s.w, s.w) * .01f; float q = s.w * rate; loose4& l = light[a]; l = mk4(l.xyz * (1 - q) + s.xyz * q, l.w * (1 - q) + q); } sums[k] = sum; }); mean = sums[0] + sums[1];
 }
 // Draws everything and returns how many triangles reached the picture. rgba: premultiplied. zs: 1/distance of the nearest sample of ours, 0 where nothing is.
 extern "C" long long draw(const Leaf* v, const unsigned short* ix, const Call* calls, int nc, const uint* ids, float* rgba, float* zs)
