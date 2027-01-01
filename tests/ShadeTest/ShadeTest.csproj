@@ -4,5 +4,6 @@
     <ProjectReference Include="../../src/Kithlight.Core/Kithlight.Core.csproj" /><Compile Include="../common/Raster.cs" /><Compile Include="../../src/Kithlight/Render/WorldFrame.cs;../../src/Kithlight/Render/WorldRenderer.cs;../../src/Kithlight/Render/ThicketPainter.cs;../../src/Kithlight/Render/ThicketShaders.cs;../../src/Kithlight/Render/ThicketShapes.cs;../../src/Kithlight/Render/Gpu.cs;../../src/Kithlight/Render/Shaders.cs;../../src/Kithlight/Render/SkinPainter.cs;../../src/Kithlight/Render/SkinShaders.cs;../../src/Kithlight/Render/SkinBody.cs;../../src/Kithlight/Render/SkinGrain.cs;../../src/Kithlight/Render/Arrival.cs" />
     <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DALAMUD_HOME)/TerraFX.Interop.Windows.dll</HintPath></Reference>
     <None Include="../FrameTest/tapes/ffxiv-3440x1440-dlaa.txt" Link="frame.txt" CopyToOutputDirectory="PreserveNewest" /><Compile Include="../../src/Kithlight/Render/FrameWatch.cs;../RenderTest/Rig.cs;../RenderTest/Scene.cs" />
+    <Compile Include="../../src/Kithlight/Render/ThicketGarden.cs" />
   </ItemGroup>
 </Project>
