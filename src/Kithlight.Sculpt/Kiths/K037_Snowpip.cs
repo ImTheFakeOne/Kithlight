@@ -6,7 +6,7 @@ public static class Snowpip
 {
     [Kith(37)] public static void Make(Sculpt s)
     {
-        var fur = new Coat(Stuff.ShortFur, 0xDAE3E4, 0x8496AC, Hair: .55f); var coat = new Coat(Stuff.ShortFur, 0xDDE5E5, 0x8A9BB0, Hair: .26f); var sock = new Coat(Stuff.ShortFur, 0xC2C2C2, 0x8E8F98, Hair: .14f); var nose = new Coat(Stuff.WetSkin, 0x4A3A40); var snow = new Coat(Stuff.Petal, 0xE2EAEE, 0xB0C2D2); var leaf = new Coat(Stuff.Leaf, 0x3E7A52, 0x2B5B46, Gloss: .1f); var stem = new Coat(Stuff.Leaf, 0x4C8453, 0x2F6044, Gloss: .1f); var petal = new Coat(Stuff.Petal, 0xE6ECE4, 0xC4D2CE); var nail = new Coat(Stuff.Horn, 0x3B3438);
+        s.Near = 11000; var fur = new Coat(Stuff.ShortFur, 0xDAE3E4, 0x8496AC, Hair: .55f); var coat = new Coat(Stuff.ShortFur, 0xDDE5E5, 0x8A9BB0, Hair: .26f); var sock = new Coat(Stuff.ShortFur, 0xC2C2C2, 0x8E8F98, Hair: .14f); var nose = new Coat(Stuff.WetSkin, 0x4A3A40); var snow = new Coat(Stuff.Petal, 0xE2EAEE, 0xB0C2D2); var leaf = new Coat(Stuff.Leaf, 0x3E7A52, 0x2B5B46, Gloss: .1f); var stem = new Coat(Stuff.Leaf, 0x4C8453, 0x2F6044, Gloss: .1f); var petal = new Coat(Stuff.Petal, 0xE6ECE4, 0xC4D2CE); var nail = new Coat(Stuff.Horn, 0x3B3438);
 
         s.Joint("spine1", "root", 0, 8.6f, -3.6f, Anim.Spine).Joint("chest", "spine1", 0, 8.4f, .6f, Anim.Chest).Joint("neck1", "chest", 0, 10, 3, Anim.Neck).Joint("head", "neck1", 0, 12.4f, 4.4f, Anim.Skull).Joint("tail1", "root", 0, 8.4f, -7.8f, Anim.Link);
         s.Joint("fore1L", "chest", 2.3f, 7.6f, 2.6f, Anim.Hip).Joint("fore2L", "fore1L", 2.7f, 4.6f, 1.9f, Anim.Knee).Joint("fore3L", "fore2L", 2.5f, 1.3f, 3, Anim.Foot);
