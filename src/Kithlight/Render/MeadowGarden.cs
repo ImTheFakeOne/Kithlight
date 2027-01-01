@@ -24,14 +24,14 @@ sealed class MeadowGarden : IThreadPoolWorkItem
     /// <summary>Pieces to a side: 8 yalms wide for the base, 4 for the fine plants, 2 for the thick, 64 far off.</summary>
     static int Pieces(int set) => set switch { OfBase => 4, OfFine => 8, OfThick => 16, _ => 2 };
     public enum Is { Idle, Busy, Done } volatile int state; public Is State { get => (Is)state; set => state = (int)value; }
-    public (uint, IMeadowSource?) Land; public string? Fault; public MeadowTile? Tile; public MeadowBroad? Broad; public int X, Z, Set; public int Count; public readonly MeadowStand[] Stands = new MeadowStand[Thick]; public MeadowRun[] Runs = []; public MeadowCell[] Cells = []; /// <summary>The same plants as Stands, as the field needs them. Whoever takes this array gives another back, or none, and then a new one is made here on the worker.</summary>
-    public MeadowPlace[]? Places { get => lent[Set]; set => lent[Set] = value; } readonly MeadowPlace[]?[] lent = new MeadowPlace[]?[Sets];
+    public (uint, IMeadowSource?) Land; public string? Fault; public MeadowTile? Tile; public MeadowBroad? Broad; public int X, Z, Set; public int Count; public readonly MeadowStand[] Stands = new MeadowStand[Thick]; public MeadowRun[] Runs = []; public MeadowCell[] Cells = []; /// <summary>The same plants as Stands, as the field needs them.</summary>
+    public readonly MeadowPlace[] Places = new MeadowPlace[Thick];
     readonly MeadowStand[] raw = new MeadowStand[Thick]; readonly float[] tops = new float[Thick]; readonly uint[] keys = new uint[Thick]; readonly int[] index = new int[Thick];
 
     /// <summary>round: the square and its eight neighbours, row by row, null where there is none. Without it the land is taken to go on as it is along the rim.</summary>
     public void Take(MeadowTile t, int set, ReadOnlySpan<MeadowTile?> round = default) { Array.Clear(beside); round.CopyTo(beside); Tile = t; Broad = null; X = t.X; Z = t.Z; Set = set; Fault = null; State = Is.Busy; } public void Take(MeadowBroad b) { Broad = b; Tile = null; X = b.X; Z = b.Z; Set = OfWide; Fault = null; State = Is.Busy; }
     void IThreadPoolWorkItem.Execute() => Run();
-    public void Run() { try { Places ??= new MeadowPlace[Room(Set)]; Count = 0; Runs = []; Cells = []; if (Set == OfWide) PlantWide(); else Plant(); } catch (Exception e) { Fault = e.Message; Count = 0; } State = Is.Done; }
+    public void Run() { try { Count = 0; Runs = []; Cells = []; if (Set == OfWide) PlantWide(); else Plant(); } catch (Exception e) { Fault = e.Message; Count = 0; } State = Is.Done; }
     /// <summary>Whether a square makes sense.</summary>
     public static bool Sound(MeadowTile t) { const int n = MeadowTile.Side * MeadowTile.Side; return t.Ground is { Length: >= n } && t.Cover is { Length: >= n } && t.Tint is { Length: >= n } && t.Kind is { Length: >= n } && float.IsFinite(t.Low + t.High) && t.High >= t.Low && t.High - t.Low < 4000; }
     public static bool Sound(MeadowBroad t) { const int n = MeadowBroad.Side * MeadowBroad.Side; return t.Ground is { Length: >= n } && t.Cover is { Length: >= n } && t.Tint is { Length: >= n } && t.Kind is { Length: >= n } && float.IsFinite(t.Low + t.High) && t.High >= t.Low && t.High - t.Low < 4000; }
@@ -115,7 +115,7 @@ sealed class MeadowGarden : IThreadPoolWorkItem
     /// <summary>Puts what stands in raw in order: piece by piece, shape by shape, whoever stays longest first. unit: how many steps of X make a yalm. more: how far a plant reaches out of its place.</summary>
     unsafe void Sort(int n, float middle, float unit, float more)
     {
-        if (n == 0) return; var places = Places!; for (int i = 0; i < n; i++) index[i] = i; Array.Sort(keys, index, 0, n); int runs = 0, pieces = 0; for (int i = 0; i < n; i++) { if (i == 0 || keys[i] >> 12 != keys[i - 1] >> 12) runs++; if (i == 0 || keys[i] >> 18 != keys[i - 1] >> 18) pieces++; }
+        if (n == 0) return; var places = Places; for (int i = 0; i < n; i++) index[i] = i; Array.Sort(keys, index, 0, n); int runs = 0, pieces = 0; for (int i = 0; i < n; i++) { if (i == 0 || keys[i] >> 12 != keys[i - 1] >> 12) runs++; if (i == 0 || keys[i] >> 18 != keys[i - 1] >> 18) pieces++; }
         Runs = new MeadowRun[runs]; Cells = new MeadowCell[pieces]; runs = pieces = 0; for (int i = 0; i < n;)
         {
             uint cell = keys[i] >> 18; int first = runs; Vector3 lo = new(1e9f), hi = new(-1e9f); while (i < n && keys[i] >> 18 == cell)

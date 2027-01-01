@@ -3,7 +3,7 @@
     "Author": "ImTheFakeOne",
     "Name": "Kithlight",
     "InternalName": "Kithlight",
-    "AssemblyVersion": "0.8.0.0",
+    "AssemblyVersion": "0.8.1.0",
     "Punchline": "Befriend, raise and battle original creatures in the FFXIV world.",
     "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith hide in thickets that only you can see, a story leads you across the real zones on foot, and eight Elders wait at the end of its chapters. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
     "ApplicableVersion": "any",
@@ -17,20 +17,20 @@
     "CanUnloadAsync": false,
     "AcceptsFeedback": false,
     "RepoUrl": "https://github.com/ImTheFakeOne/Kithlight",
-    "Changelog": "- Grass over the whole world. Wherever FFXIV's own plants grow, a meadow now grows too, from your feet to about 200 yalms, in the colour of the ground it stands on. Roads, rock, floors, water and the ground under houses and bridges stay bare. It needs nothing but your own game files, and nothing in them is changed.\n- The grass parts for you and for kith, stays low round small ones, and lies down in battles. Thickets, where wild kith live, still stand out.\n- New settings: \"Meadow\" on or off, and how far it reaches. Housing areas have none for now.\n- New screens: warm dark panels in place of blue boxes, FFXIV's own lettering, and names over heads without boxes.\n- The settings page shows how long your graphics card works for Kithlight.\n- Saving and the first appearance of things no longer cost a noticeable moment.",
+    "Changelog": "- No more glowing patches in the middle of cities and housing areas. Thickets, where wild kith live, now only grow in open fields. The lawns and flower beds of cities stay.\n- The grass is well over half as tall again, and fuller: up to your waist in a good meadow. It gets lower towards roads, so that you can still see where they go.\n- Thick grass reaches further before it gets simpler.\n- If this costs you frames, set \"Detail\" or the distance of the meadow lower in the settings.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot1.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot2.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot3.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot4.png",
-      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/shot5.png"
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot1.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot2.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot3.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot4.png",
+      "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot5.png"
     ],
-    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.8.0/Kithlight.zip",
-    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.8.0/Kithlight.zip",
-    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.8.0/Kithlight.zip",
+    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.8.1/Kithlight.zip",
+    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.8.1/Kithlight.zip",
+    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.8.1/Kithlight.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798795055
+    "LastUpdate": 1798836324
   }
 ]

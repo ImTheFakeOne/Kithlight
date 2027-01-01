@@ -4,10 +4,12 @@ namespace Kithlight.Core;
 /// <summary>Arrays to borrow and to give back. Whoever gives one back must have forgotten it. For one thread.</summary>
 sealed class Shelf<T>
 {
-    readonly Stack<T[]>[] by = new Stack<T[]>[31];
+    // Sizes go up in quarters of a power of two, so that at most a fifth of an array is wasted.
+    readonly Stack<T[]>?[] by = new Stack<T[]>[128];
+    static int Step(int n, out int size) { n = Math.Max(n, 16); int b = BitOperations.Log2((uint)n), q = 1 << b - 2, k = (n - (1 << b) + q - 1) / q; size = (1 << b) + k * q; return 4 * b + k; }
     /// <summary>One with room for at least n. What is in it is left over from somebody else.</summary>
-    public T[] Take(int n) { int b = BitOperations.Log2((uint)Math.Max(15, n - 1)) + 1; return by[b] is { Count: > 0 } s ? s.Pop() : GC.AllocateUninitializedArray<T>(1 << b); }
-    public void Back(T[] a) { if (a.Length == 0) return; int b = BitOperations.Log2((uint)a.Length); (by[b] ??= new()).Push(a); }
+    public T[] Take(int n) { int b = Step(n, out int size); for (int k = b; k <= b + 4 && k < by.Length; k++) if (by[k] is { Count: > 0 } s) return s.Pop(); return GC.AllocateUninitializedArray<T>(size); }
+    public void Back(T[] a) { int b = Step(a.Length, out int size); if (size == a.Length) (by[b] ??= new()).Push(a); }
 }
 
 /// <summary>A list whose array can be borrowed from, and which never gives its memory up. For places that would otherwise make large arrays all the time.</summary>
@@ -28,7 +30,7 @@ public sealed class MeadowDesk
 {
     internal readonly GameBytes File = new(); internal readonly GroundShape Shape = new(); internal readonly SolidReader Solids = new(); internal readonly GrassBins Bins = new();
     internal readonly Shelf<int> Ints = new(); internal readonly Shelf<GroundSpot> Spots = new(); internal readonly Shelf<Vector3> Corners = new(); internal readonly Shelf<byte> Bytes = new(); internal readonly Shelf<GrassBin> Plants = new();
-    internal readonly Heap<GroundSpot> Flat = new(24000); internal readonly Heap<Vector3> Water = new(256); internal readonly Heap<PlacedModels.Part> Parts = new(1024); internal readonly Heap<Thing> Things = new(1024); internal readonly Heap<(int Thing, int Next)> Links = new(4096); internal readonly List<int> Near = new();
+    internal readonly Heap<GroundSpot> Flat = new(24000); internal readonly Heap<Vector3> Water = new(256); internal readonly Heap<PlacedModels.Part> Parts = new(8192); internal readonly Heap<Thing> Things = new(4096); internal readonly Heap<(int Thing, int Next)> Links = new(16384); internal readonly List<int> Near = new();
     internal readonly Learning Learn = new(); MeadowSheet? fine, broad; internal MeadowSheet Fine => fine ??= new(MeadowTile.Side, 1, 0); internal MeadowSheet Broad => broad ??= new((MeadowBroad.Side - 1) * 4 + 1, 4, 2);
     internal MeadowLand? Owner;
 }

@@ -1,10 +1,21 @@
 # Where the meadow grows
 
-`MeadowMap` reads the player's own FFXIV files on a thread of its own and makes `MeadowTile`s: height, cover, kind and colour of the ground, and FFXIV's own plants. Nothing of those files is in this repository. The tests write a zone of their own in the same formats (`tests/MapTest/MadeUp.cs`).
+`MeadowMap` reads the player's own FFXIV files on a thread of its own and makes `MeadowTile`s (32 yalms, a point every yalm) and `MeadowBroad`s (128 yalms, a point every 4): height, cover, kind and colour of the ground. Nothing of those files is in this repository. The tests write a zone of their own in the same formats (`tests/MapTest/MadeUp.cs`).
 
 - `GameBytes`, `MeadowFiles`: the readers. Every look at a file is checked; a strange file means no meadow there.
-- `MeadowWords`: what a texture's name says. `MeadowThings`: what stands on the ground. `MeadowLand`: one zone, from files to tiles. `MeadowMap`: thread, order, memory.
-- `src/Kithlight/Game/GameFiles.cs`: the files themselves, through Lumina.
+- `PackedFiles`: unpacks single files out of FFXIV's archives. `src/Kithlight/Game/GameFiles.cs` asks Lumina where a file lies, and lets Lumina unpack whatever `PackedFiles` refuses.
+- `MeadowWords`: what a texture's name says. `MeadowThings`: what stands on the ground. `MeadowLand`: one zone, from files to what is known of its earth. `MeadowLook`: from there to squares, on a `MeadowSheet`. `MeadowMap`: thread, order, memory. `MeadowDesk`: the large memory, kept from zone to zone.
+- `source.Ask(x, z, out cover, out ground, out kind)`: what a finished tile says of one spot, for a few nanoseconds.
+
+## Wide squares
+Both sizes are made on a sheet with one value for every yalm, by the same code, so they can't disagree: a wide square then sums up its sheet. That costs about as much as four tiles, not sixteen, because the margin round a square and the reading are shared.
+The first time anybody asks for a wide square, all of the zone's are made, asked for or not. Order: tiles within 128 yalms of the player, then wide squares and the other tiles by distance. A wide square whose plates are in memory goes a little before its turn.
+Sums over an area (`MeadowSheet.Box`) are in whole numbers. With floats two sheets that overlap would differ in the last bit, and there would be seams.
+
+## Memory
+.NET stops everybody while it collects, and arrays over 85 KB are only collected together with everything else. So the map hardly allocates: a square costs its own 11 KB. Everything large lies on the `MeadowDesk` and goes from one zone to the next, 25 to 30 MB in all, wide squares of a large zone included (3 MB). Borrowed arrays go back with `Shelf.Back`; who forgets it only loses the saving.
+`MeadowTile.Plants` is empty in the game, because nothing there uses it and it was the largest part. `MeadowLand.Open(..., plants: true)` fills it, for tools and tests.
+`tests/HitchTest` prints every collection with GC=1.
 
 ## What the files hold (read from the bytes of two zones)
 Little endian. `<zone>` is "bg/" and TerritoryType.Bg up to "/level/".
@@ -18,12 +29,15 @@ Little endian. `<zone>` is "bg/" and TerritoryType.Bg up to "/level/".
 - A `.pcb` file: from 16 on a tree of boxes. Each has where its two children are (from its own start), low and high corner, three u16 (packed corners, triangles, plain corners), the corners, and 12 bytes for each triangle: three corner numbers and what it is made of. The low four bits of that are the sound of a step: 1 earth, 2 grass, 4 stone, 5 rock or wood, 9 sand, 7 and 10 something hard. 99.8% of FFXIV's plants stand on 1 and 2.
 
 ## Where grass belongs
-1. FFXIV's plants come first. In some plates of the zone every texture of every material is asked how many plants it carries of those due to it by its area. Textures turned out to be either meadow (three quarters of their due and more) or not (a third and less), whatever they are called: a "grass" can be a trodden path, a "soil" a meadow.
-2. Near FFXIV's plants the same question is asked within 14 yalms. Where the answer is in between (paths with overgrown edges), only spots with enough plants count. Specks go.
+1. FFXIV's plants come first. In some plates of the zone every texture of every material is asked how many plants it carries of those due to it by its area. Textures turned out to be either meadow (three quarters of their due and more) or not (a third and less), whatever they are called: a "grass" can be a trodden path, a "soil" a meadow. What is called grass is only taken for a path after many missing plants, anything else after a few dozen.
+2. Near FFXIV's plants the same question is asked within 14 yalms. Where the answer is in between (paths with overgrown edges), only spots with enough plants count. Specks go, unless the ground is plainly green: a flower bed is small as well.
 3. Where nobody planted, the texture's standing in the whole zone counts, then its name, then whether it is green.
 4. Where neither plants nor the name tell, the sound of a step does: grass is meadow. With every name made unreadable the two zones came out the same; with every plant gone as well, three points in four did.
-5. Nothing where a step sounds hard, and nothing under a thing whose surface lies between the ground and 2.5 yalms over it. Under a bridge higher than that it goes on. A thing with its top higher still, such as a big rock, is bare along its rim only: inside nobody sees.
-6. Nothing on stone, rock, wood, floors, water, slopes over about 40 degrees, or without ground. Edges are soft for a yalm or two.
+5. Earth nobody told anything about grows half as thick where grass is near by, and not at all where there is none within 14 yalms.
+6. Nothing where a step sounds hard, and nothing under a thing whose surface lies between the ground and 2.5 yalms over it. Under a bridge higher than that it goes on. A thing with its top higher still, such as a big rock, is bare along its rim only: inside nobody sees.
+7. Beds and terraces built as models are lawns of their own, at their own height, where a step on them sounds like grass: at least a dozen square yalms together, and not if the model's name says plant or tree. The ground round such a lawn counts as being as high as it is, and bare.
+8. Nothing on stone, rock, wood, floors, water, slopes over 45 degrees, or without ground.
+9. Cover is full (255) wherever grass belongs. It is only less on the last yalm before something bare, on slopes between 37 and 45 degrees, and on the earth of rule 5 (half).
 
 ## Land without grass
 `MeadowTile.Wild` says where the ground is soft and level of its own accord, grass or not: sand, earth, snow. Never on what is called or sounds hard, in water or under things. Only thickets ask, and only in lands that have next to no meadow. An earthen road counts as soft there: nothing in the files tells it from the earth beside it where FFXIV planted nothing.
@@ -34,6 +48,7 @@ Seen in two zones, where the plants confirm them: grs (grass), soi (earth or lea
 ## What the map can't know
 Things that are in none of these files: what the server places (people, monsters, aetherytes, gathering spots, treasure, event objects, housing and its furniture) and what quests or the season put up or take away. It takes every layer of `bg.lgb` as present, also those the game may show only at times; none of the two zones had one that said so. It reads no other `.lgb`.
 Models without any collision (small plants, banners, some floors whose collision was built into the ground) count only through the ground below them. Trunks and posts thinner than a third of a yalm can slip through the net. Water in a model with an unknown name isn't seen.
+A raised bed whose collision sounds like stone all over stays bare: nothing in the files says that something grows in it. Rule 7 has been tried on made-up files and on the few such pieces of two zones; no town has been looked at, because none was at hand.
 So a ray near the player is still worth having for aetherytes, event objects and furniture.
 Where ground lies over ground, a tile has one layer: the one with most of FFXIV's plants, otherwise the topmost. In a cave or under an arch the height is that of the roof, so compare it with the player's own height before drawing.
 Which kind is expected in which zone: [MEADOW-ZONES.md](MEADOW-ZONES.md).

@@ -12,7 +12,7 @@ public sealed class Settings
     public int Detail { get; set; } = 1; public float UiScale { get; set; } = 1f; public bool StartWithGame { get; set; } /// <summary>Draw kith in FFXIV's own frame, so walls hide them. Off: the simple way.</summary>
     public bool InWorld { get; set; } = true; /// <summary>Written while a way of drawing is new, so that a crash is noticed at the next start. See FirstSteps.</summary>
     public string DrawMark { get; set; } = "";
-    /// <summary>Grass over FFXIV's own land, and how far: 0 short, 1 normal, 2 far.</summary>
+    /// <summary>Grass over FFXIV's own land, and how far: 0 near by only, 1 to the horizon, 2 to the horizon and thicker on the way there.</summary>
     public bool Meadow { get; set; } = true; public int MeadowFar { get; set; } = 1;
     public bool AutoJoin { get; set; } = true; public string Host { get; set; } = ""; public int Port { get; set; } = 47800; public string Password { get; set; } = ""; public int HostPort { get; set; } = 47800; public string HostPassword { get; set; } = "";
     /// <summary>Travel on foot: no mounts, flying or teleporting until the story opens them.</summary>

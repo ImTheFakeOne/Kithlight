@@ -10,7 +10,7 @@ public interface IGameFiles
     byte[]? File(string path);
     /// <summary>The same, read into memory that is used again for every file: what was in it before is gone. Of a model only the finest level has to be there. False: no such file, and then it is empty.</summary>
     bool File(string path, GameBytes into) { var b = File(path); into.Set(b); return b is not null; }
-    /// <summary>A texture of which only the head and the levels of at most 8 by 8 points have to be right. The rest may be anything.</summary>
+    /// <summary>A texture of which only the head and the first level of at most 8 by 8 points have to be there.</summary>
     bool Small(string path, GameBytes into) => File(path, into);
 }
 
@@ -24,6 +24,10 @@ public sealed class GameBytes(byte[]? data = null)
     public void Set(byte[]? data) { d = data ?? []; length = d.Length; Bad = false; }
     /// <summary>Its own memory with room for so many bytes, for whoever reads a file to fill from the start. It keeps its size, so that after the first few files nothing is allocated any more.</summary>
     public byte[] Room(int n) { if (own.Length < n) own = GC.AllocateUninitializedArray<byte>(Math.Max(1 << 20, (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)n))); d = own; length = n; Bad = false; return own; }
+    /// <summary>It turned out shorter than the room that was made.</summary>
+    public void Cut(int n) => length = Math.Min(length, n);
+    /// <summary>What is in it, as it is.</summary>
+    public ReadOnlySpan<byte> All => d.AsSpan(0, length);
     /// <summary>True when n bytes from here are really there. Longs, so that huge numbers out of a damaged file can't wrap round.</summary>
     public bool Has(long at, long n) => at >= 0 && n >= 0 && at <= length && n <= length - at;
     ReadOnlySpan<byte> At(long at, int n) { if (Has(at, n)) return d.AsSpan((int)at, n); Bad = true; return Zero.AsSpan(0, n); }

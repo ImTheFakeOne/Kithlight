@@ -35,9 +35,8 @@ public sealed class WorldFrame
 /// <summary>How much detail is drawn: 0 low, 1 normal, 2 high. Kept apart from the painters, so that the game can set it without Direct3D being there.</summary>
 public static class Lavish
 {
-    public static int Level = 1; /// <summary>How far the meadow goes: 0 short, 1 normal, 2 far.</summary>
-    public static int MeadowFar = 1; /// <summary>As a part of what the detail allows.</summary>
-    public static float MeadowReach => MeadowFar switch { 0 => .5f, 2 => 1.5f, _ => 1 };
+    public static int Level = 1; /// <summary>How far the meadow goes: 0 near by only, 1 to the horizon, 2 to the horizon and thicker on the way there. MeadowField.How says what that means.</summary>
+    public static int MeadowFar = 1;
 }
 
 /// <summary>Where a finished WorldFrame goes.</summary>

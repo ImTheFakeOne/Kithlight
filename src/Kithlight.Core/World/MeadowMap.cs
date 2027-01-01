@@ -15,7 +15,7 @@ public sealed class MeadowMap(IGameFiles files, int most = MeadowMap.Most) : IMe
     /// <summary>Squares of one size: those that are made, and those somebody waits for.</summary>
     sealed class Pile<T> where T : class
     {
-        public readonly ConcurrentDictionary<(int X, int Z), Kept<T>> Made = new(1, 97); public readonly ConcurrentDictionary<(int X, int Z), long> Wanted = new(2, 97); public volatile int Count;
+        public readonly ConcurrentDictionary<(int X, int Z), Kept<T>> Made = new(); public readonly ConcurrentDictionary<(int X, int Z), long> Wanted = new(); public volatile int Count;
         public void Put((int, int) k, T? t, int most) { if (Made.TryAdd(k, new() { Square = t, Asked = Wanted.GetValueOrDefault(k) })) Count++; Wanted.TryRemove(k, out _); if (Count > most) Thin(Math.Max(1, most / 10)); }
         void Thin(int n) { var old = new List<(long Asked, (int, int) K)>(Count); foreach (var (k, v) in Made) old.Add((v.Asked, k)); old.Sort(static (a, b) => a.Asked.CompareTo(b.Asked)); for (int i = 0; i < n && i < old.Count; i++) if (Made.TryRemove(old[i].K, out _)) Count--; }
     }

@@ -62,7 +62,7 @@ public sealed partial class MeadowLand
             }
         // Reading a plate for nothing but its last line is only worth it where that line has a gap.
         bool Open(int px, int pz, int e, bool across) { if (!plateAt.ContainsKey((px, pz))) return false; int from = across ? Math.Max(0, pz * size - s.Z) : Math.Max(0, px * size - s.X), to = Math.Min(w, across ? pz * size + size - s.Z : px * size + size - s.X); for (int i = from; i < to; i++) if (s.First[across ? i * w + e : e * w + i] < 0) return true; return false; }
-        void In(Plate p, int from, int into) { int n = 0; for (int f = p.First[from]; f >= 0 && n < 16; n++) { ref var o = ref p.Spots[f]; s.Floors.Add(new() { Spot = o, Next = s.First[into] }); s.First[into] = s.Floors.Count - 1; f = o.Next; } }
+        void In(Plate p, int from, int into) { int n = 0; for (int f = p.First[from]; f >= 0 && n < 16; n++) { ref var o = ref p[f]; s.Floors.Add(new() { Spot = o, Next = s.First[into] }); s.First[into] = s.Floors.Count - 1; f = o.Next; } }
     }
     struct Lawning(MeadowLand land, MeadowSheet s) : ILawn
     {

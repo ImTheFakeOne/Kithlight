@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+- No more glowing patches in the middle of cities and housing areas. Thickets, where wild kith live, now only grow in open fields. The lawns and flower beds of cities stay.
+- The grass is well over half as tall again, and fuller: up to your waist in a good meadow. It gets lower towards roads, so that you can still see where they go.
+- Thick grass reaches further before it gets simpler.
+- If this costs you frames, set "Detail" or the distance of the meadow lower in the settings.
+
 ## 0.8.0
 - Grass over the whole world. Wherever FFXIV's own plants grow, a meadow now grows too, from your feet to about 200 yalms, in the colour of the ground it stands on. Roads, rock, floors, water and the ground under houses and bridges stay bare. It needs nothing but your own game files, and nothing in them is changed.
 - The grass parts for you and for kith, stays low round small ones, and lies down in battles. Thickets, where wild kith live, still stand out.
