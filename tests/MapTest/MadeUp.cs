@@ -7,7 +7,7 @@ using System.Numerics; using System.Text; using Kithlight.Core;
 sealed class MadeUp : IGameFiles
 {
     public const string Root = "bg/made/up/fld/m1m1"; public readonly Dictionary<string, byte[]> Files = new(); public Func<string, byte[]?>? Instead;
-    public string? Zone(uint t) => t is 1 or 2 ? Root : t == 3 ? "bg/made/up/fld/none" : null;
+    public string? Zone(uint t) => t is 1 or 2 ? Root : t == 4 ? TownRoot : t == 3 ? "bg/made/up/fld/none" : null;
     public byte[]? File(string path) => Instead is { } f ? f(path) : Files.GetValueOrDefault(path);
 
     public static float Height(float x, float z) => 10 + 3 * MathF.Sin(x * .05f) + 2 * MathF.Cos(z * .04f) + (x < -90 ? (-90 - x) * 2.5f : 0);
@@ -29,6 +29,21 @@ sealed class MadeUp : IGameFiles
         Files[Root + "/bgparts/m1m1_a0_wat01.mdl"] = Model([(M("none"), [new(-8, 0, -8), new(-8, 0, 8), new(8, 0, 8), new(8, 0, -8)], null, [0, 1, 2, 0, 2, 3])]);
         if (plants) Grass();
     }
+    /// <summary>
+    /// A town square, flat at height 5: paving, a round lawn with a lamp on it and brown earth beside it, a flower bed of four by four yalms, and the same earth once more where no grass is near.
+    /// On the paving stand a raised bed of grass with a stone rim, built as a model, and a hedge; another bed hangs where there is no ground at all. Nobody planted anything.
+    /// </summary>
+    public static MadeUp Town()
+    {
+        const string root = "bg/made/up/twn/m1t1"; var t = new MadeUp(false); t.Files.Clear(); var f = t.Files; f[root + "/bgplate/terrain.tera"] = Bytes(w => { w.Write(0x01000003); w.Write(1); w.Write(128); w.Write(0); w.Write(1f); w.Write(7); w.Write(new byte[28]); w.Write((short)0); w.Write((short)0); });
+        string M(string m) => $"{root}/material/m1t1_t1_{m}.mtrl"; string T(string x) => $"{root}/texture/m1t1_t1_{x}_d.tex"; foreach (var (n, r, g, b) in new[] { ("grs01", 70, 90, 40), ("stn01", 140, 140, 140), ("soi01", 90, 60, 40) }) { f[M(n + "a")] = Material(T(n), null); f[T(n)] = Texture(r, g, b); }
+        var at = new Vector3[129 * 129]; var index = new[] { new List<ushort>(), new(), new() }; for (int z = 0; z < 129; z++) for (int x = 0; x < 129; x++) at[z * 129 + x] = new(x - 64, 5, z - 64);
+        for (int z = 0; z < 128; z++) for (int x = 0; x < 128; x++) { float px = x + .5f, pz = z + .5f; int k = Lawn(px, pz) || Bed(px, pz) ? 0 : Soil(px, pz) ? 2 : 1; ushort a = (ushort)(z * 129 + x), b = (ushort)(a + 1), c = (ushort)(a + 129), d = (ushort)(c + 1); index[k].AddRange([a, c, b, b, c, d]); }
+        f[root + "/bgplate/0000.mdl"] = Model([(M("grs01a"), at, null, index[0].ToArray()), (M("stn01a"), at, null, index[1].ToArray()), (M("soi01a"), at, null, index[2].ToArray())]);
+        string P(string n) => $"{root}/bgparts/m1t1_a0_{n}.mdl"; string C(string n) => $"{root}/collision/m1t1_a0_{n}.pcb"; f[P("lmp01")] = Model([(M("stn01a"), [new(-1, 0, -1), new(1, 1.5f, 1), new(1, 0, -1)], null, [0, 1, 2])]); f[P("ter01")] = Model([(M("stn01a"), [new(-6, 0, -5), new(6, 1, 5), new(6, 0, -5)], null, [0, 1, 2]), (M("grs01a"), [new(-5, 1, -4), new(5, 1, 4), new(5, 1, -4)], null, [0, 1, 2])]);
+        f[C("ter01")] = Body(Slab(5, 4, 1), 0x7002); f[C("rim01")] = Body(Slab(6, 5, .98f), 0x7004); f[C("plt01")] = Body(Slab(4, 3, 1.2f), 0x7002); f[root + "/level/bg.lgb"] = Placed(false, (P("lmp01"), "", 2, new(70, 5, 64), 0, 1), (P("ter01"), C("ter01"), 1, new(100, 5, 40), 0, 1), (P("rim01"), C("rim01"), 1, new(100, 5, 40), 0, 1), (P("plt01"), C("plt01"), 1, new(100, 5, 90), 0, 1), (P("ter01"), C("ter01"), 1, new(176, 20, 48), 0, 1)); return t;
+    }
+    public const string TownRoot = "bg/made/up/twn/m1t1"; public static bool Lawn(float x, float z) => (x - 64) * (x - 64) + (z - 64) * (z - 64) < 14 * 14; public static bool Bed(float x, float z) => x is > 30 and < 34 && z is > 30 and < 34; public static bool Soil(float x, float z) => !Lawn(x, z) && x is > 74 and < 86 && z is > 58 and < 70 || x is > 10 and < 22 && z is > 96 and < 110;
     void Grass()
     {
         var r = new Random(5); var cells = new List<(int X, int Z, Vector3 C)>(); for (int x = 0; x < 6; x++) for (int z = 0; z < 6; z++) cells.Add((x, z, new(-77.5f + 32 * x, 10, -77.5f + 32 * z)));

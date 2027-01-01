@@ -27,13 +27,13 @@ public sealed partial class MeadowLand
         public float Trod, Green, Firm;
     }
     readonly record struct Coat(int First, int Second, int FirstUse, int SecondUse, Vector3 Shade, Vector3 SecondShade, bool Water, bool Lawn = false);
-    /// <summary>First: for every whole yalm the first of its spots, or -1. Both arrays are borrowed.</summary>
-    sealed class Plate { public required int[] First; public required GroundSpot[] Spots; public long Used; }
+    /// <summary>First: for every whole yalm the first of its spots, or -1. The spots lie in pieces of one size, so that what one plate gives back fits the next. All of it is borrowed.</summary>
+    sealed class Plate { public required int[] First; public readonly List<GroundSpot[]> Spots = new(8); public long Used; public const int Piece = 4096; public ref GroundSpot this[int i] => ref Spots[i >> 12][i & Piece - 1]; }
     /// <summary>A sheet of water: triangles in the world, three corners each, in the desk's list.</summary>
     readonly record struct Water(int From, int Count, Vector3 Low, Vector3 High);
     sealed class Square { public required GrassBin[] Bins; public int Count; public long Used; }
 
-    const float Layer = 2, Enough = 40; public const int MostPlates = 16, MostSquares = 140, Samples = 24;
+    const float Layer = 2, Enough = 40; public const int MostPlates = 12, MostSquares = 140, Samples = 24;
     readonly IGameFiles files; readonly MeadowDesk desk; readonly Func<bool> stop; readonly GrassZone? grass; readonly Dictionary<(int X, int Z), int> plateAt = new(); readonly int size; readonly Dictionary<(int, int), Plate?> plates = new(); readonly Dictionary<int, Square> squares = new(); long clock; readonly bool plantsToo;
     readonly Dictionary<string, int> coats = new(StringComparer.Ordinal), lawnCoats = new(StringComparer.Ordinal); readonly List<Coat> coatList = new(); readonly Dictionary<string, int> paints = new(StringComparer.Ordinal); readonly List<Paint> paintList = new(); readonly Dictionary<(string, int), int> uses = new(); readonly List<Use> useList = new(); readonly bool forest; readonly List<Water> water = new(); readonly MeadowThings? things;
     public string Zone { get; } public IReadOnlyList<Paint> Paints => paintList; public IReadOnlyList<Use> Uses => useList; public GrassZone? Grass => grass; public int Plates => plateAt.Count; public int Things => things?.Count ?? 0;
@@ -50,7 +50,7 @@ public sealed partial class MeadowLand
     }
     /// <summary>Gives all borrowed memory back. Called when another land takes the desk.</summary>
     void Close() { foreach (var p in plates.Values) Back(p); plates.Clear(); foreach (var s in squares.Values) desk.Plants.Back(s.Bins); squares.Clear(); things?.Close(); desk.Owner = null; }
-    void Back(Plate? p) { if (p is null) return; desk.Ints.Back(p.First); desk.Spots.Back(p.Spots); }
+    void Back(Plate? p) { if (p is null) return; desk.Ints.Back(p.First); foreach (var s in p.Spots) desk.Spots.Back(s); }
     static int Down(int a, int b) => a >= 0 ? a / b : -((-a + b - 1) / b);
     /// <summary>Is there any ground for this square?</summary>
     public bool Has(int x, int z) => size > 0 && (plateAt.ContainsKey((Down(x, size / 32), Down(z, size / 32))) || things!.Lawn(x, z));
@@ -151,7 +151,7 @@ public sealed partial class MeadowLand
                 }
             }
         }
-        if (spots.Count == 0) { desk.Ints.Back(first); return null; } var own = desk.Spots.Take(spots.Count); spots.Span.CopyTo(own); return new() { First = first, Spots = own };
+        if (spots.Count == 0) { desk.Ints.Back(first); return null; } var plate = new Plate { First = first }; for (int i = 0; i < spots.Count; i += Plate.Piece) { var own = desk.Spots.Take(Plate.Piece); spots.Span[i..Math.Min(spots.Count, i + Plate.Piece)].CopyTo(own); plate.Spots.Add(own); } return plate;
     }
     const uint Plain = 0x00808080;
     /// <summary>Mixes the colours of three corners. Half is "as the texture is". Grey is left alone: some whole materials carry a darker grey next to pieces without any colour and would show a hard step if it meant darkness.</summary>
@@ -179,7 +179,7 @@ public sealed partial class MeadowLand
             foreach (int c in cells) { if (stop()) return; var q = PlantsOf(c); for (int i = 0; i < q.Count; i++) { ref var g = ref q.Bins[i]; int x = g.X - px * size, z = g.Z - pz * size; if (x < 0 || z < 0 || x > size || z > size) continue; height[z * side + x] = g.Y; count[z * side + x] += g.N; } }
             for (int i = 0; i < chosen.Length; i++)
             {
-                int s = plate.First[i], n = count[i]; if (s >= 0) for (int o = plate.Spots[s].Next; o >= 0; o = plate.Spots[o].Next) if (n > 0 ? MathF.Abs(plate.Spots[o].Y - height[i]) < MathF.Abs(plate.Spots[s].Y - height[i]) : plate.Spots[o].Y > plate.Spots[s].Y) s = o; chosen[i] = s; level[i] = s < 0 ? float.NaN : plate.Spots[s].Y;
+                int s = plate.First[i], n = count[i]; if (s >= 0) for (int o = plate[s].Next; o >= 0; o = plate[o].Next) if (n > 0 ? MathF.Abs(plate[o].Y - height[i]) < MathF.Abs(plate[s].Y - height[i]) : plate[o].Y > plate[s].Y) s = o; chosen[i] = s; level[i] = s < 0 ? float.NaN : plate[s].Y;
             }
             things!.Steps(px * size, pz * size, side, level, steps);
             for (int bz = 0; bz < blocks; bz++) for (int bx = 0; bx < blocks; bx++)
@@ -188,7 +188,7 @@ public sealed partial class MeadowLand
                     here.Clear(); float area = 0, plants = 0; for (int z = bz * block; z < bz * block + block; z++) for (int x = bx * block; x < bx * block + block; x++)
                         {
                             int i = z * side + x, s = chosen[i]; if (s < 0) continue; int n = count[i];
-                            ref var p = ref plate.Spots[s]; if (p.Coat < 0 || p.Up < 204) continue; var c = coatList[p.Coat]; float mix = c.Second < 0 ? 0 : (p.Shade >> 24) / 255f; area++; plants += n; Note(c.FirstUse, 1 - mix, n, steps[i]); if (c.SecondUse >= 0) Note(c.SecondUse, mix, n, steps[i]);
+                            ref var p = ref plate[s]; if (p.Coat < 0 || p.Up < 204) continue; var c = coatList[p.Coat]; float mix = c.Second < 0 ? 0 : (p.Shade >> 24) / 255f; area++; plants += n; Note(c.FirstUse, 1 - mix, n, steps[i]); if (c.SecondUse >= 0) Note(c.SecondUse, mix, n, steps[i]);
                         }
                     if (plants < 8 || area < 32) continue; foreach (var (use, v) in here) { float due = v.Area * plants / area; var u = useList[use]; u.Plants += v.Plants; u.Due += due; paintList[u.Paint].Plants += v.Plants; paintList[u.Paint].Due += due; }
                 }

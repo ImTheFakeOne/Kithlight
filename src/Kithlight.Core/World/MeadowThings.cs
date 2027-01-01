@@ -61,7 +61,7 @@ sealed class MeadowThings
     readonly IGameFiles files; readonly MeadowDesk desk; readonly Dictionary<(int, int), int> byTile = new(); readonly Dictionary<string, Kept> shapes = new(StringComparer.Ordinal); readonly HashSet<(int, int)> lawns = new(); long clock, weight; public int Count => desk.Things.Count;
     /// <summary>The places of water, for MeadowLand.</summary>
     public List<PlacedModels.Part> Water { get; } = new();
-    const int MostThings = 60000, MostWeight = 250_000; const float Low = .03f, LowInGround = .25f, LowIfSoft = .6f, High = 2.5f;
+    const int MostThings = 60000, MostWeight = 100_000; const float Low = .03f, LowInGround = .25f, LowIfSoft = .6f, High = 2.5f;
 
     public MeadowThings(IGameFiles files, string zone, MeadowDesk desk, Func<bool> stop)
     {
