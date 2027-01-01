@@ -54,6 +54,11 @@ public sealed unsafe class WorldRenderer : IDisposable
 ## Thickets
 - `ThicketPainter` belongs to `WorldRenderer` and draws `WorldFrame.Thickets`: the soil onto the scene before shadows, the plants into our own picture and depth before the kith (so fading kith show plants behind them), the glow after them. If it fails it stays away, says why in `ThicketTrouble`, and kith go on.
 - A thicket is planted once, from its Seed and Ground, by `ThicketGarden` on a worker thread, and put on the card a few a frame, the nearest first. It is known by the Ground array itself: hand over the same array every frame, or it is planted anew each time. At most 96 are kept, and unused ones go after 600 frames.
+- **The body of a thicket is the meadow's own grass.** `MeadowShaders.Around_` grows it to 1.2 to 1.6 yalms there (`MeadowStyle.WildLow`, `WildHigh`), so kind, tint and light are the meadow's without trying. `ThicketPainter` adds only the kind's own plants, in drifts, about a quarter of all plants, and grows them out of the grass (`Look.Grow`, `Stretch`; `Part` is how much lower the grass is among them).
+- How far the growth reaches stands in `Thicket.Deep`, `Growth` and `Drift`, in `MeadowShaders` and, for the soil, in `ThicketShaders`: change all of them. It thins out over 3.7 yalms.
+- `ThicketDraw.Land` holds the squares below it. Nothing stands where Cover is 0, by the same rule as in `MeadowGarden`. Without Land (no files for that country) the heights the rays felt count, as before, and the meadow leaves it alone.
+- The thicket's old sward and soil stand in where the meadow doesn't grow: switched off, beyond its reach, or a land of sand and snow (`MeadowPatch.Barren`). Layers 3 and 4 hold what is left out beside a meadow.
+- Light: a third of what it was, and none by day. The heads glow, the grass round them hardly. Its plants take the brightness the meadow has learned from the scene (`MeadowPainter.Air`).
 - Three layers: what covers the ground, the sward, and the plant that names the kind. They stand in tiles of some 3.5 yalms. From afar a thicket is drawn whole, out of a second, shorter list of those plants that stay longest.
 - Nothing may be seen to change with distance. Four levels of detail follow the same lines, and every corner knows where it lies in the next level (`Leaf.D`), so the shader turns one shape into the other before they change over, each plant at its own distance. The fewer plants are left, the wider their leaves, and none gets thinner than a pixel: it gives up contrast instead. RenderTest's `Steady` measures this.
 - `Keep` and `Level` stand in the shader and in C#: change both. The larger the number in `Level`, the sooner it gets coarser.
@@ -64,7 +69,7 @@ public sealed unsafe class WorldRenderer : IDisposable
 - Alpha makes plants come up out of the ground, not turn see-through. Over the last quarter of the way to `Seen` (222 yalms) they sink into the haze.
 - Where part of the ground is unknown, beside walls and drops, growth gets low, and the shader leaves out plants with no land below them in the scene's depth.
 - Walkers leave prints that the painter remembers for 4.5 seconds: what was trodden down lies flat for a moment, then stands up again.
-- `Wilds` looks for ground from 254 yalms. What it settled from beyond 112 is shown, and asked again from the same points when you come near, because walls may not have been loaded before.
+- `Wilds` asks FFXIV's files first (`Thickets.Settle`), and then no ray is cast. Only where they know nothing of a zone it looks for ground itself, from 254 yalms. What it settled from beyond 112 is shown, and asked again from the same points when you come near, because walls may not have been loaded before.
 - `ThicketShapes` grows the plants, `ThicketShaders` lights them. `ThicketSketch` gives the old painter a few strokes.
 
 ## The meadow in the live game

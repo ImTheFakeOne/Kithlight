@@ -26,7 +26,7 @@ Two zones were measured, a grassy mountain and a tropical island. The numbers ar
 ## Rules
 **Grass and flowers.** Hue 55 to 80 unless the ground says otherwise. Foot as bright as the ground, tip about twice that. Tips get brighter, not yellower. Broad blades (1.5 to 2.5 cm), crisp edges, clumps with gaps. The game sets about one clump to a square yalm; ours is denser on purpose. No sparkle. Petals at most .55 saturated. Nothing glows in a meadow.
 
-**Thickets** stand out by height (one and a half times the meadow), by one accent colour, and by light at night. Not by a greener green. Accent: at most .65 saturated by day. Their sward has the meadow's hues.
+**Thickets** are a place where the meadow itself grows wilder, not something laid on it. They stand out by height (up to one and a half times the meadow), by one accent colour in drifts, and by a faint point of light in each head at night. Not by a greener green. Accent: at most .65 saturated by day. Their sward has the meadow's hues.
 
 **Kith.** At most .6 saturated over large areas, one accent may go further.
 | | Roughness | F0 |

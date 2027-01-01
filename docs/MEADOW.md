@@ -25,6 +25,9 @@ Little endian. `<zone>` is "bg/" and TerritoryType.Bg up to "/level/".
 5. Nothing where a step sounds hard, and nothing under a thing whose surface lies between the ground and 2.5 yalms over it. Under a bridge higher than that it goes on. A thing with its top higher still, such as a big rock, is bare along its rim only: inside nobody sees.
 6. Nothing on stone, rock, wood, floors, water, slopes over about 40 degrees, or without ground. Edges are soft for a yalm or two.
 
+## Land without grass
+`MeadowTile.Wild` says where the ground is soft and level of its own accord, grass or not: sand, earth, snow. Never on what is called or sounds hard, in water or under things. Only thickets ask, and only in lands that have next to no meadow. An earthen road counts as soft there: nothing in the files tells it from the earth beside it where FFXIV planted nothing.
+
 ## How sure the words are
 Seen in two zones, where the plants confirm them: grs (grass), soi (earth or leaves), stn, rck, min (stone), san (sand), trk, wod (bark, wood), mos (moss). That the names exist in other zones was found by asking the file index: many zones use these three letters; the first zones, and a good part of those after them, have four (gras, soil, ston, rock, wall, snow, sand, moss, road, grnd). What those show is taken from the word, nobody has looked at them. "grnd" says nothing, and there FFXIV's plants or the colour have to tell. Words like lef, snw, kusa or koke are guesses.
 
