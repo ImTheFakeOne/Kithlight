@@ -123,9 +123,9 @@ sealed unsafe class ThicketPainter : IDisposable
     /// <summary>How many of the plants are left where a yalm covers this many pixels.</summary>
     static float Keep(float px) => Math.Clamp(MathF.Sqrt(MathF.Min(1, px / 230)), .16f, 1);
     /// <summary>Which level of detail a plant has where a yalm covers this many pixels, and behind the point how far it has turned into the next.</summary>
-    static float Level(float px) => Math.Clamp(MathF.Log2(340 / px) * .85f, 0, 3.99f);
+    static float Level(float px) => Math.Clamp(MathF.Log2(290 / px) * .85f, 0, 3.99f);
     /// <summary>The size at which the first plants come to this level.</summary>
-    static float Start(int level) => 340 * MathF.Pow(2, -(level - .13f) / .85f);
+    static float Start(int level) => 290 * MathF.Pow(2, -(level - .13f) / .85f);
     /// <summary>Everybody leaves a track that stands up again after a while.</summary>
     void Tread(WorldFrame f)
     {
@@ -157,8 +157,8 @@ sealed unsafe class ThicketPainter : IDisposable
                 // Far enough away the whole thicket is one or two calls: fewer plants, already sorted by who stays longest.
                 bool wide = Keep(scale / near) * how.Dense * 1.16f < ThicketGarden.WideShare; float share = wide ? 1 / ThicketGarden.WideShare : 1; var tiles = wide ? p.Wide : p.Tiles; for (int i = 0; i < tiles.Length; i++)
                 {
-                    ref var q = ref tiles[i]; var mid = at + q.Mid; Vector2 ta = new(9), tb = new(-9); L.Bound(mid, q.R, ref ta, ref tb); if (!(tb.X > -1 && tb.Y > -1 && ta.X < 1 && ta.Y < 1)) continue; float d = mid.Length(), d0 = MathF.Max(.1f, d - q.R), px = scale / d0; if (d0 > how.Far || q.Layer == 0 && px < 34) continue;
-                    int Many(float px, in ThicketTile q, float alpha) => Math.Min(q.N, (int)(q.N * MathF.Min(1, MathF.Min(Keep(px) * how.Dense * 1.16f, alpha * 1.3f) * share)) + 1 + (wide ? q.N / 24 : 0)); int n = Many(px, q, t.Alpha); lo = Vector2.Min(lo, ta); hi = Vector2.Max(hi, tb); int l0 = (int)MathF.Max(0, Level(px) - .13f), l1 = (int)MathF.Min(3, Level(scale / (d + q.R)) + .13f); Plants += n;
+                    ref var q = ref tiles[i]; var mid = at + q.Mid; Vector2 ta = new(9), tb = new(-9); L.Bound(mid, q.R, ref ta, ref tb); if (!(tb.X > -1 && tb.Y > -1 && ta.X < 1 && ta.Y < 1)) continue; float d = (mid - new Vector3(0, ThicketTile.High, 0)).Length(), d0 = MathF.Max(.1f, d - q.Roots), px = scale / d0; if (d0 > how.Far || q.Layer == 0 && px < 34) continue;
+                    int Many(float px, in ThicketTile q, float alpha) => Math.Min(q.N, (int)(q.N * MathF.Min(1, MathF.Min(Keep(px) * how.Dense * 1.16f, alpha * 1.3f) * share)) + 1 + (wide ? q.N / 24 : 0)); int n = Many(px, q, t.Alpha); lo = Vector2.Min(lo, ta); hi = Vector2.Max(hi, tb); int l0 = (int)MathF.Max(0, Level(px) - .13f), l1 = (int)MathF.Min(3, Level(scale / (d + q.Roots)) + .13f); Plants += n;
                     for (int l = l0; l <= l1; l++)
                     {
                         if (l > l0) n = Math.Min(n, Many(Start(l), q, t.Alpha)); // who is drawn this coarsely is at least so far away

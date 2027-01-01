@@ -30,7 +30,7 @@ static class ThicketShaders
     StructuredBuffer<Foot> Feet : register(t2);
     // ThicketPainter.Keep and ThicketPainter.Level say the same.
     float Keep(float px) { return clamp(sqrt(saturate(px / 230)), .16, 1); }
-    float Level(float px) { return clamp(log2(340 / px) * .85, 0, 3.99); }
+    float Level(float px) { return clamp(log2(290 / px) * .85, 0, 3.99); }
     // 0 is not there, 1 fully grown. Whoever is next to be thinned out is already smaller than the rest, so nobody vanishes. Nothing grows into the camera, and the last stretch before Far sinks away.
     float Grown(Clump k, float3 root, float rank, out float keep, out float px)
     {
@@ -76,7 +76,7 @@ static class ThicketShaders
         if (mat == 0 || mat == 5 || mat == 3) { b = lerp(b, k.Dry * (grey * 1.9 + .02), saturate(dry) * .42 * (layer == 2 ? .6 : 1)); b *= lerp(1, float3(.84, .98, .86), saturate(-dry) * .8); }
         b *= lerp(float3(.95, 1, 1.03), float3(1.05, 1, .95), Rnd(seed * 9.7)) * (.90 + .20 * own); b = lerp(k.Mean * lerp(.62, 1.42, along), b, max(calm, i.C.a)); o.C = float4(b, i.C.a);
         // Down among the stems little light arrives. At the rim more of it does, and none below somebody's feet.
-        float open = lerp(.74, .44, i.Y.x), low = lerp(open, 1, smoothstep(0, .80 * k.Tall, high)); low *= 1 - .50 * trodden * (1 - .7 * smoothstep(.2, .75, high)); o.U = float4(i.U.x, along, low, i.Z.y * exp(-pow((high - k.HaloY * .8) / .34, 2)) * (1 - along * .15)); o.K = float3(gust, calm, k.Rime * saturate(px / 120 - .4)); o.M = float2(mat, own); o.H = k.Halo.rgb * (k.HaloK * 4.5); return o;
+        float open = layer == 0 ? .74 : lerp(.76, .46, i.Y.x), low = lerp(open, 1, smoothstep(0, .80 * k.Tall, high)); low *= 1 - .50 * trodden * (1 - .7 * smoothstep(.2, .75, high)); o.U = float4(i.U.x, along, low, i.Z.y * exp(-pow((high - k.HaloY * .8) / .34, 2)) * (1 - along * .15)); o.K = float3(gust, calm, k.Rime * saturate(px / 120 - .4)); o.M = float2(mat, own); o.H = k.Halo.rgb * (k.HaloK * 4.5); return o;
     }
     // Asks only the four texels around: there are many more leaves than kith.
     float Clear(float2 px, float w) { if (Lin.z == 0) return 1; float near = 1 / max(w - .02 - .0015 * w, .01); float4 k; float2 f; float4 s = Around(px, k, f); float a = dot(k, s < near ? 1.0 : 0.0); return a > .999 ? 1 : a < .001 ? 0 : a; }
