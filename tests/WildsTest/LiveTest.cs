@@ -33,6 +33,17 @@ static class LiveTest
             Check("none in walls, all on open land", stood == 0 && open >= 17 && rough == 0, $"{stood} of 20 stand in a building{who}, {open} of 20 in the open, {rough} on a steep hill; turned down: no floor {w.G.Wilds.Refused[0]}, steep {w.G.Wilds.Refused[1]}, broken {w.G.Wilds.Refused[2]}, water {w.G.Wilds.Refused[3]}"); FakeHost.Solids.RemoveRange(own, FakeHost.Solids.Count - own); FakeHost.Bumps = false;
             var flat = new Walker(148, sites[0].Thicket.X + 10, sites[0].Thicket.Z); flat.Wait(8); Check("nor on anything as level as a pond", flat.Up.Count == 0 && flat.G.Wilds.Refused[3] > 0, $"{flat.G.Wilds.Refused[3]} turned down"); FakeHost.Course = false;
         }
+        // Walls that only load when you come near: whoever saw open land from afar ends up with the same thickets as somebody who was there all along
+        {
+            FakeHost.Course = FakeHost.Bumps = true; int own = FakeHost.Solids.Count; var all = Thickets.In(148); var first = all.Where(s => s.Rank == 0 && all.Any(q => q.Before.Contains(s))).Take(3).ToList(); int kept = 0, gone = 0, same = 0, turned = 0; string who = "";
+            foreach (var s in first)
+            {
+                var t = s.Thicket; var far = new Walker(148, t.X + 170, t.Z); far.Wait(70); bool seen = far.Up.Contains(t.Id); if (seen) kept++; float h = FakeHost.H(t.X, t.Z); FakeHost.Solids.Add((new(t.X - 3, h - 3, t.Z - 2), new(t.X + 2, h + 5, t.Z + 3))); FakeHost.Solids.Add((new(t.X - 12, h - 3, t.Z + 3.5f), new(t.X + 12, h + 5, t.Z + 4)));
+                HashSet<string> Round(Walker w) => w.G.Wilds.Standing.Where(q => Flat(new(t.X, 0, t.Z), q.X, q.Z) < 90).Select(q => q.Id).ToHashSet(); foreach (float d in new[] { 130f, 90, 50, 25 }) { far.Jump(t.X + d, t.Z); far.Wait(20); if (far.G.Battle is not null) far.End(2); } var there = new Walker(148, t.X + 25, t.Z); there.Wait(50); if (there.G.Battle is not null) there.End(2); if (!far.Up.Contains(t.Id)) gone++; var a1 = Round(far); var b1 = Round(there); if (a1.SetEquals(b1)) same++; else who += $" {t.Id}: {string.Join(",", a1.Except(b1))} / {string.Join(",", b1.Except(a1))}"; if (b1.Any(id => all.Any(q => q.Thicket.Id == id && q.Before.Contains(s)))) turned++;
+                FakeHost.Solids.RemoveRange(own, FakeHost.Solids.Count - own);
+            }
+            Check("what was seen from afar is asked again near by", kept == first.Count && gone == first.Count && same == first.Count && first.Count > 0, $"{kept} of {first.Count} stood from afar, {gone} gone once their walls were there, {same} times the same as for somebody already there, {turned} times with a spare in its place{who}"); FakeHost.Course = FakeHost.Bumps = false;
+        }
         // Meetings
         {
             var w = new Walker(148, a.X, a.Z); w.Wait(6); var t = w.G.Wilds.Standing.OrderBy(q => Flat(w.H.PlayerPos, q.X, q.Z)).First(); w.Go(t.X, t.Z); w.End(2); w.Jump(t.X, t.Z); w.Wait(60); Check("a minute standing still inside wakes nobody", w.G.Battle is null && w.G.Wilds.Inside == t); var r = new Random(8); double walked = 0; float since = 0, soonest = 99; int met = 0, notHere = 0, unseen = 0, two = 0; float beat = 9; bool stirred = false; float stir = 0; string bad = ""; w.Each = () => { if (w.G.Wilds.Stirring) { stirred = true; stir += 1 / 30f; } };

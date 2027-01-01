@@ -65,7 +65,7 @@ static class ThicketShaders
         Clump k = Clumps[(uint)i.Y.w]; Mid o = (Mid)0; float seed = i.X.w, mat = floor(i.U.w), var = i.U.w - mat, keep, px, g = Grown(k, k.At + i.At, i.X.z, keep, px); if (g > 0 && frac(i.Y.w) > .25) g *= Footing(k.At + i.At); if (g <= 0) return o;
         // Is this the level of detail this plant has right now? If not, another call draws it. By the time it changes over, both look alike.
         int tag = (int)round(i.N.w * 127 / 8), layer = tag / 4; float lv = clamp(Level(px) + (seed - .5) * .24, 0, 3.99); if ((int)lv != tag % 4) return o; float turn = tag % 4 == 3 ? 0 : smoothstep(.40, 1, frac(lv)); if (layer == 0) g *= smoothstep(36, 64, px); if (g <= 0) return o;
-        float s, c; sincos(i.X.x, s, c); float own = Rnd(seed * 17 + var * 31), size = i.X.y * g * (layer == 2 ? .88 + .24 * own : .74 + .50 * own), wider = pow(keep, layer == 2 ? -.40 : -.58);
+        float s, c; sincos(i.X.x, s, c); float own = Rnd(seed * 17 + var * 31), size = i.X.y * g * (layer == 2 ? .88 + .24 * own : .74 + .50 * own), wider = pow(keep, layer == 2 ? -.40 : -.58) * max(1, pow(.72 / k.Dense, layer == 2 ? .2 : .55));
         // The fewer there are, the wider they stand and the broader their leaves.
         float3 q = (i.P + i.D.xyz * turn) * size; q.xz *= min(1.9, rsqrt(keep)); float3 w = i.W.xyz * (lerp(1, i.D.w, turn) * size * wider); float half0 = length(w), least = .60 * max(length(k.At + i.At), .1) / FogD.w * lerp(1, saturate(i.D.w * 4), turn), thin = 1;
         if (half0 > 1e-6 && mat != 2 && mat != 5) { float f = max(1, least / half0); thin = 1 / f; w *= f; }
@@ -158,7 +158,7 @@ static class ThicketShaders
         float a = smoothstep(-.1, 1.9, in_ + (lump - .5) * 1.7) * (1 - smoothstep(slack * .5, slack, off)) * k.SoilA * smoothstep(.05, .5, sure) * smoothstep(.5, 1, k.Alpha * 1.5) * (1 - smoothstep(k.Far * .74, k.Far * .96, far)); if (a < .004) discard;
         float straw = lerp(.28, Thatch(q), close), moss = smoothstep(.35, .65, Lump(q * 1.9 + 11)); float3 c = lerp(k.Soil * 1.45, k.Dry * .70, straw * .55) * lerp(1, float3(.80, 1.06, .72), moss * .7); c = lerp(c, k.Mean * lerp(.84, 1.30, Gust(k.World + d.xz)), lerp(.55, .88, saturate(far / 50))) * lerp(1, .72 + .56 * lump, .4 + .6 * close);
         // Shade: deep under the middle, lighter where the growth opens, and darkest round whoever stands in it.
-        float shade = lerp(1, lerp(.66, .90, saturate(far / 60)), smoothstep(-.1, 1.5, in_)); [loop] for (uint j = 0; j < k.WalkN; j++) { Foot o = Feet[k.WalkAt + j]; if (o.Dark > 0) shade *= 1 - .45 * saturate(1.35 - length(p.xz - o.At.xz) / (o.R + .25)); }
+        float shade = lerp(1, lerp(.66, .90, saturate(far / 60)), smoothstep(-.1, 1.5, in_)); float under = 0; [loop] for (uint j = 0; j < k.WalkN; j++) { Foot o = Feet[k.WalkAt + j]; under = max(under, o.Dark * saturate(1.35 - length(p.xz - o.At.xz) / (o.R + .25))); } shade *= 1 - .48 * under;
         c *= (Amb.rgb * .92 + SunC.rgb * .62) * shade; c += (c + .02) * k.Halo.rgb * (Dark() * k.HaloK * 4 * smoothstep(.35, .75, Lump(q * 1.1 + 31)) * smoothstep(0, 1.5, in_)); if (k.Rime > 0) c = lerp(c, (Amb.rgb + SunC.rgb * .4) * float3(.52, .57, .60), k.Rime * .30 * smoothstep(.45, .8, straw + lump * .4) * close);
         c = saturate(Fogged(c, far)); a = saturate(a); if (Lin.w != 0) a = 1 - pow(1 - a, 1.6); return Out(c * a, a);
     }
