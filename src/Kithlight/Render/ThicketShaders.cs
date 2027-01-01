@@ -73,7 +73,7 @@ static class ThicketShaders
         Clump k = Clumps[(uint)i.Y.w]; Mid o = (Mid)0; float seed = i.X.w, mat = floor(i.U.w), var = i.U.w - mat, keep, px, g = Grown(k, k.At + i.At, i.X.z, keep, px); if (frac(i.Y.w * 2) > .25) g *= k.Instead; /* the meadow is there itself */ if (g > 0 && frac(i.Y.w) >= .5) g *= Footing(k.At + i.At); if (g <= 0) return o;
         // Is this the level of detail this plant has right now? If not, another call draws it. By the time it changes over, both look alike.
         int tag = (int)round(i.N.w * 127 / 8), layer = tag / 4; float lv = clamp(Level(px) + (seed - .5) * .24, 0, 3.99); if ((int)lv != tag % 4) return o; float turn = tag % 4 == 3 ? 0 : smoothstep(.40, 1, frac(lv)); if (layer == 0) g *= smoothstep(36, 64, px); if (g <= 0) return o;
-        float s, c; sincos(i.X.x, s, c); float own = Rnd(seed * 17 + var * 31), size = i.X.y * g * (layer == 2 ? (.88 + .24 * own) * k.Grow * (1 + .5 * smoothstep(30, 110, length(k.At + i.At))) /* or nobody would find them from afar */ : layer == 1 ? (.74 + .50 * own) * 1.3 : .74 + .50 * own), wider = pow(keep, layer == 2 ? -.40 : -.58) * max(1, pow(.72 / k.Dense, layer == 2 ? .2 : .55)) * (layer == 2 ? 1 : 1.95 - .95 * k.Height); // broader too in a field that lies low, so that it stays closed
+        float s, c; sincos(i.X.x, s, c); float own = Rnd(seed * 17 + var * 31), size = i.X.y * g * (layer == 2 ? (.88 + .24 * own) * k.Grow * (1 + .45 * smoothstep(20, 130, length(k.At + i.At))) /* or nobody would find them from afar */ : layer == 1 ? (.74 + .50 * own) * 1.3 : .74 + .50 * own), wider = pow(keep, layer == 2 ? -.40 : -.58) * max(1, pow(.72 / k.Dense, layer == 2 ? .2 : .55)) * (layer == 2 ? 1 : 1.95 - .95 * k.Height); // broader too in a field that lies low, so that it stays closed
         // The fewer there are, the wider they stand and the broader their leaves.
         float3 q = (i.P + i.D.xyz * turn) * size; q.xz *= min(1.9, rsqrt(keep)); q.y *= layer == 2 ? k.Stretch : layer == 1 ? 1.3 : 1; float3 mean = lerp(k.Mean, i.T.rgb * 1.1, i.T.a); float3 w = i.W.xyz * (lerp(1, i.D.w, turn) * size * wider); float half0 = length(w), least = .60 * max(length(k.At + i.At), .1) / FogD.w * lerp(1, saturate(i.D.w * 4), turn), thin = 1;
         if (half0 > 1e-6 && mat != 2 && mat != 5) { float f = max(1, least / half0); thin = 1 / f; w *= f; }
@@ -114,7 +114,7 @@ static class ThicketShaders
             // The bow of the grass under a gust catches the sky: that is what makes the wind visible from afar.
             float sheen = pow(saturate(dot(N, normalize(S - d))), 9); c += (Amb.rgb * .10 * i.K.x + SunC.rgb * sheen * (.022 + .065 * i.K.x)) * low * low * (.35 + along) * (b * 1.6 + .10) * (mat == 1 ? .5 : 1.25);
             if (i.K.z > 0 && mat == 3) c += (.10 * SunC.rgb + .07 * Amb.rgb) * i.K.z * low * smoothstep(.45, .95, max(abs(i.U.x), along)); // rime along the edges
-            glow *= (mat == 1 ? .50 : .32) * dark;
+            glow *= .34 * dark;
         }
         c += (b * 1.5 + .025) * i.H * (i.U.w * dark);
         float knee = .74 * Amb.w; c = c < knee ? c : knee + .28 * Amb.w * (1 - exp((knee - c) / (.28 * Amb.w)));
