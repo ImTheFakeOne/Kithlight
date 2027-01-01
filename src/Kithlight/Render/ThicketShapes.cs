@@ -122,7 +122,7 @@ sealed class ThicketShapes
     /// <summary>Small ears left and right along the end of a stalk: seeds, silk, awns.</summary>
     void Ears(in Path p, float from, int n, float len, float width, float open, Vector3 a, Vector3 b, float glow = 0, float droop = .5f, By? wide = null, float taper = .5f, int segs = 2)
     {
-        var w = wide ?? new By(1, 1.2f, 0, 0); for (int k = 0; k < n; k++) { float t = from + (1 - from) * k / n, y = k * 2.4f + R(-.3f, .3f), l = len * (1 - taper * k / n) * R(.8f, 1.15f); Blade(new(p.Place(t), y, open * R(.7f, 1.3f), droop, l), width, 1, new(segs, 1, 1, 1), new(w[0], k % 2 == 0 ? w[1] * 1.3f : 0, k % 3 == 0 ? w[2] : 0, 0), a, Vector3.Lerp(a, b, .6f), b, glow); }
+        var w = wide ?? new By(1, 1.2f, 0, 0); for (int k = 0; k < n; k++) { float t = from + (1 - from) * k / n, y = k * 2.4f + R(-.3f, .3f), l = len * (1 - taper * k / n) * R(.8f, 1.15f); Blade(new(p.Place(t), y, open * R(.7f, 1.3f), droop, l), width, 1, new(segs, segs, 1, 1), new(w[0], k % 2 == 0 ? w[1] * 1.3f : 0, k % 3 == 0 ? w[2] : 0, 0), a, Vector3.Lerp(a, b, .6f), b, glow); }
     }
 
     // --- The eight kinds ---
