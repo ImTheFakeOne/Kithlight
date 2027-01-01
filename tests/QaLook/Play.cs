@@ -1,5 +1,5 @@
 using System.Diagnostics; using System.Numerics; using Dalamud.Bindings.ImGui; using Kithlight.Core; using Kithlight.Core.Models; using Kithlight.Game; using Kithlight.Render;
-static unsafe class Play
+static unsafe partial class Play
 {
     static FakeHost h = null!; static KithGame g = null!; static SoftLayer layer = null!; static Settings cfg = null!; static long now = 1790000000; static readonly List<double> up = new(), dr = new();
     [System.Runtime.InteropServices.DllImport("libc")] static extern int clock_gettime(int id, long* t); static long Cpu() { long* t = stackalloc long[2]; clock_gettime(3, t); return t[0] * 1000000000 + t[1]; } static double Ms(long t) => (Cpu() - t) / 1e6;

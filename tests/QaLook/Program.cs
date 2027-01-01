@@ -4,7 +4,7 @@ static class P
     static double Ms(long t) => Stopwatch.GetElapsedTime(t).TotalMilliseconds;
     static int Main(string[] a)
     {
-        string what = a.Length > 0 ? a[0] : "all"; if (what is "all" or "load") Load(); if (what is "all" or "fuzz") Fuzz(); if (what is "all" or "top") Top(); if (what is "all" or "fps") Fps(); if (what is "all" or "thick") Thick(); if (what == "zones") Play.Zones(); if (what == "lods") Lods.Run(); if (what == "long") Play.Long(); if (what == "old") Play.Old(); return 0;
+        string what = a.Length > 0 ? a[0] : "all"; if (what is "all" or "load") Load(); if (what is "all" or "fuzz") Fuzz(); if (what is "all" or "top") Top(); if (what is "all" or "fps") Fps(); if (what is "all" or "thick") Thick(); if (what == "zones") Play.Zones(); if (what == "fields") Play.Fields(); if (what == "plates") Play.Plates(); if (what == "save") foreach (var f in a[1..]) Play.Old(f); if (what == "lods") Lods.Run(); if (what == "long") Play.Long(); if (what == "old") Play.Old(); return 0;
     }
     static void Load()
     {
