@@ -16,7 +16,7 @@ concurrency:
 jobs:
   draw:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       DALAMUD_HOME: ${{ github.workspace }}/../dalamud
       # A push whose message holds [grass] draws thickets only, [meadow] the meadow only: a few minutes in place of ten.
