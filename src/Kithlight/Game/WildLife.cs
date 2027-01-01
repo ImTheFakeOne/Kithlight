@@ -11,7 +11,7 @@ public sealed class WildOne
     /// <summary>Too high up to walk up to.</summary>
     public bool Aloft => A.Lean.Y > .6f;
     // Standing still near it for this long, when a scare reaches it, time not yet spent, which way it is trying, who it is talking to
-    internal float Linger, Scared, Owed; internal int Try, Mark; internal double Old = -1; internal WildOne? Mate; internal bool Hurry, Drowsy;
+    internal float Linger, Scared, Hop, /* how far off it was placed, if what lies over it was open then */ Afar; internal bool Amiss; internal int Try, Mark; internal double Old = -1; internal WildOne? Mate; internal bool Hurry, Drowsy;
     // Flying: the middle and size of its circle, how high, where on it, how far still to go, and the ground below at six points
     internal Vector3 Hub; internal float Ring, High, Ang, Left; internal int Way; internal float[]? Below;
 }
@@ -23,13 +23,13 @@ public sealed class WildLife(KithGame g)
     /// <summary>Rays wild kith may use in one frame, and in the first moments somewhere new, when there is a whole land to fill.</summary>
     public const int RaysPerFrame = 8, RaysOnArrival = 24;
     /// <summary>They come into being out here and go again a little further off; Stage has faded them away by then. Nearer than Unseen, only where you aren't looking.</summary>
-    public const float Far = 88, Beyond = 97, Unseen = 25; const float Ringside = 11;
+    public const float Far = 145, Beyond = 154, Unseen = 25; const float Ringside = 11;
     readonly Stage stage = g.Stage; readonly Random whim = new(12); readonly List<WildOne> wild = g.Wild;
     IGameHost Host => g.Host; Vector3 You => g.Host.PlayerPos; double Clock => g.Clock;
     /// <summary>For tests: as many as the setting says, even with the old painter.</summary>
     public bool Unlimited; bool Real => Unlimited || Host.World is { Working: true };
     /// <summary>How many may be shown. This never changes who is out there, only how many of them you see: the rare ones close by, then the nearest.</summary>
-    public int Most => Math.Min(g.Cfg.WildKith switch { 0 => 16, 2 => 48, _ => 32 }, Real ? 48 : 14 /* the old painter draws 16 at most, yours among them */); float Reach => Real ? Far : 60; /// <summary>The old painter is at work, and shows fewer than the setting asks for.</summary>
+    public int Most => Math.Min(g.Cfg.WildKith switch { 0 => 28, 2 => 144, _ => 80 }, Real ? 144 : 14 /* the old painter draws 16 at most, yours among them */); float Reach => Real ? Far : 60; /// <summary>The old painter is at work, and shows fewer than the setting asks for.</summary>
     public bool Held => !Real && g.Cfg.WildKith > 0;
     /// <summary>Rays used in the last frame, and the most in any.</summary>
     public int Rays { get; private set; } public int WorstRays { get; private set; }
@@ -59,7 +59,7 @@ public sealed class WildLife(KithGame g)
         // Those whose time is up, or who are too many, leave a couple at a time, and rather while you look elsewhere.
         int leave = 5; for (int i = wild.Count - 1; i >= 0; i--)
         {
-            var w = wild[i]; if (g.Battle?.Wild == w.Spawn) continue; float d = Flat(w.A.Pos, p); bool go = d > reach + 9 || g.Gone.Contains(w.Key); if (!go && w.Mark == mark) { w.Old = -1; continue; } if (!go) { if (w.Old < 0) w.Old = Clock; bool cut = w.Spawn.Tier > g.Cfg.WildKith; /* you asked for fewer */ /* somebody special you may be on your way to */ bool wait = w.Spawn.Notable && Clock - w.Old < 60; go = cut && leave > 3 && !w.Aloft && w.Doing != Doing.Chase || !wait && leave > (d > 45 ? 0 : 3) && d > 20 && !w.Aloft && (d > 45 || Clock - w.Old > 25 || !InView(w.A.Pos)); if (go) leave--; }
+            var w = wild[i]; if (g.Battle?.Wild == w.Spawn) continue; float d = Flat(w.A.Pos, p); bool go = d > reach + 9 || g.Gone.Contains(w.Key) || w.Amiss && (d > 40 || !InView(w.A.Pos)); if (!go && w.Mark == mark) { w.Old = -1; continue; } if (!go) { if (w.Old < 0) w.Old = Clock; bool cut = w.Spawn.Tier > g.Cfg.WildKith; /* you asked for fewer */ /* somebody special you may be on your way to */ bool wait = w.Spawn.Notable && Clock - w.Old < 60; go = cut && leave > 3 && !w.Aloft && w.Doing != Doing.Chase || !wait && leave > (d > 45 ? 0 : 3) && d > 20 && !w.Aloft && (d > 45 || Clock - w.Old > 25 || !InView(w.A.Pos)); if (go) leave--; }
             if (go) { wild.RemoveAt(i); g.Retire(w.A); w.A.FadeRate = 1.6f; if (w.Pal is { } pal) g.Retire(pal); }
         }
         if (later.Count > 600) later.Clear(); return room >= 0;
@@ -79,7 +79,7 @@ public sealed class WildLife(KithGame g)
 
     // --- Finding room for them ---
     // One newcomer at a time, a few rays each frame: the floor, the sky, the room around it, the lie of the land, and whether you could walk there from ground we already trust.
-    WildSpawn? site; Vector2 place; Actor body = null!; Actor? pal; int step, part, bad, good; Vector3 spot, from; float walkY; bool raised; readonly float[] round = new float[4];
+    WildSpawn? site; Vector2 place; Actor body = null!; Actor? pal; int step, part, bad, good; Vector3 spot, from; float walkY; bool raised, open; readonly float[] round = new float[4];
     void Settlers()
     {
         for (int guard = 0; guard < 60; guard++)
@@ -87,24 +87,26 @@ public sealed class WildLife(KithGame g)
             if (site is null)
             {
                 if (queue.Count == 0) return; var s = queue[0]; queue.RemoveAt(0); if (later.TryGetValue(s.Id, out var when) && when > Clock || Find(s.Id) is not null || g.Gone.Contains(s.Id)) continue; var there = new Vector3(s.X, You.Y, s.Z); /* a special kith whose place was taken stands a little to one side */ if (s.Notable && later.ContainsKey(s.Id)) { float aside = (float)(Clock * 2 % MathF.Tau); there += new Vector3(MathF.Sin(aside), 0, MathF.Cos(aside)) * 3.5f; } if (!MayAppear(there)) { later[s.Id] = Clock + 1; continue; } if (InRing(there, 4)) continue;
-                site = s; place = new(there.X, there.Z); step = part = bad = good = 0; raised = false; pal = null; body = Newborn(s.Kith, s.Size); body.Yaw = s.Facing; from = You; float best = Flat(from, there); foreach (var w in wild) if (!w.A.InAir && !w.A.Hidden && w.Doing != Doing.Fly && Flat(w.A.Pos, there) is var d && d < best) { best = d; from = w.A.Pos; }
+                site = s; place = new(there.X, there.Z); step = part = bad = good = 0; raised = open = false; pal = null; body = Newborn(s.Kith, s.Size); body.Yaw = s.Facing; from = You; float best = Flat(from, there); foreach (var w in wild) if (!w.A.InAir && !w.A.Hidden && w.Doing != Doing.Fly && Flat(w.A.Pos, there) is var d && d < best) { best = d; from = w.A.Pos; }
             }
-            if (!Can(3)) return; switch (Feel(site)) { case 1: Arrive(site); site = null; break; case -1: Refused[step]++; later[site.Id] = Clock + (site.Notable ? 3 : 20); site = null; break; }
+            if (!Can(3)) return; switch (Feel(site)) { case 1: Arrive(site); site = null; break; case -2: Unready++; site = null; break; case -1: Refused[step]++; later[site.Id] = Clock + (site.Notable ? 3 : 20); site = null; break; }
         }
     }
     Actor Newborn(Kith k, float size) { var a = g.NewActor(k); a.Scale = size; a.FadeRate = 1.8f; return a; }
     static bool Moored(Actor a, Vector3 p) => a.Grounded && a.Pos == p;
     /// <summary>For tests: how many sites were turned down at each step.</summary>
-    public readonly int[] Refused = new int[7];
-    /// <summary>One more look at the site, three rays at most: 1 for a good one, -1 for a bad one, 0 to go on.</summary>
+    public readonly int[] Refused = new int[7]; public int Unready;
+    /// <summary>One more look at the site, three rays at most: 1 for a good one, -1 for a bad one, -2 where there is no land yet, 0 to go on.</summary>
     int Feel(WildSpawn s)
     {
         float r = body.Radius, x = place.X, z = place.Y; switch (step)
         {
+            // Far off, the land may not be loaded yet. One long look tells, and then it waits its turn again: it is never given up, and never costs more than that.
+            case 0 when part == 0 && Flat(new(x, 0, z), You) > 55 && !stage.Ground(new Vector3(x, from.Y + 30, z), 55, out _): later[s.Id] = Clock + 4; return -2;
             case 0: float up = part == 0 ? 3 : part == 1 ? 12 : 30; if (stage.Ground(new Vector3(x, from.Y + up, z), up + 25, out var floor) && MathF.Abs(floor.Y - from.Y) < 22) { spot = floor; return Next(); } return ++part > 2 ? -1 : 0;
             case 1:
                 // Nothing overhead, or somewhere we can see into from outside: never under the land itself. If it was, perhaps on top of it.
-                if (!stage.Ground(spot + new Vector3(0, 45, 0), 46, out var top) || top.Y - spot.Y < .6f) return Next(); if (Flat(spot, from) < 50 && stage.Clear(spot + new Vector3(0, 1, 0), from + new Vector3(0, 1.3f, 0))) return Next(); if (top.Y - from.Y > 18) return -1; spot = top; raised = true; return Next();
+                if (!stage.Ground(spot + new Vector3(0, 45, 0), 46, out var top) || top.Y - spot.Y < .6f) { open = true; return Next(); } if (Flat(spot, from) < 50 && stage.Clear(spot + new Vector3(0, 1, 0), from + new Vector3(0, 1.3f, 0))) return Next(); if (top.Y - from.Y > 18) return -1; spot = top; raised = true; return Next();
             case 2:
                 if (part == 0 && (stage.Crowded(body, spot, .4f, out _) || Trodden(spot, 1.5f + r) || Meets(s, spot, r))) return -1;
                 { float d = MathF.Max(1, r + .5f), t = part * MathF.PI / 2 + .4f, sx = MathF.Sin(t), sz = MathF.Cos(t); if (!stage.Floor(spot.X + sx * d, spot.Z + sz * d, spot.Y, out var y, 3)) bad++; round[part] = y; if (MathF.Abs(y - spot.Y) > d * .85f + .2f) bad++;
@@ -124,7 +126,7 @@ public sealed class WildLife(KithGame g)
     void Arrive(WildSpawn s)
     {
         if (!MayAppear(spot) || InRing(spot, 4) || Meets(s, spot, body.Radius)) { later[s.Id] = Clock + 2; return; } var a = body; if (!Moored(a, spot)) stage.Warp(a, spot); a.Home = spot; a.Yaw = s.Facing; a.NextGround = stage.Time + 4 + a.Seed % 4; if (pal is { Home: var at } && at == default) pal = null;
-        var habit = Habits.Of(s.Kith.Species); var w = new WildOne { Spawn = s, A = a, Pal = pal, Goal = spot, Yaw = a.Yaw, Think = whim.NextSingle() * 6, Mark = mark, Nature = NatureOf(s, g.Save.Team.Count > 0 ? g.Save.Team[0].Level : 5) }; wild.Add(w);
+        var habit = Habits.Of(s.Kith.Species); var w = new WildOne { Spawn = s, A = a, Pal = pal, Goal = spot, Yaw = a.Yaw, Think = whim.NextSingle() * 6, Mark = mark, Nature = NatureOf(s, g.Save.Team.Count > 0 ? g.Save.Team[0].Level : 5) }; wild.Add(w); if (open && !raised) w.Afar = Flat(spot, You);
         // Night creatures sleep the day away, and the others the night, though never all of them.
         bool night = Host.EorzeaHour is < 6 or >= 18; int drowsy = habit.Rhythm == 0 ? night ? 35 : 6 : habit.Rhythm == 1 == night ? 3 : 65; if ((int)((ulong)Rng.Hash(s.Band, s.Place, 7) % 100) < drowsy && !w.Bold) { w.Drowsy = true; w.Doing = Doing.Sleep; a.Stretch = .8f; }
     }
@@ -165,21 +167,20 @@ public sealed class WildLife(KithGame g)
         if (lives) Settlers(); Count();
     }
     void Count() { Rays = (int)(stage.Rays - since); WorstRays = Math.Max(WorstRays, Rays); }
-    /// <summary>Walks a step if there are rays to feel for the ground with, or waits in mid-stride for the next frame. False when the way is no good.</summary>
+    /// <summary>Walks a step. Nobody ever stops in mid-stride for want of rays: then it goes on over ground it knows. False when the way is no good.</summary>
     bool Walk(WildOne w, Actor a, Vector3 to, float speed, float dt)
     {
-        if (!Can(3)) { a.Moved = true; return true; } if (Host.Others.Count > 0 && a.Vel != default) { var v = a.Vel / MathF.Max(.01f, a.Vel.Length()); if (Trodden(a.Pos + new Vector3(v.X, 0, v.Y) * (a.Radius + .5f), .6f)) { Stand(a, dt); return false; } } return stage.Move(a, to, speed, dt, false);
+        if (Host.Others.Count > 0 && a.Vel != default) { var v = a.Vel / MathF.Max(.01f, a.Vel.Length()); if (Trodden(a.Pos + new Vector3(v.X, 0, v.Y) * (a.Radius + .5f), .6f)) { Stand(a, dt); return false; } } return stage.Move(a, to, speed, dt, false, look: Can(3));
     }
-    void Stand(Actor a, float dt) { if (Can(3)) stage.Settle(a, dt); else a.Moved = true; }
+    void Stand(Actor a, float dt) => stage.Settle(a, dt, Can(3));
     void Live(WildOne w, float dt)
     {
         var a = w.A; var you = You; var battle = g.Battle; float d = Flat(a.Pos, you), near = d - a.Radius;
         if (battle?.Wild == w.Spawn) { if (battle.Spots[1][0].A != w.Pal && battle.Spots[1][1].A != w.Pal) Beside(w, dt); else if (w.Pal is { } p) Ease(p, 1, dt); Ease(a, 1, dt); return; }
         a.Hidden = InRing(a.Pos, 0) || w.Doing == Doing.Fly && InRing(w.Hub, w.Ring + 2); Beside(w, dt);
         if (a.Hidden) { if (w.Doing == Doing.Fly) { if (a.Fade < .05f) Down(w); else { Circle(w, dt); return; } } if (w.Doing is not (Doing.Idle or Doing.Sleep)) Do(w, Doing.Idle); Stand(a, dt); return; }
-        // Far away and doing nothing much, a few times a second is plenty.
-        if (d > 35 && w.Doing is Doing.Idle or Doing.Sleep or Doing.Graze && a.Vel == default && a.Speed == 0 && !a.InAir && (d > 60 || w.Doing != Doing.Idle || MathF.Abs(Actor.Wrap(w.Yaw - a.Yaw)) < .05f)) { w.Owed += dt; if (w.Owed < (d > 60 ? .25f : .12f)) return; dt = w.Owed; }
-        w.Owed = 0; bool level = MathF.Abs(a.Pos.Y - you.Y) < 4; w.Since += dt; w.Cool -= dt; if (near > 12) w.Linger = 0; else if (g.Pace < 1.2f) w.Linger += dt;
+        bool level = MathF.Abs(a.Pos.Y - you.Y) < 4; w.Since += dt; // Rocks and houses may have been loaded after it was placed from far away. One look, once: if there is something over it now, it goes, and its place is sought anew.
+        if (w.Afar > 70 && d < 62 && Can(1)) { w.Afar = 0; w.Amiss = !a.InAir && a.Lean.Y < .1f && stage.Ground(a.Pos + new Vector3(0, 30, 0), 30.5f, out var over) && over.Y > a.Pos.Y + .6f; } w.Cool -= dt; if (near > 12) w.Linger = 0; else if (g.Pace < 1.2f) w.Linger += dt;
         if (w.Scared > 0 && (w.Scared -= dt) <= 0 && w.Doing is Doing.Idle or Doing.Stroll or Doing.Graze or Doing.Chat or Doing.Sleep or Doing.Look && !w.Bold && !peace) { w.Try = 0; w.Hurry = true; w.Shied = 1; Do(w, Doing.Flinch); }
         // Noticing you takes a clear line of sight, and only once it has finished with the last surprise. Sleepers need waking.
         bool awake = w.Doing is Doing.Idle or Doing.Stroll or Doing.Graze or Doing.Chat; if ((awake && near < 9 && w.Cool <= 0 || w.Doing == Doing.Sleep && (near < 2 || near < 5 && g.Pace > 4)) && !peace && level && a.Fade > .6f && Clock >= w.NextEye && Can(1))
@@ -195,7 +196,7 @@ public sealed class WildLife(KithGame g)
                 if (w.Bold && g.Cfg.BoldKith && level && w.Linger > .25f && !charging && Clock >= nextCharge) { Do(w, Doing.Chase); charging = true; } else if (w.Nature == Nature.Curious && near > 2.6f && coming < 2) { Do(w, Doing.Approach); coming++; } else if (w.Nature == Nature.Shy && w.Shied < 2 && near < 7 && (g.Pace > 2 || near < 2.5f)) { w.Try = 0; w.Hurry = g.Pace > 4; Do(w, Doing.Flinch); } else if (w.Since > (near < 5 ? 9 : 4.5f)) { Do(w, Doing.Idle); w.Cool = 5 + whim.NextSingle() * 6; w.Shied = 0; }
                 break;
             case Doing.Flinch:
-                a.Face(you, dt, 5); if (!Can(3)) { a.Moved = true; break; } if (Backstep(w, you, w.Try++)) { w.Shied++; Do(w, Doing.Retreat); Startle(w); } else if (w.Try > 3) { w.Shied = 9; Do(w, Doing.Look); w.Since = .85f; } Stand(a, dt); break;
+                a.Face(you, dt, 5); if (!Can(3)) { Stand(a, dt); break; } if (Backstep(w, you, w.Try++)) { w.Shied++; Do(w, Doing.Retreat); Startle(w); } else if (w.Try > 3) { w.Shied = 9; Do(w, Doing.Look); w.Since = .85f; } Stand(a, dt); break;
             case Doing.Approach:
                 a.Face(you, dt, 4); if (near > 2.3f && w.Since < 7) { if (!Walk(w, a, you, 1.7f + a.Radius * .4f, dt) || Walled(w, you)) w.Since = 7; } else { Stand(a, dt); if (w.Since > 11) { Do(w, Doing.Idle); w.Cool = 14; } } if (near > 13) { Do(w, Doing.Idle); w.Cool = 6; } break;
             case Doing.Retreat:
@@ -208,16 +209,17 @@ public sealed class WildLife(KithGame g)
                 if (w.Since > 9 || Flat(a.Pos, w.Goal) < .25f || InRing(w.Goal) || !Walk(w, a, w.Goal, 1 + MathF.Min(.8f, a.Radius * .5f), dt)) Do(w, Doing.Idle); break;
             case Doing.Graze: Stand(a, dt); if (w.Since > w.Think || Watching(a, dt)) Do(w, Doing.Idle); break;
             case Doing.Chat:
-                if (w.Mate is not { } m || m.A.Hidden || w.Since > w.Think || Flat(m.A.Pos, a.Pos) > 6 || m.Doing == Doing.Fly) { w.Mate = null; a.Lean = default; Do(w, Doing.Idle); break; } a.Face(m.A.Pos, dt, 3); Stand(a, dt); { float t = w.Since * 5 + a.Seed; a.Lean = new(0, MathF.Max(0, MathF.Sin(t)) * .09f * (MathF.Sin(t * .23f) > 0 ? 1 : 0), 0); } break;
+                if (w.Mate is not { } m || m.A.Hidden || w.Since > w.Think || Flat(m.A.Pos, a.Pos) > 6 || m.Doing == Doing.Fly) { w.Mate = null; Do(w, Doing.Idle); break; } a.Face(m.A.Pos, dt, 3); Stand(a, dt); { float t = w.Since * 5 + a.Seed; /* a few hops, and then a few without */ if (MathF.Sin(t) <= 0) w.Hop = MathF.Sin(t * .23f) > 0 ? .09f : 0; a.Lean = new(0, MathF.Max(0, MathF.Sin(t)) * w.Hop, 0); } break;
             case Doing.Sleep: if (Stirred(w)) { Do(w, Doing.Idle); break; } Stand(a, dt); if (d < 14 && (w.Think -= dt) <= 0) { w.Think = 2.6f + whim.NextSingle(); stage.Float(a.Top, "z", 0xCFE0FF, 20, a); } break;
             case Doing.Ready: Stand(a, dt); if (Can(2)) Probe(w); break;
             case Doing.Fly: Circle(w, dt); break;
             default:
                 if (!Watching(a, dt)) { if (near < 5 && level && !Host.Mounted) a.Face(you, dt, 3); else a.Turn(w.Yaw, dt, 2.2f); } Stand(a, dt); if ((w.Think -= dt) <= 0) Choose(w, d); break;
         }
-        if (w.Doing != Doing.Chat && w.Doing != Doing.Fly && a.Lean != default) a.Lean = default;
-        if (d < 60) Ease(a, w.Doing switch { Doing.Sleep => .8f + MathF.Sin((float)(stage.Time % 600) * 1.7f + a.Seed) * .018f, Doing.Graze => 1 - .15f * MathF.Pow(MathF.Max(0, MathF.Sin(w.Since * 2.3f + a.Seed)), 2), _ => 1 }, dt);
+        if (w.Doing != Doing.Chat) { w.Hop = 0; if (w.Doing != Doing.Fly && a.Lean != default) a.Lean = new(0, MathF.Max(0, a.Lean.Y - dt * .8f), 0); }
+        Ease(a, w.Doing switch { Doing.Sleep => .8f + MathF.Sin((float)(stage.Time % KithRenderer.Hour) * breath + a.Seed) * .018f, Doing.Graze => 1 - .15f * MathF.Pow(MathF.Max(0, MathF.Sin(w.Since * 2.3f + a.Seed)), 2), _ => 1 }, dt);
     }
+    static readonly float breath = KithRenderer.Beat(1.7f);
     static void Ease(Actor a, float to, float dt) => a.Stretch += (to - a.Stretch) * MathF.Min(1, dt * 7);
     /// <summary>A battle close by is worth stopping for.</summary>
     bool Watching(Actor a, float dt) { if (g.Battle is not { } b || Flat(a.Pos, b.Centre) > 20) return false; a.Face(b.Centre, dt, 3); return true; }
@@ -240,7 +242,7 @@ public sealed class WildLife(KithGame g)
             if (roll < .46f) { foreach (var o in wild) if (o != w && o.Spawn.Band == w.Spawn.Band && w.Spawn.Of > 1 && o.Doing is Doing.Idle or Doing.Graze && Flat(o.A.Pos, a.Pos) < 5) { float t = 2.5f + whim.NextSingle() * 3; Do(w, Doing.Chat); w.Mate = o; w.Think = t; Do(o, Doing.Chat); o.Mate = w; o.Think = t; return; } }
             else if (roll < .60f && habit.Flies && flying < 4 && d > 7 && w.Pal is null) { TakeOff(w); return; }
         }
-        if (strolling >= 1 + wild.Count / 4) { w.Think = .8f + whim.NextSingle() * 2; return; } var mid = head == w ? a.Home : head.A.Pos; float ang = whim.NextSingle() * MathF.Tau, r = head == w ? 1 + whim.NextSingle() * 4 : a.Radius + head.A.Radius + .8f + whim.NextSingle() * MathF.Max(.5f, leash - a.Radius - head.A.Radius - .8f); var to = mid + new Vector3(MathF.Cos(ang) * r, 0, MathF.Sin(ang) * r); var gap = to - a.Pos; gap.Y = 0; float len = gap.Length(); if (len > 6) to = a.Pos + gap * (6 / len);
+        if (strolling >= 1 + Math.Min(64, wild.Count) / 4) { w.Think = .8f + whim.NextSingle() * 2; return; } var mid = head == w ? a.Home : head.A.Pos; float ang = whim.NextSingle() * MathF.Tau, r = head == w ? 1 + whim.NextSingle() * 4 : a.Radius + head.A.Radius + .8f + whim.NextSingle() * MathF.Max(.5f, leash - a.Radius - head.A.Radius - .8f); var to = mid + new Vector3(MathF.Cos(ang) * r, 0, MathF.Sin(ang) * r); var gap = to - a.Pos; gap.Y = 0; float len = gap.Length(); if (len > 6) to = a.Pos + gap * (6 / len);
         if (len > .8f && !InRing(to) && !AtRest(to.X, to.Z, 15) && !Trodden(to, a.Radius + 1) && !stage.Crowded(a, to, .7f, out _) && !Wanted(w, to) && stage.Stroll(a, to, out w.Goal)) { Do(w, Doing.Stroll); strolling++; } else { w.Goal = a.Pos; w.Think = (1 + whim.NextSingle() * 1.5f) * (d > 45 ? 2 : 1); }
     }
     bool Wanted(WildOne w, Vector3 to) { foreach (var o in wild) if (o != w && Flat(o.Goal, to) < o.A.Radius + w.A.Radius + .7f) return true; return false; }

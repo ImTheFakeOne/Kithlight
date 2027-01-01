@@ -1,0 +1,94 @@
+using System.Diagnostics; using System.Numerics; using System.Reflection; using Kithlight.Core; using Kithlight.Core.Models; using Kithlight.Core.Net; using Kithlight.Game; using Kithlight.Render;
+// Does everything that lives move smoothly? Plays the same things at 30, 60 and 144 frames a second and measures how fast any part ever turns or travels from one frame to the next.
+// A real movement has the same top speed at every frame rate. A jump doesn't: it takes one frame however short that is, so at 144 it shows up as an enormous speed.
+// Also: nobody may hold the same pose for two frames running, and nobody may stop in mid-stride.
+int fail = 0; void Check(string n, bool ok, string i) { Console.WriteLine($"{(ok ? "PASS" : "FAIL")} {n}: {i}"); if (!ok) fail++; }
+string only = Environment.GetEnvironmentVariable("ONLY") ?? ""; int[] rates = [30, 60, 144]; const float MostTurn = 16, MostWay = 14; // radians a second, and yalms a second for each yalm of a kith's height if it is taller than one
+if (only is "" or "one")
+{
+    var worst = new Dictionary<int, Gauge>(); foreach (int fps in rates) { var g = worst[fps] = new Gauge(); for (int no = 1; no <= GameData.AllSpecies.Count; no++) Play(no, fps, 1800, g); Play(KithModels.Guide, fps, 1800, g); }
+    foreach (int fps in rates) Check($"stand, walk, turn, run, attack, hurt and faint at {fps}", worst[fps].Turn < MostTurn && worst[fps].Way < MostWay && worst[fps].Same == 0, worst[fps].ToString());
+    var wrap = new Gauge(); for (int no = 1; no <= GameData.AllSpecies.Count; no++) Play(no, 144, 3597.5, wrap, 5); Check("the clock starting again after an hour", wrap.Turn < MostTurn && wrap.Way < MostWay, wrap.ToString());
+}
+if (only is "" or "herd") foreach (int fps in rates)
+{
+    var e = new Herd(fps); e.Run(6); e.G0 = new(); e.Run(fps == 144 ? 10 : 16); var still = e.G0; e.G0 = new(); e.Run(fps == 144 ? 8 : 14, 6); var run = e.G0;
+    foreach (var (n, g) in new[] { ("standing among them", still), ("running past them", run) }) Check($"a wild herd at {fps}, {n}", g.Turn < MostTurn && g.Way < MostWay && g.Same == 0 && g.Stalls == 0 && g.Seen > 1000, g + $"; {e.Count} about, the furthest drawn at {e.Furthest:0} yalms, rays {e.Game.Life.WorstRays} at most");
+}
+if (only is "" or "cost")
+{
+    var e = new Herd(60); e.Run(10); e.All = true; var t = new List<double>(); for (int i = 0; i < 600; i++) { e.Run(1 / 60f); t.Add(e.Took); } t.Sort(); int kith = e.Layer.Last!.Kith.Count; double mid = t[300], each = mid / kith; Check("cost of posing and filling 64 kith", each * 64 < .5, $"{each * 64:0.000} ms ({kith} drawn in {mid:0.000} ms, {t[570]:0.000} at the 95th percentile, {e.Layer.Last.PartCount} parts)");
+}
+if (only is "" or "fellow") Fellow();
+if (only is "" or "land")
+{
+    // The land far off is not loaded until you come nearer, as may well be so in FFXIV.
+    var e = new Herd(60); e.H.Loaded = 60; e.Run(12); int near = e.Count; long r0 = e.H.Rays; e.Run(20); float per = (e.H.Rays - r0) / 20f; bool on = e.Game.Wild.All(w => w.Doing == Doing.Fly || MathF.Abs(w.A.Pos.Y - FakeHost.H(w.A.Pos.X, w.A.Pos.Z)) < .5f); e.H.Loaded = 120; e.Run(14); int far = e.Count; Check("land that is not there yet", near > 15 && far > near * 1.6f && on && per < 130, $"{near} kith while 60 yalms were loaded, {per:0} rays a second meanwhile, {far} within 14 seconds of more being there; all on the ground: {on}");
+}
+if (only is "" or "clock")
+{
+    // A frame clock that trembles by a tenth, and one in whole milliseconds as Dalamud may hand it out
+    var r = new Random(4); var s = new Steady(); double real = 0, got = 0, lo = 9, hi = 0; for (int i = 0; i < 3000; i++) { double raw = (1 + (r.NextDouble() - .5) * .2) / 144; if (i == 1500) raw = .2; real += raw; float d = s.Next(raw); got += d; if (i > 200 && i is < 1499 or > 1520) { lo = Math.Min(lo, d * 144); hi = Math.Max(hi, d * 144); } } Check("the frame clock", lo > .94 && hi < 1.06 && Math.Abs(real - got) < .005, $"frames that tremble by 10% come out within {(1 - lo) * 100:0.0}% and {(hi - 1) * 100:0.0}%, and {Math.Abs(real - got) * 1000:0.0} ms are lost in {real:0} seconds");
+}
+Console.WriteLine(fail == 0 ? "ALL SMOOTH" : $"{fail} FAILED"); return fail == 0 ? 0 : 1;
+
+// One kith goes through everything it can do.
+static void Play(int model, int fps, double from, Gauge g, float until = 15)
+{
+    FakeHost.Course = false; var layer = new SoftLayer(); var h = new FakeHost { World = layer, PlayerPos = new(0, 0, 0), CamAt = new(9, 6, -4) }; h.PlayerPos = h.PlayerPos with { Y = FakeHost.H(0, 0) }; var s = new Stage(h) { Time = from }; var a = new Actor { Model = model, Seed = model % 10, Pos = new(2, FakeHost.H(2, 2), 2) }; s.Warp(a, a.Pos); var all = new List<Actor> { a }; float dt = 1f / fps; bool hit = false, struck = false, again = false; g.Forget();
+    for (int i = 0; i * dt < until; i++)
+    {
+        float t = i * dt; if (t is > 1 and < 4) s.Move(a, new(2, 0, 14), t < 2.6f ? 1.6f : 4, dt); else if (t is >= 4 and < 5) s.Settle(a, dt); else if (t is >= 5 and < 7) { a.Face(a.Pos + new Vector3(0, 0, t < 6 ? -5 : 5), dt, 7); s.Settle(a, dt); } else if (t is >= 7 and < 8) s.Move(a, new(8, 0, 6), 2.2f, dt); else s.Settle(a, dt);
+        if (t > 8.5f && !struck) { struck = true; a.Attack = 0; } if (t > 9.5f && !hit) { hit = true; a.Hurt = 1; } if (t > 10.5f && !again) { again = true; a.Attack = 0; } a.Fainting = t is > 11 and < 13.5f; s.Tick(all, dt); s.Draw(all); g.Take(layer.Last!, dt, $"{(model <= GameData.AllSpecies.Count ? GameData.GetSpecies(model).Name : "person")} at {t:0.00}");
+    }
+}
+// Another Keeper, whose place only changes ten times a second, with a kith at their heels.
+void Fellow()
+{
+    using var srv = new WorldServer(0, "", 10) { MessagesPerSecond = 5000 }; srv.Start(); var e = new Herd(60); var g = e.Game; g.Cfg.WildKith = 0; g.Join("127.0.0.1", srv.Port, ""); using var other = new WorldClient(); other.Connect("127.0.0.1", srv.Port, "", "Mira Vell", "Lich"); var at = e.H.PlayerPos + new Vector3(3, 0, 3);
+    void P() { other.Poll(); other.SetPresence(148, "Lich", 0, KithFactory.Create(5, 20, 2), false); Thread.Sleep(1); } e.H.Others = [new("Mira Vell", "Lich", at, 0)]; for (int i = 0; i < 400 && g.Fellows.Count == 0; i++) { P(); e.Run(1 / 60f); } for (int i = 0; i < 90; i++) { P(); e.Run(1 / 60f); } if (g.Fellows.Count == 0) { Check("another Keeper's kith", false, "never came"); return; }
+    var a = g.Fellows.Values.First().A; float worst = 0, was = 0, jerk = 0; int still = 0, n = 0; var last = a.Pos; for (int i = 0; i < 60 * 8; i++) { P(); if (i % 6 == 0) { at += new Vector3(.6f * MathF.Sin(i * .004f), 0, .6f * MathF.Cos(i * .004f)); at.Y = FakeHost.H(at.X, at.Z); e.H.Others = [new("Mira Vell", "Lich", at, i * .004f)]; } e.Run(1 / 60f); float v = Vector3.Distance(a.Pos, last) * 60; last = a.Pos; if (i > 120) { worst = MathF.Max(worst, v); jerk = MathF.Max(jerk, MathF.Abs(v - was)); if (v < .5f) still++; n++; } was = v; }
+    Check("another Keeper's kith glides, though their place comes in steps", still == 0 && worst < 11 && jerk < 1.2f, $"at most {worst:0.0} yalms a second while they run at 6, {jerk:0.00} more or less from one frame to the next, {still} of {n} frames standing");
+}
+
+/// <summary>The fastest anything moved.</summary>
+sealed class Gauge
+{
+    sealed class Was { public Matrix4x4[] M = []; public int Frame = -9; } readonly Dictionary<(KithMesh, float), Was> was = new(); int frame; public float Turn, Way; public int Same, Stalls; public long Seen; string turn = "", way = "", same = "", stall = "";
+    public void Forget() { was.Clear(); } public void Stall(string s) { if (Stalls++ == 0) stall = " first " + s; }
+    public override string ToString() => $"turns {Turn:0.0} rad/s{(turn == "" ? "" : $" ({turn})")}, travels {Way:0.0} yalms/s{(way == "" ? "" : $" ({way})")}, {Same} frozen of {Seen} poses{same}, {Stalls} stalls{stall}";
+    public void Take(WorldFrame f, float dt, string what)
+    {
+        frame++; var twice = f.Kith.GroupBy(k => (k.Mesh, k.Seed)).Where(q => q.Count() > 1).Select(q => q.Key).ToHashSet(); foreach (var k in f.Kith)
+        {
+            if (k.Mesh.Still || twice.Contains((k.Mesh, k.Seed))) continue; int n = k.Mesh.Parts.Length; if (!was.TryGetValue((k.Mesh, k.Seed), out var w)) was[(k.Mesh, k.Seed)] = w = new(); if (w.M.Length < n) w.M = new Matrix4x4[n]; var now = f.Parts.AsSpan(k.PartsAt, n);
+            if (w.Frame == frame - 1 && Vector3.Distance(w.M[0].Translation, now[0].Translation) < 3)
+            {
+                Seen++; bool same = true; for (int i = 0; i < n; i++) { ref var a = ref w.M[i]; ref var b = ref now[i]; if (a == b) continue; same = false; float d = 0; for (int r = 0; r < 3; r++) { Vector3 p = new(a[r, 0], a[r, 1], a[r, 2]), q = new(b[r, 0], b[r, 1], b[r, 2]); d += (Vector3.Normalize(p) - Vector3.Normalize(q)).LengthSquared(); } float v = 2 * MathF.Asin(MathF.Min(1, MathF.Sqrt(d / 8))) / dt, m = Vector3.Distance(Vector3.Transform(k.Mesh.Parts[i].Pivot, a), Vector3.Transform(k.Mesh.Parts[i].Pivot, b)) / dt / MathF.Max(1, k.Mesh.Height); if (v > Turn) { Turn = v; turn = $"{k.Mesh.Parts[i].Anim} of {what}"; } if (m > Way) { Way = m; way = $"{k.Mesh.Parts[i].Anim} of {what}"; } }
+                if (same && Same++ == 0) same_(what, k);
+            }
+            now.CopyTo(w.M); w.Frame = frame;
+        }
+        void same_(string s, KithDraw k) => same = $" first {k.Centre:0} {s}";
+    }
+}
+/// <summary>A busy meadow, drawn every frame.</summary>
+sealed class Herd
+{
+    public readonly SoftLayer Layer = new(); public readonly FakeHost H; public readonly KithGame Game; public Gauge? G0; public double Took; public float Furthest; public bool All; readonly float dt; readonly List<Actor> all; double t; readonly Dictionary<Actor, (Vector3 P, bool On)> last = new(); public int Count => Game.Wild.Sum(w => w.Pal is null ? 1 : 2);
+    public Herd(int fps)
+    {
+        dt = 1f / fps; FakeHost.Course = false; long day = 1790000000 / 86400; float best = -9; Vector3 at = default; for (int i = 0; i < 60; i++) for (int j = 0; j < 60; j++) { float sum = 0; for (int a = -3; a <= 3; a++) for (int b = -3; b <= 3; b++) sum += Spawner.Bustle(148, i + a, j + b, day); if (sum > best) { best = sum; at = new((i + .5f) * Spawner.Nest, 0, (j + .5f) * Spawner.Nest); } }
+        H = new FakeHost { World = Layer, PlayerPos = at with { Y = FakeHost.H(at.X, at.Z) } }; Game = new KithGame(H, new Settings { AutoJoin = false, BoldKith = false, WildKith = 2 }, Directory.CreateTempSubdirectory().FullName, 5) { TimeSource = () => 1790000000 + (long)t }; Game.Life.Unlimited = true; Game.Stage.Time = 1800; Game.Enter(); Game.Save.Started = true; Game.Save.Journey.Chapters.UnionWith([0, 1, 2, 3, 4, 5, 6, 7, 8]); Game.Save.Add(KithFactory.Create(2, 60, 3)); Game.RefreshCompanion();
+        all = (List<Actor>)typeof(KithGame).GetField("all", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(Game)!;
+    }
+    public void Run(float sec, float speed = 0)
+    {
+        for (float s = 0; s < sec - .0001f; s += dt)
+        {
+            t += dt; if (speed > 0) { H.PlayerRot = H.CamYaw = .6f; H.PlayerPos += new Vector3(MathF.Sin(.6f), 0, MathF.Cos(.6f)) * speed * dt; H.PlayerPos = H.PlayerPos with { Y = FakeHost.H(H.PlayerPos.X, H.PlayerPos.Z) }; } else H.CamYaw += All ? 0 : dt * .05f; if (All) { H.CamAt = H.PlayerPos + new Vector3(0, 130, .1f) ; H.Size = new(1000, 1000); }
+            Game.Update(dt); long a = Stopwatch.GetTimestamp(); Game.Stage.Draw(all); Took = Stopwatch.GetElapsedTime(a).TotalMilliseconds; if (G0 is not { } g) continue; g.Take(Layer.Last!, dt, $"somebody at {t:0.0}"); foreach (var k in Layer.Last!.Kith) Furthest = MathF.Max(Furthest, Vector3.Distance(k.Centre, Layer.Last.Eye));
+            foreach (var w in Game.Wild) { bool on = w.Doing == Doing.Stroll && w.A.Speed > .3f; if (on && last.TryGetValue(w.A, out var was) && was.On && was.P == w.A.Pos) g.Stall($"{w.Key} {Vector3.Distance(w.A.Pos, H.PlayerPos):0} yalms off at {t:0.0}"); last[w.A] = (w.A.Pos, on); }
+        }
+    }
+}

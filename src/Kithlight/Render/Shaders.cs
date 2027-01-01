@@ -81,12 +81,8 @@ static class Shaders
     }
     """;
 
-    /// <summary>Shadows and rings: laid onto whatever the scene's depth says is there.</summary>
-    public const string Decal = """
-    struct Patch { float4 Rect; float3 At; float R; float4 C; float Inner, Height, Ring, Pad; };
-    StructuredBuffer<Patch> Patches : register(t1);
-    struct Mid { float4 Pos : SV_Position; nointerpolation uint K : K; };
-    Mid VS(uint v : SV_VertexID, uint k : SV_InstanceID) { float4 r = Patches[k].Rect; Mid o; o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); o.K = k; return o; }
+    /// <summary>Where the scene's surface is under a pixel, and how level it is.</summary>
+    public const string Place = """
     float3 Ray(float2 px) { float2 s = px * Size.zw * float2(2, -2) + float2(-1, 1); return Ray0.xyz + s.x * RayX.xyz + s.y * RayY.xyz; }
     // 1/distance changes evenly along any flat surface, so blending it is exact there. Across an edge the nearest texel is taken instead.
     float3 Place(float2 px, float flatAt)
@@ -95,6 +91,20 @@ static class Shaders
         float4 k; float2 f; float4 s = Around(px, k, f); float hi = max(max(s.x, s.y), max(s.z, s.w)), lo = min(min(s.x, s.y), min(s.z, s.w));
         float v = hi - lo < hi * .12 ? dot(k, s) : f.y < .5 ? (f.x < .5 ? s.x : s.y) : f.x < .5 ? s.z : s.w; return d / v + RayO.xyz;
     }
+    float Upright(float2 px, float3 p, float flatAt)
+    {
+        if (Lin.z == 0) return 1; float2 e = max(Size.xy / Scene.xy, 1); float3 a = Place(px + float2(e.x, 0), flatAt) - p, b = p - Place(px - float2(e.x, 0), flatAt), u = Place(px + float2(0, e.y), flatAt) - p, v = p - Place(px - float2(0, e.y), flatAt);
+        float3 dx = px.x + e.x > Size.x || px.x > e.x && dot(b, b) < dot(a, a) ? b : a, dy = px.y + e.y > Size.y || px.y > e.y && dot(v, v) < dot(u, u) ? v : u, n = cross(dx, dy); n /= max(length(n), 1e-12); if (dot(n, p) > 0) n = -n; return smoothstep(.35, .62, n.y);
+    }
+    """;
+
+    /// <summary>Shadows and rings: laid onto whatever the scene's depth says is there.</summary>
+    public const string Decal = """
+    struct Patch { float4 Rect; float3 At; float R; float4 C; float Inner, Height, Ring, Pad; };
+    StructuredBuffer<Patch> Patches : register(t1);
+    struct Mid { float4 Pos : SV_Position; nointerpolation uint K : K; };
+    Mid VS(uint v : SV_VertexID, uint k : SV_InstanceID) { float4 r = Patches[k].Rect; Mid o; o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); o.K = k; return o; }
+    """ + Place + """
     float4 PS(Mid i) : SV_Target
     {
         Patch q = Patches[i.K]; float2 px = i.Pos.xy, e = Lin.z == 0 ? 1 : max(Size.xy / Scene.xy, 1); float3 p = Place(px, q.At.y), d = p - q.At; float r = length(d.xz), h = abs(d.y); if (r > q.R * 1.02 + .05 || h > q.Height) discard;
