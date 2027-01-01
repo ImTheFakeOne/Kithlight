@@ -53,8 +53,15 @@ public sealed unsafe class WorldRenderer : IDisposable
 
 ## Thickets
 - `ThicketPainter` belongs to `WorldRenderer` and draws `WorldFrame.Thickets`: the soil onto the scene before shadows, the plants into our own picture and depth before the kith (so fading kith show plants behind them), the glow after them. If it fails it stays away, says why in `ThicketTrouble`, and kith go on.
-- A thicket is planted once, from its Seed and Ground, into a buffer that never changes. It is known by the Ground array itself: hand over the same array every frame, or it is planted anew each time. At most 32 are kept, and unused ones go after 600 frames.
-- Plants stand in tiles of five yalms. Each tile picks one of three levels of detail and thins out with distance, always leaving out the same plants first. `Keep` stands in the shader and in C#: change both. Alpha makes plants come up out of the ground, not turn see-through.
+- A thicket is planted once, from its Seed and Ground, by `ThicketGarden` on a worker thread, and put on the card a few a frame, the nearest first. It is known by the Ground array itself: hand over the same array every frame, or it is planted anew each time. At most 96 are kept, and unused ones go after 600 frames.
+- Three layers: what covers the ground, the sward, and the plant that names the kind. They stand in tiles of some 3.5 yalms. From afar a thicket is drawn whole, out of a second, shorter list of those plants that stay longest.
+- Nothing may be seen to change with distance. Four levels of detail follow the same lines, and every corner knows where it lies in the next level (`Leaf.D`), so the shader turns one shape into the other before they change over, each plant at its own distance. The fewer plants are left, the wider their leaves, and none gets thinner than a pixel: it gives up contrast instead. RenderTest's `Steady` measures this.
+- `Keep` and `Level` stand in the shader and in C#: change both. The larger the number in `Level`, the sooner it gets coarser.
+- `ThicketPainter.Detail` (0, 1, 2) sets density, fineness and distance, from the next frame on. Nothing is planted anew.
+- Alpha makes plants come up out of the ground, not turn see-through. Over the last quarter of the way to `Seen` (222 yalms) they sink into the haze.
+- Where part of the ground is unknown, beside walls and drops, growth gets low, and the shader leaves out plants with no land below them in the scene's depth.
+- Walkers leave prints that the painter remembers for 3.6 seconds, so growth stands up again slowly.
+- `Wilds` looks for ground from 254 yalms. What it settled from beyond 112 is shown, and asked again from the same points when you come near, because walls may not have been loaded before.
 - `ThicketShapes` grows the plants, `ThicketShaders` lights them. `ThicketSketch` gives the old painter a few strokes.
 
 ## Why kith were invisible in 0.5.0

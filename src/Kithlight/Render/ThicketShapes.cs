@@ -64,14 +64,14 @@ sealed class ThicketShapes
     /// <summary>A round thing turned about an axis: seed heads, bells, cones. Rings hold radius, how far along, and how much of the second colour. Coarser levels keep the widest ring and the ends; the coarsest is a flat lozenge.</summary>
     void Turned(Vector3 at, Vector3 axis, ReadOnlySpan<Vector3> rings, By sides, By wide, Vector3 a, Vector3 b, float glowA, float glowB, int stuff = 1, float ribs = 0)
     {
-        float now = wide[lod], then = wide[Then]; if (now <= 0) return; axis = Vector3.Normalize(axis); Around(axis, out var u, out var v); int most = 0; for (int i = 1; i < rings.Length; i++) if (rings[i].X > rings[most].X) most = i; Vector3[] few = most > 0 && most < rings.Length - 1 ? [rings[0], rings[most], rings[^1]] : [rings[0], rings[^1]];
+        float now = wide[lod], then = wide[Then]; if (now <= 0) return; axis = Vector3.Normalize(axis); Around(axis, out var u, out var v); int most = 0; for (int i = 1; i < rings.Length; i++) if (rings[i].X > rings[most].X) most = i; var all = rings.ToArray(); Vector3[] Kept(int level) => level == 0 || level == 1 && all.Length > 5 ? level == 0 ? all : [all[0], all[1], all[most], all[^2], all[^1]] : most > 0 && most < all.Length - 1 ? [all[0], all[most], all[^1]] : [all[0], all[^1]]; var few = Kept(Then);
         if (lod == 3)
         {
             var side = Vector3.Normalize(Vector3.Cross(axis, Vector3.UnitX) + Vector3.Cross(axis, Vector3.UnitZ) * .3f); float r = rings[most].X * now; var mid = at + axis * rings[most].Y; var n = Vector3.UnitY; Vector3 ca = Vector3.Lerp(a, b, rings[0].Z), cb = Vector3.Lerp(a, b, rings[most].Z), cc = Vector3.Lerp(a, b, rings[^1].Z); bool open = most == rings.Length - 1;
             int t0 = Put(at + axis * rings[0].Y, default, n, ca, glowA, 0, 0, stuff), l = Put(mid, -side * r, n, cb, glowB, -1, .5f, stuff), q = Put(mid, side * r, n, cb, glowB, 1, .5f, stuff); Tri(t0, l, q); if (!open) { int t1 = Put(at + axis * rings[^1].Y, default, n, cc, glowB, 0, 1, stuff); Tri(l, t1, q); } return;
         }
         float Radius(float y) { for (int i = 1; i < few.Length; i++) if (y <= few[i].Y || i == few.Length - 1) return float.Lerp(few[i - 1].X, few[i].X, Math.Clamp((y - few[i - 1].Y) / MathF.Max(1e-5f, few[i].Y - few[i - 1].Y), 0, 1)); return 0; }
-        var use = lod == 0 ? rings : few; int count = (int)sides[lod], was = -1; for (int i = 0; i < use.Length; i++)
+        var use = Kept(lod); int count = (int)sides[lod], was = -1; for (int i = 0; i < use.Length; i++)
         {
             var q = use[i]; var before = use[Math.Max(0, i - 1)]; var after = use[Math.Min(use.Length - 1, i + 1)]; float dr = after.X - before.X, dh = after.Y - before.Y; int first = V.Count - start;
             for (int k = 0; k < count; k++) { float t = k * MathF.Tau / count; var d = u * MathF.Cos(t) + v * MathF.Sin(t); float rib = k % 2 == 0 || lod > 0 ? 1 : 1 - ribs, rad = q.X * rib * now; Put(at + axis * q.Y, d * rad, d * dh - axis * dr, Vector3.Lerp(a, b, q.Z) * (ribs > 0 && k % 2 == 1 && lod == 0 ? .78f : 1), float.Lerp(glowA, glowB, q.Z), k % 2 == 0 ? 0 : 1, i / (float)(use.Length - 1), stuff, default, then <= 0 ? 0 : rad > 1e-4f ? MathF.Min(3, Radius(q.Y) * then / rad) : 1); }
@@ -92,7 +92,7 @@ sealed class ThicketShapes
     /// <summary>A fern's leaf: a rib with leaflets left and right. From some way off a single broad leaf.</summary>
     void Frond(in Path p, float reach, int pairs, By wide, Vector3 a, Vector3 b, Vector3 c, float glow)
     {
-        if (wide[lod] <= 0) return; if (lod >= 2) { Blade(p, reach * 1.45f, 1, new(3, 3, 3, 1), wide, a, Vector3.Lerp(a, b, .7f), Vector3.Lerp(b, c, .35f), glow * .4f); return; } Blade(p, .012f, 0, new(4, 2, 1, 1), new(1, 1.5f, 1.5f, 1), a, Vector3.Lerp(a, b, .5f), b, glow * .3f); float gap = .90f / pairs, then = wide[Then] / wide[lod];
+        if (wide[lod] <= 0) return; if (lod == 3) { Blade(p, reach * 1.45f, 1, By.All(1), wide, a, Vector3.Lerp(a, b, .7f), Vector3.Lerp(b, c, .35f), glow * .4f); return; } if (lod == 2) pairs = pairs > 5 ? 5 : 3; Blade(p, .012f, 0, new(4, 2, 1, 1), new(1, 1.5f, 3, 1), a, Vector3.Lerp(a, b, .5f), b, glow * .3f); float gap = .90f / pairs, then = wide[Then] / wide[lod];
         for (int j = 0; j < pairs; j++)
         {
             float t = .11f + gap * (j + .3f), l = reach * MathF.Pow(MathF.Max(.02f, MathF.Sin(MathF.PI * (.20f + t * .78f))), .8f) * R(.9f, 1.06f); var at = p.Place(t); var n = p.Face(t); if (n.Y < 0) n = -n; var fwd = p.Along(t); float w = gap * p.Length * .52f; var root = Mix(a, b, c, t * .55f); var end = Mix(a, b, c, MathF.Min(1, t * t * .55f + .28f)); float shine = glow * t * t;
@@ -122,7 +122,7 @@ sealed class ThicketShapes
     /// <summary>Small ears left and right along the end of a stalk: seeds, silk, awns.</summary>
     void Ears(in Path p, float from, int n, float len, float width, float open, Vector3 a, Vector3 b, float glow = 0, float droop = .5f, By? wide = null, float taper = .5f, int segs = 2)
     {
-        var w = wide ?? new By(1, 1.6f, 0, 0); for (int k = 0; k < n; k++) { float t = from + (1 - from) * k / n, y = k * 2.4f + R(-.3f, .3f), l = len * (1 - taper * k / n) * R(.8f, 1.15f); Blade(new(p.Place(t), y, open * R(.7f, 1.3f), droop, l), width, 1, new(segs, 1, 1, 1), new(w[0], k % 2 == 0 ? w[1] * 1.3f : 0, k % 3 == 0 ? w[2] : 0, 0), a, Vector3.Lerp(a, b, .6f), b, glow); }
+        var w = wide ?? new By(1, 1.2f, 0, 0); for (int k = 0; k < n; k++) { float t = from + (1 - from) * k / n, y = k * 2.4f + R(-.3f, .3f), l = len * (1 - taper * k / n) * R(.8f, 1.15f); Blade(new(p.Place(t), y, open * R(.7f, 1.3f), droop, l), width, 1, new(segs, segs, 1, 1), new(w[0], k % 2 == 0 ? w[1] * 1.3f : 0, k % 3 == 0 ? w[2] : 0, 0), a, Vector3.Lerp(a, b, .6f), b, glow); }
     }
 
     // --- The eight kinds ---
@@ -158,8 +158,8 @@ sealed class ThicketShapes
             }
             case ThicketKind.GlowFern: // a deep wood's floor: dark green fans, with a little light in the youngest
             {
-                Vector3 a = Rgb(.035f, .065f, .035f), b = Rgb(.085f, .185f, .095f), c = Rgb(.235f, .400f, .220f), straw = Rgb(.40f, .29f, .15f); if (layer == 0) { Cover(Rgb(.035f, .07f, .035f), Rgb(.10f, .19f, .09f), straw, 1.15f, 1.15f); break; }
-                if (layer == 1) { float t0 = R(0, 6); for (int i = 0; i < 4; i++) { Next(); Frond(new(new(0, -.03f, 0), t0 + i * 1.257f + R(-.35f, .35f), R(.35f, .85f), R(.5f, 1.0f), R(.30f, .52f), 1.3f), R(.080f, .105f), 5, i < 3 ? new(1, 1, 1.15f, 1.9f) : new(1, 1, i == 3 ? 1.15f : 0, 0), a, b * .85f, Vector3.Lerp(b, c, .5f), .10f); } Tuft(4, new(4, 2, 1, 1), .28f, .50f, .1f, .5f, .6f, .010f, 0, a, b, c, straw, .4f); break; }
+                Vector3 a = Rgb(.035f, .065f, .035f), b = Rgb(.135f, .265f, .105f), c = Rgb(.345f, .500f, .215f), straw = Rgb(.40f, .29f, .15f); if (layer == 0) { Cover(Rgb(.035f, .07f, .035f), Rgb(.10f, .19f, .09f), straw, 1.15f, 1.15f); break; }
+                if (layer == 1) { float t0 = R(0, 6); for (int i = 0; i < 4; i++) { Next(); Frond(new(new(0, -.03f, 0), t0 + i * 1.257f + R(-.35f, .35f), R(.35f, .85f), R(.5f, 1.0f), R(.30f, .52f), 1.3f), R(.080f, .105f), 5, i < 3 ? new(1, 1, 1.15f, 1.9f) : new(1, 1, i == 3 ? 1.15f : 0, 0), a, b * .9f, Vector3.Lerp(b, c, .6f), .10f); } Tuft(4, new(4, 2, 1, 1), .28f, .50f, .1f, .5f, .6f, .010f, 0, a, b, c, straw, .4f); break; }
                 float turn = R(0, 6); for (int i = 0; i < 7; i++) { Next(); var p = new Path(new(0, -.03f, 0), turn + i * .898f + R(-.25f, .25f), R(.12f, .42f), R(.95f, 1.45f), R(.72f, 1.08f), 1.7f); Frond(p, R(.120f, .150f), 8, i == 6 ? new(1, 1, 0, 0) : i < 4 ? new(1, 1, 1.1f, 1.9f) : new(1, 1, 1.1f, 0), a, b, c, .75f); }
                 for (int i = 0; i < 2; i++)
                 {   // Young ones, still rolled up, with a light in the middle

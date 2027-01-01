@@ -37,7 +37,7 @@ sealed unsafe class ThicketPainter : IDisposable
         new(.50f, .75f, new(.070f, .095f, .060f), new(.42f, .39f, .24f), 0, new(.66f, .66f, 1, .30f), .66f, .10f, new(.86f, .90f, 1, .70f), .10f, .36f, false, .35f, .50f), // mist bells: mist
         new(.50f, .50f, new(.200f, .205f, .165f), new(.60f, .55f, .40f), .25f, new(.46f, .62f, 1, .26f), .60f, .09f, new(.86f, .92f, 1, .014f), .6f, .08f, false, .5f, .50f), // sea holly
     ];
-    const int Room = 96, WalkMost = 20, Hands = 3; const float Spring = 2.8f;
+    const int Room = 96, WalkMost = 48, Hands = 3; const float Spring = 3.6f;
 
     ID3D11Device* dev; ID3D11VertexShader* plantVs, glowVs, soilVs; ID3D11PixelShader* plantPs, glowPs, soilPs; ID3D11InputLayout* plantL, glowL; ID3D11Buffer* leaves, corners; readonly Piece[] pieces; readonly Vector3[] means;
     Feed clumpF = new((uint)sizeof(Clump)), walkF = new((uint)sizeof(Foot)); readonly Patch?[] kept = new Patch?[Room]; readonly int[] slots = new int[Room]; int shown, walkers;
@@ -93,7 +93,7 @@ sealed unsafe class ThicketPainter : IDisposable
         {
             if (g.Count > 0)
             {
-                for (int i = 0; i < g.Count; i++) g.Stands[i].Slot = (Half)free; fixed (ThicketStand* q = g.Stands) p.Stands = Gpu.Buffer(dev, (uint)(g.Count * sizeof(ThicketStand)), Gpu.Vertex, q); var heights = new float[side * side + 1]; heights[0] = free; for (int i = 0; i < side * side; i++) heights[i + 1] = float.IsFinite(g.Ground[i]) ? g.Ground[i] - p.Mid.Y : 1e6f;
+                for (int i = 0; i < g.Count; i++) g.Stands[i].Slot = (Half)(free + ((float)g.Stands[i].Slot % 1)); fixed (ThicketStand* q = g.Stands) p.Stands = Gpu.Buffer(dev, (uint)(g.Count * sizeof(ThicketStand)), Gpu.Vertex, q); var heights = new float[side * side + 1]; heights[0] = free; for (int i = 0; i < side * side; i++) heights[i + 1] = float.IsFinite(g.Ground[i]) ? g.Ground[i] - p.Mid.Y : 1e6f;
                 fixed (float* q = heights) p.Heights = Gpu.Buffer(dev, (uint)heights.Length * 4, Gpu.Shader, q, 4); ID3D11ShaderResourceView* sv = null; Gpu.Check(dev->CreateShaderResourceView((ID3D11Resource*)p.Heights, null, &sv), "CreateShaderResourceView"); p.HeightsV = sv;
             }
             kept[free] = p; return true;
@@ -132,7 +132,7 @@ sealed unsafe class ThicketPainter : IDisposable
         float now = f.Time; if (now < printTime - .5f || now > printTime + 20) printed = 0; printTime = now; for (int i = 0; i < printed;) if (now - prints[i].Last > Spring) prints[i] = prints[--printed]; else i++;
         foreach (ref var w in CollectionsMarshal.AsSpan(f.Walkers))
         {
-            if (!float.IsFinite(w.X + w.Y + w.Z + w.W) || w.W <= 0) continue; var at = new Vector3(w.X, w.Y, w.Z); float r = Math.Min(w.W, 4), apart = MathF.Max(.28f, r * .6f); int near = -1, old = 0; for (int i = 0; i < printed; i++) { if (Vector3.DistanceSquared(prints[i].At, at) < apart * apart) { near = i; break; } if (prints[i].Last < prints[old].Last) old = i; }
+            if (!float.IsFinite(w.X + w.Y + w.Z + w.W) || w.W <= 0) continue; var at = new Vector3(w.X, w.Y, w.Z); float r = Math.Min(w.W, 4), apart = MathF.Max(.34f, r); int near = -1, old = 0; for (int i = 0; i < printed; i++) { if (Vector3.DistanceSquared(prints[i].At, at) < apart * apart) { near = i; break; } if (prints[i].Last < prints[old].Last) old = i; }
             if (near < 0) { near = printed < prints.Length ? printed++ : old; prints[near].At = at; } prints[near].R = r; prints[near].Last = now;
         }
     }
@@ -153,7 +153,7 @@ sealed unsafe class ThicketPainter : IDisposable
                 var shape = p.Shape; var at = p.Mid - eye; float half = (p.High - p.Low) / 2 + .8f; Vector2 a = new(9), b = new(-9); L.Bound(at + new Vector3(0, .5f, 0), MathF.Sqrt(shape.Radius * shape.Radius + half * half) + .5f, ref a, ref b); if (!(b.X > -1 && b.Y > -1 && a.X < 1 && a.Y < 1)) continue;
                 var look = looks[(int)shape.Kind]; float reach0 = MathF.Sqrt(shape.Radius * shape.Radius + half * half), near = MathF.Max(.5f, at.Length() - reach0); if (near > how.Far || scale / near < 3) continue; int from = walkers;
                 void Step(Vector3 w, float r, float push, float dark) { float dx = w.X - shape.X, dz = w.Z - shape.Z, reach = shape.Radius + 1.5f; if (walkers - from < WalkMost && dx * dx + dz * dz < reach * reach) feet[walkers++] = new() { At = w - eye, R = r, Push = push, Dark = dark }; }
-                foreach (ref var w in walk) if (float.IsFinite(w.X + w.Y + w.Z + w.W)) Step(new(w.X, w.Y, w.Z), Math.Clamp(w.W, 0, 4), 1, 1); for (int i = 0; i < printed; i++) { float age = (f.Time - prints[i].Last) / Spring, s = Math.Clamp(1 - age, 0, 1); if (age > .004f) Step(prints[i].At, prints[i].R, s * s * (.92f + .22f * s * MathF.Sin(age * 24)), 0); }
+                foreach (ref var w in walk) if (float.IsFinite(w.X + w.Y + w.Z + w.W)) Step(new(w.X, w.Y, w.Z), Math.Clamp(w.W, 0, 4), 1, 1); for (int i = 0; i < printed; i++) { float age = (f.Time - prints[i].Last) / Spring, s = Math.Clamp(1 - age, 0, 1); if (age > .004f) Step(prints[i].At, prints[i].R, s * s * (1.45f + .20f * s * MathF.Sin(age * 24)), .5f * s); }
                 // Far enough away the whole thicket is one or two calls: fewer plants, already sorted by who stays longest.
                 bool wide = Keep(scale / near) * how.Dense * 1.16f < ThicketGarden.WideShare; float share = wide ? 1 / ThicketGarden.WideShare : 1; var tiles = wide ? p.Wide : p.Tiles; for (int i = 0; i < tiles.Length; i++)
                 {
