@@ -185,7 +185,7 @@ static class MeadowShaders
 
     /// <summary>
     /// Every plant looks at the ground FFXIV drew round its root and remembers how bright it is against what we would have made of it: the zone's exposure, the shade of a tree, wet soil. One pixel for each plant: colour times how well it is known, and how well (alpha). What is new only fills up what is missing to 1 (blend state `under`), and all of it fades with time (`fade`, ALL).
-    /// So a plant that comes into view has its right brightness in that very frame, one that was hidden starts with its neighbours' and has its own after a fifth of a second, one that stays in view follows so slowly that neither somebody walking by nor moving grass shows, and one out of view remembers for half a minute.
+    /// So a plant that comes into view has its right brightness within three frames, one that was hidden starts with its neighbours' and has its own after a fifth of a second, one that stays in view follows so slowly that neither somebody walking by nor moving grass shows, and one out of view remembers for half a minute.
     /// With MEAN one plant in so many tells the map of cells, for plants whose own ground cannot be seen.
     /// </summary>
     public const string Learning = """
@@ -203,8 +203,8 @@ static class MeadowShaders
         }
         if (sure < .2) return float4(0, 0, 0, 0); float3 tint = p.Tint.g > .001 ? p.Tint : Ground_(Note(8u).rgb); float3 would = Fogged((tint + .01) * Lit(normalize(float3(-p.Tilt.x, 1, -p.Tilt.y))), far); return float4(clamp(sum / sure / (would + .004), .15, 8), saturate(sure * .6));
     }
-    // How much of what it sees a plant takes in at once. All of it where plants come into the picture, along its rim, so that they never looked different. Further in it was hidden and its tips may have been in view: there it changes over some frames.
-    float Soon(Plant p, float comes) { float4 r = Screen(p.At); float rim = max(abs(r.x), abs(r.y)) / max(r.w, .01); return lerp(comes, 1, smoothstep(.55, .75, rim)); }
+    // How much of what it sees a plant takes in at once. Most of it within three frames where plants come into the picture, along its rim. Further in it was hidden and its tips may have been in view: there it changes over ten or so.
+    float Soon(Plant p, float comes) { float4 r = Screen(p.At); float rim = max(abs(r.x), abs(r.y)) / max(r.w, .01); return lerp(comes, max(comes, .22), smoothstep(.55, .75, rim)); }
     // Where in the map of cells a plant tells what it has seen (x, y), and how much that counts (z). what: 0 the cells close by, 1 the wide ones, 2 the means.
     float4 Cell(Plant p, uint what)
     {
