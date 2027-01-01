@@ -30,7 +30,7 @@ static class ThicketShaders
     StructuredBuffer<Foot> Feet : register(t2);
     // ThicketPainter.Keep and ThicketPainter.Level say the same.
     float Keep(float px) { return clamp(sqrt(saturate(px / 230)), .16, 1); }
-    float Level(float px) { return clamp(log2(290 / px) * .85, 0, 3.99); }
+    float Level(float px) { return clamp(log2(820 / px) * .69, 0, 3.99); }
     // 0 is not there, 1 fully grown. Whoever is next to be thinned out is already smaller than the rest, so nobody vanishes. Nothing grows into the camera, and the last stretch before Far sinks away.
     float Grown(Clump k, float3 root, float rank, out float keep, out float px)
     {

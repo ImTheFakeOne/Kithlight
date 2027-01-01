@@ -123,9 +123,9 @@ sealed unsafe class ThicketPainter : IDisposable
     /// <summary>How many of the plants are left where a yalm covers this many pixels.</summary>
     static float Keep(float px) => Math.Clamp(MathF.Sqrt(MathF.Min(1, px / 230)), .16f, 1);
     /// <summary>Which level of detail a plant has where a yalm covers this many pixels, and behind the point how far it has turned into the next.</summary>
-    static float Level(float px) => Math.Clamp(MathF.Log2(290 / px) * .85f, 0, 3.99f);
+    static float Level(float px) => Math.Clamp(MathF.Log2(820 / px) * .69f, 0, 3.99f);
     /// <summary>The size at which the first plants come to this level.</summary>
-    static float Start(int level) => 290 * MathF.Pow(2, -(level - .13f) / .85f);
+    static float Start(int level) => 820 * MathF.Pow(2, -(level - .13f) / .69f);
     /// <summary>Everybody leaves a track that stands up again after a while.</summary>
     void Tread(WorldFrame f)
     {
