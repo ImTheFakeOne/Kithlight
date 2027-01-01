@@ -17,7 +17,7 @@ public sealed partial class Sculpt
     /// <summary>How high it floats above the ground, in sculpt units. 0 stands on it.</summary>
     public float Hover; /// <summary>How high the face is, for the portrait of somebody tall. 0 shows all of them.</summary>
     public float Face; /// <summary>How many triangles the near, middle and far bodies may have.</summary>
-    public int Near = 14000, Middle = 4000, Far = 1000; /// <summary>How much edges are worn lighter and hollows darkened. 0 not at all.</summary>
+    public int Near = 12000, Middle = 4000, Far = 1000; /// <summary>How much edges are worn lighter and hollows darkened. 0 not at all.</summary>
     public float Wear = 1;
     public Sculpt() { skin = new Skin { Name = "body" }; Skins.Add(skin); }
     public static Vector3 V(float x, float y, float z) => new(x, y, z);

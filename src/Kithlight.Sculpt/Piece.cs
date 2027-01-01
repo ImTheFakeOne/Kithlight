@@ -40,7 +40,7 @@ public sealed partial class Sculpt
     /// <summary>A pointed lock of hair from root to tip, arched towards `face` by `sag`, w its half width. Ruffs, manes, tail brushes, tufts where fur meets the sky.</summary>
     public Piece Lock(Vector3 root, Vector3 tip, float w, Coat coat, Vector3 face, float sag = .5f, int n = 4) => Blade(root, tip, face, sag, .55f, u => w * MathF.Pow(MathF.Max(0, 1 - u), .75f) * (.72f + .9f * u * (1 - u)) + .002f, n, coat);
     /// <summary>A leaf with a folded midrib.</summary>
-    public Piece Leaf(Vector3 root, Vector3 tip, float w, Coat coat, Vector3 face, float sag = .3f, int n = 5) => Blade(root, tip, face, sag, -.35f, u => w * MathF.Pow(MathF.Sin(MathF.PI * MathF.Pow(u, .75f)), .8f) * 1.02f + .002f, n, coat);
+    public Piece Leaf(Vector3 root, Vector3 tip, float w, Coat coat, Vector3 face, float sag = .3f, int n = 5) => Blade(root, tip, face, sag, -.35f, u => w * MathF.Pow(MathF.Max(0, MathF.Sin(MathF.PI * MathF.Pow(u, .75f))), .8f) * 1.02f + .002f, n, coat);
     /// <summary>A feather: long sides, round end.</summary>
     public Piece Feather(Vector3 root, Vector3 tip, float w, Coat coat, Vector3 face, float sag = .2f, int n = 5) => Blade(root, tip, face, sag, .25f, u => w * MathF.Min(1, .30f + 2.2f * u) * MathF.Sqrt(MathF.Max(0, 1 - MathF.Pow(u, 5))) + .002f, n, coat);
     /// <summary>A petal: narrow at the root, broad and round at the end.</summary>

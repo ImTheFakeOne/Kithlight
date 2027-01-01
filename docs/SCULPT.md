@@ -34,7 +34,7 @@ Rest pose: standing calmly, limbs slightly bent, never dead straight (the animat
 - `fine` size of the smallest detail. 0 lets the size of the kith decide (1/190 of its longest side). Give heads and paws a skin of their own with about half of that.
 - `keep` over 1 keeps more triangles there (faces 1.5 to 2), under 1 fewer.
 
-The three levels have 14000, 4000 and 1000 triangles (`s.Near`, `s.Middle`, `s.Far`). Lower `s.Near` for simple bodies; don't raise it without asking.
+The three levels have 12000, 4000 and 1000 triangles (`s.Near`, `s.Middle`, `s.Far`). Lower `s.Near` for simple bodies; don't raise it without asking.
 
 ## Shapes
 | | |
