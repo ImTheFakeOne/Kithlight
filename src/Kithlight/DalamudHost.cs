@@ -20,7 +20,7 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
     static readonly string[] Hud = ["_ActionBar", "_ActionBar01", "_ActionBar02", "_ActionBar03", "_ActionBar04", "_ActionBar05", "_ActionBar06", "_ActionBar07", "_ActionBar08", "_ActionBar09", "_ActionBarEx", "_ActionCross", "_ActionDoubleCrossL", "_ActionDoubleCrossR", "_ParameterWidget", "_Exp", "_MainCross", "_MainCommand", "_Money", "_BagWidget", "_NaviMap", "_ToDoList", "ScenarioTree", "_DTR", "_PartyList", "_EnemyList", "_LimitBreak", "_Status", "_StatusCustom0", "_StatusCustom1", "_StatusCustom2", "_StatusCustom3", "_TargetInfo", "_TargetInfoMainTarget", "_TargetInfoBuffDebuff", "_TargetInfoCastBar", "_FocusTargetInfo", "NamePlate", "_AreaText", "_LocationTitle", "_LocationTitleShort"];
 
     /// <summary>Draws kith inside FFXIV's own frame.</summary>
-    public WorldLayer Layer { get; } public IWorldLayer? World => Layer; public string Drawing => Layer.Status;
+    public WorldLayer Layer { get; } public IWorldLayer? World => Layer; public string Drawing => Layer.Status; public bool Live => true;
 
     // Travelling on foot, and what the zone's own map says.
     readonly Lands lands = new(Warn); readonly OnFoot? onFoot; bool active; long heardAt = long.MinValue / 2;
@@ -36,7 +36,7 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
 
     public DalamudHost(Settings cfg, Action saveCfg)
     {
-        this.cfg = cfg; this.saveCfg = saveCfg; mixer = new Mixer(m => Svc.Log.Warning(m)); atlas = Svc.Pi.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, false, "Kithlight"); IFontHandle F(float px) => atlas.NewDelegateFontHandle(e => e.OnPreBuild(t => t.AddDalamudDefaultFont(px))); small = F(20); mid = F(32); big = F(54);
+        Lands.Open(); this.cfg = cfg; this.saveCfg = saveCfg; mixer = new Mixer(m => Svc.Log.Warning(m)); atlas = Svc.Pi.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, false, "Kithlight"); IFontHandle F(float px) => atlas.NewDelegateFontHandle(e => e.OnPreBuild(t => t.AddDalamudDefaultFont(px))); small = F(20); mid = F(32); big = F(54);
         Svc.Addons.RegisterListener(AddonEvent.PreDraw, Hud, OnHudDraw); if (cfg.MusicMutedByUs) MuteGame(false); Layer = new WorldLayer(() => cfg.InWorld, new FirstSteps(typeof(DalamudHost).Assembly.GetName().Version?.ToString() ?? "", cfg.DrawMark, m => { cfg.DrawMark = m; saveCfg(); })); onFoot = Watch(this);
     }
     public void Dispose() { try { onFoot?.Dispose(); } catch (Exception e) { Warn("Letting go of the travel hooks failed", e); } Layer.Dispose(); Svc.Addons.UnregisterListener(OnHudDraw); ShowNativeHud(true); MuteGame(false); mixer.Dispose(); small.Dispose(); mid.Dispose(); big.Dispose(); atlas.Dispose(); }
@@ -51,7 +51,7 @@ public sealed unsafe class DalamudHost : IGameHost, IDisposable
     {
         this.active = active; heardAt = Environment.TickCount64;
         if (Svc.Objects.LocalPlayer is { } me) { PlayerPos = me.Position; PlayerRot = me.Rotation; Name = me.Name.TextValue; home = me.HomeWorld.ValueNullable?.Name.ExtractText() ?? ""; world = me.CurrentWorld.ValueNullable?.Name.ExtractText() ?? ""; }
-        if (Svc.Client.TerritoryType != terr) { terr = Svc.Client.TerritoryType; var t = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr); isField = t?.TerritoryIntendedUse.RowId == 1; zoneName = t?.PlaceName.ValueNullable?.Name.ExtractText() ?? ""; Aetheryte = null; scan = 0; bones.Clear(); lands.Enter(terr); }
+        if (Svc.Client.TerritoryType != terr) { terr = Svc.Client.TerritoryType; var t = Svc.Data.GetExcelSheet<TerritoryType>().GetRowOrDefault(terr); isField = t?.TerritoryIntendedUse.RowId == 1; zoneName = t?.PlaceName.ValueNullable?.Name.ExtractText() ?? ""; Aetheryte = null; scan = 0; bones.Clear(); lands.Enter(terr); _ = lands.Places; }
         onFoot?.Tick(active, Svc.Cond.Any(ConditionFlag.Jumping, ConditionFlag.Jumping61), m => Svc.Chat.Print("Kithlight: " + m));
         if (!active) { pressed.Clear(); return; }
         var fw = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance(); if (fw != null) EorzeaHour = fw->ClientTime.EorzeaTime / 3600f % 24; double now = Environment.TickCount64 / 1000.0;

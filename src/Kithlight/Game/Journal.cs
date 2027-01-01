@@ -32,7 +32,7 @@ public sealed class Journal(KithGame g)
     }
     void Tick(Vector2 c, float r, uint col, float a) { r *= ui.S; float t = r * .34f; ui.D.AddLine(c + new Vector2(-r * .8f, 0), c + new Vector2(-r * .2f, r * .6f), Ui.C(col, a), t); ui.D.AddLine(c + new Vector2(-r * .2f, r * .6f), c + new Vector2(r * .85f, -r * .6f), Ui.C(col, a), t); }
     /// <summary>A breath of dusk behind loose words: an oval that fades evenly from the middle out, so that it has no edge anywhere.</summary>
-    public static void Haze(Ui ui, Box b, float soft, float a, uint col = 0x10172C)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)] public static void Haze(Ui ui, Box b, float soft, float a, uint col = 0x10172C)
     {
         const int rings = 14, turns = 56; if (a <= .01f) return; soft *= ui.S; var d = ui.D; var uv = ImGui.GetFontTexUvWhitePixel(); var c = b.Mid + new Vector2(.37f, .41f); var r = new Vector2(b.W / 2 + soft, b.H / 2 + soft * .5f); d.PushTextureID(ImGui.GetFontTexIdWhitePixel()); d.PrimReserve((rings * 2 - 1) * turns * 3, rings * turns + 1); uint at = d.VtxCurrentIdx; d.PrimWriteVtx(c, uv, Ui.C(col, a));
         for (int k = 1; k <= rings; k++) { float q = k / (float)rings; uint shade = Ui.C(col, a * (.5f + .5f * MathF.Cos(MathF.PI * MathF.Pow(q, 1.5f)))); for (int i = 0; i < turns; i++) { float t = (i + .5f) * MathF.Tau / turns; d.PrimWriteVtx(c + new Vector2(MathF.Cos(t), MathF.Sin(t)) * r * q, uv, shade); } }

@@ -48,7 +48,7 @@ public sealed class Wilds
 
     // One site at a time, a few rays each frame, always from the same points: the middle from high above, then outwards, each spot from what its neighbour nearer the middle has shown to be floor.
     // Nothing here may depend on where you are, or two Keepers would see different thickets.
-    Patch? job; int step, layer, fault; float top, mid; float[] heights = []; static readonly Dictionary<int, (int I, int From, float D)[]> orders = new();
+    Patch? job; int step, layer, fault; float top, mid; float[] heights = []; static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (int I, int From, float D)[]> orders = new();
     static (int I, int From, float D)[] Order(int side)
     {
         if (orders.TryGetValue(side, out var o)) return o; int c = side / 2; float D(int i) { float x = i % side - c, z = i / side - c; return MathF.Sqrt(x * x + z * z); }

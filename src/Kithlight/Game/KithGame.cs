@@ -17,6 +17,8 @@ public sealed class KithGame : IDisposable
     public readonly Tale Tale;
     /// <summary>Thickets, areas, hubs and checkpoints.</summary>
     public readonly Wilds Wilds;
+    /// <summary>The rehearsal's own game, which nobody sees.</summary>
+    internal bool Pretended { get; }
     readonly string dir; SaveWriter? writer; /* Why the save could not be opened, for the plugin to tell the player */ public string Trouble { get; private set; } = ""; readonly Random rng, whim = new(11); /* whim: who looks where and wanders when; kept apart so movement never touches battle luck */ double clock, nextScan, nextSave, nextJoin, idleUntil; bool dirty; uint zone; int joinTries;
     public bool Active { get; private set; } public ZoneInfo? Zone { get; private set; } public readonly List<WildOne> Wild = new(); public readonly List<SightActor> Sights = new(); public readonly Dictionary<string, FellowKeeper> Fellows = new(); public Actor? Companion, Guide; public (Actor A, ElderInfo E)? Elder; public readonly List<(Actor A, Kith K)> Starters = new();
     public Battle? Battle; public Dialogue? Talk; public TradeState? Trade; public (int Id, NetPlayer From, InviteKind Kind)? Invitation; public string Prompt = "", PromptWho = ""; Action? promptDo; public readonly List<(string Text, uint Col, float Age)> Toasts = new(); public string Banner = "", BannerSub = ""; public float BannerAge = 99; public bool Hurry, Resting; /// <summary>Moves waiting to be learned, one decision at a time.</summary>
@@ -30,7 +32,7 @@ public sealed class KithGame : IDisposable
     public KithGame(IGameHost host, Settings cfg, string dataDir, int? seed = null)
     {
         rng = seed is { } sd ? new Random(sd) : new Random(); Host = host; Cfg = cfg; dir = dataDir; Stage = new Stage(host); Fx = new BattleFx(Stage, host); Lamp = new LanternShow(Stage, host); Fx.PartnerOf = a => Battle?.Spots.FirstOrDefault(s => s.Any(x => x.A == a))?.FirstOrDefault(x => x.A != a && x.On)?.A; Life = new WildLife(this); Tale = new Tale(this); Hud = new Hud(this); Satchel = new Satchel(this);
-        Wilds = new Wilds(this, seed); Wilds.SteppedIn += Tale.Walked;
+        Wilds = new Wilds(this, seed); Wilds.SteppedIn += Tale.Walked; if (!(Pretended = host is Rehearsal.Nowhere)) Rehearsal.Begin();
         Net.AutoReconnect = true; Net.CanSettle = () => Battle is null && Learning.Count == 0; Net.TradeSaved += TradeDone; Net.Notice += s => Toast(s); Net.Disconnected += () => { Toast("The shared world went quiet. " + Net.LastError, Ui.Red); Trade = null; Invitation = null; nextJoin = clock + 20; };
         Net.InviteReceived += (id, p, k) => { if (!Active || Occupied || Invitation is not null || !Save.Started || Host.Suspended) { Net.Answer(id, false); return; } Invitation = (id, p, k); Host.Play(Sfx.Alert); }; Net.InviteClosed += (id, why) => { if (Invitation?.Id == id) Invitation = null; if (why != "") Toast(why); };
         Net.DuelTeamRequested += () => { Satchel.Open = false; duelTeam = Save.Team.Take(BattleRules.MaxTeam).Select(KithFactory.Fair).ToList(); Net.SendDuelTeam(duelTeam); }; Net.DuelStarted += StartDuel; Net.DuelTurn += e => Battle?.Push(e); Net.DuelAwaitingAction += swap => { if (Battle is { Kind: BattleKind.Duel }) pendingTurn = swap ? 2 : 1; };
@@ -43,16 +45,30 @@ public sealed class KithGame : IDisposable
     public void Seen(int s, bool prismatic = false) { if (Save.Seen.Add(s)) dirty = true; if (prismatic && Save.PrismaticSeen.Add(s)) dirty = true; }
     public void Touch() => dirty = true;
 
-    public void Toggle() { if (Active) Leave(); else Enter(); }
-    public void Enter()
+    public void Toggle() { if (Active) Leave(); else if (waking is not null) waking = null; else Enter(); }
+    (string Path, Task<SaveData> Save, Action? Then)? waking;
+    /// <summary>Switched on, and the save is still being read. Reading a full den takes some 35 ms, so a worker does it, and the game begins a frame or two later.</summary>
+    public bool Waking => waking is not null;
+    /// <summary>`then` is done once it has begun, or once it is known that it can't: then Trouble says why.</summary>
+    public void Enter(Action? then = null)
     {
-        if (Active || !Host.Ready) return; Trouble = ""; string who = string.Concat($"{Host.Name}@{Host.HomeWorld}".Select(c => char.IsLetterOrDigit(c) || c is '@' or '\'' or '-' ? c : '_')); string path = Path.Combine(dir, "saves", who + ".json"); try { Save = SaveStore.Load(path); } catch (SaveBlockedException e) { Trouble = e.Message; return; }
+        if (Active || waking is not null || !Host.Ready) return; string path = SavePath; if (!Host.Live) { try { Begin(path, SaveStore.Load(path)); } catch (SaveBlockedException e) { Trouble = e.Message; } then?.Invoke(); return; } Trouble = ""; waking = (path, Task.Run(() => SaveStore.Load(path)), then);
+    }
+    string SavePath => Path.Combine(dir, "saves", string.Concat($"{Host.Name}@{Host.HomeWorld}".Select(c => char.IsLetterOrDigit(c) || c is '@' or '\'' or '-' ? c : '_')) + ".json");
+    /// <summary>The save has been read: begin. Not for somebody who has logged in as another character meanwhile.</summary>
+    void Wake()
+    {
+        if (waking is not { } w || !w.Save.IsCompleted) return; waking = null; if (!Host.Ready || SavePath != w.Path) return; if (w.Save.IsCompletedSuccessfully) Begin(w.Path, w.Save.Result); else if (w.Save.Exception?.InnerException is SaveBlockedException e) Trouble = e.Message; else { var x = w.Save.Exception?.InnerException; System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(x ?? new IOException("The save couldn't be read.")); } w.Then?.Invoke();
+    }
+    void Begin(string path, SaveData read)
+    {
+        Trouble = ""; Save = read;
         Tale.Reset();
         Active = true; Save.Keeper = Host.Name; var w = writer = new SaveWriter(path); var mine = Save; Net.UseSave(mine, () => w.Now(mine)); if (Save.Note != "") Toast(Save.Note, Ui.Red);
         Intro = 0; Host.Play(Sfx.Kindle); zone = 0; nextScan = 0; nextJoin = clock + 2; joinTries = 0; Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Cfg.MuteGameMusic); Host.Music(Track.Road); if (Save.Team.Count > 0) { Companion = NewActor(Lead()!); heel.Reset(); }
     }
-    public void Leave() { if (!Active) return; Abandon(2); Tale.Reset(); Learning.Clear(); Flush(true); writer?.Dispose(); writer = null; Active = false; Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; ClearWorld(); Companion = null; Net.Disconnect(); StopHosting(); Host.Music(Track.None); Host.ShowNativeHud(true); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false); Cfg.Save(Path.Combine(dir, "settings.json")); }
-    public void Dispose() { Leave(); Net.Dispose(); }
+    public void Leave() { waking = null; if (!Active) return; Abandon(2); Tale.Reset(); Learning.Clear(); Flush(true); writer?.Dispose(); writer = null; Active = false; Battle = null; Talk = null; Trade = null; Invitation = null; Satchel.Open = false; ClearWorld(); Companion = null; Net.Disconnect(); StopHosting(); Host.Music(Track.None); Host.ShowNativeHud(true); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, false); Cfg.Save(Path.Combine(dir, "settings.json")); }
+    public void Dispose() { if (!Pretended) Rehearsal.End(); Leave(); Net.Dispose(); }
     public void SaveSettings() { Cfg.Save(Path.Combine(dir, "settings.json")); Host.Volume(Cfg.SfxVolume, Cfg.MusicVolume, Active && Cfg.MuteGameMusic); }
     /// <summary>Writes the save if anything changed: in the background while playing, and at once when it matters.</summary>
     void Flush(bool force = false) { if (writer is not { } w) return; if (w.Problem is { } bad) { dirty = true; Toast(bad, Ui.Red); } if (!dirty && !force) return; nextSave = clock + 20; if (!force) { w.Later(Save); dirty = false; } else if (w.Now(Save)) dirty = false; else { dirty = true; Toast(w.Problem ?? "", Ui.Red); } }
@@ -69,15 +85,18 @@ public sealed class KithGame : IDisposable
     public void StopHosting() { Hosting?.Dispose(); Hosting = null; }
 
     // --- Every frame ---
-    public void Update(float dt)
+    bool woken;
+    /// <summary>Kept apart from what happens while playing, so that a game nobody has switched on yet costs nothing, not even the making of it.</summary>
+    public void Update(float dt) { if (waking is not null) Wake(); if (!Active && !woken) { clock += Math.Clamp(dt, 0, .1f); return; } woken = true; Run(dt); }
+    void Run(float dt)
     {
-        Render.Lavish.Level = Cfg.Detail; dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; } if (Astray) { Prompt = ""; Tale.Roads(); return; }
+        if (!Pretended) Render.Lavish.Level = Cfg.Detail; dt = Math.Clamp(dt, 0, .1f); Dt = dt; clock += dt; Net.Poll(); if (!Active) return; if (!Host.Ready) { Leave(); return; } if (Astray) { Prompt = ""; Tale.Roads(); return; }
         if (Net.State == NetState.Offline && Net.WorthRetrying && Cfg.AutoJoin && Cfg.Host != "" && Hosting is null && clock > nextJoin && Save.Started) { nextJoin = clock + Math.Min(300, 20 * Math.Pow(2, joinTries++)); Join(Cfg.Host, Cfg.Port, Cfg.Password); } if (Net.State == NetState.Online) joinTries = 0;
         Tale.Roads();
-        Net.SetPresence(Host.Suspended ? 0 : Host.Territory, Host.CurrentWorld, Host.Instance, Save.Started ? Save.Team.FirstOrDefault() : null, Occupied || !Save.Started); Host.ShowNativeHud(Host.Suspended || !Cfg.HideHud);
+        bool laidOut = LaidOut(); Net.SetPresence(Host.Suspended ? 0 : Host.Territory, Host.CurrentWorld, Host.Instance, Save.Started ? Save.Team.FirstOrDefault() : null, Occupied || !Save.Started); Host.ShowNativeHud(Host.Suspended || !Cfg.HideHud);
         Host.WantKeys(!Host.Suspended && (Battle is not null || Invitation is not null || Learning.Count > 0), !Host.Suspended && (Satchel.Open || Battle is not null)); if (Host.Suspended) { Prompt = ""; if (Satchel.Open) Satchel.Open = false; if (clock > nextSave) Flush(); return; }
         Intro += dt; BannerAge += dt; if (BannerAge > 2.8f && banners.TryDequeue(out var nb)) { Banner = nb.T; BannerSub = nb.S; BannerAge = 0; } for (int i = Toasts.Count - 1; i >= 0; i--) { var t = Toasts[i]; t.Age += dt; if (t.Age > 5) Toasts.RemoveAt(i); else Toasts[i] = t; }
-        if (Host.Territory != zone) NewZone(); if (clock > nextSave) Flush(); if (clock > nextScan) { nextScan = clock + .8; Scan(); }
+        if (Host.Territory != zone) { if (!laidOut) { Prompt = ""; return; } NewZone(); } if (clock > nextSave) Flush(); if (clock > nextScan) { nextScan = clock + .8; Scan(); }
         if (Host.Pressed(GameKey.Satchel) && Battle is null && Talk is null && Learning.Count == 0 && Save.Started) { if (Satchel.Open) Satchel.Close(); else Satchel.Show(Trade is not null ? Page.Trade : Page.Team); } if (Host.Pressed(GameKey.Back)) { if (Satchel.Open) Satchel.Back(); else if (Battle is { Choosing: true } cb && (cb.Menu != BattleMenu.Moves || cb.Slot == 1 && cb.Plan[0] is not null)) Choose(8); /* only ever back, never away */ else TakeBack(); }
         var stepped = Host.PlayerPos - lastPos; stepped.Y = 0; lastPos = Host.PlayerPos; if (dt > 0) pace += (MathF.Min(12, stepped.Length() / dt) - pace) * MathF.Min(1, dt * 6); Stage.Gather(all, Host.PlayerPos);
         Wilds.Tick(dt);
@@ -92,10 +111,22 @@ public sealed class KithGame : IDisposable
     public void AnswerInvite(bool yes) { if (Invitation is not { } i) return; Net.Answer(i.Id, yes); Invitation = null; }
     /// <summary>FFXIV gave a place or a camera that is no number at all. One frame of that would stay in everybody's steps for good, so it is sat out.</summary>
     bool Astray { get { var p = Host.PlayerPos; var v = Host.View; var c = v.CameraPos; var m = v.ViewProj; return !float.IsFinite(p.X + p.Y + p.Z + Host.PlayerRot + c.X + c.Y + c.Z + m.M11 + m.M12 + m.M14 + m.M21 + m.M22 + m.M24 + m.M31 + m.M32 + m.M34 + m.M41 + m.M42 + m.M44); } }
-    public void Draw() { if (!Active || !Host.Ready || Host.Suspended || Astray) return; Stage.Draw(all); Hud.Draw(); }
+    public void Draw() { if (!Active || Host.Live && Host.Territory != zone || !Host.Ready || Host.Suspended || Astray) return; Stage.Draw(all); Hud.Draw(); }
 
     bool Near(Actor a, float r) { var d = a.Pos - Host.PlayerPos; return d.X * d.X + d.Z * d.Z < r * r && MathF.Abs(d.Y) < 6; }
     static float Flat(Vector3 a, Vector3 b) { a -= b; return MathF.Sqrt(a.X * a.X + a.Z * a.Z); }
+    /// <summary>The land you are in is laid out and ours.</summary>
+    internal bool Settled => zone == Host.Territory;
+    uint laying; Task? layer;
+    /// <summary>What is worked out once for each land, tables and thickets, takes up to 15 ms. A worker does it, mostly while FFXIV shows its loading screen. Until then nothing of ours is there.</summary>
+    bool LaidOut()
+    {
+        if (!Host.Live) return true; uint t = Host.Territory; if (t == zone) return true; if (laying != t || layer is null) { laying = t; bool field = Host.FieldZone; layer = Task.Run(() => LayOut(t, field)); } return layer.IsCompleted;
+    }
+    static void LayOut(uint t, bool field)
+    {
+        try { Thickets.In(t); _ = Areas.In(t); if (Zones.Get(t, field) is not { } z) return; var l = new List<WildSpawn>(); var s = new List<Sight>(); Spawner.SightsNear(t, 0, 0, 0, Now, 44, s); foreach (bool night in new[] { false, true }) { Spawner.Table(z, night); foreach (var k in Enum.GetValues<ThicketKind>()) Thickets.Table(z, night, k); Spawner.Nestful(z, 0, 0, 0, 0, night, l); Spawner.Special(z, 0, 0, 0, 0, night, l); } } catch { /* then it fails again where somebody hears of it */ }
+    }
     void NewZone()
     {
         uint from = zone; Abandon(Battle?.Kind == BattleKind.Rival ? 1 : 2); zone = Host.Territory; ClearWorld(); Talk = null; Zone = Zones.Get(zone, Host.FieldZone); idleUntil = clock + 4; heel.Reset(); if (Companion is not null) { Companion.Pos = Host.PlayerPos; Companion.Fade = 0; } string n = Zone is { Name.Length: > 0 } ? Zone.Name : Host.ZoneName;

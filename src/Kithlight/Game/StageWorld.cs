@@ -6,11 +6,11 @@ public readonly record struct Body(float Side, float Front, float Back, float Lo
 {
     /// <summary>Somebody about whom only a radius is known.</summary>
     public Body(float r) : this(r, r, r, 0, r / .45f) { }
-    public float Mid => (Low + High) / 2; static readonly Dictionary<KithMesh, Body> known = new(); static readonly Matrix4x4[] rest = new Matrix4x4[256];
+    public float Mid => (Low + High) / 2; static readonly System.Collections.Concurrent.ConcurrentDictionary<KithMesh, Body> known = new(); [ThreadStatic] static Matrix4x4[]? posed;
     /// <summary>Measured once from the model at rest, and kept.</summary>
     public static Body Of(KithMesh m)
     {
-        if (known.TryGetValue(m, out var b)) return b; var all = new Body(0, -9999, -9999, 9999, -9999); var wide = new float[m.V.Length];
+        if (known.TryGetValue(m, out var b)) return b; var all = new Body(0, -9999, -9999, 9999, -9999); var wide = new float[m.V.Length]; var rest = posed ??= new Matrix4x4[256];
         // Whoever stays in the air beats their wings all the while: then it is the widest of a whole beat that counts
         int looks = m.Skin is not null && m.Hover > 0 ? 8 : 1; for (int k = 0; k < looks; k++)
         {
@@ -122,7 +122,7 @@ public sealed partial class Stage
     }
 
     // --- Where a body is on screen, for the plates beside it ---
-    static readonly Dictionary<KithMesh, (Vector3 Lo, Vector3 Hi)[]> bounds = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<KithMesh, (Vector3 Lo, Vector3 Hi)[]> bounds = new();
     static (Vector3 Lo, Vector3 Hi)[] Bounds(KithMesh m)
     {
         if (bounds.TryGetValue(m, out var b)) return b; b = new (Vector3, Vector3)[m.Parts.Length]; Array.Fill(b, (new(9999), new(-9999))); foreach (var v in m.V) b[v.Part] = (Vector3.Min(b[v.Part].Lo, v.P), Vector3.Max(b[v.Part].Hi, v.P)); return bounds[m] = b;
