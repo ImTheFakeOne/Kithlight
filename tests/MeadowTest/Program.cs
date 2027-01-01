@@ -25,7 +25,7 @@ static partial class Program
     {
         string Of(string k, string d) => a.FirstOrDefault(x => x.StartsWith(k + "="))?[(k.Length + 1)..] ?? d; dir = Of("out", "../out"); Directory.CreateDirectory(dir); if (a.Length > 0 && a[0] == "look") { how = int.Parse(Of("detail", "1")); Lavish.MeadowFar = int.Parse(Of("far", "1")); Looks(a.Length > 1 && !a[1].Contains('=') ? a[1] : "", int.Parse(Of("w", "1720"))); return 0; }
         if (a.Length > 1 && a[0] == "dump") { Real(a[1], int.Parse(Of("w", "1720")), Of("eye", ""), Of("name", "dump"), Of("wide", "") is { Length: > 0 } f ? f : null); return 0; }
-        Program.only = Of("only", ""); if (a.Length == 0 || a[0] != "wilds") Checks(); Wilds(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
+        Program.only = Of("only", ""); walk = Of("walk", ""); if (a.Length == 0 || a[0] != "wilds") Checks(); if (only is "" or "wilds") Wilds(); Console.WriteLine($"{good} checks passed, {bad} failed"); return bad > 0 ? 1 : 0;
     }
     /// <summary>How much of the ground under full cover can't be seen any more, near, further and far.</summary>
     static string Covered(Land land, View v, int w, int h, float[] z, Vector3[] o, Vector3[] px)

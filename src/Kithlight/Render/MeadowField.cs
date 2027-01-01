@@ -53,7 +53,7 @@ sealed unsafe class MeadowField : IDisposable
     static int At(int x, int z, bool wide) => (wide ? Grid : 0) + (z & Around - 1) * Around + (x & Around - 1);
     void Lose(Patch p, int set) { var q = p.Of[set]; if (q.Slot >= 0) free[set].Push(q.Slot); q.Clear(); }
     void Drop(int i) { if (grid[i] is not { } p) return; for (int k = 0; k < Sets; k++) Lose(p, k); grid[i] = null; Kept--; pool.Push(p); }
-    public void Clear() { for (int i = 0; i < grid.Length; i++) Drop(i); inSight = CallCount = Total = 0; Triangles = 0; }
+    public void Clear() { for (int i = 0; i < grid.Length; i++) Drop(i); inSight = CallCount = Total = 0; Triangles = 0; hurry = 20; weighing = 0; }
 
     // --- The same numbers stand in MeadowShaders, under the same names: change both ---
     public const float Dense = 88, Finest = 560;
@@ -77,7 +77,7 @@ sealed unsafe class MeadowField : IDisposable
     {
         if (!ReferenceEquals(source, from) || source.Territory != land) { Clear(); from = source; land = source.Territory; foreach (var h in hands) if (h is { State: MeadowGarden.Is.Busy }) h.Fault = "old"; }
         // A set is needed as far as more than the one before it is left, and a little further, so that it is there in time.
-        needed[OfBase] = how.Far + 10; needed[OfFine] = MathF.Min(how.Far, scale * how.Fine / (Dense * MathF.Pow(MeadowGarden.BaseShare / Shrink, 1 / how.Thins)) + 8); needed[OfThick] = MathF.Min(how.Far, scale * how.Fine / (Dense * MathF.Pow(1 / Shrink, 1 / how.Thins)) + 8); needed[OfWide] = how.Horizon > 0 ? how.Horizon + 20 : -1e9f; spare[OfBase] = 28; spare[OfFine] = 20; spare[OfThick] = 14; spare[OfWide] = 100;
+        spare[OfBase] = 28; spare[OfFine] = 20; spare[OfThick] = 14; spare[OfWide] = 100; needed[OfBase] = how.Far + 10; needed[OfFine] = MathF.Min(how.Far, scale * how.Fine / (Dense * MathF.Pow(MeadowGarden.BaseShare / Shrink, 1 / how.Thins))); needed[OfFine] += Early(OfFine); needed[OfThick] = MathF.Min(how.Far, scale * how.Fine / (Dense * MathF.Pow(1 / Shrink, 1 / how.Thins))); needed[OfThick] += Early(OfThick); needed[OfWide] = how.Horizon > 0 ? how.Horizon + 20 : -1e9f;
         for (int i = 0; i < grid.Length; i++) if (grid[i] is { } p) { float d = p.Near = Gap(eye, p.X, p.Z, p.Size); int main = p.Wide ? OfWide : OfBase; if (d > needed[main] + spare[main]) { Drop(i); continue; } if (!p.Wide) for (int k = OfFine; k <= OfThick; k++) if (p.Of[k].Done && d > needed[k] + spare[k]) Lose(p, k); }
         int put0 = 0, begin = ++served; for (int k = 0; k < hands.Length; k++)
         {   // Another one is served first every frame, or whoever is always ready again would keep the others waiting for ever.
@@ -93,6 +93,8 @@ sealed unsafe class MeadowField : IDisposable
             for (int k = 0; k < hands.Length; k++) { var h = hands[k] ??= new(); if (h.State != MeadowGarden.Is.Idle) continue; if (t is null) h.Take(b!); else h.Take(t, set, nine); h.Land = (land, source); ThreadPool.UnsafeQueueUserWorkItem(h, false); break; }
         }
     }
+    /// <summary>How many yalms before it is needed a set is planted: as many as there is room for, so that it stands there long before anybody riding comes to see it.</summary>
+    float Early(int set) { float most = 24; while (most > 8) { float r = needed[set] + most + spare[set]; if (1 + 4 * r / MeadowTile.Size + MathF.PI * r * r / (MeadowTile.Size * MeadowTile.Size) < SlotsOf(set)) break; most -= 4; } return most; }
     readonly MeadowTile?[] nine = new MeadowTile?[9];
     /// <summary>A square and the eight round it, into nine: how high it grows along its rim hangs on what lies behind that. waits: one of the eight is still being made.</summary>
     MeadowTile? Beside(IMeadowSource source, int x, int z, out bool waits) { waits = false; var t = source.Tile(x, z); if (t is null) return null; for (int i = 0; i < 9; i++) { int a = x + i % 3 - 1, b = z + i / 3 - 1; if ((nine[i] = i == 4 ? t : source.Tile(a, b)) is null && source.Coming(a, b)) waits = true; } return t; }
@@ -121,22 +123,53 @@ sealed unsafe class MeadowField : IDisposable
     }
     public void Dispose() { if (gone) return; gone = true; Clear(); NativeMemory.Free(places); places = null; GC.SuppressFinalize(this); } ~MeadowField() { if (!gone) NativeMemory.Free(places); }
     /// <summary>Plants everything in reach right away, for when there is time to spare.</summary>
-    public void Ready(IMeadowSource source, Vector3 eye, float scale, int detail, Put put) { how = How(detail); how = how with { Fine = how.Fine * Small(scale) }; long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 90; while (true) { Tend(source, eye, scale, put, long.MaxValue); if (Waiting == 0 || Stopwatch.GetTimestamp() > end) break; Thread.Sleep(0); } foreach (var p in grid) if (p != null) foreach (var q in p.Of) q.Born = double.MinValue; }
+    public void Ready(IMeadowSource source, Vector3 eye, float scale, int detail, Put put) { how = How(detail); how = how with { Fine = how.Fine * Small(scale) }; long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 90; while (true) { Tend(source, eye, scale, put, long.MaxValue); if (Waiting == 0 || Stopwatch.GetTimestamp() > end) break; Thread.Sleep(0); } foreach (var p in grid) if (p != null) foreach (var q in p.Of) q.Born = double.MinValue; anew = true; }
 
     /// <summary>Works out what to draw. Widens lo-hi by where it will show. scale: pixels a yalm covers at a distance of one.</summary>
     public void Fill(IMeadowSource source, in Lens L, Vector3 eye, float scale, float time, int detail, Put put, ref Vector2 lo, ref Vector2 hi)
     {
-        int was = how.Most; how = How(detail); how = how with { Fine = how.Fine * Small(scale) }; if (was != how.Most) ease = detail == 0 ? .45f : 1; Tend(source, eye, scale, put, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4000); float dt = time - clock; if (!(dt is > 0 and < .25f)) dt = dt is < 0 or > .25f ? .05f : dt == 0 ? 0 : 1; clock = time; now += dt; Table(how.Thins); inSight = 0;
+        int was = how.Most; how = How(detail); how = how with { Fine = how.Fine * Small(scale) }; if (was != how.Most) anew = true; Tend(source, eye, scale, put, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 4000); float dt = time - clock; if (!(dt is > 0 and < .25f)) dt = dt is < 0 or > .25f ? .05f : dt == 0 ? 0 : 1; clock = time; now += dt; Table(how.Thins); inSight = 0;
         for (int i = 0; i < grid.Length; i++)
         {
             if (grid[i] is not { Bare: false } p) continue; if (p.Near > (p.Wide ? how.Horizon : how.Far)) continue; var mid = Place(p, eye) + p.Mid; float d = mid.Length(); if (p.Wide && d + p.R < how.Far * .62f) continue; int sees = L.Sees(mid, p.R); if (sees == 0) continue; Vector2 a = new(9), b = new(-9); L.Bound(mid, p.R, ref a, ref b); p.Inside = sees == 2; foreach (var q in p.Of) if (q.Slot >= 0) q.Grown = (float)Math.Clamp((now - q.Born) * 1.1, .02, 1); sorted[inSight] = p; far[inSight++] = d - p.R * .7f; lo = Vector2.Min(lo, a); hi = Vector2.Max(hi, b);
         }
-        Array.Sort(far, sorted, 0, inSight); for (int turn = 0; ; turn++)
-        {
-            long all = Choose(L, eye, scale); if (all <= how.Most || turn == 7) { if (turn == 0) ease = all < how.Most * .84f ? MathF.Min(1, ease + dt * .12f) : all > how.Most * .94f ? MathF.Max(.2f, ease - dt * .10f) : ease; break; } ease = MathF.Max(.2f, ease * MathF.Min(.96f, MathF.Pow(how.Most / (float)all, .9f)));
-        }
+        Array.Sort(far, sorted, 0, inSight); Judge(L, eye, scale, dt); for (int turn = 0; turn < 8 && Choose(L, eye, scale) > how.Most * 1.25f; turn++) ease = aim = MathF.Max(.2f, ease * .8f); // a last resort that Judge never lets happen
         Lay();
     }
+    /// <summary>What the worst direction came to the last time.</summary>
+    public float Weighed { get; private set; }
+    // --- How fine: by where one stands, never by where one looks ---
+    const int Sectors = 40, Share = 64; readonly float[] weights = new float[Sectors]; float close, aim = 1, weighed = 1, hurry = 20; int weighing; bool anew = true; Vector3 stood;
+    /// <summary>
+    /// `ease` coarsens everything together where there would be more to draw than the card should have. It hangs on the worst direction one could look in from here, so turning changes nothing at all. A few squares are weighed in every frame, and ease follows so slowly that nobody sees it. Only for a new land, a far jump or another detail it may hurry.
+    /// </summary>
+    void Judge(in Lens L, Vector3 eye, float scale, float dt)
+    {
+        if (!(Vector3.DistanceSquared(eye, stood) < 60 * 60)) hurry = 12; stood = eye; hurry = MathF.Max(0, hurry - dt); if (anew) { anew = false; aim = 1; for (int i = 0; i < 3; i++) { weighed = aim; weighing = 0; Weigh(L, eye, scale, grid.Length); } ease = aim; return; }
+        Weigh(L, eye, scale, grid.Length / Share); float go = aim - ease; if (go is > -.004f and < .03f && aim < 1) return; ease += Math.Clamp(go, -dt * (hurry > 0 ? .25f : .03f), dt * (hurry > 0 ? .25f : .015f));
+    }
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    void Weigh(in Lens L, Vector3 eye, float scale, int n)
+    {
+        if (weighing == 0) { Array.Clear(weights); close = 0; weighed = aim; } for (int end = Math.Min(grid.Length, weighing + n); weighing < end; weighing++)
+        {
+            if (grid[weighing] is not { Bare: false } p || p.Near > (p.Wide ? how.Horizon : how.Far)) continue; var at = Place(p, eye); float most = Full(p); for (int k = 0; k < Sets; k++) if (p.Of[k].Slot >= 0) Weigh(at, scale * how.Fine * weighed, p.Of[k], k, most);
+        }
+        if (weighing < grid.Length) return; weighing = 0; float side = 1 / MathF.Max(.05f, L.Cx.Length()); int across = Math.Min(Sectors, (int)MathF.Ceiling(MathF.Atan(side) * 2 / MathF.Tau * Sectors) + 1); float worst = 0; for (int i = 0; i < Sectors; i++) { float sum = 0; for (int k = 0; k < across; k++) sum += weights[(i + k) % Sectors]; worst = MathF.Max(worst, sum); }
+        worst += close; Weighed = worst; aim = worst <= 0 ? 1 : Math.Clamp(weighed * MathF.Pow(how.Most * (how.Most < 1_000_000 ? 1.2f : .94f) / worst, .8f), .2f, 1);
+    }
+    /// <summary>How many triangles each piece of a square comes to, were all of it in view, put down for the direction it lies in.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    void Weigh(Vector3 at, float scale, Part part, int set, float most)
+    {
+        float end = set == OfWide ? how.Horizon : how.Far; var runs = part.Runs; foreach (ref var c in part.Cells.AsSpan())
+        {
+            var mid = at + c.Mid; float sum = 0, d = mid.Length(), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > end || set == OfWide && d + c.R < how.Far * .62f) continue; ref var far = ref About(px); float keep = (set == OfWide ? WideKeep(px) : MathF.Min(far.Keep, most)) * Shrink; if (set == OfFine && keep <= MeadowGarden.BaseShare || set == OfThick && keep <= 1) continue; int e0 = Step(keep, set); float l0 = far.From, l1 = About(scale / (d + c.R)).To;
+            for (int i = c.At; i < c.At + c.N; i++) { ref var r = ref runs[i]; int n = r.Most(e0); if (n == 0) continue; if (set == OfWide) { sum += n * (float)triangles[MeadowShapes.At(r.Shape, 0)]; continue; } bool small = r.Shape >= MeadowShapes.Herb; if (small && px < Specks) continue; int from = small ? l0 >= 1.6f ? 1 : 0 : (int)l0, to = small ? l1 < 1.5f ? 0 : 1 : Math.Min(3, (int)l1); float one = 0; for (int l = from; l <= to; l++) one += triangles[MeadowShapes.At(r.Shape, l)] * (float)(l == from || small ? n : r.Most(Math.Min(e0, Step(MathF.Min(Keep(starts[l]), most) * Shrink, set)))); sum += d0 < 8 && to > from ? one / (to - from + 1) * 1.1f : one; /* close by every plant is drawn at one level only */ }
+            if (d < c.R * 1.2f) close += sum * .5f; else weights[(int)((MathF.Atan2(mid.Z, mid.X) / MathF.Tau + 1) * Sectors) % Sectors] += sum;
+        }
+    }
+    static float Full(Patch p) => p.Wide ? 9 : MeadowGarden.BaseShare + (p.Of[OfFine].Done ? 1.2f : 0) + (p.Of[OfThick].Done ? 1.5f : 0);
     /// <summary>A square's low corner, seen from the eye.</summary>
     static Vector3 Place(Patch p, Vector3 eye) => new((float)(p.X * (double)p.Size - eye.X), -eye.Y, (float)(p.Z * (double)p.Size - eye.Z));
     /// <summary>The highest share that may show in a square while its sets are still growing.</summary>

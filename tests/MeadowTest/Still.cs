@@ -1,0 +1,45 @@
+using System.Diagnostics; using System.Numerics; using Kithlight.Core; using Kithlight.Render;
+/// <summary>Nothing in the meadow may be seen to change because somebody moves the camera. The same plant is compared from one frame to the next, as the card's own shader makes it: how high it is, how much surface it has, how bright it is, and whether it is there at all.</summary>
+static partial class Program
+{
+    /// <summary>A walk of the camera: where the eye is and what it looks at, for a share of the way (0 to 1).</summary>
+    readonly record struct Walk(string Name, int Frames, Func<float, (Vector3 Eye, Vector3 At)> Path, float High, float Area, float Light);
+    /// <summary>The land as the game would draw it. Kept in a folder, for it takes far longer than the meadow.</summary>
+    static void Still()
+    {
+        const int w = 688, h = 288; const float dt = 1 / 60f; Vector3 Man(float x, float z) => On(x, z, 1.2f); (Vector3, Vector3) Round(float yaw, float far, float up, float x = 0, float z = -2) { var m = Man(x, z); var e = m + new Vector3(MathF.Sin(yaw) * far, up, MathF.Cos(yaw) * far); return (e, m); }
+        Walk[] all = [
+            new("turning on the spot", 60, t => { var e = On(0, 8, 3.1f); float a = -MathF.PI / 2 + t * 3.4f; return (e, e + new Vector3(MathF.Cos(a), -.22f, MathF.Sin(a))); }, .02f, .02f, .03f),
+            new("swinging round somebody", 60, t => Round(t * 2.1f, 9, 2.6f), .05f, .08f, .03f),
+            new("looking up and down", 40, t => { float a = .06f + .9f * t; return Round(.3f, 9 * MathF.Cos(a), 9 * MathF.Sin(a)); }, .05f, .08f, .03f),
+            new("coming closer", 40, t => Round(.3f, 15 - 11 * t, 4.2f - 3 * t), .06f, .10f, .03f),
+            new("walking", 40, t => Round(.2f, 9, 2.6f, 0, -2 - 4 * t), .04f, .06f, .03f),
+            new("riding", 40, t => Round(.2f, 9, 2.6f, 0, -2 - 13 * t), .06f, .10f, .03f) ];
+        foreach (var k in all)
+        {
+            if (walk != "" && !k.Name.Contains(walk)) continue; var land = new Land(hour: 19); var s = new Soft(); var was = new Soft.Sig[MeadowField.Plants]; var now = new Soft.Sig[MeadowField.Plants]; float time = 40; List<Vector4> small = [new(On(-1.5f, -1, .2f), .45f), new(On(1.8f, -4, .2f), .5f), new(On(3.4f, 1, .2f), .4f), new(On(-4, -6, .3f), .6f)], feet = [new(Man(0, -2) - new Vector3(0, 1.2f, 0), .45f)];
+            long n = 0, high = 0, area = 0, light = 0, gone = 0, big = 0; double sumL = 0; float worst = 0; string where = ""; var hist = new int[4]; var rel = new List<float>(); for (int i = -14; i <= k.Frames; i++)
+            {
+                var (eye, at) = k.Path(Math.Max(0, i) / (float)k.Frames); var v = new View(eye, at, w, h); var (px, z) = Old("still-" + k.Name.Replace(" ", "") + Math.Max(0, i), w, land, v, h); s.Shoot(land, eye, v.VP, w, h, px, z, time: time += i < 0 ? .3f : dt, learns: 1, sigs: now, wind: 9, dt: i < 0 ? .3f : dt, walkers: feet, small: small, ready: i == -14);
+                float scale = h * .5f / MathF.Tan(.39f); if (i > 0) for (int id = 0; id < MeadowField.Plants; id++)
+                {   // Only what can be seen, and only what is larger than a pixel: three quarters of a plant's corners in the picture would do, a tenth is asked.
+                    ref var a = ref was[id]; ref var b = ref now[id]; if (a.Level == 0 && a.Far == 0 && b.Far == 0) continue; bool ia = a.Far > 0 && MathF.Abs(a.X) < .96f && MathF.Abs(a.Y) < .94f && a.Seen > .1f, ib = b.Far > 0 && MathF.Abs(b.X) < .96f && MathF.Abs(b.Y) < .94f && b.Seen > .1f; if (!ia && !ib) continue; float far = ia ? a.Far : b.Far, pixels = scale * 5 / far; /* on his screen */ if (ia != ib) { ref var q = ref (ia ? ref a : ref b); if ((ia ? b.Far : a.Far) > 0) continue; /* only its root left the picture, or the rest is behind something */ if (q.High * pixels > 2 && Inside(land, q, eye, v)) { gone++; if (gone < 4) where += $" {id} at {q.Far:F0} yalms ({q.X:F2},{q.Y:F2}), {q.High:F2} high, seen {q.Seen:F1};"; } continue; }
+                    n++; float dh = MathF.Abs(a.High - b.High), da = MathF.Abs(a.Area / MathF.Max(b.Area, 1e-9f) - 1), dl = MathF.Abs(a.Light / MathF.Max(b.Light, 1e-9f) - 1); sumL += dl; if (dh > k.High * MathF.Max(a.High, b.High) && dh * pixels > .7f) { high++; if (loud && high % 400 == 7) Console.WriteLine($"  {i}: {id} at {a.Far:F1}>{b.Far:F1} ({a.X:F2},{a.Y:F2}) high {a.High:F3}>{b.High:F3} area {a.Area:F4}>{b.Area:F4} level {a.Level}>{b.Level} seen {a.Seen:F2}"); if (dh * pixels > 6) big++; if (dh * pixels > worst) { worst = dh * pixels; } } if (da > k.Area && a.High * pixels > 2) area++; if (dl > k.Light) light++;
+                }
+                (was, now) = (now, was);
+            }
+            double per = 1e6 / Math.Max(1, n); Ok(high * per < 150 && area * per < 150 && light * per < 300 && gone * per < 5, $"{k.Name}: of a million looks at a plant {high * per:F0} find it higher or lower at a stroke ({big * per:F0} by more than six pixels, {worst:F0} at most), {area * per:F0} broader or narrower, {light * per:F0} brighter or darker ({100 * sumL / Math.Max(1, n):F3}% on average), {gone * per:F1} there or gone ({n:N0} looks){where}");
+        }
+        static bool Inside(Land l, in Soft.Sig q, Vector3 eye, View v) => MathF.Abs(q.X) < .9f && MathF.Abs(q.Y) < .9f;
+    }
+    static string walk = ""; static bool loud => walk != "";
+    /// <summary>One number thins all grass when there is more than the card should have to draw. It may hang on where one stands, never on where one looks.</summary>
+    static void Eases(int w, int h)
+    {
+        foreach (int detail in new[] { 1, 0, 2 }) { var land = new Land(); var s = new Soft(); float lo = 9, hi = 0, step = 0, was = 0, time = 20; long most = 0; var eye = On(0, 8, 3.1f); int n = 0; double took = 0; for (int i = 0; i < 1500; i++)
+            {
+                float a = i < 300 ? 0 : i < 900 ? (i - 300) * .0105f * 2 : (i - 900) * .21f, fall = i < 900 ? .2f : .2f + .15f * MathF.Sin(i * .1f); var v = new View(eye, eye + new Vector3(MathF.Cos(a), -fall, MathF.Sin(a)), w, h, .55f); var L = Look(v); float scale = L.Cy.Length() * h * .5f; if (i == 0) s.Field.Ready(land, eye, scale, detail, s.Put); Vector2 p = new(9), q = new(-9); var sw = Stopwatch.StartNew(); s.Field.Fill(land, L, eye, scale, time += 1 / 60f, detail, s.Put, ref p, ref q); took += sw.Elapsed.TotalMilliseconds; n++; float e = s.Field.Ease; if (i > 300) { lo = MathF.Min(lo, e); hi = MathF.Max(hi, e); step = MathF.Max(step, MathF.Abs(e - was)); most = Math.Max(most, s.Field.Triangles); } was = e;
+            }
+            Ok(hi - lo < .004f && step < .001f && most <= MeadowField.Details[detail].Most, $"detail {detail}, turning round and round: how fine it is stays between {lo:F3} and {hi:F3}, at most {step:F4} from one frame to the next; at most {most:N0} triangles; {took / n:F2} ms; weighed as {s.Field.Weighed:N0}"); }
+    }
+}

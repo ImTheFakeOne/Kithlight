@@ -9,7 +9,7 @@ static partial class Program
     static float Tall(in MeadowStand s, MeadowKind k) => (s.Y >> 16 & 255) / 255f * MeadowStyle.Of[(int)k].High;
     static void Checks()
     {
-        if (only is "" or "stand") Standing(); const int W = 3440, H = 1440; foreach (var (name, run) in new (string, Action)[] { ("change", () => Change(W, H)), ("budget", () => Budgets(W, H)), ("travel", () => Travel(W, H)), ("tread", Trodden), ("steady", Steady), ("road", Roads), ("cover", Cover), ("horizon", Horizon), ("dark", Dark) }) if (only == "" || only == name) { var w = Stopwatch.StartNew(); run(); Console.WriteLine($"       {name}: {w.Elapsed.TotalSeconds:F0} s"); }
+        if (only is "" or "stand") Standing(); const int W = 3440, H = 1440; foreach (var (name, run) in new (string, Action)[] { ("change", () => Change(W, H)), ("budget", () => Budgets(W, H)), ("travel", () => Travel(W, H)), ("tread", Trodden), ("steady", Steady), ("road", Roads), ("cover", Cover), ("horizon", Horizon), ("dark", Dark), ("still", Still), ("ease", () => Eases(W, H)) }) if (only == "" || only == name) { var w = Stopwatch.StartNew(); run(); Console.WriteLine($"       {name}: {w.Elapsed.TotalSeconds:F0} s"); }
     }
     static string only = "";
     static void Standing()
