@@ -8,6 +8,7 @@ Kithlight is made by a director and a team of AI specialists.
 | Producer | Claude, in the main chat | Plans the work, briefs the team, merges, releases, reports back |
 | Battle designer | `battle-designer` | Battle rules, moves, traits, elements, opponent AI, and balance |
 | Creature artist | `creature-artist` | Designs and sculpts new kith and characters, with their animation, names and lore |
+| Art director | `art-director` | Keeps everything we draw looking as if it belongs to FFXIV: palette, light, materials, plants |
 | Animator | `animator` | How everything that lives moves: gaits, idles, attacks, smooth at any frame rate |
 | World engineer | `world-engineer` | Movement, following, roaming, encounters, staging and everything that touches the real FFXIV world |
 | Graphics engineers | `graphics-engineer` | The Direct3D 11 renderer: meshes, shaders, depth, light and shadows, so kith are really in the world |
