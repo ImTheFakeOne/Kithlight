@@ -128,7 +128,7 @@ public sealed partial class Sculpt
         // The same rule as MeshBuilder.Build, so that nobody changes size.
         float scale = height / (hi.Y - MathF.Min(lo.Y, 0)), dy = Hover > 0 ? 0 : -lo.Y; var b0 = new Built { Height = height, Hover = Hover * scale, Face = Face > 0 ? (Face + dy) * scale : 0, Names = Limbs.Select(l => l.Name).ToArray(), Parts = Limbs.Select(l => new Part { Parent = l.Name == "root" ? -1 : jointNo[l.Parent], Pivot = (l.At + new Vector3(0, dy, 0)) * scale, Anim = l.Anim, Amp = l.Amp, Phase = l.Phase, Axis = l.Axis }).ToArray() };
         int[] want = draft ? [30000] : [Near, Middle, Far]; var levels = new List<RawLevel>(); var P = m.P.ToArray(); var I = m.I.ToArray(); var tag = m.Tag.ToArray(); var from = m.From.ToArray(); var keep = new float[P.Length]; for (int i = 0; i < keep.Length; i++) { float q = tag[i] >= 0 ? Skins[tag[i]].Keep : Pieces[-1 - tag[i]].Keep; keep[i] = q * q; }
-        foreach (int w in want) { if (I.Length / 3 > w) (P, I, tag, from, keep) = Simplify.Run(P, I, tag, from, keep, w, size); levels.Add(Dress(P, I, tag, from, scale, dy)); notes.Append($", {I.Length / 3} at {clock.ElapsedMilliseconds} ms"); }
+        var paint = draft ? new Vector4[P.Length] : Painted(P, I, tag, from); foreach (int w in want) { if (I.Length / 3 > w) (P, I, tag, from, keep) = Simplify.Run(P, I, tag, from, keep, ref paint, w, size); levels.Add(Dress(P, I, tag, from, scale, dy)); notes.Append($", {I.Length / 3} at {clock.ElapsedMilliseconds} ms"); }
         b0.Levels = [.. levels]; b0.Balls = new Vector4[Limbs.Count]; var bl = new Vector3[Limbs.Count]; var bh = new Vector3[Limbs.Count]; Array.Fill(bl, new(1e9f)); Array.Fill(bh, new(-1e9f)); foreach (ref var v in levels[0].V.AsSpan()) for (int q = 0; q < 32; q += 8) if ((v.W >> q & 255) > 8) { int j = (int)(v.J >> q & 255); bl[j] = Vector3.Min(bl[j], v.P); bh[j] = Vector3.Max(bh[j], v.P); } for (int i = 0; i < bl.Length; i++) if (bh[i].X >= bl[i].X) b0.Balls[i] = new((bl[i] + bh[i]) / 2, Vector3.Distance(bl[i], bh[i]) / 2 + .002f);
         b0.Notes = notes.ToString(); return b0;
     }
@@ -156,6 +156,12 @@ public sealed partial class Sculpt
     }
     static Spot Finish(Spot s) { s.Flow = Square(s.N, s.Flow.LengthSquared() < 1e-9f ? -Vector3.UnitY : s.Flow); return s; }
 
+    /// <summary>The colour of every corner before any is taken away, so that painted edges are kept where the form alone would not miss them.</summary>
+    Vector4[] Painted(Vector3[] P, int[] I, int[] tag, int[] from)
+    {
+        var n = new Vector3[P.Length]; var used = new bool[P.Length]; for (int t = 0; t < I.Length; t += 3) { var c = Vector3.Cross(P[I[t + 1]] - P[I[t]], P[I[t + 2]] - P[I[t]]); for (int q = 0; q < 3; q++) { n[I[t + q]] += c; used[I[t + q]] = true; } } var o = new Vector4[P.Length];
+        Parallel.For(0, P.Length, i => { if (!used[i]) return; var m = n[i].LengthSquared() > 1e-16f ? Vector3.Normalize(n[i]) : Vector3.UnitY; Spot s; if (tag[i] >= 0) s = Look(Skins[tag[i]], P[i], m); else { var q = Pieces[-1 - tag[i]]; int j = from[i]; if (q.Pupil >= 0) return; s = new Spot { P = P[i], N = q.N[j], U = q.U[j], V = q.V[j], Stuff = q.Coat.Stuff, Glow = q.Coat.Glow, C = q.Coat.C, Flow = q.Along[j] }; if (q.TipC is { } tc) s.C = Vector3.Lerp(s.C, tc, Smooth(q.TipFrom, q.TipTo, s.U)); q.Painter?.Invoke(ref s); } o[i] = new(s.C, s.Glow); }); return o;
+    }
     RawLevel Dress(Vector3[] P, int[] I, int[] tag, int[] from, float scale, float dy)
     {
         var used = new bool[P.Length]; foreach (int i in I) used[i] = true; var spots = new Spot[P.Length]; var open = new float[P.Length]; var roots = new Spot[Pieces.Count];
