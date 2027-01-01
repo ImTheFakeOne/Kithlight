@@ -3,7 +3,7 @@ name: Draw kith
 # Real Direct3D on Windows without a graphics card. The pictures are kept with the run.
 on:
   push:
-    branches: [look, 'p-**']
+    branches: [look, 'p-**', 'm-**']
   pull_request:
 
 permissions:
@@ -19,8 +19,8 @@ jobs:
     timeout-minutes: 20
     env:
       DALAMUD_HOME: ${{ github.workspace }}/../dalamud
-      # A push whose message holds [grass] draws thickets only: two minutes in place of five.
-      ONLY: ${{ contains(github.event.head_commit.message, '[grass]') && 'grass' || '' }}
+      # A push whose message holds [grass] draws thickets only, [meadow] the meadow only: a few minutes in place of ten.
+      ONLY: ${{ contains(github.event.head_commit.message, '[grass]') && 'grass' || contains(github.event.head_commit.message, '[meadow]') && 'meadow' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
