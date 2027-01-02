@@ -14,6 +14,8 @@ export class Mesh {
     for (let q = 0; q < 4; q++) this.n.push(...N); const x0 = r.x / SIZE, x1 = (r.x + r.w) / SIZE, y0 = 1 - (r.y + r.h) / SIZE, y1 = 1 - r.y / SIZE;
     this.t.push(x0, y0, x1, y0, x1, y1, x0, y1); this.s.push(sway[0], sway[0], sway[1], sway[1]); this.a.push(al, al, al, al); this.i.push(k, k + 1, k + 2, k, k + 2, k + 3); return this;
   }
+  // a face whose painting moves: `paint` gives all its pictures side by side, frames of them, fps a second. props.js turns the pages
+  film(key, paint, frames, fps, a, b, c, d, o) { const r = region(key, paint), w = r.w / frames; (this.films ??= []).push({ at: this.p.length / 3, frames, fps, step: w / SIZE }); return this.quad(a, b, c, d, { ...r, w }, o); }
   // an upright picture facing the player, its bottom middle at x,y,z
   card(x, y, z, key, paint, o = {}) { const r = region(key, paint), w = r.w / U, h = r.h / U, x0 = snap(x - w / 2); y = snap(y); z = snap(z); return this.quad([x0, y, z], [x0 + w, y, z], [x0 + w, y + h, z], [x0, y + h, z], r, o); }
   // a picture lying flat, its middle at x,y,z

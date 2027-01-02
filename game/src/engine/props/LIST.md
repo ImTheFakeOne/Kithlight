@@ -46,6 +46,7 @@ A door you may walk through has a red mat with a lamp on it and a lit lamp besid
 | jetty | w x d, 2x3 | the same as bridge-wood, no rails, posts in the water |
 | stepping-stone | 1x1 | seeds 0-1 |
 | plank | 1 x d | |
+| waterfall | w x 1, 3x1 | moves. For a river going over a ledge 1 high: z half a unit south of the ledge, `y` the lower ground |
 | fence | 1x1, joins | `turn` 90 for north-south, seeds 0-2 |
 | wall | 1x1, low stone wall, joins | `turn` 90, seeds 0-1 |
 | gate-wood | 3x1 | `open: true` |

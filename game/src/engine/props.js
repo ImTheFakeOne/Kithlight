@@ -10,8 +10,9 @@ import { goods } from './props/goods.js';
 import { goods2 } from './props/goods2.js';
 import { ways } from './props/ways.js';
 import { inside } from './props/inside.js';
+import { falls } from './props/falls.js';
 import { rooms } from './props/rooms.js';
-export const KINDS = { ...houses, ...nature, ...nature2, ...town, ...goods, ...goods2, ...ways, ...inside, ...rooms };
+export const KINDS = { ...houses, ...nature, ...nature2, ...town, ...goods, ...goods2, ...ways, ...inside, ...rooms, ...falls };
 const cache = new Map(); let mat = null, map = null, glow = null, drawn = -1, cv, cg;
 function picture(THREE) {
   if (!mat) { cv = document.createElement('canvas'); cg = document.createElement('canvas'); cv.width = cv.height = cg.width = cg.height = SIZE; const t = c => { const x = new THREE.CanvasTexture(c); x.magFilter = x.minFilter = THREE.NearestFilter; x.generateMipmaps = false; x.colorSpace = THREE.SRGBColorSpace; return x; };
@@ -25,7 +26,9 @@ export function propShape(o) { const { x, z, y, id, ...rest } = o, key = JSON.st
 export function buildProp(o, { THREE }) {
   const s = propShape(o); s.geo ??= s.geometry(THREE); const mesh = new THREE.Mesh(s.geo, picture(THREE)); mesh.name = o.kind; mesh.castShadow = mesh.receiveShadow = true;
   if (!waiting) { waiting = true; queueMicrotask(() => { waiting = false; refresh(); }); }
-  return { object: mesh, solid: s.solid, lights: s.lights, smoke: s.smoke, foot: s.foot, deck: s.deck };
+  return { object: mesh, tick: s.films && turnPages(s), solid: s.solid, lights: s.lights, smoke: s.smoke, foot: s.foot, deck: s.deck };
 }
+// moving pictures: only the few corners of those faces get a new place in the shared picture, and only when the picture changes
+function turnPages(s) { let last = -1; return (time, meshes) => { const n = Math.floor(time * s.films[0].fps); if (n === last) return; last = n; const uv = meshes[0].geometry.attributes.uv; for (const f of s.films) { const dx = (n % f.frames) * f.step; for (let k = f.at; k < f.at + 4; k++) uv.setX(k, s.t[k * 2] + dx); } uv.needsUpdate = true; }; }
 export function propNight(v) { if (mat) mat.emissiveIntensity = v; }
 export { used };
