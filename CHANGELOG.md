@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+- The grass keeps still when you turn the camera or zoom. How fine it is now goes by where you stand, not by where the camera swings; plants come and go over twice the way; and they remember their light when they leave the picture.
+- Low grass round small kith no longer swings along with the camera.
+- Grass bends under your feet at the same pace at any frame rate.
+- To try out, and off unless you ask for it: `/kith render scene` draws grass, thickets and kith inside FFXIV's own scene, before its anti-aliasing, with their own depth and movement, so that they flicker far less and frame generation can follow them. `/kith render inside` goes back. It looks a little softer. It has never run outside our tests before, so please tell us what you see.
+
 ## 0.9.1
 - Kith and grass are now drawn with the very camera FFXIV drew the picture with, taken on the graphics card in the same frame. They no longer lag behind the world or swim when you turn the camera, whatever other plugins do to it.
 - Fixed: after standing still for half a minute, the search for the right camera gave up.
