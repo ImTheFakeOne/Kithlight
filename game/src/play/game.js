@@ -125,7 +125,7 @@ export class Game {
   // --- drawing, between the last step and the next ---
   draw(a, dt) {
     const p = this.player, s = p?.sprite; if (p && !this.battle) { p.show(a); this.follower?.show(a); this.people.show(a); this.wild.show(a); for (const x of this.actors) x.show(a); const e = this.eye?.sprite, k = e ? .35 : 0; if (this.mode === "title") { const q = (1 - Math.cos((this.drift ?? 0) * Math.PI / 30)) / 2; this.engine.follow(24 + q * 9, 25 + q * 3.5); } else this.engine.follow(s.x + (k && (e.x - s.x) * k), s.z + (k && (e.z - s.z) * k)); const w = [{ x: s.x, z: s.z, r: .5 }]; if (this.follower) w.push({ x: this.follower.sprite.x, z: this.follower.sprite.z, r: .4 }); for (const b of this.wild.all) if (w.length < 14) w.push({ x: b.sprite.x, z: b.sprite.z, r: .35 }); this.engine.walkers(this.mode === "title" ? w.slice(1) : w); }
-    if (p) this.engine.render(dt); if (this.battle?.draw && this.engine.overlay) { const c = this.engine.overlay; const g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height); this.battle.draw(g); } else { this.ui.hud(this.mode === "title" ? null : this.hud()); this.ui.draw(dt); }
+    this.battle?.between?.(a); if (p) this.engine.render(dt); if (this.battle?.draw && this.engine.overlay) { const c = this.engine.overlay; const g = c.getContext("2d"); g.clearRect(0, 0, c.width, c.height); this.battle.draw(g); } else { this.ui.hud(this.mode === "title" ? null : this.hud()); this.ui.draw(dt); }
   }
   /** What lies over the world while you walk. */
   hud() {

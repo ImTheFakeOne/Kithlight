@@ -111,9 +111,11 @@ function shot(p, el, k, x, y, vx, vy, L, T) {
 /** Everything short-lived that is drawn over the world. at() gives the place each time, since the camera may shake. */
 export class Effects {
   constructor() { this.all = []; }
-  add(dur, draw, over = false) { const f = { t: 0, dur, draw, over }; this.all.push(f); return f; }
+  add(dur, draw, over = false) { const f = { t: 0, was: 0, s: 0, dur, draw, over }; this.all.push(f); return f; }
   step(dt) { for (let i = this.all.length - 1; i >= 0; i--) { const f = this.all[i]; f.t += dt; if (f.t >= f.dur) this.all.splice(i, 1); } }
-  draw(p, over) { for (const f of this.all) if (f.over === over) f.draw(p, Math.min(1, f.t / f.dur), f.t); }
+  before() { for (const f of this.all) f.was = f.t; }
+  show(a) { for (const f of this.all) f.s = f.was + (f.t - f.was) * a; }
+  draw(p, over) { for (const f of this.all) if (f.over === over) f.draw(p, Math.min(1, f.s / f.dur), f.s); }
   clear() { this.all.length = 0; }
   land(element, L, at, d) { const T = TONES[element] ?? TONES.None, f = LAND[element] ?? LAND.None; this.add([.5, .6, .72][L - 1], (p, t) => { const q = at(); f(p, t, q.x, q.y, q.mid, L, d, T); }); }
   fly(element, L, from, to, dur) { const T = TONES[element] ?? TONES.None; this.add(dur, (p, t) => { const a = from(), b = to(), x0 = a.x, y0 = a.y - a.mid, x1 = b.x, y1 = b.y - b.mid, k = t * t * .5 + t * .5; shot(p, element, t, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k - Math.sin(t * Math.PI) * 10, x1 - x0, y1 - y0 - Math.cos(t * Math.PI) * 20, L, T); }); }

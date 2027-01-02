@@ -10,12 +10,14 @@ export function likely(p) { return p >= .995 ? ['Certain', 5] : p >= .75 ? ['Ver
 const AIM = { Foe: '', Any: 'Anyone', Self: 'Itself', Ally: 'Partner', BothFoes: 'Both foes', AllOthers: 'Everyone else', OwnSide: 'Your side', Everyone: 'Everyone' }, inside = (r, q) => r && q.x >= r.x && q.y >= r.y && q.x < r.x + r.w && q.y < r.y + r.h;
 
 export class Menu {
-  constructor(stage) { this.stage = stage; this.quiet = true; this.items = []; this.index = 0; this.view = ''; this.title = ''; this.for = null; this.aim = null; this.nudge = 0; this.canBack = false; this.last = new Map(); this.rise = 0; this.hurry = null; this.sure = -1; }
+  constructor(stage) { this.stage = stage; this.quiet = true; this.items = []; this.index = 0; this.view = ''; this.title = ''; this.for = null; this.aim = null; this.nudge = 0; this.canBack = false; this.last = new Map(); this.rise = this.riseWas = this.seen = 0; this.hurry = null; this.sure = -1; }
   close() { this.quiet = true; this.items = []; this.aim = null; }
   get b() { return this.stage.battle; }
   /** How much of the bottom it takes on a picture this big. */
-  height(w = this.stage.engine.size.w, h = this.stage.engine.size.h) { void h; return w >= 430 ? 64 : 134; }
-  step(dt) { this.nudge = Math.max(0, this.nudge - dt); this.rise = this.quiet ? 0 : Math.min(1, this.rise + dt * 9); if (!this.quiet) this.layout(); }
+  height(w = this.stage.engine.size.w, h = this.stage.engine.size.h) { void h; return w >= 400 ? 64 : 134; }
+  /** Between two steps, for the picture only. */
+  show(a) { this.seen = this.riseWas + (this.rise - this.riseWas) * a; if (!this.quiet) this.layout(); }
+  step(dt) { this.riseWas = this.rise; this.nudge = Math.max(0, this.nudge - dt); this.rise = this.quiet ? 0 : Math.min(1, this.rise + dt * 9); }
 
   // --- Reading what is pressed ---
   poll() {
@@ -40,7 +42,7 @@ export class Menu {
 
   // --- The questions, one after another ---
   *list(view, items, { title = '', back = false, index = 0 } = {}) {
-    this.view = view; this.items = items; this.title = title; this.canBack = back; this.index = Math.max(0, Math.min(items.length - 1, index)); this.aim = null; this.sure = -1; if (this.quiet) { this.quiet = false; this.rise = 0; this.stage.input?.eat?.(); } this.layout();
+    this.view = view; this.items = items; this.title = title; this.canBack = back; this.index = Math.max(0, Math.min(items.length - 1, index)); this.aim = null; this.sure = -1; if (this.quiet) { this.quiet = false; this.rise = this.riseWas = this.seen = 0; this.stage.input?.eat?.(); } this.layout();
     for (;;) { const r = yield () => this.poll(); if (r.back && back) { this.stage.audio.play('Back'); return BACK; } if (!r.ok) continue; const it = this.items[this.index]; if (!it) continue; if (it.off) { this.nudge = .25; this.stage.audio.play('No'); continue; } if (it.ask && this.sure !== this.index) { this.sure = this.index; this.stage.audio.play('Ok'); continue; } this.stage.audio.play('Ok'); return it; }
   }
   /** Who it goes to, among spots seen from your side. */
@@ -94,10 +96,10 @@ export class Menu {
 
   // --- Where everything sits ---
   layout() {
-    const { w: W, h: H } = this.stage.engine.size, wide = W >= 430, touch = this.stage.input?.device === 'touch', h = this.height(W, H), up = Math.round((1 - this.rise) ** 2 * 26); this.top = this.stage.ground && this.low(H - h) ? -1 : H - h; const y0 = (this.top < 0 ? 2 : this.top) + (this.top < 0 ? -up : up); this.y0 = y0; this.backRect = { x: W - 47, y: y0 - (touch ? 12 : 1), w: 45, h: touch ? 25 : 14 }; const top = y0 + 16, B = 45; this.pages = 0;
+    const { w: W, h: H } = this.stage.engine.size, wide = W >= 400, touch = this.stage.input?.device === 'touch', h = this.height(W, H), up = Math.round((1 - this.seen) ** 2 * 26); this.top = this.stage.ground && this.low(H - h) ? -1 : H - h; const y0 = (this.top < 0 ? 2 : this.top) + (this.top < 0 ? -up : up); this.y0 = y0; this.backRect = { x: W - 47, y: y0 - (touch ? 12 : 1), w: 45, h: touch ? 25 : 14 }; const top = y0 + 16, B = 45; this.pages = 0;
     if (this.view === 'skills') {
       const sk = this.items.filter(x => x.type === 'skill'), cm = this.items.filter(x => x.type === 'cmd');
-      if (wide) { const cw = touch || W > 560 ? 156 : 100, sw = Math.floor((W - 8 - cw - 12) / 4); sk.forEach((x, i) => { x.rect = { x: 4 + i * (sw + 3), y: top, w: sw, h: B }; }); const cols = touch || W > 560 ? 3 : 2, bw = Math.floor((cw - (cols - 1) * 2) / cols), rows = Math.ceil(cm.length / cols), bh = Math.floor((B - (rows - 1) * 2) / rows); cm.forEach((x, i) => { x.rect = { x: W - 4 - cw + (i % cols) * (bw + 2), y: top + Math.floor(i / cols) * (bh + 2), w: bw, h: bh }; }); }
+      if (wide) { const roomy = W > 560 || touch && W > 470, cw = roomy ? 156 : W < 450 ? 92 : 100, sw = Math.floor((W - 8 - cw - 12) / 4); sk.forEach((x, i) => { x.rect = { x: 4 + i * (sw + 3), y: top, w: sw, h: B }; }); const cols = roomy ? 3 : 2, bw = Math.floor((cw - (cols - 1) * 2) / cols), rows = Math.ceil(cm.length / cols), bh = Math.floor((B - (rows - 1) * 2) / rows); cm.forEach((x, i) => { x.rect = { x: W - 4 - cw + (i % cols) * (bw + 2), y: top + Math.floor(i / cols) * (bh + 2), w: bw, h: bh }; }); }
       else { const sw = Math.floor((W - 11) / 2); sk.forEach((x, i) => { x.rect = { x: 4 + (i % 2) * (sw + 3), y: top + (i >> 1) * (B - 1), w: sw, h: B - 3 }; }); const bw = Math.floor((W - 8 - (cm.length - 1) * 2) / cm.length); cm.forEach((x, i) => { x.rect = { x: 4 + i * (bw + 2), y: top + 2 * (B - 1), w: bw, h: 26 }; }); }
     } else if (this.view === 'five') { const cols = wide ? 5 : 2, sw = Math.floor((W - 8 - (cols - 1) * 3) / cols); this.items.forEach((x, i) => { x.rect = { x: 4 + (i % cols) * (sw + 3), y: top + Math.floor(i / cols) * (B - 8 + (wide ? 8 : 0)), w: sw, h: wide ? B : B - 9 }; }); }
     else { const cw = 78, cols = Math.max(1, Math.floor((W - 20) / (cw + 2))), rows = wide ? 1 : 2, per = cols * rows, page = Math.floor(this.index / per); this.pages = Math.ceil(this.items.length / per); this.page = page; const shown = Math.min(per, this.items.length - page * per), x0 = Math.round((W - Math.min(cols, shown) * (cw + 2)) / 2); this.items.forEach((x, i) => { const k = i - page * per; x.rect = k < 0 || k >= per ? null : { x: x0 + (k % cols) * (cw + 2), y: top + Math.floor(k / cols) * (B + 2), w: cw, h: B }; }); }
@@ -107,17 +109,17 @@ export class Menu {
 
   // --- What is marked in the world ---
   marks() {
-    if (this.quiet) return null; const b = this.b, it = this.items[this.index], out = [], slot = this.for?.slot ?? 0, wink = this.stage.time; void wink;
+    if (this.quiet) return null; const b = this.b, it = this.items[this.index], out = [], slot = this.for?.slot ?? 0, wink = this.stage.now; void wink;
     if (this.aim) { this.aim.spots.forEach((s, k) => { const f = this.at(s); if (!f) return; const on = k === this.aim.at, sk = this.aim.info.skill, l = this.aim.info.lantern; out.push(sk ? { f, on, ...this.effect(slot, sk, s) } : l ? { f, on, word: likely(l.chance[k])[0], tone: '#ffe88c' } : { f, on, word: '', tone: '#a2c95a' }); }); return out; }
     if (it?.type === 'skill' && this.view === 'skills' && !it.off) { const spots = b.targets(0, slot, it.m), all = !picks(it.m); for (const s of spots) { const f = this.at(s), q = this.effect(slot, it, s); if (f) out.push({ f, on: false, all, ...q, word: q.arrow === 0 ? '' : q.word }); } }
     else if (it?.type === 'lantern') [2, 3].filter(t => b.standing(1, t - 2)).forEach((t, k) => { const f = this.at(t); if (f) out.push({ f, on: false, word: likely(it.chance[k])[0], tone: '#ffe88c' }); }); return out;
   }
   effect(slot, sk, s) { const b = this.b; if (sk.m.power <= 0 && !sk.team) return { word: s < 2 ? '' : 'Hinders', tone: s < 2 ? '#a2c95a' : '#c5a5e3' }; const [word, , tone, arrow] = verdict(b.suits(0, slot, sk.i, s)); return { word, tone, arrow, hurt: b.forecast(0, slot, sk.i, s) }; }
   /** On the ground, under everything else: whose turn it is, and who is aimed at. */
-  drawRings(p, marks) { const t = this.stage.time, ring = (f, tones, beat) => { const q = f.spot(), b = f.body; p.halo(q.x, q.y, Math.max(13, Math.min(30, (b.l + b.r) * .5 + 3)) + (beat ? Math.round(Math.sin(t * 6)) : 0), tones, t * .5, b); }; if (this.for && !this.quiet && this.stage.fighter(0, this.for.slot) === this.for) ring(this.for, ['', '', '#ffbd4a', '#fff7d6'], false); for (const m of marks ?? []) if (m.on || m.all) ring(m.f, m.f.side ? ['', '', '#d9482f', '#ffbd4a'] : ['', '', '#6ea84e', '#d6e27e'], m.on); }
+  drawRings(p, marks) { const t = this.stage.now, ring = (f, tones, beat) => { const q = f.spot(), b = f.body; p.halo(q.x, q.y, Math.max(13, Math.min(30, (b.l + b.r) * .5 + 3)) + (beat ? Math.round(Math.sin(t * 6)) : 0), tones, t * .5, b); }; if (this.for && !this.quiet && this.stage.fighter(0, this.for.slot) === this.for) ring(this.for, ['', '', '#ffbd4a', '#fff7d6'], false); for (const m of marks ?? []) if (m.on || m.all) ring(m.f, m.f.side ? ['', '', '#d9482f', '#ffbd4a'] : ['', '', '#6ea84e', '#d6e27e'], m.on); }
   drawMarks(p, marks) {
     for (const m of marks) {
-      const q = m.f.spot(), r = m.f.seat, t = this.stage.time, high = r && r.y < q.y - 10, x0 = high ? r.x + r.w / 2 : q.x, top = high ? r.y - 3 : q.y - m.f.body.top - 4; let y = top;
+      const q = m.f.spot(), r = m.f.seat, t = this.stage.now, high = r && r.y < q.y - 10, x0 = high ? r.x + r.w / 2 : q.x, top = high ? r.y - 3 : q.y - m.f.body.top - 4; let y = top;
       // The arrow, and the words on it. With no room above, the words go beside it.
       if (m.on) { const j = Math.round(Math.abs(Math.sin(t * 5)) * 2), Y = Math.max(8, top) - j; for (let k = 0; k < 7; k++) p.box(x0 - 7 + k, Y - 6 + k, 15 - k * 2, 1, C.ink); for (let k = 0; k < 5; k++) p.box(x0 - 5 + k, Y - 5 + k, 11 - k * 2, 1, k < 1 ? C.light : C.gold); y = Y - 7; }
       if (m.word) { const w = widthOf(m.word) + 8; let Y = y - 12, x = x0 - w / 2; if (Y < 2) { Y = m.on ? 2 : Math.max(2, Y); if (m.on || high) x = x0 + (r ? r.w / 2 : 10) + 3; if (x + w > p.w - 2) x = x0 - (r ? r.w / 2 : 10) - w - 3; if (high && !m.on) Y = r.y + 4; } x = Math.round(Math.max(2, Math.min(p.w - w - 2, x))); if (!p.cloth('dark', x, Y, w, 12)) p.box(x, Y, w, 12, C.ink); p.text(m.word, x + 4, Y + 3, this.aim && !m.on ? '#928b8c' : m.tone); }
