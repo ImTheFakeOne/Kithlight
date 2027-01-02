@@ -29,10 +29,13 @@ public sealed class SceneLaw
         if (k < Spots / 4) return; var s = a.AsSpan(0, k); s.Sort(); float mid = s[k / 2]; for (int i = 0; i < k; i++) b[i] = MathF.Abs(a[i] - mid); var t = b.AsSpan(0, k); t.Sort(); float spread = t[k * 3 / 4]; /* three quarters of the spots, so that a wall of glass or a sky doesn't decide */ ref var p = ref places[n]; float part = 1f / Math.Min(++p.N, 12); p.Spread += (spread - p.Spread) * part;
         p.Shine += (mid - p.Shine) * (n == Use ? MathF.Max(part, .12f) : part); Choose(passes); if (Use >= 0 && places[Use].N > 0) Exposure = MathF.Exp(Math.Clamp(places[Use].Shine, -14, 14));
     }
+    float chosen; /* how uneven it was when it was chosen */
     void Choose(int passes)
     {
+        // The others aren't asked any more once it is known, so what stands there is of another view and no measure for this one. It stays, until it is no good by itself: then all are asked anew.
+        if (Moment >= 0) { if (places[Moment].Spread > MathF.Min(.9f, chosen * 2 + .3f)) Lost(); return; }
         int n = Math.Clamp(passes, 1, Most); float least = float.MaxValue; for (int i = 0; i < n; i++) { if (places[i].N < Enough) return; least = MathF.Min(least, places[i].Spread); } if (least > .9f) { Moment = -1; return; } // nothing there looks like the finished picture
-        for (int i = 0; i < n; i++) if (places[i].Spread <= least * 1.35f + .04f) { if (Moment < 0 || Moment >= n || places[Moment].Spread > least * 1.6f + .08f) Moment = i; return; }
+        for (int i = 0; i < n; i++) if (places[i].Spread <= least * 1.35f + .04f) { Moment = i; chosen = places[i].Spread; return; }
     }
 
     // --- Movement ---
