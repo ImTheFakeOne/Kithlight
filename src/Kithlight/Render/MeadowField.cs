@@ -207,7 +207,7 @@ sealed unsafe class MeadowField : IDisposable
         {
             var mid = at + c.Mid; float d = Away(mid), d0 = MathF.Max(.1f, d - c.R), px = scale / d0; if (d0 > end) continue; ref var far = ref About(px); float keep = (set == OfWide ? WideKeep(px) : MathF.Min(far.Keep, most)) * Shrink; if (set == OfFine && keep <= MeadowGarden.BaseShare || set == OfThick && keep <= 1) continue; if (!inside && L.Sees(mid, c.R + .2f) == 0) continue;
             int e0 = Step(keep, set); if (set == OfWide) { if (d + c.R < how.Far * .62f) continue; for (int i = c.At; i < c.At + c.N; i++) { ref var r = ref runs[i]; int n = r.Most(e0); if (n > 0) Span(MeadowShapes.At(r.Shape, 0), slot + r.At, n); } continue; }
-            float l0 = far.From, l1 = About(scale / (d + c.R)).To; float off = mid.Length(); bool each = off - c.R < 8, both = Round(mid) < off + 2 * c.R; /* whether the distance from the player can matter for any plant here */ for (int i = c.At; i < c.At + c.N; i++)
+            float l0 = far.From, l1 = About(scale / (d + c.R)).To; float off = mid.Length(); bool each = off - c.R < 8 || l0 < 1 && l1 >= 1 /* some of them have the finest level, which costs four times the next: only those shall pay */, both = Round(mid) < off + 2 * c.R; /* whether the distance from the player can matter for any plant here */ for (int i = c.At; i < c.At + c.N; i++)
             {
                 ref var r = ref runs[i]; bool small = r.Shape >= MeadowShapes.Herb; if (small && px < Specks) continue; int n = r.Most(e0); if (n == 0) continue; if (each)
                 {   // Close by every plant is looked at by itself: only those in view, each at the one level of detail it has.
