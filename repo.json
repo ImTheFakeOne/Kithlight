@@ -3,7 +3,7 @@
     "Author": "ImTheFakeOne",
     "Name": "Kithlight",
     "InternalName": "Kithlight",
-    "AssemblyVersion": "0.9.1.0",
+    "AssemblyVersion": "0.9.2.0",
     "Punchline": "Befriend, raise and battle original creatures in the FFXIV world.",
     "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith hide in thickets that only you can see, a story leads you across the real zones on foot, and eight Elders wait at the end of its chapters. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
     "ApplicableVersion": "any",
@@ -17,7 +17,7 @@
     "CanUnloadAsync": false,
     "AcceptsFeedback": false,
     "RepoUrl": "https://github.com/ImTheFakeOne/Kithlight",
-    "Changelog": "- Kith and grass are now drawn with the very camera FFXIV drew the picture with, taken on the graphics card in the same frame. They no longer lag behind the world or swim when you turn the camera, whatever other plugins do to it.\n- Fixed: after standing still for half a minute, the search for the right camera gave up.\n- Fixed: one slightly different frame of FFXIV's could take all grass away for three frames.\n- `/kith render` now tells how many frames had no grass, and `/kith render frame` records one frame while the camera turns. Both help us to draw the grass inside FFXIV's own scene next.",
+    "Changelog": "- The grass keeps still when you turn the camera or zoom. How fine it is now goes by where you stand, not by where the camera swings; plants come and go over twice the way; and they remember their light when they leave the picture.\n- Low grass round small kith no longer swings along with the camera.\n- Grass bends under your feet at the same pace at any frame rate.\n- To try out, and off unless you ask for it: `/kith render scene` draws grass, thickets and kith inside FFXIV's own scene, before its anti-aliasing, with their own depth and movement, so that they flicker far less and frame generation can follow them. `/kith render inside` goes back. It looks a little softer. It has never run outside our tests before, so please tell us what you see.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot1.png",
@@ -26,11 +26,11 @@
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot4.png",
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot5.png"
     ],
-    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.1/Kithlight.zip",
-    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.1/Kithlight.zip",
-    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.1/Kithlight.zip",
+    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.2/Kithlight.zip",
+    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.2/Kithlight.zip",
+    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.2/Kithlight.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798847747
+    "LastUpdate": 1798858396
   }
 ]
