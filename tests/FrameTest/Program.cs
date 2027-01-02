@@ -134,6 +134,14 @@ int bad = 0, good = 0; void Check(bool ok, string what) { if (ok) good++; else {
         }
         Check(law.Use == lit && asked > 150 && law.Exposure > 1.8f && law.Exposure < 2.2f, $"drawn after pass {lit}{(forced < 0 ? "" : " by hand")}, the light is followed: {law.Exposure:0.##} for 2, {asked} of 199 pictures could be asked");
     }
+    {   // A turn of the camera brings much glass into view, and every pass gets more uneven: no reason to draw elsewhere. But when the pass has become another thing, all are asked anew.
+        var law = new SceneLaw(); var r = new Random(5); int moved = 0, lost = -1; for (int i = 0; i < 300; i++)
+        {
+            int pass = law.Next(5), had = law.Moment; float rough = i < 60 ? .2f : i < 200 ? .55f : 4; var a = new Vector4[SceneLaw.Spots]; var b = new Vector4[SceneLaw.Spots]; for (int k = 0; k < a.Length; k++) { float x = MathF.Exp(r.NextSingle() * 3 - 3.5f), q = pass < 1 ? r.NextSingle() * 3 : x * MathF.Exp((r.NextSingle() - .5f) * (pass == 1 ? rough : .15f)); a[k] = new(new Vector3(q), 0); b[k] = new(new Vector3(x <= .0031f ? x * 12.92f : 1.055f * MathF.Pow(x, 1 / 2.4f) - .055f), 1); }
+            law.Light(pass, a, b, 5); if (had >= 0 && law.Moment != had) { if (i < 200) moved++; else if (lost < 0) lost = i; }
+        }
+        Check(moved == 0 && lost is > 200 and < 230 && law.Moment == 2, $"more glass in view changes nothing ({moved}), a pass that is no longer lit does (after {lost - 200} looks, then {law})");
+    }
     { var law = new SceneLaw(); var r = new Random(1); for (int i = 0; i < 100; i++) { var a = new Vector4[SceneLaw.Spots]; var b = new Vector4[SceneLaw.Spots]; for (int k = 0; k < a.Length; k++) { a[k] = new(new Vector3(MathF.Exp(r.NextSingle() * 8)), 0); b[k] = new(new Vector3(r.NextSingle()), 1); } law.Light(law.Next(5), a, b, 5); } Check(law.Moment < 0, "when nothing looks like the finished picture there is no moment"); }
     foreach (var (name, k, c, nudged) in new[] { ("then minus now, -1 to 1", new Vector2(1, 1), new Vector2(0, 0), false), ("now minus then, in parts of the screen", new Vector2(-.5f, .5f), default, false), ("the same with the nudge", new Vector2(-.5f, .5f), default, true), ("in pixels", new Vector2(1703, -713), default, false), ("packed round a half", new Vector2(.5f, .5f), new Vector2(.5f, .5f), true) })
     {
