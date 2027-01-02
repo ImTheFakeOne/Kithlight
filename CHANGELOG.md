@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+- Kith and grass are now drawn with the very camera FFXIV drew the picture with, taken on the graphics card in the same frame. They no longer lag behind the world or swim when you turn the camera, whatever other plugins do to it.
+- Fixed: after standing still for half a minute, the search for the right camera gave up.
+- Fixed: one slightly different frame of FFXIV's could take all grass away for three frames.
+- `/kith render` now tells how many frames had no grass, and `/kith render frame` records one frame while the camera turns. Both help us to draw the grass inside FFXIV's own scene next.
+
 ## 0.9.0
 - Grass as far as you can see. The meadow now reaches 1500 yalms, over the hills and up the far mountains, instead of stopping after 200.
 - Twice as many plants, up to the chest in the best meadows, with grass in seed and more flowers. No bare earth between them where grass belongs.

@@ -158,11 +158,11 @@ static class ThicketShaders
     Mid VS(uint v : SV_VertexID) { Mid o; o.K = (uint)Ground[0]; float4 r = Clumps[o.K].Rect; o.Pos = float4(v & 1 ? r.z : r.x, v & 2 ? r.w : r.y, .5, 1); return o; }
     // Last year's blades, lying this way and that: long streaks in three directions.
     float Thatch(float2 p) { float2 a = float2(p.x * .87 + p.y * .5, p.y * .87 - p.x * .5), b = float2(p.x * .5 - p.y * .87, p.y * .5 + p.x * .87); float s = Lump(a * float2(42, 5)), t = Lump(b * float2(38, 4.5) + 7), u = Lump(p * float2(5, 40) + 3); return max(s * s, max(t * t, u * u)); }
-    float3 Spot(int2 t) { float2 s = (float2(t) + .5) / Scene.xy * float2(2, -2) + float2(-1, 1); return (Ray0.xyz + s.x * RayX.xyz + s.y * RayY.xyz) / Inv(t) + RayO.xyz; }
+    float3 Spot(int2 t) { float2 s = (float2(t) + .5 - Scene.zw) / Scene.xy * float2(2, -2) + float2(-1, 1); return (Ray0.xyz + s.x * RayX.xyz + s.y * RayY.xyz) / Inv(t) + RayO.xyz; }
     // How level the scene is at a texel, each way measured towards the side without a jump in it. Soil lies on the ground, never on legs, steps or walls.
     float Level(float2 px)
     {
-        int2 t = int2(px * Size.zw * Scene.xy); float3 p = Spot(t), a = Spot(t + int2(1, 0)) - p, b = p - Spot(t - int2(1, 0)), u = Spot(t + int2(0, 1)) - p, v = p - Spot(t - int2(0, 1)); int2 last = int2(Scene.xy) - 1;
+        int2 t = int2(Texel(px)); float3 p = Spot(t), a = Spot(t + int2(1, 0)) - p, b = p - Spot(t - int2(1, 0)), u = Spot(t + int2(0, 1)) - p, v = p - Spot(t - int2(0, 1)); int2 last = int2(Scene.xy) - 1;
         float3 n = cross(t.x >= last.x || t.x > 0 && dot(b, b) < dot(a, a) ? b : a, t.y >= last.y || t.y > 0 && dot(v, v) < dot(u, u) ? v : u); if (dot(n, p) > 0) n = -n; return smoothstep(.35, .62, n.y / max(length(n), 1e-12));
     }
     float4 PS(Mid i) : SV_Target

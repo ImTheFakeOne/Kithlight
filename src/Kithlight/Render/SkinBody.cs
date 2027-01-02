@@ -21,7 +21,7 @@ static partial class SkinShaders
     float Lum(float3 c) { return dot(c, float3(.3, .55, .15)); }
     float4 PS(float4 p : SV_Position) : SV_Target
     {
-        Foot f = Feet[(uint)p.x]; if (f.Size < 4 || Lin.z == 0) return 1; float sum = 0, n = 0; [loop] for (int i = 0; i < 49; i++) { float2 o = floor((float2((uint)i % 7, (uint)i / 7) + .5) / 7 * f.Size), px = f.At + o; float w = 1 / Inv(int2((px + .5) * Size.zw * Scene.xy)); if (abs(w - f.W) > .30 + .05 * f.W) continue; float3 c = Ground.Load(int3(f.From + o, 0)).rgb; c = clamp(c, 0, 4); sum += Lin.w == 0 ? Lum(c) : sqrt(Lum(c)); n++; }
+        Foot f = Feet[(uint)p.x]; if (f.Size < 4 || Lin.z == 0) return 1; float sum = 0, n = 0; [loop] for (int i = 0; i < 49; i++) { float2 o = floor((float2((uint)i % 7, (uint)i / 7) + .5) / 7 * f.Size), px = f.At + o; float w = 1 / Inv(int2(Texel(px + .5))); if (abs(w - f.W) > .30 + .05 * f.W) continue; float3 c = Ground.Load(int3(f.From + o, 0)).rgb; c = clamp(c, 0, 4); sum += Lin.w == 0 ? Lum(c) : sqrt(Lum(c)); n++; }
         if (n < 8) return 1; float open = sqrt(.12 * (Lum(Amb.rgb * Amb.rgb) + Lum(SunC.rgb * SunC.rgb) * 1.08 * max(Sun.y, .25))); return lerp(1, smoothstep(.40, .74, sum / n / max(open, .02)), saturate((n - 8) / 10));
     }
     """;
@@ -84,7 +84,7 @@ static partial class SkinShaders
         [loop] for (int i = 0; i < 100; i++)
         {
             v[i] = -1; float2 g = ((float2((uint)i % 10, (uint)i / 10) + .5) / 5 - 1) * s.w; float4 c = mul(float4(s.xyz + float3(g.x, 0, g.y), 1), VP); if (c.w < .3) continue; float2 px = (c.xy / c.w * float2(.5, -.5) + .5) * Size.xy; if (any(px < 3) || any(px > Size.xy - 3)) continue;
-            if (abs(1 / Inv(int2(px * Size.zw * Scene.xy)) - c.w) > .30 + .05 * c.w) continue; float b = 0; [loop] for (int j = 0; j < 4; j++) b += Look(Ground.Load(int3(px + float2((uint)j % 2, (uint)j / 2) * 3 - 1.5, 0)).rgb) * .25; v[i] = b; sum += b; n++;
+            if (abs(1 / Inv(int2(Texel(px))) - c.w) > .30 + .05 * c.w) continue; float b = 0; [loop] for (int j = 0; j < 4; j++) b += Look(Ground.Load(int3(px + float2((uint)j % 2, (uint)j / 2) * 3 - 1.5, 0)).rgb) * .25; v[i] = b; sum += b; n++;
         }
         if (n < 8) return 0; float mean = sum / n, most = 0, m = 0; [loop] for (int q = 0; q < 100; q++) if (v[q] >= mean) { most += v[q]; m++; } return most / max(m, 1);
     }

@@ -3,7 +3,7 @@
     "Author": "ImTheFakeOne",
     "Name": "Kithlight",
     "InternalName": "Kithlight",
-    "AssemblyVersion": "0.9.0.0",
+    "AssemblyVersion": "0.9.1.0",
     "Punchline": "Befriend, raise and battle original creatures in the FFXIV world.",
     "Description": "Type /kith and FFXIV becomes Kithlight, an original creature-collecting game. Wild kith hide in thickets that only you can see, a story leads you across the real zones on foot, and eight Elders wait at the end of its chapters. You play as your own character, and can meet, duel and trade with other players who have it switched on.",
     "ApplicableVersion": "any",
@@ -17,7 +17,7 @@
     "CanUnloadAsync": false,
     "AcceptsFeedback": false,
     "RepoUrl": "https://github.com/ImTheFakeOne/Kithlight",
-    "Changelog": "- Grass as far as you can see. The meadow now reaches 1500 yalms, over the hills and up the far mountains, instead of stopping after 200.\n- Twice as many plants, up to the chest in the best meadows, with grass in seed and more flowers. No bare earth between them where grass belongs.\n- Lawns and flower beds in cities are full, right up to the kerb. Paving, steps, lamps and roads stay clear.\n- The places where wild kith live now grow out of the same tall grass, get thinner towards their edge, and only glow faintly at night. None stand on roads, rock or in water.\n- Small kith stay in sight in tall grass.\n- At night the grass is as dark as the ground it stands on, and takes light from lamps near by.\n- Entering a zone no longer makes the game stop for a moment while the map of its grass is read.\n- Fixed: now and then, on entering a zone, the grass could fail and stay away until Kithlight was switched off and on.\n- \"Detail\" and the distance of the meadow in the settings decide how much of this your graphics card has to draw.",
+    "Changelog": "- Kith and grass are now drawn with the very camera FFXIV drew the picture with, taken on the graphics card in the same frame. They no longer lag behind the world or swim when you turn the camera, whatever other plugins do to it.\n- Fixed: after standing still for half a minute, the search for the right camera gave up.\n- Fixed: one slightly different frame of FFXIV's could take all grass away for three frames.\n- `/kith render` now tells how many frames had no grass, and `/kith render frame` records one frame while the camera turns. Both help us to draw the grass inside FFXIV's own scene next.",
     "IconUrl": "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot1.png",
@@ -26,11 +26,11 @@
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot4.png",
       "https://raw.githubusercontent.com/ImTheFakeOne/Kithlight/main/images/small/shot5.png"
     ],
-    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.0/Kithlight.zip",
-    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.0/Kithlight.zip",
-    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.0/Kithlight.zip",
+    "DownloadLinkInstall": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.1/Kithlight.zip",
+    "DownloadLinkUpdate": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.1/Kithlight.zip",
+    "DownloadLinkTesting": "https://github.com/ImTheFakeOne/Kithlight/releases/download/v0.9.1/Kithlight.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798840584
+    "LastUpdate": 1798847747
   }
 ]

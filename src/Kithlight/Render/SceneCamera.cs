@@ -48,34 +48,68 @@ public readonly record struct SceneCamera(Matrix4x4 ViewProj, Vector3 Eye, Vecto
     }
 }
 
+/// <summary>A camera found in a block of shader constants: where in it (in floats), whether its rows are stored as columns, whether it is made for a world moved so that the eye is at zero, and how far it is from the camera as it stands now.</summary>
+public readonly record struct CameraHit(int At, bool Turned, bool AtZero, SceneCamera Real, DepthLaw Law, float Apart);
+
 /// <summary>
-/// Which of the game's cameras the picture was really drawn with. The choices are the camera as it stands now, the one at the last
-/// Present, and the one before. CameraProof reads the matrix the graphics card used, and Judge votes for the choice that equals it.
-/// Until enough votes are in, "now" is used.
+/// Which of the game's cameras the picture is really drawn with. The choices are the camera as it stands now, the one at the last Present, the one before,
+/// and what the render camera says of itself. CameraProof and ExactCamera bring the matrix the graphics card used, and Judge notes how far each choice is from it.
+/// The nearest is used. It is never settled for good: another plugin may begin to move the camera at any time. Until three looks were taken while the camera turned, "now" is used.
 /// </summary>
 public sealed class CameraChoice
 {
-    public const int Choices = 3; public static readonly string[] Names = ["this frame's", "the last frame's", "the one before that"];
-    readonly int[] votes = new int[Choices]; int total; public int Best { get; private set; } public bool Settled { get; private set; } public int Votes => total; public int Agree => votes[Best]; /// <summary>Set by hand from the chat command, for finding out.</summary>
+    public const int Choices = 4; public static readonly string[] Names = ["this frame's", "the last frame's", "the one before that", "the render camera's"];
+    /// <summary>Less than this is the same camera (two thirds of a pixel at 3440), more than that is another one, and from Turning on a camera moves.</summary>
+    public const float Same = 4e-4f, Other = .25f, Turning = 2e-3f;
+    readonly float[] off = new float[Choices], worst = new float[Choices]; int total, agree; public int Best { get; private set; } /// <summary>Enough was seen to look less often.</summary>
+    public bool Settled => total >= 12; /// <summary>Looks taken while the camera turned, and how many of them the choice of that time was right in.</summary>
+    public int Votes => total; public int Agree => agree; /// <summary>Set by hand from the chat command, for finding out.</summary>
     public int Forced = -1; public int Use => Forced >= 0 ? Forced : Best;
-    /// <summary>Looks through a block of shader constants, whichever way round matrices are stored in it, for the camera of one of the choices.</summary>
-    public bool Search(ReadOnlySpan<float> data, ReadOnlySpan<SceneCamera> choices, out SceneCamera real, out DepthLaw law)
+    /// <summary>The farthest each choice was from the real camera while it turned, since the last Afresh.</summary>
+    public ReadOnlySpan<float> Worst => worst; public void Afresh() => Array.Clear(worst);
+
+    /// <summary>
+    /// Looks through a block of shader constants, whichever way round matrices are stored in it, for the camera. The constants hold older cameras as well, for motion,
+    /// but never a newer one than the picture's, so the one nearest to now is it. Of two that are alike the nudged one is what the scene was drawn with.
+    /// </summary>
+    public static bool Find(ReadOnlySpan<float> data, ReadOnlySpan<SceneCamera> choices, out CameraHit hit)
     {
-        real = default; law = default; if (choices.Length == 0) return false; Span<SceneCamera> atZero = stackalloc SceneCamera[choices.Length]; for (int i = 0; i < choices.Length; i++) atZero[i] = choices[i].AtZero();
+        hit = new(0, false, false, default, default, Other); bool any = false; if (choices.Length == 0) return false; var atZero = choices[0].AtZero(); bool away = choices[0].Eye.LengthSquared() > 9;
         for (int at = 0; at + 16 <= data.Length; at += 4) for (int turned = 0; turned < 2; turned++)
         {
             var d = data.Slice(at, 16); var c = turned == 0 ? new Vector3(d[3], d[7], d[11]) : new Vector3(d[12], d[13], d[14]); if (!(c.LengthSquared() is > .98f and < 1.02f)) continue;
             var m = new Matrix4x4(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10], d[11], d[12], d[13], d[14], d[15]); if (turned == 1) m = Matrix4x4.Transpose(m); if (!SceneCamera.From(m, out var cam)) continue;
-            bool zero = cam.Eye.LengthSquared() < 1 && choices[0].Eye.LengthSquared() > 9; if (!Judge(cam, zero ? atZero : choices)) continue; real = cam; law = DepthLaw.Of(m); return true;
+            bool zero = away && cam.Eye.LengthSquared() < 1; float apart = SceneCamera.Apart(cam, zero ? atZero : choices[0]); if (!(apart < Other) || any && !Better(apart, cam, hit)) continue; any = true; hit = new(at, turned == 1, zero, cam, DepthLaw.Of(m), apart);
         }
-        return false;
+        return any;
     }
-    /// <summary>The real matrix beside the choices of that moment. True if it is one of them at all.</summary>
+    /// <summary>
+    /// The nearest that any plain turn (world to eye or eye to world, three rows) in these constants looks to where we look now, in radians. Some shaders hold last picture's camera whole and their own only in parts:
+    /// then what Find has found is a picture old, although it is the only one there, and this tells.
+    /// </summary>
+    public static float Turn(ReadOnlySpan<float> data, Vector3 ahead)
+    {
+        float best = 9; for (int at = 0; at + 12 <= data.Length; at += 4)
+        {
+            var d = data.Slice(at, 12); Vector3 a = new(d[0], d[1], d[2]), b = new(d[4], d[5], d[6]), c = new(d[8], d[9], d[10]); if (!(MathF.Abs(a.LengthSquared() - 1) < .002f && MathF.Abs(b.LengthSquared() - 1) < .002f && MathF.Abs(c.LengthSquared() - 1) < .002f && MathF.Abs(Vector3.Dot(a, b)) < .002f && MathF.Abs(Vector3.Dot(b, c)) < .002f && MathF.Abs(Vector3.Dot(a, c)) < .002f)) continue;
+            foreach (var look in new[] { c, new Vector3(a.Z, b.Z, c.Z) }) best = MathF.Min(best, MathF.Min(Vector3.Distance(look, ahead), Vector3.Distance(-look, ahead)));
+        }
+        return best;
+    }
+    /// <summary>Whether a find is rather the picture's camera than the one we have.</summary>
+    public static bool Better(float apart, in SceneCamera cam, in CameraHit than) => apart < than.Apart - 1e-4f || apart < than.Apart + 1e-4f && cam.Jitter.Length() > than.Real.Jitter.Length() + 1e-5f;
+    public bool Search(ReadOnlySpan<float> data, ReadOnlySpan<SceneCamera> choices, out SceneCamera real, out DepthLaw law) { bool ok = Find(data, choices, out var h); real = h.Real; law = h.Law; return ok && Judge(h, choices); }
+    public bool Judge(in CameraHit h, ReadOnlySpan<SceneCamera> choices)
+    {
+        if (!h.AtZero) return Judge(h.Real, choices); Span<SceneCamera> moved = stackalloc SceneCamera[choices.Length]; for (int i = 0; i < choices.Length; i++) moved[i] = choices[i].AtZero(); return Judge(h.Real, moved);
+    }
+    /// <summary>The real matrix beside the choices of that moment. True if it can be this camera at all.</summary>
     public bool Judge(in SceneCamera real, ReadOnlySpan<SceneCamera> choices)
     {
-        int best = -1; float low = float.MaxValue, second = float.MaxValue; for (int i = 0; i < choices.Length; i++) { float d = SceneCamera.Apart(real, choices[i]); if (d < low) { second = low; low = d; best = i; } else if (d < second) second = d; }
-        if (best < 0 || low > 4e-4f) return false; if (second < 2e-3f || second < low * 5) return true; // The camera is still, so the choices look alike and say nothing.
-        votes[best]++; total++; int top = 0; for (int i = 1; i < Choices; i++) if (votes[i] > votes[top]) top = i; if (total >= 3) Best = top; if (total >= 12) Settled = true; return true;
+        int n = Math.Min(choices.Length, Choices); if (n == 0) return false; Span<float> d = stackalloc float[n]; float low = float.MaxValue, spread = 0; for (int i = 0; i < n; i++) { d[i] = SceneCamera.Apart(real, choices[i]); low = MathF.Min(low, d[i]); spread = MathF.Max(spread, SceneCamera.Apart(choices[0], choices[i])); }
+        if (!(low < Other)) return false; if (MathF.Max(low, spread) < Turning) return true; // The camera is still, so the choices look alike and say nothing.
+        total++; if (d[Math.Min(Use, n - 1)] < Same) agree++; float part = 1f / Math.Min(total, 8); for (int i = 0; i < n; i++) { float e = MathF.Min(d[i], .5f); off[i] += (e - off[i]) * part; worst[i] = MathF.Max(worst[i], e); } for (int i = n; i < Choices; i++) off[i] = 1;
+        if (total >= 3) for (int i = 0; i < n; i++) if (off[i] < off[Best] * .7f - 1e-5f) Best = i; return true;
     }
 }
 

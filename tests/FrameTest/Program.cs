@@ -85,6 +85,25 @@ int bad = 0, good = 0; void Check(bool ok, string what) { if (ok) good++; else {
     { var t = new Tape(); var on = t.Read(file); var off = on.Select(p => p is { Colour: P, Depth: D } ? p with { Depth = "" } : p).ToList(); int wrong = 0, had = 0; for (int i = 0; i < 80; i++) { var f = i / 8 % 2 == 0 ? on : off; int before = t.Drawn.Count; t.Play(f); int copy = f.FindIndex(p => p is { N: 0, Depth: D }); foreach (var d in t.Drawn.Skip(before)) { had++; if (d.Picture != P || d.Pass < copy) wrong++; } } Check(wrong == 0 && had >= 55, $"tape, name plates on and off again and again: {had} of 80 drawn, {wrong} at a wrong place"); }
 }
 
+// --- One odd frame among many ---
+{
+    string file = Path.Combine(AppContext.BaseDirectory, "tapes", "ffxiv-3440x1440-dlaa.txt"); const string P = "T57", D = "T58"; static List<Tape.Pass> Put(List<Tape.Pass> f, int at, params Tape.Pass[] more) { var g = f.ToList(); g.InsertRange(at, more); return g; }
+    void Odd(string what, Func<List<Tape.Pass>, List<Tape.Pass>> change, int lost = 0, int run = 1, bool hide = false)
+    {
+        var t = new Tape(); var f = t.Read(file); var odd = change(f); int missing = 0, wrong = 0, gap = 0, longest = 0; for (int i = 0; i < 120; i++) { bool now = i > 30 && i % 20 < run; var g = now ? odd : f; int had = t.Drawn.Count; t.Play(g); int n = t.Drawn.Count - had, copy = g.FindLastIndex(p => p is { N: 0, Depth: D }), begin = g.FindIndex(p => p is { Colour: P, Depth: D }); if (i > 2) { gap = n == 0 ? gap + 1 : 0; longest = Math.Max(longest, gap); if (n == 0) missing++; if (n > 1 || n == 1 && (t.Drawn[^1].Picture != P || t.Drawn[^1].Pass < begin)) wrong++; } }
+        Check(longest <= lost && wrong == 0, $"{what}: {missing} of 117 without ours, {longest} in a row, {wrong} at a wrong place");
+    }
+    int Copy(List<Tape.Pass> f) => f.FindIndex(p => p is { N: 0, Depth: D });
+    Odd("one more depth copy", f => Put(f, Copy(f), new Tape.Pass(0, "", D), new(1, P, ""))); Odd("no depth copy", f => f.Where(p => p is not { N: 0, Depth: D }).ToList()); Odd("the interface's depth used in the scene", f => Put(f, 60, new(1, "T15", ""), new(0, "", D), new(1, "T15", D))); Odd("the second depth copied to like the real one", f => Put(f, 60, new(1, "T15", ""), new(0, "", "T30"), new(3, "T31", "T30")));
+    Odd("no interface at all", f => f.Where(p => p.Depth != D).ToList(), 1); Odd("no interface twice", f => f.Where(p => p.Depth != D).ToList(), 2, 2); Odd("a call unseen: the copy", f => { var g = f.ToList(); g.RemoveAt(Copy(f)); return g; }); Odd("a call unseen: the picture before the copy", f => { var g = f.ToList(); g.RemoveAt(Copy(f) - 1); return g; });
+    {   // In every frame the interface's depth is copied to twice, and the first time something is drawn with it at once. The second is the moment, and stays it, also once it has held for long.
+        var t = new Tape(); var f = t.Read(file); f = Put(f, Copy(f), new(0, "", D), new(1, P, D), new(1, P, "")); int copy = f.FindLastIndex(p => p is { N: 0, Depth: D }), early = 0, none = 0; for (int i = 0; i < 200; i++) { int had = t.Drawn.Count; t.Play(f); if (i > 2 && t.Drawn.Count == had) none++; early += t.Drawn.Skip(had).Count(d => d.Pass < copy); } Check(early <= 1 && none == 0, $"two beginnings in every frame: {early} of 200 drawn at the wrong one, {none} without");
+    }
+    {   // Loading after a long time in the world, with the very passes we look for.
+        var g = new Game(); g.Play(60, g.Normal); g.Moments.Clear(); g.NothingKnown(); g.Shown(); g.Play(30, g.Loading); Check(g.Moments.Count == 0, $"a loading screen after a long time in the world gets none ({g.Moments.Count})"); g.Play(8, g.Normal); Check(g.Moments.Count >= 5, "and then it goes on"); g = new Game(); g.Play(60, g.Normal); g.Moments.Clear(); g.Play(8, g.NoPlates); Check(g.Moments.Count == 8 && g.Moments.All(m => m == ("P", "interface")), $"name plates off after a long time: not one frame without ({g.Moments.Count} of 8)"); g.Moments.Clear(); g.Play(8, g.Corrected); Check(g.PaintedOver == 0, $"gamma changed after a long time: never painted over ({g.PaintedOver}, {g.Moments.Count} of 8)"); Check(g.Moments.Count >= 6, "and found again");
+    }
+}
+
 // --- Painted over after the depth copy ---
 {
     // FFXIV with its gamma away from 50 or a colour filter: a correction pass over the whole picture stands between the depth copy and the interface. Whoever draws at the copy is painted over.
@@ -131,7 +150,7 @@ int bad = 0, good = 0; void Check(bool ok, string what) { if (ok) good++; else {
 
 // --- The hand-over ---
 {
-    var s = new FrameSwap(); Check(s.Take(0) is null, "nothing to draw at first"); var f = s.Begin(); f.PartCount = 7; Check(s.Submit(f, 100) && !s.Submit(f, 100), "a frame is handed over once"); Check(s.Take(110) == f && s.Take(120) == f && s.Take(130) is null, "shown twice at most"); s.Submit(s.Begin(), 200); Check(s.Take(1300) is null, "an old frame isn't shown"); Check(s.Begin().Empty && s.Begin().PartCount == 0, "Begin gives an empty frame");
+    var s = new FrameSwap(); Check(s.Take(0) is null, "nothing to draw at first"); var f = s.Begin(); f.PartCount = 7; Check(s.Submit(f, 100) && !s.Submit(f, 100), "a frame is handed over once"); Check(s.Take(110) == f && s.Take(120) == f && s.Take(130) == f, "shown again while the next is late"); for (int i = 3; i < FrameSwap.Uses; i++) s.Take(130); Check(s.Take(130) is null, "but not for long"); s.Submit(s.Begin(), 200); Check(s.Take(1300) is null, "an old frame isn't shown"); Check(s.Begin().Empty && s.Begin().PartCount == 0, "Begin gives an empty frame");
 }
 {
     var s = new FrameSwap(); const int N = 400000; bool done = false; int torn = 0, back = 0, taken = 0; Exception? broke = null;
@@ -159,7 +178,25 @@ static Matrix4x4 Cam(Vector3 eye, float yaw, float pitch, Vector2 nudge, DepthLa
         }
         Check(choice.Settled && choice.Use == real, $"the right camera is chosen (real {real}, stored way {way}, chose {choice.Use}, {choice.Votes} votes)");
     }
-    { var still = new CameraChoice(); SceneCamera.From(clean, out var s); var three = new[] { s, s, s }; for (int i = 0; i < 20; i++) still.Judge(s, three); Check(still.Votes == 0 && still.Use == 0, "a camera at rest says nothing"); SceneCamera.From(Cam(eye, 2, 0, default, law, out _), out var other); Check(!still.Judge(other, three), "somebody else's camera is no vote"); }
+    // The constants hold the camera of the picture before as well, for motion, and before or after the real one: the newer one is the picture's.
+    foreach (bool first in new[] { false, true }) for (int lag = 0; lag < 2; lag++)
+    {
+        var choice = new CameraChoice(); int wrong = 0; for (int step = 0; step < 14; step++)
+        {
+            SceneCamera At(int s) { SceneCamera.From(Cam(eye + new Vector3(.03f * s, 0, 0), .02f * s, -.2f, default, law, out _), out var o); return o; } var three = new[] { At(step), At(step - 1), At(step - 2) }; var data = new float[128]; void Put(int at, int s, Vector2 by) { var q = Cam(eye + new Vector3(.03f * s, 0, 0), .02f * s, -.2f, by, law, out _); System.Runtime.InteropServices.MemoryMarshal.Cast<Matrix4x4, float>(new[] { q }).CopyTo(data.AsSpan(at)); }
+            Put(first ? 16 : 64, step - lag, new(.0003f, -.0002f)); Put(first ? 64 : 16, step - lag - 1, new(-.0001f, .0001f)); Put(96, step - lag, default); if (!CameraChoice.Find(data, three, out var h) || h.At != (first ? 16 : 64) || Vector2.Distance(h.Real.Jitter, new(.0003f, -.0002f)) > 2e-5f) wrong++; choice.Judge(h, three);
+        }
+        Check(wrong == 0 && choice.Use == lag, $"with the last picture's camera beside it {(first ? "behind" : "before")}: the newer, and the nudged one ({wrong} wrong, chose {choice.Use} for {lag})");
+    }
+    {   // A whole matrix only of the last picture, and the newest camera in parts.
+        static float[] Rows(Matrix4x4 v, bool back) { if (back) Matrix4x4.Invert(v, out v); return [v.M11, v.M21, v.M31, v.M41, v.M12, v.M22, v.M32, v.M42, v.M13, v.M23, v.M33, v.M43]; } var then = Matrix4x4.CreateLookAt(eye, eye + new Vector3(.3f, -.2f, 1), Vector3.UnitY); var now = Matrix4x4.CreateLookAt(eye, eye + new Vector3(.34f, -.2f, 1), Vector3.UnitY); var ahead = Vector3.Normalize(new(.34f, -.2f, 1)); var r = new Random(3); var noise = Enumerable.Range(0, 256).Select(_ => r.NextSingle() * 2 - 1).ToArray();
+        foreach (bool back in new[] { false, true }) { var data = noise.ToArray(); Rows(then, back).CopyTo(data, 32); float old = CameraChoice.Turn(data, ahead); Rows(now, back).CopyTo(data, 96); float fresh = CameraChoice.Turn(data, ahead); Check(old is > .02f and < .06f && fresh < 1e-4f, $"a newer camera in parts is noticed ({old}, {fresh})"); } Check(CameraChoice.Turn(noise, ahead) > 1, "and not in noise");
+    }
+    {   // A tool moves the camera after the game told of it: none of ours is right, and the nearest counts. Later it is switched off.
+        var choice = new CameraChoice(); void Turn(int from, float ahead) { for (int s = from; s < from + 20; s++) { SceneCamera At(float q) { SceneCamera.From(Cam(eye, .02f * q, -.2f, default, law, out _), out var o); return o; } Check(choice.Judge(At(s - ahead), new[] { At(s), At(s - 1), At(s - 2) }), "a camera between two of ours is still this camera"); } }
+        Turn(0, .3f); Check(choice.Use == 0 && choice.Agree == 0 && choice.Worst[0] is > .005f and < .05f, $"between two, nearer to now: now ({choice.Use}, off by {choice.Worst[0]})"); Turn(20, 1); Check(choice.Use == 1, "then a picture late: it follows, settled or not"); choice.Afresh(); Turn(40, 1); Check(choice.Worst[1] < 1e-4f && choice.Worst[0] > .01f, "and the diary starts again"); Turn(60, 0); Check(choice.Use == 0, "and back");
+    }
+    { var still = new CameraChoice(); SceneCamera.From(clean, out var s); var three = new[] { s, s, s }; for (int i = 0; i < 20; i++) still.Judge(s, three); Check(still.Votes == 0 && still.Use == 0 && !still.Settled, "a camera at rest says nothing"); SceneCamera.From(Cam(eye, 2, 0, default, law, out _), out var other); Check(!still.Judge(other, three), "somebody else's camera is no vote"); }
 }
 
 // --- The part of the depth in use ---
