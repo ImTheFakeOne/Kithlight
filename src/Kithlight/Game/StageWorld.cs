@@ -80,7 +80,7 @@ public sealed partial class Stage
     /// <summary>Puts everything that stands in the world into the layer's next frame. Nothing is guessed about what hides what: the renderer tests every pixel.</summary>
     void Fill(IWorldLayer layer, in RenderView v)
     {
-        var f = layer.Begin(); f.ViewProj = v.ViewProj; f.Eye = Eye = v.CameraPos; f.Time = (float)(Time % 3600); f.Light = host.Light; var m = v.ViewProj; AcrossScreen = Vector3.Normalize(new(m.M11, m.M21, m.M31)); UpScreen = Vector3.Normalize(new(m.M12, m.M22, m.M32)); drawn++; Edges(m);
+        var f = layer.Begin(); f.ViewProj = v.ViewProj; f.Eye = Eye = v.CameraPos; f.Hub = host.PlayerPos; f.Time = (float)(Time % 3600); f.Light = host.Light; var m = v.ViewProj; AcrossScreen = Vector3.Normalize(new(m.M11, m.M21, m.M31)); UpScreen = Vector3.Normalize(new(m.M12, m.M22, m.M32)); drawn++; Edges(m);
         // Whole ones nearest first, which spares the renderer work; then fading ones furthest first, so that they blend rightly.
         solid.Clear(); foreach (var a in order) { a.Shown *= Math.Clamp((a.Far - a.Radius * .8f) / .5f, 0, 1); a.Key = a.Shown > .995f ? a.Far : 1000 - a.Far; if (a.Far < 26 && !KithModels.IsThing(a.Model) || a.Model >= KithModels.Lantern) solid.Add(a); } order.Sort(byKey);
         foreach (var (who, col, al) in Rings) { float r = who.Radius * 1.05f + .22f; /* three bands, each wider and fainter, so that the light has no hard edge */ for (int i = 0; i < 3; i++) f.Rings.Add(new RingDraw { Centre = new(who.Pos.X + who.Lean.X, who.GroundY, who.Pos.Z + who.Lean.Z), Inner = r - i * .045f, Outer = r + .045f + i * .045f, Alpha = al * who.Fade * (i == 0 ? .5f : i == 1 ? .26f : .15f), Colour = MeshBuilder.Rgb(col) }); }

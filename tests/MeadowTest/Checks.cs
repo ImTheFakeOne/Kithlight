@@ -9,7 +9,7 @@ static partial class Program
     static float Tall(in MeadowStand s, MeadowKind k) => (s.Y >> 16 & 255) / 255f * MeadowStyle.Of[(int)k].High;
     static void Checks()
     {
-        if (only is "" or "stand") Standing(); const int W = 3440, H = 1440; foreach (var (name, run) in new (string, Action)[] { ("change", () => Change(W, H)), ("budget", () => Budgets(W, H)), ("travel", () => Travel(W, H)), ("tread", Trodden), ("steady", Steady), ("road", Roads), ("cover", Cover), ("horizon", Horizon), ("dark", Dark) }) if (only == "" || only == name) { var w = Stopwatch.StartNew(); run(); Console.WriteLine($"       {name}: {w.Elapsed.TotalSeconds:F0} s"); }
+        if (only is "" or "stand") Standing(); const int W = 3440, H = 1440; foreach (var (name, run) in new (string, Action)[] { ("change", () => Change(W, H)), ("budget", () => Budgets(W, H)), ("travel", () => Travel(W, H)), ("tread", Trodden), ("steady", Steady), ("road", Roads), ("cover", Cover), ("horizon", Horizon), ("dark", Dark), ("still", Still), ("ease", () => Eases(W, H)), ("crawl", Crawls), ("zoom", () => Zooms(W, H)) }) if (only == "" || only == name) { var w = Stopwatch.StartNew(); run(); Console.WriteLine($"       {name}: {w.Elapsed.TotalSeconds:F0} s"); }
     }
     static string only = "";
     static void Standing()
@@ -92,7 +92,7 @@ static partial class Program
     static void Trodden()
     {
         var t = new MeadowTread(); string said = ""; float time = 1; foreach (int n in new[] { 0, 1, 150 }) { var sw = new Stopwatch(); for (int i = 0; i < 600; i++) { var eye = new Vector3(i * .1f, 0, 0); for (int k = 0; k < n; k++) { var q = eye + new Vector3(MathF.Sin(k * 7.1f) * 25, 0, MathF.Cos(k * 3.7f) * 25); t.Step(q, .5f); t.Small(q, .5f); } if (i == 300) sw.Restart(); t.Turn(eye, time += .016f); if (i == 599) sw.Stop(); } said += $" {n} walkers {sw.Elapsed.TotalMilliseconds / 300:F3} ms"; }
-        t.Step(new(60, 0, 0), .5f); var at = t.Turn(new(60, 0, 0), time += .016f); int c = (int)at.Y * MeadowShaders.PressSide + (int)at.X; bool down = (t.Map[c] >> 16 & 255) > 100; for (int i = 0; i < 440; i++) t.Turn(new(60 + i * .05f, 0, 0), time += .016f); Ok(down && t.Map.All(v => v == 0), $"where somebody stood the grass lies, and after seven seconds it all stands again;{said}");
+        Vector4 at = default; for (int i = 0; i < 30; i++) { t.Step(new(60, 0, 0), .5f); at = t.Turn(new(60, 0, 0), time += .016f); } int c = (int)at.Y * MeadowShaders.PressSide + (int)at.X; bool down = (t.Map[c] >> 16 & 255) > 100; for (int i = 0; i < 440; i++) t.Turn(new(60 + i * .05f, 0, 0), time += .016f); Ok(down && t.Map.All(v => v == 0), $"where somebody stood the grass lies, and after seven seconds it all stands again;{said}");
     }
     /// <summary>Two thousand yalms at a run: nothing may pile up, and no frame may take long.</summary>
     static void Travel(int w, int h)

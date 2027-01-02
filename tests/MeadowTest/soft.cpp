@@ -36,12 +36,12 @@ struct MeadowStand { uint X, Y, Z, W; };
 struct Leaf { float P[3]; uint N, C; _Float16 S, T, Mat, Kind, WX, WY, WZ, Level, DX, DY, DZ, DW, RX, RZ, T2, Shape; };
 struct Call { int Base, First, Count, At, N; };
 struct Scene { float vp[16], size[4], scene[4], lin[4], rayX[4], rayY[4], ray0[4], rayO[4], sun[4], sunC[4], amb[4], fogC[4], fogD[4]; };
-static const float* vp; static float4 Size, Scene_, Lin, RayX, RayY, Ray0, RayO, Sun, SunC, Amb, FogC, FogD; static const loose4* notes; static const MeadowStand* stands; static const uint* press; static loose4* light; static float4 mean[MEANS]; static const float* inv; static const float* picture; static int sw, sh;
+static const float* vp; static float4 Size, Scene_, Lin, RayX, RayY, Ray0, RayO, Sun, SunC, Amb, FogC, FogD; static const loose4* notes; static const MeadowStand* stands; static const uint* press; static loose4* light; static loose4* nears; static loose4* feet; static const float* inv; static const float* picture; static int sw, sh;
 #define Scene Scene_
 I float Inv(int2 t) { int x = t.x < 0 ? 0 : t.x >= sw ? sw - 1 : t.x, y = t.y < 0 ? 0 : t.y >= sh ? sh - 1 : t.y; return inv[y * sw + x]; }
 I float4 Around(float2 px, float4& w, float2& f) { float2 t = px - .5f; int x = (int)floorf(t.x), y = (int)floorf(t.y); f = mk2(t.x - x, t.y - y); w = mk4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y); return mk4(Inv(mi2(x, y)), Inv(mi2(x + 1, y)), Inv(mi2(x, y + 1)), Inv(mi2(x + 1, y + 1))); }
 I float3 Fogged(float3 c, float w) { return lerp(c, FogC.xyz, saturate((w - FogD.x) * FogD.y) * FogC.w); }
-I float4 Note(uint i) { return notes[i]; } I MeadowStand Stand(uint i) { return stands[i]; } I uint Press(uint i) { return press[i]; } I float4 Light(uint x, uint y) { return light[y * LIGHTW + x]; } I float4 Mean(uint i) { return mean[i]; } I float4 Picture(int2 p) { int x = p.x < 0 ? 0 : p.x >= sw ? sw - 1 : p.x, y = p.y < 0 ? 0 : p.y >= sh ? sh - 1 : p.y; const float* c = picture + (y * sw + x) * 3; return mk4(c[0], c[1], c[2], 1); }
+I float4 Note(uint i) { return notes[i]; } I MeadowStand Stand(uint i) { return stands[i]; } I uint Press(uint i) { return press[i]; } I float4 Light(uint x, uint y) { return light[y * LIGHTW + x]; } I float4 Foot(uint x, uint y) { return feet[y * LIGHTW + x]; } I float4 Near(uint x, uint y) { return nears[y * NEARS * 2 + x]; } I float4 Picture(int2 p) { int x = p.x < 0 ? 0 : p.x >= sw ? sw - 1 : p.x, y = p.y < 0 ? 0 : p.y >= sh ? sh - 1 : p.y; const float* c = picture + (y * sw + x) * 3; return mk4(c[0], c[1], c[2], 1); }
 I float4 Screen(float3 p) { return mk4(p.x * vp[0] + p.y * vp[4] + p.z * vp[8] + vp[12], p.x * vp[1] + p.y * vp[5] + p.z * vp[9] + vp[13], 0, p.x * vp[3] + p.y * vp[7] + p.z * vp[11] + vp[15]); }
 I float3 Plain(float3 c) { return c; }
 struct In { float3 P; float4 N, C, U, W, D, R; uint A; }; struct Mid { float4 Pos, P; float3 N, C; float4 U; float4 R; Mid() {} Mid(int) { memset((void*)this, 0, sizeof *this); } };
@@ -49,14 +49,40 @@ struct In { float3 P; float4 N, C, U, W, D, R; uint A; }; struct Mid { float4 Po
 #include BODY
 template <class F> static void Both(int n, F f) { std::atomic<int> at{0}; auto go = [&] { for (int i; (i = at++) < n;) f(i); }; std::thread t(go); go(); t.join(); }
 #undef Scene
-extern "C" void setup(const Scene* s, const loose4* no, const MeadowStand* st, const uint* pr, loose4* li, const float* iv, const float* pic, int w, int h)
+extern "C" void setup(const Scene* s, const loose4* no, const MeadowStand* st, const uint* pr, loose4* li, loose4* ne, loose4* fe, const float* iv, const float* pic, int w, int h)
 {
-    auto F = [](const float* q) { return mk4(q[0], q[1], q[2], q[3]); }; vp = s->vp; Size = F(s->size); Scene_ = F(s->scene); Lin = F(s->lin); RayX = F(s->rayX); RayY = F(s->rayY); Ray0 = F(s->ray0); RayO = F(s->rayO); Sun = F(s->sun); SunC = F(s->sunC); Amb = F(s->amb); FogC = F(s->fogC); FogD = F(s->fogD); notes = no; stands = st; press = pr; light = li; inv = iv; picture = pic; sw = w; sh = h;
+    auto F = [](const float* q) { return mk4(q[0], q[1], q[2], q[3]); }; vp = s->vp; Size = F(s->size); Scene_ = F(s->scene); Lin = F(s->lin); RayX = F(s->rayX); RayY = F(s->rayY); Ray0 = F(s->ray0); RayO = F(s->rayO); Sun = F(s->sun); SunC = F(s->sunC); Amb = F(s->amb); FogC = F(s->fogC); FogD = F(s->fogD); notes = no; stands = st; press = pr; light = li; nears = ne; feet = fe; inv = iv; picture = pic; sw = w; sh = h;
 }
-extern "C" void learn(const uint* ids, int n, float rate)
+extern "C" void learn(const uint* ids, int n, float dt)
 {
-    float4 sums[2][MEANS] = {}; Both(2, [&](int k) { float4* sum = sums[k]; for (int i = (long long)n * k / 2; i < (long long)n * (k + 1) / 2; i++) { uint a = ids[i]; Plant p = Read(a); float4 s = Seen_(p); if (s.w <= 0) continue; sum[(int)floorf(Ring(length(p.At)) + .5f)] += mk4(s.xyz * s.w, s.w) * .01f; float q = s.w * rate; loose4& l = light[a]; l = mk4(l.xyz * (1 - q) + s.xyz * q, l.w * (1 - q) + q); } }); for (int i = 0; i < MEANS; i++) mean[i] = sums[0][i] + sums[1][i];
+    // As MeadowPainter.Learn has the card do it: everything fades, then what is new fills up what is missing to 1.
+    float k0 = expf(-dt / LIGHTLASTS), k1 = expf(-dt / NEARLASTS), k2 = expf(-dt / FOOTLASTS), comes = 1 - expf(-dt * LIGHTCOMES); auto under = [](loose4& to, float4 c) { to = to + c * (1 - to.w); }; Both(64, [&](int part) { const int all = LIGHTW * LIGHTH; for (int i = (long long)all * part / 64; i < (long long)all * (part + 1) / 64; i++) { light[i] = light[i] * k0; feet[i] = feet[i].w > .04f ? feet[i] * k2 : feet[i]; /* eight bits on the card: there it stops by itself */ } }); for (int i = 0; i < NEARS * 2 * (NEARS + 1); i++) nears[i] = nears[i] * k1;
+    Both(64, [&](int k) { for (int i = (long long)n * k / 64; i < (long long)n * (k + 1) / 64; i++) { uint a = ids[i]; Plant p = Read(a); float4 s = Seen_(p); if (s.w > 0) under(light[a], mk4(s.xyz * s.w, s.w) * Soon(p, comes)); float2 t = Stands(p); if (t.y > 0) under(feet[a], mk4(t.x * t.y, 0, 0, t.y)); } });
+    int skip = n / 16384 + 1; for (int i = 0, v = 0; i < n; i += skip, v++) { Plant p = Read(ids[i]); float4 s = Seen_(p); if (s.w <= 0) continue; float4 to = Cell(p, v % 3); under(nears[(int)to.y * NEARS * 2 + (int)to.x], mk4(s.xyz * s.w, s.w) * to.z); }
 }
+static In Corner(const Leaf& l, uint id)
+{
+    In in; auto s8 = [](uint c, int at) { return (float)(int8_t)(c >> at) / 127.f; }; auto u8 = [](uint c, int at) { return (float)(c >> at & 255) / 255.f; };
+    in.P = mk3(l.P[0], l.P[1], l.P[2]); in.N = mk4(s8(l.N, 0), s8(l.N, 8), s8(l.N, 16), 0); in.C = mk4(u8(l.C, 0), u8(l.C, 8), u8(l.C, 16), 1); in.U = mk4(l.S, l.T, l.Mat, l.Kind); in.W = mk4(l.WX, l.WY, l.WZ, l.Level); in.D = mk4(l.DX, l.DY, l.DZ, l.DW); in.R = mk4(l.RX, l.RZ, l.T2, l.Shape); in.A = id; return in;
+}
+// What the shader makes of every plant, measured in the world and not on the screen: for asking whether one and the same plant changes from frame to frame.
+struct Sig { float High, Area, Light, Seen, X, Y, Far, Level; };
+extern "C" void probe(const Leaf* v, const unsigned short* ix, const Call* calls, int nc, const uint* ids, Sig* out)
+{
+    for (int k = 0; k < nc; k++)
+    {
+        const Call& q = calls[k]; int verts = 0; for (int i = 0; i < q.Count; i++) verts = std::max(verts, (int)ix[q.First + i] + 1);
+        Both(64, [&](int part) { std::vector<Mid> o(verts); for (int i = (long long)q.N * part / 64; i < (long long)q.N * (part + 1) / 64; i++)
+        {
+            uint id = ids[q.At + i]; Plant p = Read(id); bool any = false; for (int j = 0; j < verts; j++) { o[j] = VS(Corner(v[q.Base + j], id)); any |= o[j].Pos.w != 0; if (j == 0 && !any) break; } if (!any) continue;
+            Sig s = {0, 0, 0, 0, 9, 9, length(p.At), v[q.Base].Level}; int seen = 0; for (int j = 0; j < verts; j++) { const Mid& m = o[j]; if (m.Pos.w < .05f) continue; float x = m.Pos.x / m.Pos.w, y = m.Pos.y / m.Pos.w; if (x > -1 && x < 1 && y > -1 && y < 1 && (Lin.z == 0 || Inv(mi2((x * .5f + .5f) * sw, (.5f - y * .5f) * sh)) * m.Pos.w < 1.003f)) seen++; }
+            float light = 0; for (int j = 0; j < q.Count; j += 3) { const Mid &a = o[ix[q.First + j]], &b = o[ix[q.First + j + 1]], &c = o[ix[q.First + j + 2]]; float3 e = b.P.xyz - a.P.xyz, f = c.P.xyz - a.P.xyz; float n = length(mk3(e.y * f.z - e.z * f.y, e.z * f.x - e.x * f.z, e.x * f.y - e.y * f.x)) * .5f; s.Area += n; s.High += n * ((a.P.y + b.P.y + c.P.y) * .6667f - 2 * p.At.y); light += n * dot((a.C * a.U.y + b.C * b.U.y + c.C * c.U.y) / 3 * a.R.xyz, mk3(.3f, .59f, .11f)); }
+            s.Light = light / max(s.Area, 1e-9f); s.High /= max(s.Area, 1e-9f); s.Seen = (float)seen / verts; float4 r = Screen(p.At); if (r.w > .05f) { s.X = r.x / r.w; s.Y = r.y / r.w; } out[id] = s;
+        } });
+    }
+}
+// For looking into it: what stands in the way of a plant right now.
+extern "C" void why(uint id, float* o) { Plant p = Read(id); float far = length(p.At), px = FogD.w * Note(uint(COMMON)).z / Away(p.At), keep = min(Keep(px), p.Most), few = rsqrt(clamp(keep * .5, .008, 1)); float4 f = Foot(id % LIGHTW, id / LIGHTW); o[0] = Hidden(p.At, p.High * 1.25, .25 * min(few, 5) + .8 * p.High); o[1] = f.x; o[2] = f.w; o[3] = Above(p.At, Slack(far, false)); o[4] = Grows(keep, p.Rank); o[5] = Level(px) + (p.Seed - .5f) * .16f; float thin, low; float2 a, w; Around_(p, thin, low, a, w); o[6] = thin; o[7] = far; }
 // Draws everything and returns how many triangles reached the picture. rgba: premultiplied. zs: 1/distance of the nearest sample of ours, 0 where nothing is.
 extern "C" long long draw(const Leaf* v, const unsigned short* ix, const Call* calls, int nc, const uint* ids, float* rgba, float* zs)
 {

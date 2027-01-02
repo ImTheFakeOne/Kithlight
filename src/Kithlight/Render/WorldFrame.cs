@@ -19,7 +19,8 @@ public struct SceneLight { public Vector3 SunDir, SunColour, Ambient, FogColour;
 /// <summary>Everything of ours in the world for one frame. Filled by the game thread, then only read. Never holds anything of Direct3D's.</summary>
 public sealed class WorldFrame
 {
-    public Matrix4x4 ViewProj; public Vector3 Eye; public float Time; public SceneLight Light;
+    public Matrix4x4 ViewProj; public Vector3 Eye; public float Time; /// <summary>Where the player stands, round whom the camera turns. The meadow's detail goes by the distance from there, so that turning changes nothing. Null: by the distance from the eye.</summary>
+    public Vector3? Hub; public SceneLight Light;
     public readonly List<KithDraw> Kith = new(); public readonly List<ShadowDraw> Shadows = new(); public readonly List<RingDraw> Rings = new(); public readonly List<MoteDraw> Motes = new(); public readonly List<ThicketDraw> Thickets = new();
     /// <summary>Everybody whose legs push the growth aside: where, and how wide (W).</summary>
     public readonly List<Vector4> Walkers = new();
