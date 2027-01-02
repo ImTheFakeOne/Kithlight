@@ -17,7 +17,7 @@ public sealed unsafe partial class WorldRenderer
     /// <summary>Compiles what only drawing inside the scene needs. Slow: for a worker thread, while others may draw the usual way. Throws on failure.</summary>
     public void MakeScene()
     {
-        if (sceneReady) return; meadow?.MakeStirs(); grow?.MakeStirs(); deepPs = Ps(SceneShaders.Deep); stillPs = Ps(SceneShaders.Deep, "STILL"); deepNear = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); deepFar = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS_EQUAL); two = Blend(false, 3);
+        if (sceneReady) return; meadow?.MakeStirs(); grow?.MakeStirs(); skin?.MakeStirs(); deepPs = Ps(SceneShaders.Deep); stillPs = Ps(SceneShaders.Deep, "STILL"); deepNear = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); deepFar = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS_EQUAL); two = Blend(false, 3);
         foreach (var m in typeof(SceneProof).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)) if (!m.ContainsGenericParameters && !m.IsAbstract) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle); sceneReady = true;
     }
     /// <summary>
@@ -29,7 +29,7 @@ public sealed unsafe partial class WorldRenderer
         Problem = null; Moved = false; if (dev == null || c == null || lit == null || depth == null || !sceneReady) { Problem = "Nothing to draw on"; return false; } if (f.Empty && !(MeadowPainter.Wanted && MeadowTrouble is null)) { grow?.Idle(); return true; } ticks++; bool taken = false; try
         {
             Look(lit, out uint tw, out uint th, out _); var z = FindDepth(depth, c, ref sceneSize); uint w = (uint)sceneSize.X, h = (uint)sceneSize.Y; if (w > tw || h > th) { Problem = $"The lit picture is smaller than the scene ({tw}x{th} for {w}x{h})"; return false; } var into = Deepen(depth); var moves = motion == null ? null : Moving(motion, depth);
-            within = true; aimed = false; inside = how with { Exposure = float.IsFinite(how.Exposure) ? Math.Clamp(how.Exposure, 1e-6f, 1e6f) : 1 }; Fill(c, w, h, true, true, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + (skin?.Shown ?? 0) + f.Shadows.Count + f.Rings.Count + f.Motes.Count + (grow?.Shown ?? 0) + (meadow?.Shown ?? 0) == 0) return true;
+            within = true; aimed = false; if (skin != null) skin.Follows = true; inside = how with { Exposure = float.IsFinite(how.Exposure) ? Math.Clamp(how.Exposure, 1e-6f, 1e6f) : 1 }; Fill(c, w, h, true, true, sceneSize, reversedZ, viewProj, eye, f, out var rect); if (count + (skin?.Shown ?? 0) + f.Shadows.Count + f.Rings.Count + f.Motes.Count + (grow?.Shown ?? 0) + (meadow?.Shown ?? 0) == 0) return true;
             bool any = rect.right > rect.left && rect.bottom > rect.top; if (any) { Room(tw, th); StirRoom(); } saved!.Take(c); taken = true; Aim(c); CopyDepth(c, depth); Proof?.Expect(c, Constants, z); Sound(c, z, f, viewProj, eye); Paint(c, lit, overColour, z, w, h, rect);
             if (any)
             {   // Ours becomes part of the scene's depth. Nothing of the game's may be bound for reading while it is written.
@@ -37,13 +37,13 @@ public sealed unsafe partial class WorldRenderer
             }
             return true;
         }
-        catch (Exception e) { Problem = e.Message; return false; } finally { inside = null; if (meadow != null) meadow.Stirs = false; if (grow != null) grow.Stirs = false; if (taken) saved!.Restore(c); }
+        catch (Exception e) { Problem = e.Message; return false; } finally { inside = null; if (meadow != null) meadow.Stirs = false; if (grow != null) grow.Stirs = false; if (skin != null) skin.Stirs = skin.Follows = false; if (taken) saved!.Restore(c); }
     }
     void Aim(ID3D11DeviceContext* c) => aimed = Exact is { } x && x.Aim(c, MemoryMarshal.Cast<FrameData, Vector4>(new ReadOnlySpan<FrameData>(ref given)));
-    /// <summary>Plants write their own movement beside their colour. What comes after them has none, and leaves theirs.</summary>
-    void Stirring(ID3D11DeviceContext* c, bool on)
+    /// <summary>Plants and sculpted kith write their own movement beside their colour. Whatever else there is has none, and leaves what is below it.</summary>
+    void Stirring(ID3D11DeviceContext* c, bool on, bool first = true)
     {
-        if (inside is null) return; var t = stackalloc ID3D11RenderTargetView*[2]; t[0] = oursR; t[1] = stirR; if (on) { var clear = stackalloc float[4]; c->ClearRenderTargetView(stirR, clear); } c->OMSetRenderTargets(on ? 2u : 1u, t, oursD); if (meadow != null) meadow.Stirs = on && meadow.CanStir; if (grow != null) grow.Stirs = on && grow.CanStir;
+        if (inside is null) return; var t = stackalloc ID3D11RenderTargetView*[2]; t[0] = oursR; t[1] = stirR; if (on && first) { var clear = stackalloc float[4]; c->ClearRenderTargetView(stirR, clear); } c->OMSetRenderTargets(on ? 2u : 1u, t, oursD); if (meadow != null) meadow.Stirs = on && meadow.CanStir; if (grow != null) grow.Stirs = on && grow.CanStir; if (skin != null) skin.Stirs = on && skin.CanStir;
     }
     void StirRoom() { if (stirV != null) return; FreeStir(); const DXGI_FORMAT F = DXGI_FORMAT.DXGI_FORMAT_R16G16_FLOAT; stir = Gpu.Texture(dev, ow, oh, F, Gpu.Target | Gpu.Shader, 4); stirR = Gpu.TargetView(dev, stir, F, true); stirV = Gpu.View(dev, stir, F, true); }
     void FreeStir() { Gpu.Free(ref stirV); Gpu.Free(ref stirR); Gpu.Free(ref stir); }

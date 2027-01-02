@@ -9,7 +9,6 @@ static class SceneShaders
     /// <summary>A plant's shader that also says how far each corner has moved by itself since the last picture, from -1 to 1 across the screen, seen through that picture's camera. Throws when the text isn't what it was: then ours stays where it is drawn today.</summary>
     public static string Stirred(string plant, string shade)
     {
-        string Turn(string t, string a, string b, bool all = false) { int at = t.IndexOf(a, StringComparison.Ordinal); if (at < 0) throw new InvalidOperationException($"The plant shader has no \"{a}\""); if (!all && t.IndexOf(a, at + 1, StringComparison.Ordinal) >= 0) throw new InvalidOperationException($"The plant shader has \"{a}\" twice"); return t.Replace(a, b); }
         return "static float Clock;\n" + Turn(Turn(Turn(plant, "Mid VS(In i)", "Mid Sprout(In i)"), shade, "float4 Shade(Mid i)"), "FogD.z", "Clock", true) + """
 
         struct Moved { Mid M; float2 Stir : STIR; };
@@ -18,10 +17,23 @@ static class SceneShaders
             Moved o; Clock = FogD.z; o.M = Sprout(i); o.Stir = float2(0, 0); if (!(o.M.P.w > .05) || Then.x == FogD.z) return o;
             Clock = Then.x; Mid b = Sprout(i); float4 p = mul(float4(o.M.P.xyz, 1), Was), q = mul(float4(b.P.xyz, 1), Was); if (p.w > .05 && q.w > .05) o.Stir = clamp(q.xy / q.w - p.xy / p.w, -.1, .1); return o;
         }
-        struct Both { float4 C : SV_Target0; float2 Stir : SV_Target1; };
-        [earlydepthstencil] Both PS(Moved i) { Both o; Clock = FogD.z; o.C = Shade(i.M); o.Stir = i.Stir; return o; }
+        struct Both { float4 C : SV_Target0; float4 Stir : SV_Target1; };
+        [earlydepthstencil] Both PS(Moved i) { Both o; Clock = FogD.z; o.C = Shade(i.M); o.Stir = float4(i.Stir, 0, 1); return o; }
         """;
     }
+    static string Turn(string t, string a, string b, bool all = false) { int at = t.IndexOf(a, StringComparison.Ordinal); if (at < 0) throw new InvalidOperationException($"The shader has no \"{a}\""); if (!all && t.IndexOf(a, at + 1, StringComparison.Ordinal) >= 0) throw new InvalidOperationException($"The shader has \"{a}\" twice"); return t.Replace(a, b); }
+    /// <summary>The same for a sculpted kith: its parts stand in the list once more as they were in the last picture, from Pad.x on (0: nobody knows, then it is taken to have stood still).</summary>
+    public static string StirredSkin(string body) => "static uint Before;\n" + Turn(Turn(Turn(body, "Mid VS(In i)", "Mid Sprout(In i)"), "float4 PS(Mid i, bool front : SV_IsFrontFace, out uint cover : SV_Coverage) : SV_Target", "float4 Shade(Mid i, bool front, out uint cover)"), "Parts[k.Parts + i.J[j]]", "Parts[(Before > 0 ? Before : k.Parts) + i.J[j]]") + """
+
+        struct Moved { Mid M; float2 Stir : STIR; };
+        Moved VS(In i)
+        {
+            Moved o; Before = 0; o.M = Sprout(i); o.Stir = float2(0, 0); Before = (uint)Beasts[i.K].Pad.x; if (Before == 0 || !(o.M.P.w > .05)) return o;
+            Mid b = Sprout(i); float4 p = mul(float4(o.M.P.xyz, 1), Was), q = mul(float4(b.P.xyz, 1), Was); if (p.w > .05 && q.w > .05) o.Stir = clamp(q.xy / q.w - p.xy / p.w, -.5, .5); return o;
+        }
+        struct Both { float4 C : SV_Target0; float4 Stir : SV_Target1; };
+        Both PS(Moved i, bool front : SV_IsFrontFace, out uint cover : SV_Coverage) { Both o; o.C = Shade(i.M, front, cover); o.Stir = float4(i.Stir, 0, 1); return o; }
+        """;
     public const string MeadowShade = "EARLY float4 PS(Mid i) TARGET", ThicketShade = "[earlydepthstencil] float4 PS(Mid i) : SV_Target";
 
     /// <summary>Where ours covers half a pixel or more, the scene's own depth and movement become ours.</summary>
