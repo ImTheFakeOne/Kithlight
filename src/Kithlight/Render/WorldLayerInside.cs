@@ -13,9 +13,10 @@ public sealed unsafe partial class WorldLayer
     {
         lock (gate)
         {
-            if (!on) { wantInside = false; return; } insideFails = insideFrames = insideMissed = 0; insideTrouble = ""; scenes.Forget(); wantInside = true; if (sceneProof is { } had) { had.Law.Forced = Math.Clamp(pass, -1, SceneLaw.Most - 1); return; } if (insideMaking is { IsCompleted: false } || renderer is not { } r || real == null) { if (renderer is null) insideTrouble = "nothing is drawn yet, ask once more"; return; }
+            if (!on) { wantInside = false; return; } insideFails = insideFrames = insideMissed = 0; insideTrouble = ""; scenes.Forget(); wantInside = true; if (sceneProof is { } had) { had.Law.Forced = Math.Clamp(pass, -1, SceneLaw.Most - 1); return; } if (insideMaking is { IsCompleted: false }) return; if (renderer is not { } r || real == null) { wantInside = false; insideTrouble = "nothing was drawn yet, so ask once more"; return; }
             ID3D11Device* d = null; real->GetDevice(&d); if (d == null) return; var own = Gpu.Real(d); d->Release(); nint device = (nint)own;
-            insideMaking = Task.Run(() => { SceneProof? p = null; try { r.MakeScene(); p = new SceneProof((ID3D11Device*)device); p.Law.Forced = Math.Clamp(pass, -1, SceneLaw.Most - 1); lock (gate) { if (closing) p.Dispose(); else { sceneProof = p; insideReady = true; } } } catch (Exception e) { p?.Dispose(); insideTrouble = e.Message; if (!closing) Svc.Log.Warning(e, "Drawing inside the scene couldn't be prepared"); } finally { ((ID3D11Device*)device)->Release(); } });
+            void Work() { SceneProof? p = null; try { r.MakeScene(); p = new SceneProof((ID3D11Device*)device); p.Law.Forced = Math.Clamp(pass, -1, SceneLaw.Most - 1); lock (gate) { if (closing) p.Dispose(); else { sceneProof = p; insideReady = true; } } } catch (Exception e) { p?.Dispose(); insideTrouble = e.Message; if (!closing) Svc.Log.Warning(e, "Drawing inside the scene couldn't be prepared"); } finally { ((ID3D11Device*)device)->Release(); } }
+            if (single) { insideMaking = Task.CompletedTask; Work(); } else insideMaking = Task.Run(Work);
         }
     }
     void InsideOff(string why) { wantInside = false; insideTrouble = why; if (renderer is not null) renderer.Proof = null; Svc.Log.Warning("Ours isn't drawn inside the scene any more, but on the finished picture as before: " + why); }
@@ -24,7 +25,7 @@ public sealed unsafe partial class WorldLayer
     void FrameInside(ID3D11DeviceContext* c)
     {
         if (!wantInside || !insideReady || sceneProof is not { } p) { insideDone = false; return; } if (insideNumber >= 0 && p.Law.Use >= 0) { if (insideDone) insideFrames++; else insideMissed++; } insideDone = false; scenes.End();
-        if (p.Trouble is { } t && p.Law.Use < 0) { InsideOff("the scene can't be measured: " + t); return; } bool known = p.Law.Moment >= 0 && p.Law.Motion is not null; p.Begin(c, !known && watch.Number % 2 == 0 || watch.Number % 30 == 0); insideAsk = p.Law.Next(scenes.Passes);
+        if (p.Trouble is { } t && p.Law.Use < 0) { InsideOff("the scene can't be measured: " + t); return; } bool known = p.Law.Moment >= 0 && p.Law.Motion is not null; p.Begin(c, !known && watch.Number % 2 == 0 || watch.Number % 8 == 0); insideAsk = p.Law.Next(scenes.Passes);
     }
     /// <summary>The game sets new targets: was that a pass on the lit picture, and the one we wait for?</summary>
     void PassInside(uint n, ID3D11RenderTargetView** colours, nint colour, nint depth, long now)
@@ -39,7 +40,7 @@ public sealed unsafe partial class WorldLayer
     }
     void AtLit(SceneProof p, int k, bool ask, bool here, long now)
     {
-        if (!Prepare(out var depth, out var cam)) return; var rt = RenderTargetManager.Instance(); var motion = rt->Velocity == null ? null : (ID3D11Texture2D*)rt->Velocity->D3D11Texture2D; var onto = ReallyBound(false); if (onto == null) return; drawingThread = Environment.CurrentManagedThreadId; try
+        var dev = Device.Instance(); if (dev == null || dev->RequestResolutionChange != 0 || !Prepare(out var depth, out var cam)) return; var rt = RenderTargetManager.Instance(); var motion = rt->Velocity == null ? null : (ID3D11Texture2D*)rt->Velocity->D3D11Texture2D; var onto = ReallyBound(false); if (onto == null) return; drawingThread = Environment.CurrentManagedThreadId; try
         {
             if (ask) { ID3D11Resource* r = null; onto->GetResource(&r); if (r != null) { aside!.Take(real); try { if (motion != null) p.Moves(real, motion, size); if (!here) p.Lit(real, (ID3D11Texture2D*)r, size, k); } finally { aside.Restore(real); r->Release(); } } } if (!here) return; if (swap.Take(now) is { } f) Draw(f); if (ask) Look(); // with ours in it, as the finished picture will have it
             void Look() { ID3D11Resource* r = null; onto->GetResource(&r); if (r == null) return; aside!.Take(real); try { p.Lit(real, (ID3D11Texture2D*)r, size, k); } finally { aside.Restore(real); r->Release(); } }

@@ -48,7 +48,7 @@ public sealed class SceneLaw
         if (!sure && (low < 1e-9 || Math.Abs(share - .5) > .3)) { sure = true; Nudged = share > .5; fit.Z = Clean((float)((so[0] - (Nudged ? sn[0] : 0)) / seen), fit.X); fit.W = Clean((float)((so[1] - (Nudged ? sn[1] : 0)) / seen), fit.Y); } Said = $"times {fit.X:0.####}, {fit.Y:0.####} plus {fit.Z:0.#####}, {fit.W:0.#####}, the nudge {(sure ? Nudged ? "in" : "not in" : "perhaps in")} it ({share:0.00}), {held} looks agree";
     }
     static float Clean(float v, float k) => MathF.Abs(v) < 6e-4f * MathF.Abs(k) ? 0 : v; // less than a pixel is no offset but what this can't tell
-    void Again() { held = seen = 0; Array.Clear(sn); Array.Clear(so); Array.Clear(snn); Array.Clear(sno); sure = false; fit = default; }
+    void Again() { held = seen = 0; Array.Clear(sn); Array.Clear(so); Array.Clear(snn); Array.Clear(sno); sure = Nudged = false; fit = default; }
     /// <summary>What is left of most spots when the movement is taken out.</summary>
     float Rest(ReadOnlySpan<Vector4> v, ReadOnlySpan<Vector4> e, int axis, float k) { int n = 0; for (int i = 0; i < Math.Min(v.Length, e.Length) && n < Spots; i++) { float x = axis == 0 ? e[i].X : e[i].Y, y = axis == 0 ? v[i].X : v[i].Y; if (e[i].W > .5f && e[i].Z < 5000 && float.IsFinite(x + y) && MathF.Abs(x) < .5f) a[n++] = y - k * x; } if (n == 0) return 0; var s = a.AsSpan(0, n); s.Sort(); float sum = 0; int from = n * 3 / 8, to = Math.Max(from + 1, n * 5 / 8); for (int i = from; i < to; i++) sum += s[i]; return sum / (to - from); }
     /// <summary>The line through most spots (people move by themselves and lie beside it): slope, how far off three quarters of the spots are at most, as a part of the movement, and how many moved enough to tell.</summary>
