@@ -10,9 +10,10 @@ static class Shaders
         row_major float4x4 VP;
         float4 Size;    // the picture: width, height, 1/width, 1/height
         float4 Scene;   // the part of the depth texture in use, in texels, and how many texels the nudge of this frame has moved what is in it
-        float4 Lin;     // depth to 1/distance: subtract x, times y. z: there is depth. w: the picture wants linear colour
+        float4 Lin;     // depth to 1/distance: subtract x, times y. z: there is depth. w: 0 for a picture of colours as they look, else it holds linear light, and that times w is as bright as it will look
         float4 RayX, RayY, Ray0, RayO; // from a place on screen and a distance back into the world
         float4 Sun, SunC, Amb, FogC, FogD; // Amb.w: how much of full daylight there is. FogC.w: most fog. FogD: start, 1/length, time, pixels a yalm covers at a distance of one
+        row_major float4x4 Was; float4 Then, Motion; // only inside the scene: the last picture's camera, for places relative to the eye as it is now. Then: its time, whether the nudge counts as movement, this picture's nudge. Motion: how the game writes movement down
     };
     Texture2D<float> SceneDepth : register(t0);
 
@@ -38,7 +39,7 @@ static class Shaders
     float3 Fogged(float3 c, float w) { return lerp(c, FogC.rgb, saturate((w - FogD.x) * FogD.y) * FogC.w); }
     float3 ToLinear(float3 c) { return c <= .04045 ? c / 12.92 : pow(max(c + .055, 0) / 1.055, 2.4); }
     // Colour already multiplied by its alpha, in whatever the picture holds.
-    float4 Out(float3 c, float a) { if (Lin.w == 0) return float4(c, a); return float4(ToLinear(c / max(a, .004)) * max(a, .004), a); }
+    float4 Out(float3 c, float a) { if (Lin.w == 0) return float4(c, a); return float4(ToLinear(c / max(a, .004)) * max(a, .004) / Lin.w, a); }
     """;
 
     public const string Kith = """
@@ -140,7 +141,7 @@ static class Shaders
     """;
 
     /// <summary>How bright the scene's own picture is, as it looks on screen.</summary>
-    public const string Bright = "Texture2D<float4> Ground : register(t2);\nfloat Lum(float3 c) { return dot(c, float3(.3, .55, .15)); }\nfloat Look(float3 c) { c = clamp(c, 0, 4); return Lin.w == 0 ? Lum(c) : sqrt(Lum(c)); }\n";
+    public const string Bright = "Texture2D<float4> Ground : register(t2);\nfloat Lum(float3 c) { return dot(c, float3(.3, .55, .15)); }\nfloat Look(float3 c) { c = clamp(Lin.w == 0 ? c : c * Lin.w, 0, 4); return Lin.w == 0 ? Lum(c) : sqrt(Lum(c)); }\n";
     /// <summary>
     /// All shadows at once, out of the mask: x the darkest sun shadow here, y the darkest soft patch under somebody, z how bright the ground hereabouts is in the sun (the root of half of it; 0 when nobody knows).
     /// Two shadows over each other are one shadow. And where the scene is dark already, ours only makes it as dark as a shadow on the sunny ground would be, never darker: nothing is left to take in a tree's shade.

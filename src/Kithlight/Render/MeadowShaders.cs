@@ -178,7 +178,7 @@ static class MeadowShaders
     /// With MEAN all of them together, for plants whose ground cannot be seen.
     /// </summary>
     public const string Learning = """
-    float3 Plain(float3 c) { c = clamp(c, 0, 4); return Lin.w == 0 ? c : c <= .0031308 ? c * 12.92 : 1.055 * pow(max(c, .0001), 1 / 2.4) - .055; }
+    float3 Plain(float3 c) { c = clamp(Lin.w == 0 ? c : c * Lin.w, 0, 4); return Lin.w == 0 ? c : c <= .0031308 ? c * 12.92 : 1.055 * pow(max(c, .0001), 1 / 2.4) - .055; }
     """;
     public const string See = """
 

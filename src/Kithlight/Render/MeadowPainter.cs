@@ -6,7 +6,7 @@ namespace Kithlight.Render;
 /// Every frame: Fill (own buffers only), then Learn (each plant looks at the ground FFXIV drew below it), then Paint into our own picture among the kith.
 /// Should anything go wrong here, the meadow stays away, Problem says why, and everything else is drawn as ever.
 /// </summary>
-sealed unsafe class MeadowPainter : IDisposable
+sealed unsafe partial class MeadowPainter : IDisposable
 {
     /// <summary>Whether there is a meadow. May be changed at any time, from any thread: off lets go of its squares after a while.</summary>
     public static volatile bool Enabled = true;
@@ -107,8 +107,8 @@ sealed unsafe class MeadowPainter : IDisposable
     {
         if (!any) return; var clear = stackalloc float[4]; c->ClearRenderTargetView(meanR, clear); if (onto == null || depth == null || noPicture) return; ID3D11Resource* r = null; try
         {
-            D3D11_RENDER_TARGET_VIEW_DESC vd; onto->GetDesc(&vd); if (vd.ViewDimension != D3D11_RTV_DIMENSION.D3D11_RTV_DIMENSION_TEXTURE2D || vd.Anonymous.Texture2D.MipSlice != 0) { noPicture = true; return; } onto->GetResource(&r); D3D11_TEXTURE2D_DESC d; ((ID3D11Texture2D*)r)->GetDesc(&d); if (d.SampleDesc.Count != 1 || d.Width != w || d.Height != h) { noPicture = true; return; }
-            if (picture == null || pw != w || ph != h || pf != vd.Format) { FreePicture(); picture = Gpu.Texture(dev, w, h, vd.Format, Gpu.Shader); pictureV = Gpu.View(dev, picture, vd.Format); pw = w; ph = h; pf = vd.Format; }
+            D3D11_RENDER_TARGET_VIEW_DESC vd; onto->GetDesc(&vd); if (vd.ViewDimension != D3D11_RTV_DIMENSION.D3D11_RTV_DIMENSION_TEXTURE2D || vd.Anonymous.Texture2D.MipSlice != 0) { noPicture = true; return; } onto->GetResource(&r); D3D11_TEXTURE2D_DESC d; ((ID3D11Texture2D*)r)->GetDesc(&d); if (d.SampleDesc.Count != 1 || d.Width < w || d.Height < h) { noPicture = true; return; }
+            if (picture == null || pw != d.Width || ph != d.Height || pf != vd.Format) { FreePicture(); picture = Gpu.Texture(dev, d.Width, d.Height, vd.Format, Gpu.Shader); pictureV = Gpu.View(dev, picture, vd.Format); pw = d.Width; ph = d.Height; pf = vd.Format; }
             var box = new D3D11_BOX { left = (uint)Math.Clamp((shown0.X * .5f + .5f) * w - 2, 0, w - 1), top = (uint)Math.Clamp((.5f - shown1.Y * .5f) * h - 2, 0, h - 1), back = 1 }; box.right = (uint)Math.Clamp((shown1.X * .5f + .5f) * w + 2, box.left + 1, w); box.bottom = (uint)Math.Clamp((.5f - shown0.Y * .5f) * h + 2, box.top + 1, h); c->CopySubresourceRegion((ID3D11Resource*)picture, 0, box.left, box.top, 0, r, 0, &box);
             Views(c, depth, true); c->IASetInputLayout(learnL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_POINTLIST); uint step = 4, zero = 0; var b = ids; c->IASetVertexBuffers(0, 1, &b, &step, &zero); c->PSSetShader(learnPs, null, 0); c->RSSetState(flat); c->OMSetDepthStencilState(off, 0);
             Aim(c, lightR, MeadowShaders.LightW, MeadowShaders.LightH); c->OMSetBlendState(toward, null, ~0u); c->VSSetShader(learnVs, null, 0); c->Draw((uint)land.Total, 0); /* one in so many is enough for the mean */ uint skip = (uint)land.Total / 16384 + 1; step = 4 * skip; c->IASetVertexBuffers(0, 1, &b, &step, &zero); Aim(c, meanR, MeadowShaders.Means, 1); c->OMSetBlendState(add, null, ~0u); c->VSSetShader(meanVs, null, 0); c->Draw((uint)land.Total / skip, 0); c->OMSetRenderTargets(0, null, null);
@@ -120,7 +120,7 @@ sealed unsafe class MeadowPainter : IDisposable
     /// <summary>The plants, into our own picture and its depth, the nearest first.</summary>
     public void Paint(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11RasterizerState* flat, ID3D11DepthStencilState* write, ID3D11BlendState* set)
     {
-        if (!any) return; Views(c, depth, false); c->IASetInputLayout(plantL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(plantVs, null, 0); c->PSSetShader(plantPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0); c->IASetIndexBuffer(corners, DXGI_FORMAT.DXGI_FORMAT_R16_UINT, 0);
+        if (!any) return; Views(c, depth, false); c->IASetInputLayout(plantL); c->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); c->VSSetShader(Stirs ? stirVs : plantVs, null, 0); c->PSSetShader(Stirs ? stirPs : plantPs, null, 0); c->RSSetState(flat); c->OMSetBlendState(set, null, ~0u); c->OMSetDepthStencilState(write, 0); c->IASetIndexBuffer(corners, DXGI_FORMAT.DXGI_FORMAT_R16_UINT, 0);
         var v = stackalloc ID3D11Buffer*[2]; v[0] = leaves; v[1] = ids; var a = stackalloc uint[4]; a[0] = (uint)sizeof(MeadowLeaf); a[1] = 4; a[2] = a[3] = 0; c->IASetVertexBuffers(0, 2, v, a, a + 2); for (int i = 0; i < land.CallCount; i++) { ref var q = ref land.Calls[i]; ref var p = ref shapes.Pieces[q.Piece]; c->DrawIndexedInstanced((uint)p.Count, (uint)q.N, (uint)p.First, p.Base, (uint)q.At); }
         ID3D11ShaderResourceView* none = null; for (uint i = 1; i < 6; i++) c->VSSetShaderResources(i, 1, &none);
     }
@@ -131,6 +131,6 @@ sealed unsafe class MeadowPainter : IDisposable
     public void ReleaseTargets() { FreePicture(); noPicture = false; }
     public void Dispose()
     {
-        land.Dispose(); FreePicture(); notes.Free(); press.Free(); Gpu.Free(ref ids); idRoom = 0; Gpu.Free(ref leaves); Gpu.Free(ref corners); Gpu.Free(ref standsV); Gpu.Free(ref stands); Gpu.Free(ref lightR); Gpu.Free(ref lightV); Gpu.Free(ref light); Gpu.Free(ref meanR); Gpu.Free(ref meanV); Gpu.Free(ref mean); Gpu.Free(ref plantVs); Gpu.Free(ref learnVs); Gpu.Free(ref meanVs); Gpu.Free(ref plantPs); Gpu.Free(ref learnPs); Gpu.Free(ref plantL); Gpu.Free(ref learnL); Gpu.Free(ref toward); Gpu.Free(ref add); Gpu.Free(ref dev); any = false;
+        FreeStirs(); land.Dispose(); FreePicture(); notes.Free(); press.Free(); Gpu.Free(ref ids); idRoom = 0; Gpu.Free(ref leaves); Gpu.Free(ref corners); Gpu.Free(ref standsV); Gpu.Free(ref stands); Gpu.Free(ref lightR); Gpu.Free(ref lightV); Gpu.Free(ref light); Gpu.Free(ref meanR); Gpu.Free(ref meanV); Gpu.Free(ref mean); Gpu.Free(ref plantVs); Gpu.Free(ref learnVs); Gpu.Free(ref meanVs); Gpu.Free(ref plantPs); Gpu.Free(ref learnPs); Gpu.Free(ref plantL); Gpu.Free(ref learnL); Gpu.Free(ref toward); Gpu.Free(ref add); Gpu.Free(ref dev); any = false;
     }
 }
