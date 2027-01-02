@@ -15,8 +15,10 @@ public sealed class SceneLaw
     public int Moment { get; private set; } = -1; /// <summary>By hand, for finding out. -1: what was measured counts.</summary>
     public int Forced = -1; public int Use => Forced >= 0 ? Forced : Moment;
     /// <summary>What the lit picture has to be multiplied by to be as bright, in linear light, as the finished one.</summary>
-    public float Exposure { get; private set; } = 1; /// <summary>The next pass worth asking about, among this many.</summary>
-    public int Next(int passes) { int n = Math.Clamp(passes, 1, Most), best = 0; for (int i = 1; i < n; i++) if (places[i].N < places[best].N) best = i; return places[best].N < Enough * 2 || Moment < 0 ? best : Moment; }
+    public float Exposure { get; private set; } = 1; /// <summary>The next pass worth asking about, among this many. Once ours is drawn after one of them, none after that is: by then ours is in the picture and in the movement, and the light has to be followed.</summary>
+    public int Next(int passes) { int use = Use, n = use >= 0 ? use + 1 : Math.Clamp(passes, 1, Most), best = 0; for (int i = 1; i < n; i++) if (places[i].N < places[best].N) best = i; return use < 0 || Forced < 0 && places[best].N < Enough * 2 ? best : use; }
+    /// <summary>That pass doesn't come any more (another zone, other settings): find it once more. What is known of light and movement stays until something better is.</summary>
+    public void Lost() { Array.Clear(places); Moment = -1; }
     public int Asked { get { int n = 0; foreach (var p in places) n += p.N; return n; } }
 
     static float Linear(float c) => c <= .04045f ? c / 12.92f : MathF.Pow((c + .055f) / 1.055f, 2.4f); static float Grey(Vector4 c) => c.X * .2126f + c.Y * .7152f + c.Z * .0722f;

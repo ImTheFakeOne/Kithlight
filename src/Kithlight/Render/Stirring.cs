@@ -7,13 +7,13 @@ sealed unsafe partial class MeadowPainter
     ID3D11VertexShader* stirVs; ID3D11PixelShader* stirPs; /// <summary>Set while drawing inside the scene.</summary>
     internal bool Stirs; internal bool CanStir => stirPs != null;
     /// <summary>Slow, throws on failure.</summary>
-    internal void MakeStirs() { if (CanStir) return; string code = SceneShaders.Stirred(MeadowShaders.Plant, SceneShaders.MeadowShade); var b = Gpu.Compile(code, "VS", "vs_5_0"); try { stirVs = Vs(b); } finally { Gpu.Free(ref b); } stirPs = Ps(code); }
+    internal void MakeStirs() { if (CanStir) return; FreeStirs(); string code = SceneShaders.Stirred(MeadowShaders.Plant, SceneShaders.MeadowShade); var b = Gpu.Compile(code, "VS", "vs_5_0"); try { stirVs = Vs(b); } finally { Gpu.Free(ref b); } stirPs = Ps(code); }
     void FreeStirs() { Gpu.Free(ref stirPs); Gpu.Free(ref stirVs); }
 }
 sealed unsafe partial class ThicketPainter
 {
     ID3D11VertexShader* stirVs; ID3D11PixelShader* stirPs; internal bool Stirs; internal bool CanStir => stirPs != null;
-    internal void MakeStirs() { if (CanStir) return; string code = SceneShaders.Stirred(ThicketShaders.Plant, SceneShaders.ThicketShade); var b = Gpu.Compile(code, "VS", "vs_5_0"); try { ID3D11VertexShader* s = null; Gpu.Check(dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreateVertexShader"); stirVs = s; } finally { Gpu.Free(ref b); } stirPs = Ps(code); }
+    internal void MakeStirs() { if (CanStir) return; FreeStirs(); string code = SceneShaders.Stirred(ThicketShaders.Plant, SceneShaders.ThicketShade); var b = Gpu.Compile(code, "VS", "vs_5_0"); try { ID3D11VertexShader* s = null; Gpu.Check(dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreateVertexShader"); stirVs = s; } finally { Gpu.Free(ref b); } stirPs = Ps(code); }
     void FreeStirs() { Gpu.Free(ref stirPs); Gpu.Free(ref stirVs); }
 }
 sealed unsafe partial class SkinPainter
@@ -22,7 +22,7 @@ sealed unsafe partial class SkinPainter
     internal bool Follows;
     internal void MakeStirs()
     {
-        if (CanStir) return; string code = SceneShaders.StirredSkin(SkinShaders.Body); ID3D11VertexShader* V(string? def) { var b = Gpu.Compile(code, "VS", "vs_5_0", def); try { ID3D11VertexShader* s = null; Gpu.Check(dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreateVertexShader"); return s; } finally { Gpu.Free(ref b); } } ID3D11PixelShader* P(string? def) { var b = Gpu.Compile(code, "PS", "ps_5_0", def); try { ID3D11PixelShader* s = null; Gpu.Check(dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreatePixelShader"); return s; } finally { Gpu.Free(ref b); } } stirBodyVs = V(null); stirHairVs = V("HAIR"); stirBodyPs = P(null); stirHairPs = P("HAIR");
+        if (CanStir) return; FreeStirs(); string code = SceneShaders.StirredSkin(SkinShaders.Body); ID3D11VertexShader* V(string? def) { var b = Gpu.Compile(code, "VS", "vs_5_0", def); try { ID3D11VertexShader* s = null; Gpu.Check(dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreateVertexShader"); return s; } finally { Gpu.Free(ref b); } } ID3D11PixelShader* P(string? def) { var b = Gpu.Compile(code, "PS", "ps_5_0", def); try { ID3D11PixelShader* s = null; Gpu.Check(dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreatePixelShader"); return s; } finally { Gpu.Free(ref b); } } stirBodyVs = V(null); stirHairVs = V("HAIR"); stirBodyPs = P(null); stirHairPs = P("HAIR");
     }
     void FreeStirs() { Gpu.Free(ref stirHairPs); Gpu.Free(ref stirBodyPs); Gpu.Free(ref stirHairVs); Gpu.Free(ref stirBodyVs); }
 

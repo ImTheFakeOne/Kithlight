@@ -22,9 +22,9 @@ sealed partial class Tape : ILooker
     public string Add(string name, int w, int h) { if (!known.ContainsKey(name)) { known[name] = (next, w, h); foreach (int kind in new[] { 0, 1 }) looks[next * 10 + kind] = new(next, w, h); next++; } return name; }
     public string NameOf(nint texture) => known.FirstOrDefault(k => k.Value.Id == texture).Key ?? "?";
     /// <summary>shownAt: the pass at which another thread says that a picture was shown. Usually the end.</summary>
-    public void Play(IReadOnlyList<Pass> frame, int shownAt = int.MaxValue)
+    public void Play(IReadOnlyList<Pass> frame, int shownAt = int.MaxValue, Action<Pass, bool>? beside = null /* before FrameWatch hears of a pass, and after */)
     {
-        for (int i = 0; i < frame.Count; i++) { if (i == shownAt) Watch.Presented(); var p = frame[i]; Watch.SceneDepth = known[Scene].Id; Watch.BackBuffer = known[Back].Id; Watch.ScreenW = W; Watch.ScreenH = H; if (Watch.Bind(p.N, p.Colour == "" ? 0 : known[p.Colour].Id * 10, p.Depth == "" ? 0 : known[p.Depth].Id * 10 + 1)) Drawn.Add((Frames, i, NameOf(Watch.Picture))); }
+        for (int i = 0; i < frame.Count; i++) { if (i == shownAt) Watch.Presented(); var p = frame[i]; Watch.SceneDepth = known[Scene].Id; Watch.BackBuffer = known[Back].Id; Watch.ScreenW = W; Watch.ScreenH = H; beside?.Invoke(p, true); bool now = Watch.Bind(p.N, p.Colour == "" ? 0 : known[p.Colour].Id * 10, p.Depth == "" ? 0 : known[p.Depth].Id * 10 + 1); beside?.Invoke(p, false); if (now) Drawn.Add((Frames, i, NameOf(Watch.Picture))); }
         if (shownAt >= frame.Count) Watch.Presented(); Frames++;
     }
 }

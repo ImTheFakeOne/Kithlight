@@ -110,6 +110,12 @@ int bad = 0, good = 0; void Check(bool ok, string what) { if (ok) good++; else {
     List<(int Line, int Pass)> Play(List<Tape.Pass> f) { var o = new List<(int, int)>(); for (int i = 0; i < f.Count; i++) { var p = f[i]; int k = w.Leave(p.N, Id(p.Colour), Id(p.Depth)); if (k >= 0) o.Add((i, k)); w.Bind(p.N, Id(p.Colour), Id(p.Depth), Id(p.Colour), p.Depth == Tape.Scene, true, false, false); } w.End(); return o; }
     Check(Play(tape).Count == 0, "nothing is known in the first frame"); var got = Play(tape); int last = tape.FindLastIndex(p => p.N >= 4 && p.Depth == Tape.Scene); Check(w.Lit == Id("T15") && got.Count == w.Passes && got.Count > 12 && got.All(g => tape[g.Line - 1].Colour == "T15" && tape[g.Line - 1].OnScene && g.Line > last) && got.Select(g => g.Pass).SequenceEqual(Enumerable.Range(0, got.Count)), $"the real frame: the lit picture is T15, with {got.Count} passes after the G-buffer, the first ends before line {got.FirstOrDefault().Line + 1}");
     var again = tape.SelectMany(p => p.Colour == "T15" ? new[] { p, p } : [p]).ToList(); Play(again); Check(Play(again).Count == got.Count, "the same targets set twice are one pass");
+    // Together with FrameWatch, which says where a frame ends, in the order of WorldLayer.Listen. Also when the G-buffer is the very first pass and ends the last frame by itself, because a picture shown is heard of late.
+    foreach (bool bare in new[] { false, true }) foreach (int shownAt in new[] { int.MaxValue, 9 })
+    {
+        var t2 = new Tape(); var f = t2.Read(file); if (bare) f = f.Skip(f.FindLastIndex(p => p.N >= 4 && p.Depth == Tape.Scene)).ToList(); var s = new SceneWatch(); long number = t2.Watch.Number; int after = 0; for (int i = 0; i < 12; i++) t2.Play(f, shownAt, (p, before) => { if (before) { if (s.Leave(p.N, Id(p.Colour), Id(p.Depth)) >= 0) after++; return; } if (t2.Watch.Number != number) { number = t2.Watch.Number; s.End(); if (i < 6) after = 0; } s.Bind(p.N, Id(p.Colour), Id(p.Depth), Id(p.Colour), p.Depth == Tape.Scene, true, false, false); });
+        Check(s.Lit == Id("T15") && after >= got.Count * 5, $"with FrameWatch{(bare ? ", the G-buffer first" : "")}{(shownAt < 99 ? ", the picture heard of late" : "")}: the lit picture is found, {after} passes on it in six frames of {got.Count}");
+    }
     // How bright: the finished picture is a curve of the lit one. Before the light it is something else.
     for (int seed = 0; seed < 12; seed++)
     {
@@ -118,6 +124,15 @@ int bad = 0, good = 0; void Check(bool ok, string what) { if (ok) good++; else {
             int pass = law.Next(7); var a = new Vector4[SceneLaw.Spots]; var b = new Vector4[SceneLaw.Spots]; for (int k = 0; k < a.Length; k++) { float x = MathF.Exp(r.NextSingle() * 3.5f - 3.5f), y = x * (1 + .25f * x) / (1 + .6f * x), seen = y * (1 + .1f * (r.NextSingle() - .5f)); float q = pass < lit ? r.NextSingle() * 3 : x * (pass > lit && k % 9 == 0 ? 1.8f : 1); float s = seen <= .0031f ? seen * 12.92f : 1.055f * MathF.Pow(seen, 1 / 2.4f) - .055f; a[k] = new(new Vector3(q / e), 0); b[k] = new(new Vector3(s), 1); } law.Light(pass, a, b, 7);
         }
         Check(law.Moment == lit && law.Exposure > e * .6f && law.Exposure < e * 1.2f, $"lit after pass {lit}, {e:0.####} bright: {law}");
+    }
+    // As it goes in the game: once ours is drawn after pass Use, later passes of that frame are never asked about, answers come three pictures late, and the light goes on changing (dusk, a cave).
+    for (int lit = 0; lit < 3; lit++) for (int forced = -1; forced < 2; forced += 2)
+    {
+        var r = new Random(lit); var law = new SceneLaw { Forced = forced < 0 ? -1 : lit }; var late = new Queue<(int Pass, Vector4[] A, Vector4[] B)>(); float e = .1f; int asked = 0; for (int i = 0; i < 400; i++)
+        {
+            if (i > 100) e = MathF.Min(e * 1.02f, 2); int pass = law.Next(7); if (law.Use < 0 || pass <= law.Use) { var a = new Vector4[SceneLaw.Spots]; var b = new Vector4[SceneLaw.Spots]; for (int k = 0; k < a.Length; k++) { float x = MathF.Exp(r.NextSingle() * 3.5f - 3.5f), q = pass < lit ? r.NextSingle() * 3 : x; a[k] = new(new Vector3(q / e), 0); b[k] = new(new Vector3(x <= .0031f ? x * 12.92f : 1.055f * MathF.Pow(x, 1 / 2.4f) - .055f), 1); } late.Enqueue((pass, a, b)); if (i > 200) asked++; } else late.Enqueue((-1, [], [])); if (late.Count > 3 && late.Dequeue() is { Pass: >= 0 } o) law.Light(o.Pass, o.A, o.B, 7);
+        }
+        Check(law.Use == lit && asked > 150 && law.Exposure > 1.8f && law.Exposure < 2.2f, $"drawn after pass {lit}{(forced < 0 ? "" : " by hand")}, the light is followed: {law.Exposure:0.##} for 2, {asked} of 199 pictures could be asked");
     }
     { var law = new SceneLaw(); var r = new Random(1); for (int i = 0; i < 100; i++) { var a = new Vector4[SceneLaw.Spots]; var b = new Vector4[SceneLaw.Spots]; for (int k = 0; k < a.Length; k++) { a[k] = new(new Vector3(MathF.Exp(r.NextSingle() * 8)), 0); b[k] = new(new Vector3(r.NextSingle()), 1); } law.Light(law.Next(5), a, b, 5); } Check(law.Moment < 0, "when nothing looks like the finished picture there is no moment"); }
     foreach (var (name, k, c, nudged) in new[] { ("then minus now, -1 to 1", new Vector2(1, 1), new Vector2(0, 0), false), ("now minus then, in parts of the screen", new Vector2(-.5f, .5f), default, false), ("the same with the nudge", new Vector2(-.5f, .5f), default, true), ("in pixels", new Vector2(1703, -713), default, false), ("packed round a half", new Vector2(.5f, .5f), new Vector2(.5f, .5f), true) })

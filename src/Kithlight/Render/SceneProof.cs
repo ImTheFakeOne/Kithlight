@@ -28,7 +28,7 @@ sealed unsafe class SceneProof : IDisposable
     ID3D11PixelShader* Ps(string? def) { var b = Gpu.Compile(SceneShaders.Spots, "PS", "ps_5_0", def); try { ID3D11PixelShader* s = null; Gpu.Check(dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), null, &s), "CreatePixelShader"); return s; } finally { Gpu.Free(ref b); } }
 
     /// <summary>A new frame begins. ask: whether to look at this one, should there be room to remember it.</summary>
-    public void Begin(ID3D11DeviceContext* c, bool ask) { open = false; if (Trouble is not null) return; try { Read(c); } catch (Exception e) { Trouble = e.Message; } if (!ask || back[next].Out) return; now = new() { Pass = -1 }; open = true; }
+    public void Begin(ID3D11DeviceContext* c, bool ask) { open = expected = false; if (Trouble is not null) return; try { Read(c); } catch (Exception e) { Trouble = e.Message; } if (!ask || back[next].Out) return; now = new() { Pass = -1 }; open = true; }
     /// <summary>The lit picture as it stands after this pass, before ours is on it.</summary>
     public void Lit(ID3D11DeviceContext* c, ID3D11Texture2D* lit, Vector2 size, int pass) { if (Open && !now.Lit && Row(c, lit, size, 0)) { now.Lit = true; now.Pass = pass; } }
     /// <summary>The picture of movement, before we write to it.</summary>

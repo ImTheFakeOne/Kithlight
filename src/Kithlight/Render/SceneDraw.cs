@@ -17,7 +17,7 @@ public sealed unsafe partial class WorldRenderer
     /// <summary>Compiles what only drawing inside the scene needs. Slow: for a worker thread, while others may draw the usual way. Throws on failure.</summary>
     public void MakeScene()
     {
-        if (sceneReady) return; meadow?.MakeStirs(); grow?.MakeStirs(); skin?.MakeStirs(); deepPs = Ps(SceneShaders.Deep); stillPs = Ps(SceneShaders.Deep, "STILL"); deepNear = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); deepFar = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS_EQUAL); two = Blend(false, 3);
+        if (sceneReady) return; meadow?.MakeStirs(); grow?.MakeStirs(); skin?.MakeStirs(); FreeInside(); /* of a try that failed */ deepPs = Ps(SceneShaders.Deep); stillPs = Ps(SceneShaders.Deep, "STILL"); deepNear = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_GREATER_EQUAL); deepFar = DepthState(true, true, D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS_EQUAL); two = Blend(false, 3);
         foreach (var m in typeof(SceneProof).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)) if (!m.ContainsGenericParameters && !m.IsAbstract) System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(m.MethodHandle); sceneReady = true;
     }
     /// <summary>
@@ -59,6 +59,8 @@ public sealed unsafe partial class WorldRenderer
         if (motionOf == t && motionV != null) return motionV; Gpu.Free(ref motionV); motionOf = null; D3D11_TEXTURE2D_DESC d, z; t->GetDesc(&d); depth->GetDesc(&z); if (d.Width != z.Width || d.Height != z.Height || d.SampleDesc.Count != 1 || (d.BindFlags & Gpu.Target) == 0) return null;
         var f = d.Format switch { DXGI_FORMAT.DXGI_FORMAT_R16G16_TYPELESS => DXGI_FORMAT.DXGI_FORMAT_R16G16_FLOAT, DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_TYPELESS => DXGI_FORMAT.DXGI_FORMAT_R16G16B16A16_FLOAT, var x => x }; motionV = Gpu.TargetView(dev, t, f); motionOf = t; return motionV;
     }
+    /// <summary>Lets go of what only drawing inside the scene needs, but for its shaders. Ours gets its usual depth again with the next picture.</summary>
+    public void LeaveScene() { FreeScene(); FreeStir(); if (oursZV != null) FreeOurs(); }
     void FreeScene() { Gpu.Free(ref deepV); Gpu.Free(ref motionV); deepOf = motionOf = null; }
     void FreeInside() { sceneReady = false; Gpu.Free(ref deepPs); Gpu.Free(ref stillPs); Gpu.Free(ref deepNear); Gpu.Free(ref deepFar); Gpu.Free(ref two); }
 }
